@@ -158,6 +158,18 @@ it ("hardware diagnostics only", in the app and in the root script); this fork k
 What was taken from that fork and what was not, with the reasons: OneiOS `docs/s26.md` and `docs/forks.md`. Nothing
 here was run on an S26 Ultra.
 
+**The Galaxy S26 (base)** (2026-11-29, from `burugou05-wq/OneOS` `d8d58e64`; OneiOS `galaxy-s26` and
+`galaxy-s26-exynos` host rows) is offered on its three profiles only: `s-8850` (SM-S942, m1q, SM8850), `s-8850-jp`
+(the docomo SC-51G, m1q, SM8850) and `s-9965` (SM-S942, m1s, s5e9965) are in `OneiosSystem.PROFILE_IDS`, so the card
+in Choose a system, the iOS page's setup steps and Make iOS image (iOS 27, 24A446) show there. An S26 model or
+codename no profile matches (an SM-S941, an SCG36, another device name) gets no card: unlike that fork, nothing
+offers the system to a phone by its name alone. Not in `TESTED_PROFILE_IDS`: `OneiosSystem.gate` warns it with
+`S26_BASE_NOTE` until the not-this-phone tick, and `oneios_switch.sh` prints four `WARNING: Galaxy S26 (SOC): ...`
+lines for exactly those three model, codename and chip triples. No Android takeover there. That fork reports a
+session on the SC-51G (Home Screen, Adreno 840 3D, `1080x2340@120`, the return in place, 2026-11-24); nothing of it
+was run here (`OneiosTest.theGalaxyS26IsOfferedAndWarnedWithItsNote`,
+`OneiosScriptTest.theSwitchTakesEveryS24UltraModelAsTheTestedPhone`).
+
 ### The Galaxy A56 (iOS 16.5, untested)
 
 The Galaxy A56 (SM-A566, a56x, s5e8855; profile `a56`; OneiOS issue 73) is **offered but not tested**:
@@ -214,6 +226,15 @@ script had the same remount and hid its failure with `|| true`. The switch's GPU
 before the `<` now: on the A56 (no KGSL) "can't open .../kgsl-3d0/gpu_available_frequencies" was in every
 `switch.log`. Tested: `OneiosScriptTest.theReadOnlyRemountNamesBothPathsAndTheScriptsAreChecked`,
 `aMissingClockNodeSaysNothing`; not yet on an A56.
+
+**Where the two-path remount still fails** (KernelSU's busybox 1.36 on the Galaxy S26 SC-51G, `burugou05-wq/OneOS`
+`d8d58e64`, `exit 70` at "making /data/oneios_switch.sh read-only"), the inner shell prints `oneios inner: busybox
+could not remount /data/X read-only: xnuhost --ro-bind /data/X` and runs the staged runtime's `xnuhost --ro-bind
+/data/X` (OneiOS `runtime/xnuhost/src/session.rs`: the same `mount(2)` call, `MS_BIND|MS_REMOUNT|MS_RDONLY`, made
+directly). The busybox remount stays the first try; a runtime without `--ro-bind` fails it too, and the step ends as
+before (mountinfo line, "could not make ...", status 70). Tested:
+`OneiosScriptTest.theReadOnlyStepFallsBackToXnuhostRoBindOnlyWhenTheRemountFails` (the loop in a shell with stand-ins
+for busybox and xnuhost); not run on a phone.
 
 **Update the kernel and the name on the A56** (issue 73, 2026-11-24, runtime 0.1.22): Update the kernel refused
 "The prelink inputs pair Apple's build 24A446, but the staged image set is 20F66: a kernel built from them must never
@@ -1215,7 +1236,7 @@ runtime with xnuhost is staged, this is where every switch ends.**
    trips, LMh and xnuhost's own thermal step (OneiOS `runtime/bridges/thermal`) are what cap a session.
    Samsung's software watchdog gets its magic close and a feeder, as in an Android session. With USB debugging on, the USB watcher starts (below): adb stays on the USB gadget across unplug and replug.
 4. xnuhost starts in a **new mount namespace** in which the stage is bound over `/data`; `runtime`, `image`,
-   `control`, `bin` and the two session scripts are read-only there. It gets a cgroup of its own
+   `control`, `bin` and the two session scripts are read-only there (busybox's `mount -o remount,bind,ro SRC DST`; where that fails, `xnuhost --ro-bind`: "The first A56 runs" above). It gets a cgroup of its own
    (`/sys/fs/cgroup/oneios_session`), the v1 cpuset's root (`/dev/cpuset`: every core; the shell the app started kept the
    app's cpuset, and `background` allows only the A520s, where xnuhost's cpu-pin cannot place a vCPU on the X4 or an A720;
    `oneios inner: cpuset ...` in `session/xnuhost.log`) and `oom_score_adj` 500, so that it, not One UI's daemons or the way back,
@@ -1411,15 +1432,21 @@ What the scripts do:
    no realtime thread; its pid in `control/usb-watch.pid`, its lines in `control/usb.log`) reads the gadget every 3 s
    (the properties `sys.usb.state`, `sys.usb.config`, `sys.usb.controller`, `sys.usb.ffs.ready`, `init.svc.adbd`
    and three named files: the UDC file, `/sys/class/udc/<controller>/state`, `/sys/class/power_supply/usb/online`)
-   and logs a line when it changed. At most one repair every 21 s (with the repairs on; off, logged only), each only back to One UI's own value, in this
+   and logs a line when it changed. **Offline** (since 2026-11-29, from `SuperManzDev/oneios-s25u-bringup` `109c3bce`,
+   thermalsafe4): any `usb/online` but `1` (`0`, unreadable, missing) puts it offline at once (`cable is '0': offline
+   immediately; USB repairs suspended`), and offline it writes nothing at all: no adbd, config or UDC repair while the
+   cable is out, however long. It is online again only after two `cable=1` samples in a row (`cable=1 once: still
+   offline (1 of 2 samples)`, then `cable=1 for two samples in a row: online after debounce`), so a one-sample VBUS
+   bounce neither starts a repair nor resets the re-arm budget; it starts offline, so the first repair comes after
+   two samples with the cable in. Tested: `OneiosScriptTest.theUsbWatcherStaysOfflineWhileUnpluggedAndDebouncesAReconnect`; not run on a phone. Online, at most one repair every 21 s (with the repairs on; off, logged only), each only back to One UI's own value, in this
    order:
    - adbd not running: `setprop ctl.start adbd`;
    - adb gone from `sys.usb.config`: One UI's config again (`setprop sys.usb.config mtp,adb` on a phone that had
      that);
    - the UDC file empty (or `none`) while One UI had it bound: One UI's controller written into it;
-   - a cable in for 15 s with the UDC still `not attached`, `attached` or `powered`: re-armed, `sys.usb.config none`
+   - online for 15 s with the UDC still `not attached`, `attached` or `powered`: re-armed, `sys.usb.config none`
      then One UI's config (what OneOS's adb watchdog of the Android sessions does), and the UDC written again if it
-     stayed empty. Twice per plug-in at most, so a charger that never enumerates is left alone.
+     stayed empty. Twice per debounced plug-in at most, so a charger that never enumerates is left alone.
    With USB debugging off at the switch it is not started. It ends on `control/usb-watch.off` or when the state is
    `returning`, `returned` or `failed`. It is not part of the way back: nothing of the return waits for it.
 3. **The return** ends it in step 1 (`usb-watch.off`, then its pid, as the other helpers) and, in step 4 before One

@@ -1773,6 +1773,18 @@ class OneiosScriptTest {
             assertTrue(sh, warned(sh, "SM-S948B", device = "m3q", soc = "SM8850"))
             assertTrue(sh, output(sh, "SM-S948B", "m3q", "SM8850").contains(s26))
             assertTrue(sh, output(sh, "Galaxy S26 Ultra", "m3q", "SM8850").contains(s26))
+            // The Galaxy S26 (base), on its three profiles: warned, not refused, with its own line; an S26 model no profile
+            // has (SM-S941, SCG36) gets the generic warning only.
+            val s26Base = "WARNING: Galaxy S26 ("
+            for ((m, d, c) in listOf(Triple("SM-S942B", "m1q", "SM8850"), Triple("SC-51G", "m1q", "SM8850"), Triple("SM-S942B", "m1s", "s5e9965"))) {
+                assertTrue("$sh $m $d", warned(sh, m, device = d, soc = c))
+                val out = output(sh, m, d, c)
+                assertTrue(out, out.contains("${s26Base}$c): using OneiOS's galaxy-s26 / galaxy-s26-exynos host row"))
+                assertFalse(out, out.contains(s26))
+            }
+            for ((m, d) in listOf("SM-S941B" to "m1q", "SCG36" to "m1q", "SM-S948B" to "m3q")) {
+                assertFalse("$sh $m", output(sh, m, d, "SM8850").contains(s26Base))
+            }
             assertFalse(sh, output(sh, "SM-S938B", "pa3q", "SM8750").contains(s26))
             assertFalse(sh, output(sh, "SM-S928B", "e3q", "SM8650").contains(s26))
             // The S24 Ultra: no line at all, as before.
@@ -2615,7 +2627,11 @@ class OneiosScriptTest {
         assertEquals("3398400", maxOf(f, 7))
         assertEquals("2265600", maxOf(f, 0))
         // A cell reading that is not a number keeps the level; a case that is not one is only "?" in the lines.
-        f.file("sys/class/power_supply/battery/temp").writeText("busy\n")
+        // Written whole and renamed in place (orumanayurpanjayat-ux/OneiOS 1e126b5a): a truncating write let the cap read
+        // an empty cell between the truncate and the write, which is a different line from the one awaited below.
+        val badTemp = f.file("sys/class/power_supply/battery/.temp")
+        badTemp.writeText("busy\n")
+        assertTrue(badTemp.renameTo(f.file("sys/class/power_supply/battery/temp")))
         await("the cap's line on the reading") { capLog(f).contains("the cell's reading is not a number (cell 'busy', case '330'): the level stays 0") }
         // The case gone first, then the cell alone (temps() would write the case again). Then the line itself is awaited:
         // awaitLevel's "level 1 " matches the line of the first level 1 above, and the cap writes its level file before
@@ -3159,7 +3175,7 @@ class OneiosScriptTest {
         usbOfOneUi(f)
         assertEquals(0, f.run("oneios_switch.sh", "--usb-save").exit)
         val w = f.start("oneios_switch.sh", "--usb-watch", log = "log/usb-watch")
-        await("the watcher's first line") { f.lines("log/usb-watch").any { it.contains("usb: state mtp,adb") } }
+        await("the watcher online after its debounce") { f.lines("log/usb-watch").any { it.contains("online after debounce") } }
         f.file("config/usb_gadget/g1/UDC").writeText("")
         await("the UDC written back") { f.file("config/usb_gadget/g1/UDC").readText().trim() == UDC }
         f.file("props").appendText("sys.usb.config=mtp\n")
@@ -3167,6 +3183,68 @@ class OneiosScriptTest {
         File(f.control, "state").writeText("returning\n")
         assertTrue(f.lines("log/usb-watch").toString(), w.waitFor(30, TimeUnit.SECONDS))
         assertTrue(f.lines("log/usb-watch").toString(), f.lines("log/usb-watch").any { it.contains("the session is over: the watcher ends") })
+    }
+
+    /**
+     * Unplugged, the watcher is offline at once and writes nothing (no adbd, config or UDC repair), however long the
+     * cable stays out; a one-sample VBUS bounce keeps it offline; two cable=1 samples in a row bring the repairs back;
+     * it ends for the return while unplugged (SuperManzDev/oneios-s25u-bringup 109c3bce, thermalsafe4). Every sample
+     * the test counts is one the watcher logged (the gadget's state line changes), so no wall-clock wait decides it.
+     */
+    @Test
+    fun theUsbWatcherStaysOfflineWhileUnpluggedAndDebouncesAReconnect() = each { f ->
+        f.phone(scale = 10)
+        usbOfOneUi(f)
+        assertEquals(0, f.run("oneios_switch.sh", "--usb-save").exit)
+        val log = "log/usb-offline"
+        fun lines() = f.lines(log)
+        fun put(path: String, value: String) {
+            val dst = f.file(path)
+            val tmp = File(dst.parentFile, ".${dst.name}.new"); tmp.writeText("$value\n"); assertTrue(tmp.renameTo(dst))
+        }
+        val cable = "sys/class/power_supply/usb/online"
+        var tick = 0
+        // One more sample of the watcher: a changed UDC state it logs on its next pass. The line it logs.
+        fun sample(): String {
+            val s = "s${++tick}"
+            put("sys/class/udc/$UDC/state", s)
+            await("sample $s") { lines().any { it.contains("UDC $UDC $s;") } }
+            return lines().last { it.contains("UDC $UDC $s;") }
+        }
+        val w = f.start("oneios_switch.sh", "--usb-watch", log = log)
+        await("online after the first debounce") { lines().any { it.contains("online after debounce") } }
+        put(cable, "0")
+        await("offline at once") { lines().any { it.contains("cable is '0': offline immediately; USB repairs suspended") } }
+        val writes = f.setprops
+        put("config/usb_gadget/g1/UDC", "")
+        f.file("props").appendText("sys.usb.config=mtp\n")
+        // More samples offline than the 7 between two repairs: online, each of them would have repaired.
+        repeat(9) { sample() }
+        assertEquals(lines().toString(), writes, f.setprops)
+        assertEquals("", f.file("config/usb_gadget/g1/UDC").readText().trim())
+
+        // A bounce: one cable=1 sample, then the cable out again. Still offline, nothing written.
+        put(cable, "1")
+        await("one cable=1 sample") { lines().any { it.contains("cable=1 once: still offline (1 of 2 samples)") } }
+        put(cable, "0")
+        val after = sample()
+        assertTrue(after, after.endsWith("cable 0"))
+        repeat(2) { sample() }
+        assertEquals(lines().toString(), 1, lines().count { it.contains("online after debounce") })
+        assertEquals(lines().toString(), writes, f.setprops)
+
+        // Plugged in for good: online after two samples, then the repairs in their order.
+        put(cable, "1")
+        await("online after the second debounce") { lines().count { it.contains("online after debounce") } >= 2 }
+        await("adb on the gadget again") { "sys.usb.config mtp,adb" in f.setprops }
+        await("the UDC written back") { f.file("config/usb_gadget/g1/UDC").readText().trim() == UDC }
+
+        // Out again, and the return: the watcher ends without a USB write.
+        put(cable, "0")
+        await("offline again") { lines().count { it.contains("offline immediately") } >= 2 }
+        File(f.control, "state").writeText("returning\n")
+        assertTrue(lines().toString(), w.waitFor(30, TimeUnit.SECONDS))
+        assertTrue(lines().toString(), lines().any { it.contains("the session is over: the watcher ends") })
     }
 
     /** Where the composer's restart does not take surfaceflinger with it, surfaceflinger is restarted by name. */
@@ -4496,6 +4574,53 @@ class OneiosScriptTest {
         assertTrue("loop $loop, check $check, write $write, control $control", loop in 0 until check && check < write && write < control)
         assertTrue(inner.contains("die_inner \"/data/\$f is writable in the session's namespace\""))
         assertTrue(inner.contains("\"\$BB\" grep -F \" /data/\$d \" /proc/self/mountinfo"))
+        // KernelSU's busybox 1.36 on the Galaxy S26 (burugou05-wq/OneOS d8d58e64): where the two-path remount still
+        // fails, xnuhost --ro-bind (mount(2) itself) is the fallback, never the first try; both failing still ends the step.
+        val remount = inner.indexOf("\"\$BB\" mount -o remount,bind,ro \"/data/\$d\" \"/data/\$d\" || {")
+        val roBind = inner.indexOf("\"/data/runtime/\$R_XNUHOST\" --ro-bind \"/data/\$d\"")
+        val die = inner.indexOf("die_inner \"could not make /data/\$d read-only\"")
+        assertTrue("remount $remount, ro-bind $roBind, die $die", remount in 0 until roBind && roBind < die && die < check)
+        assertTrue(inner.indexOf("R_XNUHOST=\$(conf \"\$STAGE/runtime.conf\" xnuhost)") in 0 until loop)
+    }
+
+    /**
+     * The read-only step itself in a shell (the busybox and xnuhost of the stage are stand-ins): busybox's two-path
+     * remount first; only when it fails, xnuhost --ro-bind on that path; both failing, the step ends with status 70.
+     */
+    @Test
+    fun theReadOnlyStepFallsBackToXnuhostRoBindOnlyWhenTheRemountFails() {
+        val inner = switchScript.readText().substringAfter("    --inner)\n").substringBefore("\n        ;;\n")
+        val start = inner.indexOf("        for d in runtime image control bin oneios_switch.sh oneios_return.sh; do")
+        val loop = inner.substring(start, inner.indexOf("        done\n", start) + "        done\n".length)
+        fun run(remountFails: Boolean, roBindFails: Boolean): Pair<Int, String> {
+            val dir = Files.createTempDirectory("oneios-robind").toFile().also { roots += it }
+            val calls = File(dir, "calls")
+            File(dir, "bb").apply {
+                writeText("#!/bin/sh\necho \"bb \$*\" >> '${calls.path}'\n" +
+                    "case \"\$*\" in *remount*) exit ${if (remountFails) 1 else 0} ;; esac\nexit 0\n")
+                setExecutable(true)
+            }
+            File(dir, "xnuhost").apply {
+                writeText("#!/bin/sh\necho \"xnuhost \$*\" >> '${calls.path}'\nexit ${if (roBindFails) 1 else 0}\n")
+                setExecutable(true)
+            }
+            val script = "BB='${dir.path}/bb'\nR_XNUHOST=xnuhost\nat() { :; }\ndie_inner() { echo \"die: \$*\"; exit 70; }\n" +
+                loop.replace("/data/runtime/\$R_XNUHOST", "${dir.path}/\$R_XNUHOST").replace("/data/\$d", "${dir.path}/\$d")
+            File(dir, "runtime").mkdirs()
+            val p = ProcessBuilder("/bin/sh", "-c", script).redirectErrorStream(true).start()
+            val out = p.inputStream.readBytes().toString(Charsets.UTF_8)
+            assertTrue(p.waitFor(30, TimeUnit.SECONDS))
+            return p.exitValue() to (out + (calls.takeIf { it.exists() }?.readText() ?: ""))
+        }
+        val (ok, okLog) = run(remountFails = false, roBindFails = false)
+        assertEquals(okLog, 0, ok)
+        assertTrue(okLog, okLog.contains("bb mount -o remount,bind,ro") && !okLog.contains("xnuhost"))
+        val (fb, fbLog) = run(remountFails = true, roBindFails = false)
+        assertEquals(fbLog, 0, fb)
+        assertTrue(fbLog, fbLog.contains("busybox could not remount") && Regex("xnuhost --ro-bind \\S+/runtime").containsMatchIn(fbLog))
+        val (bad, badLog) = run(remountFails = true, roBindFails = true)
+        assertEquals(badLog, 70, bad)
+        assertTrue(badLog, badLog.contains("die: could not make") && badLog.contains("bb grep -F"))
     }
 
     /** A node the phone does not have (no KGSL on the A56) stays out of switch.log: 2>/dev/null before the <. */
