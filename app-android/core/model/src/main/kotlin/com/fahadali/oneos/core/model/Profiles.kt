@@ -711,7 +711,10 @@ object Profiles {
         socModel = "SM8550",
         form = FormFactor.FLIP,
         // 0.5.46 (owner): OriginOS too, as on the S23s of the same chip (untested; the main screen only, as a bar phone).
-        choices = listOf(X9U_IN_1105_TESTED, PIXEL9_CHOICE, INFINITYX_TESTED, LINEAGE_CHOICE, HYPEROS_CHOICE, HYPEROS_HK_CHOICE, ORIGINOS_CHOICE) + ONEUI95_CHOICE,
+        // 0.5.54 (owner): Nothing OS, OxygenOS 16 and PixelOS too, as on the S23 Ultra of the same chip (untested here;
+        // the main screen only).
+        choices = listOf(X9U_IN_1105_TESTED, PIXEL9_CHOICE, INFINITYX_TESTED, LINEAGE_CHOICE, HYPEROS_CHOICE, HYPEROS_HK_CHOICE, OXYGEN16_CHOICE, NOTHING_CHOICE, ORIGINOS_CHOICE,
+            ImageChoice(Images.ID_PIXELOS_ONYX, PackageSets.ID_PIXELOS, tested = false)) + ONEUI95_CHOICE,
         notes = listOf(EXPECT_NO_START),
     ))
 
@@ -820,7 +823,8 @@ object Profiles {
         socModel = "SM8550",
         form = FormFactor.FOLD,
         // 0.5.47 (owner): OriginOS too, as on the Z Flip5 and the S23s of the same chip (untested).
-        choices = listOf(ImageChoice(Images.ID_FIND_N6, PackageSets.ID_N6_F8U, tested = false), INFINITYX_CHOICE, LINEAGE_CHOICE, ORIGINOS_CHOICE) + ONEUI95_CHOICE,
+        // 0.5.54 (owner): HyperOS (both builds) and Nothing OS, as on the Z Fold7 (untested here).
+        choices = listOf(ImageChoice(Images.ID_FIND_N6, PackageSets.ID_N6_F8U, tested = false), INFINITYX_CHOICE, LINEAGE_CHOICE, HYPEROS_CHOICE, HYPEROS_HK_CHOICE, NOTHING_CHOICE, ORIGINOS_CHOICE) + ONEUI95_CHOICE,
         notes = listOf(olderVendor("33 (Android 13)", "5.15")),
     ))
 

@@ -321,6 +321,7 @@ profile_set() {
         "s-plus-8750 nothingos5-metroid") echo nothing-f8u ;;
         "s-ultra-8650 nothingos5-metroid") echo nothing-f8u ;;
         "f7 nothingos5-metroid") echo nothing-f8u ;;
+        "f5 nothingos5-metroid") echo nothing-f8u ;;
         "f6 nothingos5-metroid") echo nothing-f8u ;;
         "flip8 coloros17-findx9u-in-1105") echo x9u-in-1105-sultra ;;
         "flip8 pixel11pro-kodiak") echo pixel-sultra ;;
@@ -359,6 +360,7 @@ profile_set() {
         "a57 pixelos17-onyx") echo pixelos ;;
         "a07 pixelos17-onyx") echo pixelos ;;
         "s-ultra-8550 pixelos17-onyx") echo pixelos ;;
+        "flip5 pixelos17-onyx") echo pixelos ;;
         "s-9945 pixelos17-onyx") echo pixelos ;;
         "s-edge-8750 pixelos17-onyx") echo pixelos ;;
         "s-fe-9945 pixelos17-onyx") echo pixelos ;;
@@ -460,6 +462,8 @@ profile_set() {
         "f7 oneui95-s948b") echo oneui95 ;;
         "f7 hyperos-lhasa") echo hyper-f8u ;;
         "f7 hyperos-hongkong") echo hyper-hk ;;
+        "f5 hyperos-lhasa") echo hyper-f8u ;;
+        "f5 hyperos-hongkong") echo hyper-hk ;;
         "s-ultra-8850 infinityx41-findx9u") echo infinityx ;;
         "s-ultra-8850 lineage24-infiniti") echo lineage ;;
         "s-ultra-8850 oneui95-s948b") echo oneui95 ;;
@@ -676,6 +680,7 @@ profile_set() {
         "s-8550 oxygenos16-cph2745") echo oxygen16 ;;
         "s-plus-8550 oxygenos16-cph2745") echo oxygen16 ;;
         "s-ultra-8550 oxygenos16-cph2745") echo oxygen16 ;;
+        "flip5 oxygenos16-cph2745") echo oxygen16 ;;
         "a06 oxygenos16-cph2745") echo oxygen16 ;;
         "a07-5g oxygenos16-cph2745") echo oxygen16 ;;
         "a15 oxygenos16-cph2745") echo oxygen16 ;;
@@ -775,6 +780,7 @@ profile_set() {
         "s-8550 nothingos5-metroid") echo nothing-f8u ;;
         "s-plus-8550 nothingos5-metroid") echo nothing-f8u ;;
         "s-ultra-8550 nothingos5-metroid") echo nothing-f8u ;;
+        "flip5 nothingos5-metroid") echo nothing-f8u ;;
         "s-ultra-8550-jp nothingos5-metroid") echo nothing-f8u ;;
         "s-8550-jp nothingos5-metroid") echo nothing-f8u ;;
         "s-plus-9945 originos7-pd2609ma") echo originos ;;

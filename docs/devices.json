@@ -1296,9 +1296,27 @@
           "tested": false
         },
         {
+          "image": "oxygenos16-cph2745",
+          "label": "OxygenOS 16, OnePlus CPH2745 build",
+          "set": "oxygen16",
+          "tested": false
+        },
+        {
+          "image": "nothingos5-metroid",
+          "label": "Nothing OS 5.0, Metroid build",
+          "set": "nothing-f8u",
+          "tested": false
+        },
+        {
           "image": "originos7-pd2609ma",
           "label": "OriginOS 7, vivo PD2609MA build",
           "set": "originos",
+          "tested": false
+        },
+        {
+          "image": "pixelos17-onyx",
+          "label": "PixelOS 17, POCO F7 build",
+          "set": "pixelos",
           "tested": false
         },
         {
@@ -1563,6 +1581,24 @@
           "image": "lineage24-infiniti",
           "label": "LineageOS 24, OnePlus 15 build",
           "set": "lineage",
+          "tested": false
+        },
+        {
+          "image": "hyperos-lhasa",
+          "label": "HyperOS, Xiaomi 18 Fold build",
+          "set": "hyper-f8u",
+          "tested": false
+        },
+        {
+          "image": "hyperos-hongkong",
+          "label": "HyperOS 4 Global",
+          "set": "hyper-hk",
+          "tested": false
+        },
+        {
+          "image": "nothingos5-metroid",
+          "label": "Nothing OS 5.0, Metroid build",
+          "set": "nothing-f8u",
           "tested": false
         },
         {

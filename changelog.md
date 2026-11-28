@@ -801,6 +801,11 @@ battery drain fixed.**
   HyperOS files: HyperOS started its status bar and home screen before OneOS's sizes were on. Both now restart once
   when that happens.
 
+New in 0.5.54: **more systems on the Z Fold5 and Z Flip5.**
+- **Galaxy Z Fold5**: HyperOS (both builds) and Nothing OS (untested).
+- **Galaxy Z Flip5**: Nothing OS, OxygenOS 16 and PixelOS (untested; main screen).
+- **ColorOS on the Galaxy S22 series (One UI 8)** no longer goes back to One UI about a minute in (testing).
+
 New in 0.5.53: **Infinity-X screen lock, Bring apps no longer fills storage.**
 - **Infinity-X screen lock**: a PIN, pattern or password set in Infinity-X works (kept inside Infinity-X), which also lets
   its fingerprint unlock work (testing).

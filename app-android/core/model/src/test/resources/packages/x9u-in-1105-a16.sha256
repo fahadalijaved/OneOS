@@ -1,5 +1,5 @@
-#  OneOS package set x9u-in-1105-a16 (testers only, 0.5.51): sha256sum of out/overlays_x9u_in_1105_a16_r7, ColorOS 17 (Find X9 Ultra IN 1105) on Android 16 / One UI 8 phones (Galaxy S22 series), minus tethering_payload.img OneOSWallpapersFoldGrid.apk. r1: x9u_in_1105_r11's files without the One UI 9.5 camera files; services, framework and telephony-common with switcher/patches/a16_connectivity_compat.py (ONEOS_A16CC_ABSENT_OK=1); framework_patched_oneui8.jar and framework_patched_oneui85.jar (switcher/patches/a16_camera.py); the image's conscrypt profiling os.statsd media media.swcodec resolv ipsec uwb devicelock scheduling neuralnetworks tzdata uprobestats payloads and tethering_connectivity_native_a17.so, 2026-11-26. r2: nfcservices_payload.img and npumanager_payload.img (oneui95_a16_r9's; ColorOS calls their initializers unguarded, One UI 8 has neither), 2026-11-26. r3: ColorOS 17's own telephonycore and webapp modules (One UI 8 has neither; TelephonyServicesInitializer, WebAppFrameworkInitializer). r4: services_patched.jar with the a16_connectivity_compat NetworkTemplate.Builder fallback fixed (register clash in StatsPullAtomService). r5: services_patched.jar also guards the two NetworkStatsManager queries ColorOS makes in StatsPullAtomService itself. r6: useNetstatsPerQueryFlags read as false in services (Wi-Fi poll loop). r7: the empty ConnectivityCallListenerService (calls).
-#  app/build.gradle.kts packs exactly these files into the APK and fails the build when out/overlays_x9u_in_1105_a16_r7 differs.
+#  OneOS package set x9u-in-1105-a16 (testers only, 0.5.51): sha256sum of out/overlays_x9u_in_1105_a16_r8, ColorOS 17 (Find X9 Ultra IN 1105) on Android 16 / One UI 8 phones (Galaxy S22 series), minus tethering_payload.img OneOSWallpapersFoldGrid.apk. r1: x9u_in_1105_r11's files without the One UI 9.5 camera files; services, framework and telephony-common with switcher/patches/a16_connectivity_compat.py (ONEOS_A16CC_ABSENT_OK=1); framework_patched_oneui8.jar and framework_patched_oneui85.jar (switcher/patches/a16_camera.py); the image's conscrypt profiling os.statsd media media.swcodec resolv ipsec uwb devicelock scheduling neuralnetworks tzdata uprobestats payloads and tethering_connectivity_native_a17.so, 2026-11-26. r2: nfcservices_payload.img and npumanager_payload.img (oneui95_a16_r9's; ColorOS calls their initializers unguarded, One UI 8 has neither), 2026-11-26. r3: ColorOS 17's own telephonycore and webapp modules (One UI 8 has neither; TelephonyServicesInitializer, WebAppFrameworkInitializer). r4: services_patched.jar with the a16_connectivity_compat NetworkTemplate.Builder fallback fixed (register clash in StatsPullAtomService). r5: services_patched.jar also guards the two NetworkStatsManager queries ColorOS makes in StatsPullAtomService itself. r6: useNetstatsPerQueryFlags read as false in services (Wi-Fi poll loop). r7: the empty ConnectivityCallListenerService (calls). r8: services_patched.jar + a16_bootphase_connectivity.py (One UI 8 Nearby vs ColorOS 17 at boot phase 1000), 2026-11-28.
+#  app/build.gradle.kts packs exactly these files into the APK and fails the build when out/overlays_x9u_in_1105_a16_r8 differs.
 419abd1bc77967015a093868356b956403f9fd6d64065b839ef2e0a31427400b  ColorPanoramicSystemUI.apk
 2eddd38f878e61fa41d18151f5f90be5f18b5b3e161ac559ce191b9022e18c7b  KeKeThemeSpace_patched.apk
 0541e053377589e8bcc036996c0fb8d8f094207bcd9370922141f2c0b44e2f09  OneOSGuest.apk
@@ -17,7 +17,7 @@ dddccf843beb0fb4552d3f0afe1c4f8bb8d7a1c4269f5a787f16ad1b08f8beaf  extservices_pa
 b5e76f50d86c5c7df0755df546cd49981cc7099855e184e5954efc5f5b07d498  framework_patched.jar
 da7da5165927a53111aaf60f069e608ef9fce3e3251065a9e05eeba6594d2d62  framework_patched_oneui8.jar
 c3a3a5fe4257e4a88f8b6a9a770117e49a8bd020ff86dc8bbcff4b0c3c62815d  framework_patched_oneui85.jar
-8f20eabfc265cd35d176e3f1d16443a5117c92fe7ef0e7c905a221a756703c08  guards.txt
+88c6eae28de4ceb6f323f0e01e058c1bd0c55992a82649a29bfd7d878b8688aa  guards.txt
 8f2a37629ed009b011d33f017714ac3d33caa5ffba838c2ced3a2c4f6a612efc  healthfitness_payload.img
 c4f9db46a1d263facadc708fbf2e910a4de99e240ced8858347b58cdfe10392a  i18n_payload.img
 b6bfb4bb1eaa736ed356dd268ccf5f2b311616711ad5408fccdcac8f63673f37  ims-ext-common_patched.jar
@@ -45,7 +45,7 @@ f98f8655e140a2fe03ca24a123cffad1f121e5bdcfa43bebcd3f74004a79e6f9  samcam_a.tar
 337a16096d2410e79fa148e580fcfa1401658839c4e13a561b24e4a05a3ca2a0  scheduling_payload.img
 448f4909cc27a33be33ea85d3d950d38d285c2964c930c043eb3827c89ff267f  sdkext_payload.img
 e0c49883974c10f5601950c0f54c3da29658dda1ce17c08c5af1364bbd31bdd8  service.incremental_patched.so
-dbb1d0354c915fcc0ab8ba993bd3fb148388ae7e5099455316ef53ae2234e63b  services_patched.jar
+8ce1c46c55b6ec8bcb5701cfb41c3fe305c31c0dc7011f03cb5369cb5c466751  services_patched.jar
 17b28c2c658a731ac18994905094299ff0b36a753fc56154a2e4b6ce6c3034b3  surfaceflinger_patched
 839e9edcb488f58cb3d49f5b22848c230de87acbc4b225517733316c15c1b84d  telephony-common_patched.jar
 9fb5c8d068bff66d0750769140bd02246365f08ded3265a5ccb475f95ab6c69a  telephonycore_payload.img
