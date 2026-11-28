@@ -2906,10 +2906,12 @@ while true; do
             # 0.5.48 (owner, S25 Ultra d55b55c3 on 0.5.44): One UI 9.5 froze the whole phone seconds after its setup's
             # Bixby step (Bixby voice wake-up being set up); the chip's watchdog restarted it (TZBSP_ERR_FATAL_NON_SECURE_WDT).
             # Bixby and its voice wake-up are turned off in the guest on the S25 Ultra (Snapdragon); ONEOS_GUEST_BIXBY=1 keeps them.
-            if [ \"${ONEOS_PROFILE:-}\" = s-ultra-8750 ] && [ \"${ONEOS_GUEST_BIXBY:-0}\" != 1 ]; then
+            # 0.5.55: the S26 Ultra too (S948U1 f7b268a3, 0.5.50: the same TZBSP_ERR_FATAL_NON_SECURE_WDT reset ~6.5 min into
+            # One UI 9.5's setup, twice in a row).
+            if { [ \"${ONEOS_PROFILE:-}\" = s-ultra-8750 ] || [ \"${ONEOS_PROFILE:-}\" = s-ultra-8850 ]; } && [ \"${ONEOS_GUEST_BIXBY:-0}\" != 1 ]; then
                 for bx in com.samsung.android.bixby.wakeup com.samsung.android.bixby.agent; do
                     $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/pm disable-user --user 0 \$bx >/dev/null 2>&1 &&
-                        echo \"[UI Activator] S25 Ultra: \$bx turned off (Bixby voice wake-up froze this phone)\"
+                        echo \"[UI Activator] ${ONEOS_PROFILE:-}: \$bx turned off (Bixby voice wake-up froze the S25 and S26 Ultra)\"
                 done
             fi
             # Fallback for a staged /data that had no settings files to seed, before

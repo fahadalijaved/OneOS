@@ -23,9 +23,10 @@ d853cfa2f60c477a5c5224cf9972665f09a733fa66e659d71f43d521589fceb7  service.increm
 1ba6a3b21d5321b225e93d93d024332936e339e5002a082f98e6e7a51c9449bd  libcamera_client_patched.so
 f91a0e15d5d21c7476258b058264b24cf5dc1788b555a43c64629f50bcfd0038  telephony-common_patched.jar
 # 0.5.37 (infinityx_r19): One UI 9.5 phones' camera codes (host_camera_oneui95.txt; guest_prepare.sh binds these when ro.build.version.oneui >= 90500): framework_patched_oneui95.jar libcamera_client_patched_oneui95.so
-64694f1670367fbb9737b86d5fe3f428ee2c7d1ae0be71ec3093b4f390615014  framework_patched_oneui95.jar
+e7db225e6165082dd39b9124fd14249374ab510d6cb6d7b14c3ecab873143dff  framework_patched_oneui95.jar
 1b96df2d432dbe5a6030345a150f299e717c06f394821e0307dd3374e6d61bf0  libcamera_client_patched_oneui95.so
 # 0.5.49 (infinityx_r20): framework_patched_oneui95.jar writes One UI 9.5's sixth CameraCompatibilityInfo field (switcher/patches/cci_oneui95.py; HyperOS on the S26 Ultra died on the five-field one)
 # 0.5.51 (infinityx_r21): framework_patched_oneui95.jar also reads the sixth CameraCompatibilityInfo field (switcher/patches/cci_oneui95.py; S26 Ultra PixelOS 356d83de: six written, five read, no app started)
 # biometric-remove guard: services_patched.jar never removes a fingerprint or face template (patches/guest_no_biometric_remove.py, owner 11-28: vdcoolok's fingerprint for Infinity-X); it reaches the phone's AIDL fingerprint HAL itself, as PixelOS 17 does
 # 0.5.53 r23: services_patched.jar + patches/guest_local_lock.py (the guest's own screen lock: a PIN, pattern or password kept and checked in the guest; A57 9adfa581: 'Lock screen password doesn't work'); the enrolment handle was already there
+# 0.5.55 (infinityx_r24): framework_patched_oneui95.jar + patches/cci_oneui95_read_fix.py (the sixth CameraCompatibilityInfo read on a kept copy of the Parcel: R8 had put the last readByte into the Parcel register, the verifier rejected the class and the guest zygote aborted on every One UI 9.5 phone; S26 Ultra Infinity-X 4611f1b8 on 0.5.54, broken since 0.5.51's read)

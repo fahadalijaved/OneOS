@@ -801,6 +801,13 @@ battery drain fixed.**
   HyperOS files: HyperOS started its status bar and home screen before OneOS's sizes were on. Both now restart once
   when that happens.
 
+New in 0.5.55: **Infinity-X, LineageOS and PixelOS start again on One UI 9.5 phones.**
+- **Infinity-X, LineageOS and PixelOS** start again on phones with One UI 9.5 (Galaxy S26 series, Z Fold8, phones updated
+  to One UI 9.5): since 0.5.51 they stopped on the boot logo and went back to One UI.
+- **Face and fingerprint setup in LineageOS** no longer fails (also in the first setup).
+- **One UI 9.5 on the Galaxy S26 Ultra**: Bixby voice wake-up off, as on the S25 Ultra (testing).
+- A rare OneOS app crash when leaving the systems screen is fixed.
+
 New in 0.5.54: **more systems on the Z Fold5 and Z Flip5.**
 - **Galaxy Z Fold5**: HyperOS (both builds) and Nothing OS (untested).
 - **Galaxy Z Flip5**: Nothing OS, OxygenOS 16 and PixelOS (untested; main screen).

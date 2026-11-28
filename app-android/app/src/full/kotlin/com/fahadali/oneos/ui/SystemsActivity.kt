@@ -215,6 +215,9 @@ class SystemsFragment : Fragment() {
         lastKey = null
         viewportKey = null
         carousel.viewTreeObserver.addOnGlobalLayoutListener {
+            // 0.5.55: a layout pass can still arrive after the fragment left its activity (Tab S9 FE e26bc3ba:
+            // "Fragment SystemsFragment not attached to a context" from resources below).
+            if (!isAdded) return@addOnGlobalLayoutListener
             // Fold/unfold can change ancestor clipping or insets without changing
             // RecyclerView's own bounds in the same frame.
             val key = listOf(carousel.width, carousel.height, visibleCardHeight(carousel),

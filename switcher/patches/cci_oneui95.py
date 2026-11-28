@@ -47,7 +47,11 @@ def add_read(s, p):
     add = (f"    # {READ_MARK}: One UI 9.5's sixth field, written by writeToParcel above\n"
            f"    invoke-virtual {{{preg[0]}}}, Landroid/os/Parcel;->readBoolean()Z\n\n")
     body2 = re.sub(r"^(\s*return-void\s*)$", lambda r: add + r.group(1), body, count=1, flags=re.M)
-    return s[:m.start(2)] + body2 + s[m.end(2):]
+    s2 = s[:m.start(2)] + body2 + s[m.end(2):]
+    # 0.5.55: R8 frameworks overwrite the Parcel register with the last read; the read then uses a kept copy.
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import cci_oneui95_read_fix
+    return cci_oneui95_read_fix.fix(s2, p) or s2
 
 
 def main(root):
