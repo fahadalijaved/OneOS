@@ -253,6 +253,7 @@
     <string name="oneios_checks_no_runtime_line">The checks are tools that come in the runtime. Download it first.</string>
     <string name="oneios_checks_download_line">The latest release. Only OneiOS\'s own code.</string>
     <string name="oneios_checks_session_open">An iOS session is open. The checks only run beside One UI.</string>
+    <string name="oneios_checks_session_returning">Finishing return to One UI. The checks unlock in a few seconds.</string>
     <string name="oneios_checks_problem">Could not ask root</string>
     <string name="oneios_checks_running">Running: %1$s</string>
     <string name="oneios_checks_queued">%1$d more after it</string>
@@ -294,6 +295,7 @@
     <string name="oneios_page_kernel_fallback">the one before is kept</string>
     <string name="oneios_page_sub_ready">Ready to switch</string>
     <string name="oneios_page_sub_open">An iOS session is open</string>
+    <string name="oneios_page_sub_returning">Finishing return to One UI…</string>
     <string name="oneios_page_sub_todo">%d steps to do</string>
     <string name="oneios_page_sub_todo_one">1 step to do</string>
     <string name="oneios_page_sub_running">%1$s · %2$d%%</string>
@@ -341,6 +343,7 @@
     <string name="oneios_conf_warnings">Warnings</string>
     <string name="oneios_switches_number_hint">%1$d to %2$d</string>
     <string name="oneios_switches_session">An iOS session is open: return to One UI to change switches.</string>
+    <string name="oneios_switches_session_returning">One UI is back; switches unlock once the return check finishes.</string>
     <string name="oneios_conf_save">Save</string>
     <string name="oneios_conf_save_anyway">Save anyway</string>
     <string name="oneios_conf_save_anyway_confirm">xnuhost refuses a file with errors: the next switch will not start iOS until they are fixed. Save it anyway?</string>

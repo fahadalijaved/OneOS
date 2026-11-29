@@ -69,7 +69,9 @@ class OneiosSwitchesActivity : EdgeToEdgeActivity() {
         val scroll = findViewById<NestedScrollView>(R.id.oneios_scroll)
         val at = scroll.scrollY
         column.removeAllViews()
-        val session = OneiosJob.state.status?.sessionOpen == true
+        val status = OneiosJob.state.status
+        val session = status?.sessionOpen == true
+        val returning = status?.sessionReturning == true
         val canWrite = !c.busy && !session && OneiosConfJob.canWrite()
 
         val head = PrebootCards.section(column, gap = false)
@@ -77,6 +79,7 @@ class OneiosSwitchesActivity : EdgeToEdgeActivity() {
             c.loading && !c.loaded -> PrebootCards.row(head, getString(R.string.oneios_switches_loading))
             c.writing -> PrebootCards.row(head, getString(R.string.oneios_switches_saving))
             c.problem != null -> PrebootCards.row(head, getString(R.string.oneios_tool_not_started), c.problem)
+            returning -> PrebootCards.row(head, getString(R.string.oneios_page_sub_returning), getString(R.string.oneios_switches_session_returning))
             session -> PrebootCards.row(head, getString(R.string.oneios_page_sub_open), getString(R.string.oneios_switches_session))
             c.loaded && c.noCatalog -> PrebootCards.row(head, getString(R.string.oneios_switches_old, OneiosConf.FIRST_RUNTIME), getString(R.string.oneios_switches_old_line))
             else -> PrebootCards.row(head, getString(R.string.oneios_switches_next), getString(R.string.oneios_switches_line))

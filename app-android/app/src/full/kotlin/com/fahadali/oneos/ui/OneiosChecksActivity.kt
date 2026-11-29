@@ -122,7 +122,8 @@ class OneiosChecksActivity : EdgeToEdgeActivity() {
         } else if (setup.failed && setup.message != null && runtime == null) {
             PrebootCards.row(top, setup.message)
         }
-        if (s.status?.sessionOpen == true) PrebootCards.row(top, getString(R.string.oneios_checks_session_open))
+        if (s.status?.sessionReturning == true) PrebootCards.row(top, getString(R.string.oneios_checks_session_returning))
+        else if (s.status?.sessionOpen == true) PrebootCards.row(top, getString(R.string.oneios_checks_session_open))
         s.problem?.let { PrebootCards.row(top, getString(R.string.oneios_checks_problem), it) }
 
         if (s.running != null) {

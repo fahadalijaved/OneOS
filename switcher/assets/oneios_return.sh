@@ -899,8 +899,8 @@ while :; do
     if [ $up = 0 ]; then
         st=$(timeout 5 am get-started-user-state 0 2>&1)
         case "$st" in
-            *RUNNING_UNLOCKED*) up=$t; say "user 0 unlocked after ${t}s" ;;
-            *nknown*|*rror*) pidof com.sec.android.app.launcher >/dev/null 2>&1 && { up=$t; say "One UI Home running after ${t}s"; } ;;
+            *RUNNING_UNLOCKED*) up=$t; [ "$up" -gt 0 ] || up=1; say "user 0 unlocked after ${t}s" ;;
+            *nknown*|*rror*) pidof com.sec.android.app.launcher >/dev/null 2>&1 && { up=$t; [ "$up" -gt 0 ] || up=1; say "One UI Home running after ${t}s"; } ;;
         esac
     fi
     [ $up -gt 0 ] && [ $t -ge $((up + 20)) ] && break

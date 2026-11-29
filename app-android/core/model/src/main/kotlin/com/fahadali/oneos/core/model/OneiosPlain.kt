@@ -225,6 +225,10 @@ object OneiosPlain {
             )
 
             // A session that is open, or did not end.
+            "returning to one ui is still finishing" in p || "still open (returning)" in p -> m(
+                "Finishing return to One UI", "One UI is back; the return check finishes in a few seconds.",
+                OneiosFix.CHECK_AGAIN, OneiosPart.SWITCH, Level.INFO,
+            )
             "ios session is running" in p || "ios session is already running" in p || "session of this boot is still open" in p -> m(
                 "An iOS session is still open", "Go back to One UI first. If Back to One UI does nothing, restart your phone.",
                 OneiosFix.BACK_TO_ONE_UI, OneiosPart.SWITCH,

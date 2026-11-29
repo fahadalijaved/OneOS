@@ -231,8 +231,22 @@ class OneiosFlowTest {
         val st = status("stage present", runtime, image, "session open running", "outcome none",
             "ready 0 an iOS session of this boot is still open (running): restart the phone first")
         val v = flow(st)
+        assertFalse(st.sessionReturning)
         assertEquals(OneiosFlow.Next.BACK_TO_ONE_UI, v.next)
         assertEquals(OneiosFix.BACK_TO_ONE_UI, v.problem!!.fix)
+        assertFalse(v.ready)
+    }
+
+    @Test
+    fun aFinishingReturnAsksToCheckAgainNotBackToOneUi() {
+        val st = status("stage present", runtime, image, "session open returning", "outcome none",
+            "ready 0 returning to One UI is still finishing: wait a moment and check again")
+        val v = flow(st)
+        assertTrue(st.sessionOpen)
+        assertTrue(st.sessionReturning)
+        assertEquals(OneiosFlow.Next.CHECK_AGAIN, v.next)
+        assertEquals("Finishing return to One UI", v.problem!!.title)
+        assertEquals(OneiosFix.CHECK_AGAIN, v.problem.fix)
         assertFalse(v.ready)
     }
 

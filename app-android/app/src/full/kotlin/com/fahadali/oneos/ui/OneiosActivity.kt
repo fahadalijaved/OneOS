@@ -52,6 +52,13 @@ class OneiosActivity : EdgeToEdgeActivity() {
     private var shape: Any? = null
     private var busyRow: dev.oneuiproject.oneui.widget.CardItemView? = null
     private val ticker = android.os.Handler(android.os.Looper.getMainLooper())
+    private val returnRecheck = Runnable {
+        if (isDestroyed || !started) return@Runnable
+        val s = OneiosJob.state
+        if (!s.busy && !OneiosToolJob.state.busy && s.status?.sessionReturning == true) {
+            OneiosJob.refresh(this)
+        }
+    }
     private val tick = object : Runnable {
         override fun run() {
             if (isDestroyed) return
@@ -107,6 +114,7 @@ class OneiosActivity : EdgeToEdgeActivity() {
     override fun onStop() {
         started = false
         ticker.removeCallbacks(tick)
+        ticker.removeCallbacks(returnRecheck)
         unsubscribe?.invoke()
         unsubscribe = null
         super.onStop()
@@ -159,6 +167,10 @@ class OneiosActivity : EdgeToEdgeActivity() {
             for (step in steps.steps) rows[step.id]?.let { bindStep(it, step) }
         }
         bindPrimary(s, t, steps)
+        ticker.removeCallbacks(returnRecheck)
+        if (started && !s.busy && !t.busy && st?.sessionReturning == true) {
+            ticker.postDelayed(returnRecheck, 3000)
+        }
         // Updates by themselves (OneiosAuto): after this frame, only while the page is in front (Android lets only a
         // visible app start the foreground service a download or a tool flow needs).
         if (started) window.decorView.post { if (started && !isDestroyed) OneiosAuto.tick(this) }
@@ -167,6 +179,7 @@ class OneiosActivity : EdgeToEdgeActivity() {
     private fun subtitle(s: OneiosJob.State, steps: OneiosSteps.View): String = steps.running?.let { r ->
         r.progress?.percent?.let { getString(R.string.oneios_page_sub_running, title(r.id, s.status?.image?.version), it) } ?: title(r.id, s.status?.image?.version)
     } ?: when {
+        s.status?.sessionReturning == true -> getString(R.string.oneios_page_sub_returning)
         s.status?.sessionOpen == true -> getString(R.string.oneios_page_sub_open)
         s.flow.ready -> getString(R.string.oneios_page_sub_ready)
         steps.todo == 1 -> getString(R.string.oneios_page_sub_todo_one)

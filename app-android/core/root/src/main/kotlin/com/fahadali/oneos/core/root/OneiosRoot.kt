@@ -334,6 +334,13 @@ data class OneiosStatus(
      */
     val checking: Boolean = false,
 ) {
+    /**
+     * One UI is already back and `oneios_return.sh` is only finishing Gate C's post-unlock stability check
+     * (`control/state` is `returning`): not a live iOS session, so the UI waits/rechecks instead of showing
+     * "An iOS session is open" / "Back to One UI".
+     */
+    val sessionReturning: Boolean get() = sessionOpen && sessionState == "returning"
+
     data class Runtime(val version: String, val sessionAbi: String, val xnuhost: String, val imageFormats: String, val placeholder: Boolean = false)
 
     data class Image(val format: String, val version: String, val build: String, val bytes: Long?)

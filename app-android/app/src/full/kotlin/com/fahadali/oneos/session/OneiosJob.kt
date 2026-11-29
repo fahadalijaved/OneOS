@@ -437,7 +437,7 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
      */
     fun refreshIfStale(ctx: Context, maxAgeMs: Long = 30_000) {
         val s = state
-        if (s.status != null && !s.failed && statusAt != 0L && SystemClock.elapsedRealtime() - statusAt < maxAgeMs) return
+        if (s.status != null && !s.failed && !s.status.sessionOpen && statusAt != 0L && SystemClock.elapsedRealtime() - statusAt < maxAgeMs) return
         refresh(ctx)
     }
 

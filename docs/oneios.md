@@ -663,7 +663,10 @@ iOS 27's page. Once root has started the switch, One UI's framework stops and th
 ### 6. Back in One UI (return)
 
 After a return iOS 27's page shows under **Last session** how the session came back, and *Session logs* the logs
-with their summary (below). While a session is still open (one that never stopped One UI, or is stuck) the page's
+with their summary (below). While `oneios_return.sh` is finishing Gate C's post-unlock stability check in One UI
+(`control/state` is `returning`), the page shows *Finishing return to One UI…* with **Check again** and automatically
+re-checks every 3 seconds until `returned` is written (instead of showing "An iOS session is open" / **Back to One UI**).
+While a session is still open (`starting` or `running`: one that never stopped One UI, or is stuck) the page's
 button is **Back to One UI**.
 
 From 0.4.80 the switch first stages this build's two session scripts and the boot screen's three files again, so

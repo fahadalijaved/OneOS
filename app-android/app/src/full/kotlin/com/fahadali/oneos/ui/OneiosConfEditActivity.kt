@@ -118,13 +118,16 @@ class OneiosConfEditActivity : EdgeToEdgeActivity() {
     private fun render() {
         if (isDestroyed) return
         val c = OneiosConfJob.state
-        val session = OneiosJob.state.status?.sessionOpen == true
+        val status = OneiosJob.state.status
+        val session = status?.sessionOpen == true
+        val returning = status?.sessionReturning == true
         val column = findViewById<LinearLayout>(R.id.oneios_column)
         column.removeAllViews()
         val card = PrebootCards.section(column, gap = false)
         when {
             c.loading && base == null -> PrebootCards.row(card, getString(R.string.oneios_switches_loading))
             c.writing -> PrebootCards.row(card, getString(R.string.oneios_switches_saving))
+            returning -> PrebootCards.row(card, getString(R.string.oneios_page_sub_returning), getString(R.string.oneios_switches_session_returning))
             session -> PrebootCards.row(card, getString(R.string.oneios_page_sub_open), getString(R.string.oneios_switches_session))
         }
         // The tool's errors at their lines (a refused Save or a Check), else the file's own as conf show read them.

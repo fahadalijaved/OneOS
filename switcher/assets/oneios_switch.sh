@@ -1719,7 +1719,8 @@ left=$(awk -v s="$STAGE" -v o="$ANDROID_STAGE" '$5 == s || index($5, s "/") == 1
 [ -z "$left" ] || refuse "mounted under a stage ($left): a session is running or never returned; restart the phone first"
 if [ "$(cat "$CTL/boot" 2>/dev/null)" = "$(boot_id)" ]; then
     case "$(cat "$CTL/state" 2>/dev/null)" in
-        starting|running|returning) refuse "an iOS session of this boot is still open ($(cat "$CTL/state")): restart the phone first" ;;
+        returning) refuse "returning to One UI is still finishing: wait a moment and check again" ;;
+        starting|running) refuse "an iOS session of this boot is still open ($(cat "$CTL/state")): restart the phone first" ;;
     esac
 fi
 op=$(cat "$CTL/xnuhost.pid" 2>/dev/null)
@@ -1999,6 +2000,8 @@ fi
 # watcher and the return go by.
 echo "$XP" > "$CTL/xnuhost.pid"
 echo "$XNS" > "$CTL/mntns"
+# Never overwrite returning/returned if a return began while xnuhost was starting.
+return_asked && end_for_return "the session entered running"
 echo running > "$CTL/state"
 echo "xnuhost: pid $XP in mount namespace $XNS, log $SESSION/xnuhost.log"
 
