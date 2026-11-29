@@ -21,7 +21,7 @@ import java.io.FileOutputStream;
  *
  * Only on a phone that has the node. Writes only when the value changes. Never throws.
  */
-public final class OneOSPrivacyPanel {
+public final class OneOSPrivacyPanel implements Runnable {
     private static final String TAG = "OneOSPrivacyPanel";
     private static final String NODE = "/sys/class/lcd/panel/screen_mode";
     private static final java.util.HashSet<Integer> APPS = new java.util.HashSet<>();
@@ -30,8 +30,31 @@ public final class OneOSPrivacyPanel {
     private static boolean sEnabled;
     private static boolean sGlobal;
     private static boolean sDeep;
+    private static int sLayer = -1;
 
-    private OneOSPrivacyPanel() {
+    /** The value run() publishes as Settings.Global oneos_privacy_layer. */
+    private final int mLayer;
+
+    private OneOSPrivacyPanel(int layer) {
+        mLayer = layer;
+    }
+
+    /**
+     * A chosen app or page is on the screen (not whole-screen mode): Settings.Global "oneos_privacy_layer",
+     * which HyperOS's gaze alert starts from (OneOSShieldInfo, in framework.jar). Written off the caller's
+     * thread: the callers hold window manager locks.
+     */
+    @Override
+    public void run() {
+        try {
+            Class<?> at = Class.forName("android.app.ActivityThread");
+            Object thread = at.getMethod("currentActivityThread").invoke(null);
+            android.content.Context ctx = (android.content.Context) at.getMethod("getSystemContext").invoke(thread);
+            android.provider.Settings.Global.putInt(ctx.getContentResolver(), "oneos_privacy_layer", mLayer);
+            Log.i(TAG, "oneos_privacy_layer " + mLayer);
+        } catch (Throwable t) {
+            Log.w(TAG, "oneos_privacy_layer " + mLayer + " not written: " + t);
+        }
     }
 
     /**
@@ -77,6 +100,11 @@ public final class OneOSPrivacyPanel {
     }
 
     private static void apply() {
+        int layer = sEnabled && !sGlobal && !APPS.isEmpty() ? 1 : 0;
+        if (layer != sLayer) {
+            sLayer = layer;
+            new Thread(new OneOSPrivacyPanel(layer), "OneOSPrivacyLayer").start();
+        }
         boolean on = sEnabled && (sGlobal || !APPS.isEmpty());
         String value = on ? (sDeep ? "1 1" : "1 0") : "0 0";
         if (value.equals(sLast)) {

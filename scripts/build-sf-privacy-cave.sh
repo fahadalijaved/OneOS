@@ -32,6 +32,7 @@ EOF
     --defsym=qtiSetPrivacyRegions=0x62b8b0 \
     --defsym=__system_property_get=0xcd28b0 \
     --defsym=__android_log_print=0xcbf1a0 \
+    --defsym=open=0xcd38e8 --defsym=read=0xcd3e58 --defsym=close=0xcbf2c0 \
     -o "$tmp/cave.elf" "$tmp/cave.o"
 # Nothing but the one section: no data, no GOT, no relocation left for a loader.
 extra=$("$bin/llvm-readelf" -S "$tmp/cave.elf" | awk '$2 ~ /^\.(data|bss|got|rela|rel|init_array|tbss|tdata)/ { print $2 }')

@@ -90,26 +90,32 @@ Inside Xiaomi's SurfaceFlinger:
   `DisplayPrivacyImpl.onActivityVisibleChange`), as One UI's PrivacyDisplayController does for its own chosen
   apps (full for a full-screen app, regions only in multi-window). Checked live: Gallery `1 0`, home `0 0`.
 
-## Partial regions (notifications, multi-window): built, staged, NOT yet checked from the side
+## Partial regions (notifications, chosen apps' windows)
 
 `switcher/patches/hyperos_sf_privacy_regions.py` (cave source `hyperos_sf_privacy_regions.c`, built by
-`scripts/build-sf-privacy-cave.sh` into `hyperos_sf_privacy_regions.hex`). Input: the library
-`hyperos_sf_group.py` wrote (sha256 39b2c755...); output with the committed hex: see the tool's last line.
+`scripts/build-sf-privacy-cave.sh` into `hyperos_sf_privacy_regions.hex`; `scripts/make-overlays.sh` runs it
+after `hyperos_sf_group.py` for this one library build). Input: the library `hyperos_sf_group.py` wrote
+(sha256 39b2c755...); output with the committed hex: see the tool's last line
+(the set's `libsurfaceflinger_patched.so`: `packages/hyper-hk.guards.txt` and the set's file list need that
+hash at the next release).
 
 Where Xiaomi's SurfaceFlinger keeps the state (OS4.0.5.0.XFRMIXM Global, read from the library):
 
-- `LayerFECompositionState +0x5bc` `privacyShieldType`: 1 MASK_POSITIVE (whole layer, `setPrivacyDisplay(1)`),
-  2 MASK_NEGATIVE (`setPrivacyDisplay(2)`), 3 MASK_UNIT, 4 OVERLAY_LOCAL, 5 OVERLAY_GLOBAL (also 11..13, 0x65, 0x66).
+- `LayerFECompositionState +0x5bc` `privacyShieldType`: 1 MASK_POSITIVE (whole layer, `setPrivacyDisplay(1)`
+  on a task leash), 2 MASK_NEGATIVE (`setPrivacyDisplay(2)`), 3 MASK_UNIT, 4 OVERLAY_LOCAL, 5 OVERLAY_GLOBAL;
+  0x65 / 0x66 are what `LayerSnapshotBuilder::updateSnapshot` (0x4204ac..0x4206f0) gives a layer with no
+  type of its own under a parent of type 1 / 2 (the windows of a chosen app: the leash itself has no buffer
+  and never reaches the composer); 11 seen live on one layer, not private content.
 - `+0x608/+0x610`: vector of shield units, 0x48 bytes each: `int type` (1 = shield) `+0`, `alpha +4`,
   `privacyAlpha +8`, `clipBounds +0xc`, `drawCornerRadius +0x1c`, `drawBounds +0x20` (floats, layer space),
   outline clips vector `+0x30` (20-byte entries).
 - `+0x40` geomLayerTransform, `+0x124` geomLayerBounds, `+0x5c8` corner radii.
-- `OutputLayerCompositionState +0x27c` displayFrame, `+0x440` the HWC2::Layer; Output state `+0x80` the
-  display transform (`calculateOutputDisplayFrame`, 0x621098).
+- `OutputLayerCompositionState +0x27c` displayFrame, `+0x440` the HWC2::Layer; Output state `+0x18` the
+  layer stack content Rect, `+0x80` the display transform (`calculateOutputDisplayFrame`, 0x621098).
 - Java side: `View.setRegionPrivacy` goes to HWUI only (`RenderNode.nSetPrivacyShield`); a notification
   row is shielded only if its package is a chosen privacy app (`miui.region.privacy`, set when it is posted
-  by `NotificationManagerServiceImpl.handleRegionPrivacy`). The type sent with `updatePrivacyType` (0 on
-  this phone) is write-only in Java; whether units still reach SurfaceFlinger with type 0 is the open check.
+  by `NotificationManagerServiceImpl.handleRegionPrivacy`). The type sent with `updatePrivacyType` is
+  write-only in Java, and with type 0 the units and the leash types still reach SurfaceFlinger (seen live).
 
 What Samsung's composer expects (composer service, libsdmclient, libsdmcore of S948U1UEU6ZZKN):
 
@@ -123,22 +129,59 @@ What Samsung's composer expects (composer service, libsdmclient, libsdmcore of S
   `PrivacyRegionManager::AreaModeCollapsing` joins all rects of one index, over all layers, into their
   bounding box with the smallest radius. One UI gives each "privacy origin" a slot (`assignPrivacyIndex`).
 - Radius: corner radius in pixels (One UI: the region's or the layer's corner radius).
+- Edges: `AreaModeBounds` adds the offsets of `/vendor/etc/display/privacy_regions_offsets.xml`
+  (-1 -1 +2 +2) and needs its DimmingWidth (12) free around the area: a rect nearer than 14 px to an edge
+  of the panel is removed whole ("PrivacyRegions outside of panel bounds", "Remove region"; seen live with
+  a notification sliding in from the top). The cave keeps 16 px.
+
+More that the composer does (found live, 2026-11-29 afternoon):
+
+- GPU-composed layers: regions on a layer of composition type CLIENT are dropped. A floating chosen-app
+  window (round corners) is CLIENT, so its own regions did nothing.
+- Whole-screen mode and regions together: with a region set the panel is private inside the areas only,
+  also while `screen_mode` is `1 x`. A full-screen chosen app with whole-screen mode on and an index 2
+  region kept readable edges (owner).
 
 The patch: `OutputLayer::writeStateToHWC`'s call of `writeCompositionTypeToHWC` (0x623c40) goes to a cave at
 0xcd5000 (zero bytes after `.plt`; the R+E segment is made to cover it), which makes that call and then, for
-a layer of type 1 or 3 and only where `vendor.display.enable_privacy_layers` is 2 (the guest sees the
-vendor's value), calls `QtiOutputExtension::qtiSetPrivacyRegions` with one region: type 3, the bounding box
-of its shield units (layer transform, display transform, cut to the display frame), smallest radius,
-index 1; type 1, the display frame, radius 0, index 2. Nothing is sent for other layers, so regions stop
-by themselves.
+the layer being written, looks at ALL the output's layers (`Output::getOutputLayerCount` /
+`getOutputLayerOrderedByZByIndex`, as `PrivacyShieldOverrider::apply` does):
 
-State on 2026-11-29: a logging build (`-DOPD_LOG`, tag `OneOSPD`, sha256 721cc42b...) is staged on the
-S26 Ultra (originals in `$STAGE/attic/pd-1795928322-sfregions`); the session starts and SurfaceFlinger
-runs with it. Not yet seen: a shielded notification (no chosen-app notification was posted), so no region
-was sent and nothing was checked from the side. Left: that check, the split-window check (do an app's
-layers inherit type 1 from the task leash?), restaging the non-logging build, and the wiring into
-`scripts/make-overlays.sh` (dump `/system/system_ext/lib64/libsurfaceflinger.so`, `hyperos_sf_group.py`,
-then this tool) with the set's new hash in `packages/hyper-hk.guards.txt`.
+- nothing unless one of them is private (type 3, or 1 / 0x65 with a buffer: the leash itself, shadow and
+  dim layers have none and are larger than the window), `vendor.display.enable_privacy_layers` is 2 (the
+  guest sees the vendor's value) and `/sys/class/lcd/panel/screen_mode` does not start with `1` (whole-screen
+  mode, from `OneOSPrivacyPanel`: HyperOS's global privacy or a full-screen chosen app);
+- index 1: the bounding box of the shield units of the type 3 layers (layer transform, display transform),
+  smallest unit radius;
+- index 2: the bounding box of the private windows' display frames, radius = the window's corner radius
+  (`LayerFECompositionState +0x5d0`, four corners, smallest, times the layer's and display's scale; the
+  leash's if the window's layers carry none);
+- both cut to this layer's display frame less 16 px at the panel's edges, and sent with
+  `QtiOutputExtension::qtiSetPrivacyRegions` on this layer. So a hardware-composed layer under a
+  GPU-composed private window (the launcher, the wallpaper) delivers the window's area. Nothing is sent
+  otherwise, so regions stop by themselves.
+
+Limits: one area for all notifications (the gap between two shielded cards is private too) and one for
+all private windows (two chosen apps in a split: their bounding box); nothing within 16 px of the panel's
+edges; no region in a frame where every layer under the area is GPU-composed; units of a rotated or scaled
+layer use their bounding box. The cave reads the sysfs node once per layer write while private content is
+on the screen (SurfaceFlinger of the guest: `u:r:ksu:s0`, permissive).
+
+Checked live on the S26 Ultra, 2026-11-29 (logging builds, `scripts/build-sf-privacy-cave.sh -DOPD_LOG`, tag
+`OneOSPD`; composer lines from `SDM: PrivacyRegionMgr`):
+
+- notification of a chosen app: `[index:1 radius:84.00 rect:48 173 1393 568]`, none removed; from the side
+  the card is dark and the rest readable (owner, first design: regions on the layer itself);
+- Gallery in a floating window: cave `index=2 rect=[363,879,863,1887] radius=63 (window 63 leash 63)` on
+  every layer under it, composer `[index:2 radius:64.00 rect:362 878 865 1889]`;
+- Gallery full-screen: `screen_mode 1 0` from `OneOSPrivacyPanel`, the cave sends nothing, no composer region.
+
+Open: the owner's look from the side at the last two; a split window. With the type sent to
+SurfaceFlinger at 0, Xiaomi's SurfaceFlinger never calls its PrivacyShieldInfo listeners, so HyperOS's
+privacy brightness parameter stays off (the gaze alert is fed from system_server instead, other patch).
+
+Test notes: after a return, wait a minute before the next launch (the return's failsafe watches One UI's
+system_server for about half a minute; a launch 10 s after a return ended in a reboot into One UI).
 
 ## Mapping
 

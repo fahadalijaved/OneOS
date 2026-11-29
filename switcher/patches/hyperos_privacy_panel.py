@@ -23,7 +23,10 @@ import sys
 CLS = "com/android/server/wm/DisplayPrivacyImpl.smali"
 D = "Lcom/android/server/wm/DisplayPrivacyImpl;"
 FIELDS = ("mEnableDisplayPrivacy", "mIsGlobalPrivacy", "mIsDeepPrivacy")
-METHODS = ("applyBrightnessParam()V", "switchGlobalPrivacy()V", "onDeepPrivacyChange()V", "onDisplayPrivacyChange()V")
+# lambda$init$0 is the boot-time load of the settings: without it the helper stays "off" until a switch moves,
+# and the chosen apps and pages (appVisible) do nothing after every start of the guest.
+METHODS = ("applyBrightnessParam()V", "switchGlobalPrivacy()V", "onDeepPrivacyChange()V", "onDisplayPrivacyChange()V",
+           "lambda$init$0()V")
 MARK = "# OneOS: HyperOS privacy display -> Samsung screen_mode (hyperos_privacy_panel.py)"
 CALL = ("{ind}" + MARK + "\n"
         + "".join("{ind}iget-boolean v%d, p0, %s->%s:Z\n" % (i, D, f) for i, f in enumerate(FIELDS))

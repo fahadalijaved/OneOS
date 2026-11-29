@@ -107,4 +107,13 @@ for f in libsimba.heifdec.media.samsung.so libimagecodec.media.quram.so OneOSSam
 if [ -f "$C/scamera_sdk_util.jar" ]; then sh "$HERE/scamera_util/build.sh" "$PWD/scamera_util_work" "$OUT" "$C/scamera_sdk_util.jar"; fi
 grep -q 'Lcom/oneos/camera/SamsungParams;' "$OUT/scamera_sdk_util.jar" || { echo "$OUT/scamera_sdk_util.jar has no SamsungParams (One UI's own jar)" >&2; exit 1; }
 { grep -vxFf guest_libs.txt $C/all_needed.txt | grep -v -E '^(libsimba.heifdec.media.samsung.so|libimagecodec.media.quram.so)$' | sed 's/$/ system/'; echo "libsimba.heifdec.media.samsung.so apex"; echo "libimagecodec.media.quram.so apex"; } > "$OUT/libs.txt"
+# One UI's libdng_sdk.so under a private name for libsimba (private_dng.py; see build.sh), when the cache
+# holds both libraries (libs/libsimba.media.samsung.so and libdng_sdk.so of the same One UI).
+if grep -qx libdng_sdk.so guest_libs.txt && [ -f "$C/libs/libsimba.media.samsung.so" ] && [ -f "$C/libdng_sdk.so" ]; then
+    if python3 -I "$HERE/private_dng.py" "$C/libs/libsimba.media.samsung.so" "$C/libdng_sdk.so" "$OUT"; then
+        grep -v '^libsimba\.media\.samsung\.so ' "$OUT/libs.txt" > "$OUT/libs.txt.new"
+        { cat "$OUT/libs.txt.new"; echo "libsimba.media.samsung.so apex"; echo "libdng_sam.so apex"; } > "$OUT/libs.txt"
+        rm -f "$OUT/libs.txt.new"
+    fi
+fi
 echo "built $OUT ($(wc -l < "$OUT/libs.txt") libraries; Nothing's had $(wc -l < $R/out/samcam_build/libs.txt))"

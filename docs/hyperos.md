@@ -550,9 +550,29 @@ Found on the owner's S26 Ultra (SM-S948U1, One UI 9.5) with HyperOS 4 Global; st
 - **Privacy Display**: see [hyperos-privacy-display.md](hyperos-privacy-display.md). Whole-screen privacy
   drives Samsung's panel (`screen_mode`), and Xiaomi's pixel mask is off on that panel.
 - **Back swipes from the edges were hard to hit**: the launcher's strips (`GestureStubLeft/Right`) are 20 dp
-  (73 px of 1440) and Samsung's panel reports an edge swipe's first position 66 to 85 px in. Their touchable
-  region is 30 dp now (`hyperos_gesture_edge.py`, `OneOSGestureEdge.java`, in services.jar).
-- Still open from that session: Samsung Camera stops at start ("get : argument is invalid - 90500"),
-  `VibratorManagerServiceImpl` NPE on Xiaomi's `IVibratorExt` (no such HAL on a Galaxy), HyperOS's gaze alert,
-  and privacy for parts of the screen (apps, notifications), which needs SurfaceFlinger to send Samsung's
-  composer privacy regions.
+  (73 px of 1440) and Samsung's panel reports an edge swipe's first position 66 to 85 px in. The launcher
+  checks that first position against its own width, so wider strips alone did not help (touchable region at
+  30 dp: swipes delivered and ignored; windows laid out 30 dp wide as well: the same). Now
+  (`hyperos_gesture_edge.py`, `OneOSGestureEdge.java`, in services.jar) the strips' touchable region is 30 dp,
+  so a touch that begins between 73 px and 105 px goes to the strip and not to the app, and
+  `SystemGesturesPointerEventListener` sends a Back key for an inward swipe that began in that band. Injected
+  swipes from 85 and 100 px (left) and 1355 and 1340 px (right) go back; inside 73 px the launcher's own
+  gesture, with its arrow, is unchanged.
+- **Samsung Camera closed at every start** ("get : argument is invalid - 90500"): the staged `samcam_bar.tar`
+  carried the One UI 9.0 camera (17.0.00.43), whose version table has no 9.5. With the version made to read
+  9.0 it opened and then closed while saving a photo ("load nativeNode(id: 1000200) fail"): a 9.0 camera on
+  One UI 9.5's libraries. The bundle has to be built from the phone's own camera: rebuilt from the S26
+  Ultra's 17.5.00.69 with the steps of `scripts/samsung-camera/build-cached.sh` (`SAMCAM_BAR=1`); every fix
+  script applied as it is, and the library list changed where the old one did not fit this One UI
+  (`libandroid.unicorefwk`, `libimgproc.unicorefwk`, `libLiteRt`, motion photo and OpenCV in;
+  `libandroid.vexfwk`, `libimgproc.vexfwk`, `libLttAIEngines`, `libsrib_*` out). `fix_oneui_version.py` stays
+  for phones updated past their staged camera.
+- **"Can't get a valid device ID" toast**: `com.miui.cloudservice` (Mi Cloud). Its device id is Xiaomi's OAID,
+  then its cloud id, then the Android id, and none passes its check on a Galaxy (no IMEI from the guest's
+  telephony either: `QtiRadioAidl: getImei Failed`). The check is inside Xiaomi-signed apps; the package can
+  be disabled in the guest (`pm disable-user --user 0 com.miui.cloudservice`).
+- Still open from that session: `VibratorManagerServiceImpl` NPE on Xiaomi's `IVibratorExt` (no such HAL on a
+  Galaxy), and privacy for parts of the screen (notifications, split screen), which needs
+  SurfaceFlinger to send Samsung's composer privacy regions (`docs/handoff-notification-privacy.md`).
+- HyperOS's gaze alert works through a stand-in for Xiaomi's AON sensing and auth HALs (front camera face
+  count): `docs/hyperos-privacy-display.md`, "Gaze alert".

@@ -3094,6 +3094,16 @@ while true; do
                     sleep 2
                 fi
                 echo \"[UI Activator] camera worker: \$(head -n 1 $STAGE/camera_worker.log 2>/dev/null | tr -d '\n' || true); \$(timeout 10 service check media.camera.worker 2>&1 | tr -d '\n')\"
+                # HyperOS's gaze alert (Privacy Display: someone else is looking): Xiaomi's AON sensing
+                # service stand-in (patches/OneOSAon.java, in the same dex; guest_props.sh sets
+                # ro.miui.support.aon.facev2=1 so that com.xiaomi.aon asks for it). It counts faces with the
+                # front camera only while HyperOS's Security app has a listener registered. HyperOS guests
+                # with the class in the dex; ONEOS_GUEST_AON=0: off.
+                if [ $GUEST_MIUI = 1 ] && [ \"${ONEOS_GUEST_AON:-1}\" = 1 ] && [ \"\$(getprop ro.miui.support.aon.facev2)\" = 1 ]; then
+                    ($BB nohup $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/env CLASSPATH=/data/oneos_edm_stub.dex /system/bin/app_process /system/bin OneOSAon \$PID > $STAGE/aon_stub.log 2>&1 </dev/null &)
+                    sleep 2
+                    echo \"[UI Activator] AON stub (HyperOS gaze alert): \$(head -n 1 $STAGE/aon_stub.log 2>/dev/null | tr -d '\n' || true)\"
+                fi
             fi
             # Samsung's speaker tuning (experiment, 0.4.58). One UI's audioserver
             # runs Dolby (DAX3 with Samsung's speaker endpoint tuning), SoundBooster

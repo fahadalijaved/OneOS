@@ -63,3 +63,15 @@ runs on and must not be published.
   and died at every start, "get : argument is invalid - 90500". `fix_oneui_version.py` (in both
   builds; for a built tar `repatch-fixes.sh <tar> <out> fix_oneui_version.py`) makes the lookup take
   the newest entry below an unknown code. The three staged tars must be repatched or rebuilt.
+- One UI 9.5's `libsimba.media.samsung.so` and the guest's `libdng_sdk.so` (2026-11-29, S26 Ultra, HyperOS
+  guest): the camera opened and closed at every photo, "load nativeNode(id: 1000200) fail" in the
+  post-processing thread. `SecImageCodecNativeNode` could not dlopen libsimba: "cannot locate symbol
+  _ZN18dng_gain_table_map9GetStreamER8dng_hostR10dng_streambj". One UI's `libdng_sdk.so` has it, the guest's
+  own (same name, so never in the closure) does not; with the 9.0 camera as with the phone's own 17.5.
+  `private_dng.py` (both builds) puts One UI's library in the set as `libdng_sam.so` and a copy of libsimba
+  that needs that name; the guest's library stays for the guest. Its other imports (libjxl, libjpeg, libexpat,
+  libz, libc++) were checked against HyperOS 4 Global's libraries: all there.
+- The S26 Ultra's own One UI 9.5 camera (17.5.00.69) builds with the steps of `build-cached.sh`
+  (`SAMCAM_BAR=1`) as they are: every fix script applied, and the closure changed with One UI
+  (`libandroid.unicorefwk`, `libimgproc.unicorefwk`, `libLiteRt`, motion photo and OpenCV in; `*.vexfwk`,
+  `libLttAIEngines`, `libsrib_*` out). Live preview with every lens in HyperOS 4 Global.

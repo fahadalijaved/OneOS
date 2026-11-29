@@ -1209,6 +1209,23 @@ add)
         done
         echo "guest_props: rust.runtime_version=$RRV rust.runtime_active=1 for the session (HyperOS rust packages through hyos_spawner)"
     fi
+    # HyperOS's gaze alert (Privacy Display, "someone else is looking"): Xiaomi's AON service (com.xiaomi.aon)
+    # picks its sensing backend from ro.miui.support.aon.{facev2,faceaoc,facemtkv3,facecpu}; with facev2=1 (the
+    # backend that carries the gaze alert's events) it asks servicemanager for
+    # vendor.xiaomi.hardware.aon.IAlwaysOn/miaonservicehal, which OneOSAon
+    # (oneos_switch.sh, in OneOSEdmStub.dex) answers from the front camera. Only with the app in the image and
+    # Samsung's privacy panel node (the feature belongs to Privacy Display); ONEOS_GUEST_AON=0 leaves it out.
+    if { [ -d "$ROOTFS/product/app/MiAONServiceX" ] || [ -d "$ROOTFS/system/product/app/MiAONServiceX" ]; } &&
+       [ -e /sys/class/lcd/panel/screen_mode ] && [ "${ONEOS_GUEST_AON:-1}" = 1 ]; then
+        k=ro.miui.support.aon.facev2
+        if grep -qxF "$k" "$HOST"; then
+            echo "guest_props: $k is One UI's ($(getprop "$k")), left alone"
+        else
+            sed -i "/^ro\.miui\.support\.aon\.facev2=/d" "$NEW"
+            echo "$k=1" >> "$NEW"
+            echo "guest_props: $k=1 for the session (HyperOS gaze alert through OneOSAon)"
+        fi
+    fi
     # HyperOS's visual level (11-19 A36 test, Global OS4.0.5.0: no blur or glass anywhere, also with window
     # blur allowed). HyperOS picks blur, Control Center glass and animation effects from its device class,
     # persist.sys.computility(V2).* in the image's product build.prop, which the root-partition filter
