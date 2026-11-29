@@ -609,6 +609,11 @@ for p in /sys/class/lcd/panel /sys/class/lcd/panel1; do
     [ -d "$p" ] || continue
     for n in vrr vrr_lfd; do echo "$p/$n (One UI): $(cat "$p/$n" 2>&1 | tr '\n' ' ' | cut -c1-600)"; done
 done >> "$STAGE/display_modes_host.log"
+# One UI's Privacy Display panel state ("on level"), set back at the return
+# (return_to_oneui.sh): a HyperOS guest writes the same node
+# (patches/hyperos_privacy_panel.py, docs/hyperos-privacy-display.md).
+rm -f "$STAGE/screen_mode.host"
+[ -r /sys/class/lcd/panel/screen_mode ] && head -c 16 /sys/class/lcd/panel/screen_mode > "$STAGE/screen_mode.host" 2>/dev/null
 HLINE=$(grep 'DisplayDeviceInfo{' "$STAGE/display_host.txt" | grep 'type INTERNAL' | grep 'FLAG_ALLOWED_TO_BE_DEFAULT_DISPLAY')
 echo "preflight: display hline done $(date +%T)"
 # Shell globs, not sed: a greedy .* regex over the 6,849-byte DisplayDeviceInfo

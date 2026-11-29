@@ -1189,13 +1189,25 @@ add)
     # here so that remove deletes them again (system_server sets the second
     # one itself as well).
     if [ -f "$ROOTFS/system/system_ext/bin/hyos_spawner" ] || [ -f "$ROOTFS/system_ext/bin/hyos_spawner" ]; then
-        for kv in rust.runtime_version=3.1.0 rust.runtime_active=1; do
+        # The version is the image's own (init.hyos_spawner.rc: "setprop rust.runtime_version X" when zygote
+        # runs). It was 3.1.0 for every image, the Fold (lhasa) build's; HyperOS 4 Global's rc sets 3.9.0, and
+        # with 3.1.0 its launcher (com.miui.home, rust) refused bindApplication (PERMISSION_DENIED), never set
+        # its runtime and aborted "GLOBAL_RUNTIME not set" 189 times in one session: no home screen or Recents
+        # (S26 Ultra, 2026-11-28). 3.1.0 only when the rc gives no version.
+        RRV=
+        for rc in "$ROOTFS/system_ext/etc/init/init.hyos_spawner.rc" "$ROOTFS/system/system_ext/etc/init/init.hyos_spawner.rc"; do
+            [ -f "$rc" ] && [ ! -L "$rc" ] || continue
+            RRV=$(sed -n 's/^[[:space:]]*setprop[[:space:]][[:space:]]*rust\.runtime_version[[:space:]][[:space:]]*\([0-9][0-9.]*\)[[:space:]]*$/\1/p' "$rc" | head -n 1)
+            [ -n "$RRV" ] && break
+        done
+        case "$RRV" in [0-9]*.[0-9]*) ;; *) RRV=3.1.0 ;; esac
+        for kv in rust.runtime_version=$RRV rust.runtime_active=1; do
             k=${kv%%=*}
             grep -qxF "$k" "$HOST" && { echo "guest_props: $k is One UI's ($(getprop "$k")), left alone"; continue; }
             sed -i "/^$(echo "$k" | sed 's/\./\\./g')=/d" "$NEW"
             echo "$kv" >> "$NEW"
         done
-        echo "guest_props: rust.runtime_version=3.1.0 rust.runtime_active=1 for the session (HyperOS rust packages through hyos_spawner)"
+        echo "guest_props: rust.runtime_version=$RRV rust.runtime_active=1 for the session (HyperOS rust packages through hyos_spawner)"
     fi
     # HyperOS's visual level (11-19 A36 test, Global OS4.0.5.0: no blur or glass anywhere, also with window
     # blur allowed). HyperOS picks blur, Control Center glass and animation effects from its device class,

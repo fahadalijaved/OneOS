@@ -122,6 +122,18 @@ fi
 # Hold the panel awake before its framework is removed, not only once Gate A
 # begins. Otherwise autosuspend can blank the retained frame during teardown.
 echo oneos_return > /sys/power/wake_lock 2>/dev/null
+# HyperOS's whole-screen Privacy Display writes Samsung's screen_mode
+# (patches/hyperos_privacy_panel.py). One UI's SurfaceFlinger writes it only on
+# a change of its own state, so the guest's value would stay on One UI: One UI's
+# own value from the switch (oneos_switch.sh, $S/screen_mode.host), else off.
+if [ -w /sys/class/lcd/panel/screen_mode ]; then
+    PD_HOST=$(head -c 16 "$S/screen_mode.host" 2>/dev/null | tr -dc '0-9 ')
+    case "$PD_HOST" in [01]\ [0-9]) ;; *) PD_HOST="0 0" ;; esac
+    if [ "$(cat /sys/class/lcd/panel/screen_mode 2>/dev/null)" != "$PD_HOST" ]; then
+        echo "$PD_HOST" > /sys/class/lcd/panel/screen_mode 2>/dev/null &&
+            echo "Privacy display: screen_mode back to One UI's \"$PD_HOST\""
+    fi
+fi
 if [ -f "$S/boot_status.sh" ]; then
     . "$S/boot_status.sh"
     oneos_boot_begin return

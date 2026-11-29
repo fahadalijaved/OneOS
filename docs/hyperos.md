@@ -530,3 +530,29 @@ Google services. The set adds `miui-framework_patched.jar` (DisplayFeatureManage
 a no-op without Xiaomi's displayfeature service), One UI's camera kits for the
 phone's form (`samcam.tar`, `samcam_a.tar`, `samcam_bar.tar`), the fold cutout
 overlay and the cell broadcast payload. It was tested on the Galaxy A36.
+
+## S26 Ultra, One UI 9.5: launcher, privacy display, back gesture (2026-11-28)
+
+Found on the owner's S26 Ultra (SM-S948U1, One UI 9.5) with HyperOS 4 Global; staged and tested live there.
+
+- **Home screen and Recents never started** (`com.miui.home`, HyperOS's rust launcher: "GLOBAL_RUNTIME not
+  set", 189 aborts in one session). Not a HyperOS problem: on One UI 9.5 phones the guest runs
+  `framework_patched_oneui95.jar`, whose `CameraCompatibilityInfo` parcels a sixth field for One UI 9.5's
+  cameraserver (`cci_oneui95.py`). `CompatibilityInfo` carries that class to every app in
+  `IApplicationThread.bindApplication`; Java apps read it with the same patched class, but the rust runtime
+  (`libhyper_os_aidl`) reads AOSP's five fields, came out one int late, took the services map for null and
+  refused the call (`oneway ... code 5 ... PERMISSION_DENIED`). `cci_oneui95_app_parcel.py` keeps the five-field
+  form inside `CompatibilityInfo` (two generic helpers in `CameraCompatibilityInfo`); the camera calls keep
+  six. It must run after `cci_oneui95.py` wherever the `_oneui95` framework variants are built. After it: the
+  launcher is displayed in 1.8 s, 0 aborts.
+- **rust.runtime_version** is the image's own (`init.hyos_spawner.rc`: 3.9.0 in HyperOS 4 Global), no longer
+  3.1.0 for every image (`guest_props.sh`). Not the cause of the launcher problem; nothing was seen to read it.
+- **Privacy Display**: see [hyperos-privacy-display.md](hyperos-privacy-display.md). Whole-screen privacy
+  drives Samsung's panel (`screen_mode`), and Xiaomi's pixel mask is off on that panel.
+- **Back swipes from the edges were hard to hit**: the launcher's strips (`GestureStubLeft/Right`) are 20 dp
+  (73 px of 1440) and Samsung's panel reports an edge swipe's first position 66 to 85 px in. Their touchable
+  region is 30 dp now (`hyperos_gesture_edge.py`, `OneOSGestureEdge.java`, in services.jar).
+- Still open from that session: Samsung Camera stops at start ("get : argument is invalid - 90500"),
+  `VibratorManagerServiceImpl` NPE on Xiaomi's `IVibratorExt` (no such HAL on a Galaxy), HyperOS's gaze alert,
+  and privacy for parts of the screen (apps, notifications), which needs SurfaceFlinger to send Samsung's
+  composer privacy regions.

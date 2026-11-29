@@ -57,3 +57,9 @@ runs on and must not be published.
   (`MediaRecorder.sem*` are no-ops here); photos first.
 - `ICameraServiceWorker` (Samsung's camera service worker) does not exist in the
   guest; the camera's Compat wrappers are expected to cope.
+- One UI newer than the staged camera (2026-11-28, Galaxy S26 Ultra on One UI 9.5, HyperOS guest,
+  samcam_bar.tar's Camera 17.0.00.43 from One UI 9.0): the camera maps `ro.build.version.oneui`
+  (the phone's, shared) to its OneUiVersion enum by exact match (`e5.m.a`, the table ends at V9_0)
+  and died at every start, "get : argument is invalid - 90500". `fix_oneui_version.py` (in both
+  builds; for a built tar `repatch-fixes.sh <tar> <out> fix_oneui_version.py`) makes the lookup take
+  the newest entry below an unknown code. The three staged tars must be repatched or rebuilt.

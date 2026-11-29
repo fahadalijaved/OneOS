@@ -457,6 +457,12 @@ fi
 # Z Fold's cover becomes display 0 when it folds: no app could use it
 # (patches/qti_builtin_display_public.py; nothing in images without them).
 KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/qti_builtin_display_public.py" "$WORK/services")"
+# HyperOS: the launcher's back-gesture edge strips (GestureStubLeft/Right, 20 dp) widened to 30 dp: a Galaxy's
+# panel reports an edge swipe's first position 66 to 85 px in, outside the 73 px strip, so back swipes missed
+# (S26 Ultra, 2026-11-28; patches/hyperos_gesture_edge.py, OneOSGestureEdge.java).
+if in_image /system/system_ext/framework/miui-services.jar; then
+    KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/hyperos_gesture_edge.py" "$WORK/services" "$ROOT/switcher/patches/OneOSGestureEdge.smali")" || exit 1
+fi
 # One UI images (set oneui95 r3): Privacy Display binder calls safe without a controller (CoreRune flags off).
 if "$DEBUGFS" -R "cat /system/build.prop" "$IMG" 2>/dev/null | grep -q '^ro.build.version.oneui='; then
     KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/oneui_privacy_display_null_safe.py" "$WORK/services")" || exit 1
@@ -666,6 +672,13 @@ if in_image $MIUI_JAR; then
     # IMiCharge service on a Galaxy, so HyperOS showed no fast or super charging.
     NEW=$(python3 -I "$ROOT/switcher/patches/miui_quick_charge.py" "$WORK/miui" "$ROOT/switcher/patches/OneOSMiCharge.smali")
     DIRS=$(printf '%s\n' $DIRS $NEW | sort -u)
+    # HyperOS's whole-screen Privacy Display on Samsung's privacy panel (patches/hyperos_privacy_panel.py,
+    # docs/hyperos-privacy-display.md): Xiaomi's displayfeature HAL is not on a Galaxy, so the panel never
+    # changed; DisplayPrivacyImpl's state now goes to /sys/class/lcd/panel/screen_mode as One UI's does.
+    if grep -rqs "DisplayPrivacyImpl" "$WORK/miui"/smali*/com/android/server/wm/ 2>/dev/null; then
+        NEW=$(python3 -I "$ROOT/switcher/patches/hyperos_privacy_panel.py" "$WORK/miui" "$ROOT/switcher/patches/OneOSPrivacyPanel.smali")
+        DIRS=$(printf '%s\n' $DIRS $NEW | sort -u)
+    fi
     java -jar "$APKTOOL" b -q -o "$WORK/miui-rebuilt.jar" "$WORK/miui"
     cp "$WORK/miui-services.jar" "$OUT/miui-services_patched.jar"
     for d in $DIRS; do

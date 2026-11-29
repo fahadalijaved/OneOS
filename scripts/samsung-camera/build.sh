@@ -105,6 +105,8 @@ python3 -I "$HERE/fix_recorder_progress.py" proj_SamsungCamera >/dev/null
 # flagship cameras since 0.4.59 and never added here, so every camera built since (the A-series samcam_a) lost it.
 python3 -I "$HERE/fix_video_rotation.py" proj_SamsungCamera >/dev/null
 python3 -I "$HERE/fix_secmedia_insert.py" proj_SamsungCamera >/dev/null
+# A phone updated past the camera's own One UI (One UI 9.5, 90500, with the 9.0 camera: it died at every start).
+python3 -I "$HERE/fix_oneui_version.py" proj_SamsungCamera >/dev/null
 python3 -I "$HERE/fix_bar_width.py" proj_SamsungCamera
 java -jar "$APKTOOL" b -q -o SamsungCamera-rw.apk proj_SamsungCamera
 java -jar "$APKTOOL" b -q -o semextendedformat-rw.jar proj_semextendedformat
