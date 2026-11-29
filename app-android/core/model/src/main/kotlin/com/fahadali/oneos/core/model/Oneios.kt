@@ -60,11 +60,18 @@ object OneiosSystem {
      * (base) on its three profiles only (SM-S942 m1q SM8850, the docomo SC-51G, the Exynos SM-S942 m1s s5e9965; OneiOS
      * galaxy-s26 / galaxy-s26-exynos host rows, burugou05-wq/OneOS d8d58e64), which makes iOS 27; and the Galaxy A56
      * (SM-A566, a56x, s5e8855; OneiOS issue 73), which makes and starts iOS 16.5 (20F66), not iOS 27
-     * ([OneiosImageChoice.of]). A phone no profile matches (an SM-S941, an SCG36) is not offered. The S26 and A56 paths
-     * have not run on those phones through this app here (untested on hardware).
+     * ([OneiosImageChoice.of]). Since OneiOS issue 100 also the Galaxy S25 Ultra (SM-S938, pa3q), S25+ (SM-S936, pa2q),
+     * S25 (SM-S931, pa1q; all SM8750) and S26 Ultra (SM-S948, m3q, SM8850), which have OneiOS host rows
+     * (galaxy-s25-ultra, galaxy-s25-plus, galaxy-s25, galaxy-s26-ultra) and make iOS 27. A phone no profile matches
+     * (an SM-S941, an SCG36) is not offered. Only the S24 Ultra path has run through this app here; every other phone
+     * is untested on hardware through it and warned by [gate].
      */
     val PROFILE_IDS: Set<String> = setOf(
         Profiles.ID_S_ULTRA_8650,
+        Profiles.ID_S_ULTRA_8750,
+        Profiles.ID_S_PLUS_8750,
+        Profiles.ID_S_8750,
+        Profiles.ID_S_ULTRA_8850,
         Profiles.ID_S_8850,
         Profiles.ID_S_8850_JP,
         Profiles.ID_S_9965,
@@ -103,6 +110,16 @@ object OneiosSystem {
         Profiles.ID_S_ULTRA_8850 to "On the Galaxy S26 Ultra iOS ran only in another fork's root-only test, never through " +
             "this switch; its watchdog hand-off and the return to One UI in place are not verified there. A return that " +
             "fails restarts the phone into One UI.",
+        Profiles.ID_S_ULTRA_8750 to "On the Galaxy S25 Ultra this app makes and starts iOS 27 (24A446) with OneiOS's " +
+            "galaxy-s25-ultra host row; another fork reports sessions and a return in place on an SM-S938B, but this " +
+            "switch, its watchdog hand-off and the return to One UI in place are not verified on a Galaxy S25 Ultra here. " +
+            "A return that fails restarts the phone into One UI.",
+        Profiles.ID_S_PLUS_8750 to "On the Galaxy S25+ this app makes and starts iOS 27 (24A446) with OneiOS's " +
+            "galaxy-s25-plus host row (1440x3120@120 fallback); this switch, its watchdog hand-off and the return to " +
+            "One UI in place are not verified on a Galaxy S25+ here. A return that fails restarts the phone into One UI.",
+        Profiles.ID_S_8750 to "On the Galaxy S25 this app makes and starts iOS 27 (24A446) with OneiOS's galaxy-s25 " +
+            "host row (1080x2340@120 fallback); this switch, its watchdog hand-off and the return to One UI in place are " +
+            "not verified on a Galaxy S25 here. A return that fails restarts the phone into One UI.",
         Profiles.ID_S_8850 to S26_BASE_NOTE,
         Profiles.ID_S_8850_JP to S26_BASE_NOTE,
         Profiles.ID_S_9965 to S26_BASE_NOTE,
