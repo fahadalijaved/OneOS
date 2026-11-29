@@ -134,7 +134,7 @@ Both are a zstd-compressed tar with a manifest at the top: `runtime.json` or `ma
 
 `OneiosSystem.testedOn` (`core/model/.../Oneios.kt`, `TESTED_PROFILE_IDS`) is true for one profile, `s-ultra-8650`
 (SM-S928, e3q, SM8650), and `oneios_switch.sh` checks the same three properties itself before anything else
-(`OneiosSystem.offeredOn` is true for it and for the Galaxy A56: below). That is every S24
+(`OneiosSystem.offeredOn` is true for it, for the Galaxy S25 Ultra, S25+, S25, S26 Ultra and S26, and for the Galaxy A56: below). That is every S24
 Ultra model number, with the same card, gate and switch as the owner's SM-S928B: the US SM-S928U and U1, the
 Canadian SM-S928W (its stock firmware carries the US bootloader `S928USQU...` and vendor model `SM-S928U`, which the
 custom-ROM rule takes since 0.4.89), the Korean SM-S928N and the Chinese SM-S9280 (host-tested: `OneiosTest`,
@@ -157,6 +157,19 @@ it ("hardware diagnostics only", in the app and in the root script); this fork k
 (`OneiosTest.theS26UltraIsWarnedWithWhatIsKnownNotRefused`, `OneiosScriptTest.theSwitchTakesEveryS24UltraModelAsTheTestedPhone`).
 What was taken from that fork and what was not, with the reasons: OneiOS `docs/s26.md` and `docs/forks.md`. Nothing
 here was run on an S26 Ultra.
+
+**Offered since OneiOS issue 100** (2026-11-29; "No ios page on newest oneos version (0.5.101)" on a Galaxy S25+):
+the S26 Ultra (`s-ultra-8850`) and the Galaxy S25 Ultra (`s-ultra-8750`, SM-S938, pa3q), S25+ (`s-plus-8750`,
+SM-S936, pa2q) and S25 (`s-8750`, SM-S931, pa1q; all SM8750) had profiles and OneiOS host rows (`galaxy-s26-ultra`,
+`galaxy-s25-ultra`, `galaxy-s25-plus`, `galaxy-s25`) but were missing from `OneiosSystem.PROFILE_IDS`, so
+`offeredOn` hid the card in Choose a system and the iOS page on them. They are in it now, and not in
+`TESTED_PROFILE_IDS`: `OneiosSystem.gate` warns each with its note (`NOT_THIS_PHONE_NOTES`: the S25+'s names
+its `1440x3120@120` fallback, the S25's `1080x2340@120`) until the not-this-phone tick, Make iOS image makes iOS 27,
+and `oneios_switch.sh` prints three `WARNING: Galaxy S25 family (SM8750): ...` lines naming the host row for exactly
+those model, codename and chip triples. No Android takeover on the S25s. The Galaxy S25 Edge (SM-S937, psq) has no
+host row and stays unoffered. Host-tested only (`OneiosTest.theGalaxyS25FamilyIsOfferedAndWarnedWithItsNote`,
+`OneiosTest.theS26UltraIsWarnedWithWhatIsKnownNotRefused`,
+`OneiosScriptTest.theSwitchTakesEveryS24UltraModelAsTheTestedPhone`); nothing of it was run on those phones here.
 
 **The Galaxy S26 (base)** (2026-11-29, from `burugou05-wq/OneOS` `d8d58e64`; OneiOS `galaxy-s26` and
 `galaxy-s26-exynos` host rows) is offered on its three profiles only: `s-8850` (SM-S942, m1q, SM8850), `s-8850-jp`
@@ -253,8 +266,8 @@ Android guests' tables, pins or tests know it.
 ### iOS 27.2.1 (24B156): a second build to choose (new, not booted yet)
 
 **Make iOS image offers two iOS 27 builds** (the owner, 2026-11-25) on every phone it offers iOS 27 on (the S24 Ultra
-and every other profile but the Galaxy A56, which stays iOS 16.5 only; `OneiosSystem.PROFILE_IDS` itself is
-unchanged: today the S24 Ultra and the A56): **"iOS 27.0.1 (24A446), tested"**, first and recommended, and **"iOS
+and every other profile but the Galaxy A56, which stays iOS 16.5 only; `OneiosSystem.PROFILE_IDS`: the S24 Ultra, the
+S25 Ultra, S25+, S25, S26 Ultra, the S26's three profiles and the A56): **"iOS 27.0.1 (24A446), tested"**, first and recommended, and **"iOS
 27.2.1 (24B156), new: not booted yet"**, the build Apple signs now. `OneiosImageChoice.choicesOf(profile)`
 (`core/model/.../OneiosTool.kt`) lists them; `IOS_27_2` is the runtime's `lib/profiles/ios-27.2.1-iPhone18-2.toml`
 (OneiOS's `profiles/ios-27.2.1-iPhone18,2.toml`, on OneiOS branch `ios272/base` until it merges), 11,718,249,424
@@ -633,7 +646,7 @@ tiles, before One UI closes (OneiOS's `oneos/interface.md` section 6, "Getting b
 Two boxes, both every time: "I have read how to get back to One UI: Volume Up + Volume Down, both for 3 seconds"
 and the experimental tick. **Switch to iOS 27** is on only with both. On a phone that is not
 the Galaxy S24 Ultra (the A56 included: `OneiosJob.tested`) a third box, the not-this-phone tick, with the phone's
-note when it has one (`OneiosJob.notThisPhoneNote`: the S26 Ultra's, the A56's); **Switch** needs it too. The
+note when it has one (`OneiosJob.notThisPhoneNote`: the S25s', the S26s', the A56's); **Switch** needs it too. The
 experimental tick is what root's `switch` gets (`switch <versionCode> 1`), as before; the other box only gates the button.
 
 On the Galaxy S24 Ultra and the Galaxy S26 Ultra (`OneiosSystem.TAKEOVER_PROFILE_IDS`) one more box, unticked every time and

@@ -1656,6 +1656,12 @@ elif [ "$S24U" = 1 ]; then
             echo "WARNING: (1080x2340@120 fallback); this switch, the watchdog hand-off and the return to One UI"
             echo "WARNING: in place are not verified on Galaxy S26 hardware here (another fork reports a session on"
             echo "WARNING: the SC-51G). A return that fails restarts the phone into One UI." ;;
+        # The Galaxy S25 Ultra, S25+ and S25 (OneOS Profiles s-ultra-8750, s-plus-8750, s-8750; OneiOS issue 100).
+        SM-S938*:pa3q:SM8750|SM-S936*:pa2q:SM8750|SM-S931*:pa1q:SM8750)
+            case "$P_DEVICE" in pa3q) S25_ROW=galaxy-s25-ultra ;; pa2q) S25_ROW=galaxy-s25-plus ;; *) S25_ROW=galaxy-s25 ;; esac
+            echo "WARNING: Galaxy S25 family (SM8750): using OneiOS's $S25_ROW host row; this switch, the watchdog"
+            echo "WARNING: hand-off and the return to One UI in place are not verified on this phone here."
+            echo "WARNING: A return that fails restarts the phone into One UI." ;;
     esac
 fi
 
