@@ -801,6 +801,50 @@ battery drain fixed.**
   HyperOS files: HyperOS started its status bar and home screen before OneOS's sizes were on. Both now restart once
   when that happens.
 
+New in 0.5.55: **Infinity-X, LineageOS and PixelOS start again on One UI 9.5 phones.**
+- **Infinity-X, LineageOS and PixelOS** start again on phones with One UI 9.5 (Galaxy S26 series, Z Fold8, phones updated
+  to One UI 9.5): since 0.5.51 they stopped on the boot logo and went back to One UI.
+- **Face and fingerprint setup in LineageOS** no longer fails (also in the first setup).
+- **One UI 9.5 on the Galaxy S26 Ultra**: Bixby voice wake-up off, as on the S25 Ultra (testing).
+- A rare OneOS app crash when leaving the systems screen is fixed.
+
+New in 0.5.54: **more systems on the Z Fold5 and Z Flip5.**
+- **Galaxy Z Fold5**: HyperOS (both builds) and Nothing OS (untested).
+- **Galaxy Z Flip5**: Nothing OS, OxygenOS 16 and PixelOS (untested; main screen).
+- **ColorOS on the Galaxy S22 series (One UI 8)** no longer goes back to One UI about a minute in (testing).
+
+New in 0.5.53: **Infinity-X screen lock, Bring apps no longer fills storage.**
+- **Infinity-X screen lock**: a PIN, pattern or password set in Infinity-X works (kept inside Infinity-X), which also lets
+  its fingerprint unlock work (testing).
+- **Bring apps** no longer piles up copies of an app that keeps failing to install (an A35 lost over 50 GB to repeated
+  Samsung Notes copies); copies moved aside are cleared at every switch.
+- Session reports say when Full session logs were off.
+
+New in 0.5.52: **fingerprint in Infinity-X and LineageOS, ColorOS fingerprint icon on QHD phones.**
+- **Fingerprint unlock in Infinity-X and LineageOS** with One UI's own fingerprints, and a fingerprint ring on the
+  Infinity-X lock screen placed from the phone's sensor (vdcoolok's work, pull request #152) (testing).
+- **ColorOS fingerprint icon** on the S25 Ultra and other QHD phones with One UI at FHD+ now sits on the sensor: the
+  other system runs the whole panel, and the icon was placed for One UI's resolution (testing).
+- Samsung Camera through bound copies on the older-kernel phones (S22 series, S23 FE, A25, A33, A53) is off again:
+  it stopped ColorOS from starting on the S22s.
+- Session reports record where /data's space goes.
+
+New in 0.5.51: **smoother sessions with full logs, S26 black screen, ColorOS fingerprint wave.**
+- **Less heat and lag with full logs on**: full session logs record the first 10 minutes of a session, then stop;
+  **Record full logs from now** in the other system's OneOS app records until the return. With Full session logs off,
+  the background CPU sampler and sound log are skipped too.
+- **Galaxy S26 series: black screen fixed** on PixelOS and the other systems that got the 0.5.49 camera change (testing).
+- **ColorOS 17 fingerprint wave on ultrasonic sensors** (S25 Ultra and others), vdcoolok's work from pull request #152:
+  the icon at once at the wake, the wave over home after the unlock, no dark dim layer in the unlock (testing).
+- **Samsung Camera on the Galaxy S22 series, S23 FE, A25, A33 and A53** in the other systems: their kernel refused the
+  layer that adds it, so it never installed (testing).
+- Snapdragon phones (S24 Ultra): no sound for the rest of a session after Hey Google crashed the audio DSP; OneOS now
+  turns Hey Google listening off when it happens (testing).
+- Galaxy S22 Ultra (Exynos), One UI 9.5: the voice wake-up guard runs at every start (testing).
+- New phone: the au Galaxy S25 (SCG31), with the Galaxy S25's systems (untested).
+- OriginOS camera on the Z Fold5, HeyTap store stopped in the background on ColorOS and OxygenOS, a power-off request
+  with the screen off returns to One UI, and apps reinstalled after Bring apps no longer crash (testing).
+
 New in 0.5.50: **S22 Ultra (Exynos) One UI 9.5 setup, OriginOS camera on the Z Fold5.**
 - **Galaxy S22 Ultra (Exynos) with One UI 9.5 now starts** (the 0.5.49 fix worked), and no longer restarts the
   phone during setup: Google's "Hey Google" crashed the Exynos 2200 voice wake-up chip until the whole phone reset.
