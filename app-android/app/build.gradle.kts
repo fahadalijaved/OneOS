@@ -608,9 +608,6 @@ android {
             buildConfigField("long", "ROOT_SCRIPT_BYTES", "${rootBytes.size}L")
             buildConfigField("String", "SCRIPTS_SHA256", "\"${sha256(scriptsList.toByteArray())}\"")
             buildConfigField("String", "SERIES", "\"${seriesId.orEmpty()}\"")
-            val updateRepo: String = (findProperty("oneos.updateRepo") as String?)?.trim()?.takeIf { it.isNotEmpty() }
-                ?: (if (seriesId == "fold") "jinkun1998/OneOS" else "fahadalijaved/OneOS")
-            buildConfigField("String", "UPDATE_REPO", "\"$updateRepo\"")
             // One UI 9.5 on One UI 8 (above; on unless -Poneos.a17OnA16=false): read by OneOsApplication before anything else.
             buildConfigField("boolean", "A17_ON_A16", "$a17OnA16")
             buildConfigField("boolean", "COLOROS_ON_A16", "$colorOsOnA16")
