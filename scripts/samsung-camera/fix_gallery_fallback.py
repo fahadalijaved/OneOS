@@ -26,7 +26,7 @@ import shutil
 import sys
 
 MARK = '"launchGallery : Gallery was disabled!!"'
-CALL = re.compile(r"^(\s*)invoke-virtual \{(v\d+), (v\d+), (v\d+), (v\d+)\}, L[\w/$]+;->startActivityForResult"
+CALL = re.compile(r"^(\s*)invoke-virtual \{([vp]\d+), ([vp]\d+), ([vp]\d+), ([vp]\d+)\}, L[\w/$]+;->startActivityForResult"
                   r"\(Landroid/content/Intent;ILandroid/os/Bundle;\)V\s*$")
 HELPER = "Loneos/camera/OneOSGallery;->startActivityForResult(Landroid/app/Activity;Landroid/content/Intent;ILandroid/os/Bundle;)V"
 
