@@ -472,7 +472,9 @@ class SystemsFragment : Fragment() {
                 ?: rememberedImage?.takeIf { it.family == family && it.id != except && it.id == setUpId }
                 ?: available.firstOrNull { it.family == family && it.id != except } ?: fallback
         val color = image(com.fahadali.oneos.core.model.SystemFamily.COLOROS, Images.FIND_N6)
-        val pixel = image(com.fahadali.oneos.core.model.SystemFamily.PIXEL, Images.PIXEL_YOGI)
+        // 0.5.56: Evolution X is in the Pixel family (its data) but has a card of its own, so the Pixel card leaves it out.
+        val pixel = image(com.fahadali.oneos.core.model.SystemFamily.PIXEL, Images.PIXEL_YOGI, except = Images.ID_EVOX_GARNET)
+        val evox = Images.EVOX_GARNET
         val infinity = image(com.fahadali.oneos.core.model.SystemFamily.INFINITYX, Images.INFINITYX)
         val hyper = image(com.fahadali.oneos.core.model.SystemFamily.HYPEROS, Images.HYPEROS_LHASA, except = Images.ID_HYPEROS_HONGKONG)
         val hyperGlobal = Images.HYPEROS_HONGKONG
@@ -495,6 +497,8 @@ class SystemsFragment : Fragment() {
             CatalogEntry(lineage.name, lineage, R.drawable.os_lineage, true).takeIf { available.any { it.id == lineage.id } },
             // PixelOS 17 (0.5.35), a custom ROM with a card and artwork of its own (not the Pixel card), only on the phones that offer it.
             CatalogEntry(pixelOs.name, pixelOs, R.drawable.os_pixelos, true).takeIf { available.any { it.id == pixelOs.id } },
+            // Evolution X 17 (0.5.56, testing) with its own card and artwork, only on the phones that offer it.
+            CatalogEntry(evox.name, evox, R.drawable.os_evox, true).takeIf { available.any { it.id == evox.id } },
             // One UI 9.5 (0.5.22, untested) only on the phones on One UI 9 that offer it.
             CatalogEntry(oneui.name, oneui, R.drawable.os_oneui, true).takeIf { available.any { it.id == oneui.id } },
             CatalogEntry(infinity.name, infinity, R.drawable.os_infinity, available.any { it.id == infinity.id }),

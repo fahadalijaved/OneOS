@@ -122,6 +122,7 @@ object Profiles {
     const val ID_TAB_S9 = "tab-s9"
     const val ID_TAB_S10_FE = "tab-s10-fe"
     const val ID_TAB_S10_FE_WIFI = "tab-s10-fe-wifi"
+    const val ID_TAB_S10_FE_PLUS_WIFI = "tab-s10-fe-plus-wifi"
     const val ID_TAB_S12_ULTRA = "tab-s12-ultra"
     const val ID_TAB_S9_FE_PLUS = "tab-s9-fe-plus"
     const val ID_TAB_S9_FE = "tab-s9-fe"
@@ -801,8 +802,10 @@ object Profiles {
         // 0.4.57: not the Pixel 9 Pro XL, as on the A26: the same ARMv8.2 CPU features (no ilrcpc, frint, flagm...).
         // 0.5.15: Nothing OS for the A series (the Phone (3a) build, plain ARMv8 code, its own brightness range), untested, last.
         // 0.5.35: PixelOS 17 (the POCO F7 build), the Pixel-style system these CPUs can run, untested.
+        // 0.5.56: Evolution X 12.4 (the Redmi Note 13 Pro 5G build, same CPU cores), testing (owner).
         choices = listOf(X9U_IN_1105_CHOICE, INFINITYX_CHOICE, LINEAGE_CHOICE, HYPEROS_CHOICE, HYPEROS_HK_CHOICE, NOTHING_A_CHOICE,
-            ImageChoice(Images.ID_PIXELOS_ONYX, PackageSets.ID_PIXELOS, tested = false)) + ONEUI95_CHOICE,
+            ImageChoice(Images.ID_PIXELOS_ONYX, PackageSets.ID_PIXELOS, tested = false),
+            ImageChoice(Images.ID_EVOX_GARNET, PackageSets.ID_EVOX, tested = false)) + ONEUI95_CHOICE,
         notes = listOf(OLDER_VENDOR),
     ))
 
@@ -1430,6 +1433,12 @@ object Profiles {
     /** Galaxy Tab S10 FE (Wi-Fi, SM-X520, gts10fewifi): the 5G model's chip and system. */
     val TAB_S10_FE_WIFI = TAB_S10_FE.copy(id = ID_TAB_S10_FE_WIFI, label = "Galaxy Tab S10 FE", modelPrefix = "SM-X520", codename = "gts10fewifi")
 
+    /**
+     * Galaxy Tab S10 FE+ (Wi-Fi), from a probe report of 2026-11-30 (SM-X620, gts10fepwifi, Exynos 1580, One UI 9.0):
+     * the Tab S10 FE's chip and system (the profile carries no display values).
+     */
+    val TAB_S10_FE_PLUS_WIFI = TAB_S10_FE.copy(id = ID_TAB_S10_FE_PLUS_WIFI, label = "Galaxy Tab S10 FE+", modelPrefix = "SM-X620", codename = "gts10fepwifi")
+
     /** SM-X940 (gts12uwifi), from a probe report of 2026-11-23: MediaTek MT6993, One UI 9.0. */
     val TAB_S12_ULTRA = PhoneProfile(
         id = ID_TAB_S12_ULTRA, label = "Galaxy Tab S12 Ultra", modelPrefix = "SM-X940", codename = "gts12uwifi", socModel = "MT6993",
@@ -1485,7 +1494,7 @@ object Profiles {
      * The Galaxy Tab profiles: the tablet system and, since 0.5.48 (owner), One UI 9.5 on every Tab (its own model kept,
      * as on the Tab S9 FE); never the tester build's One UI 9.5 on One UI 8 set ([withOneUi95OnA16]).
      */
-    val TABLETS: List<PhoneProfile> = listOf(TAB_S9, TAB_S10_FE, TAB_S10_FE_WIFI, TAB_S12_ULTRA, TAB_S9_FE_PLUS, TAB_S9_FE, TAB_S9_FE_5G, TAB_S9_ULTRA, TAB_S11, TAB_S11_ULTRA)
+    val TABLETS: List<PhoneProfile> = listOf(TAB_S9, TAB_S10_FE, TAB_S10_FE_WIFI, TAB_S10_FE_PLUS_WIFI, TAB_S12_ULTRA, TAB_S9_FE_PLUS, TAB_S9_FE, TAB_S9_FE_5G, TAB_S9_ULTRA, TAB_S11, TAB_S11_ULTRA)
 
     /** Every profile with the choices of a normal build ([BUILT_IN] unless this is a tester build). */
     val STABLE: List<PhoneProfile> = listOf(
@@ -1495,7 +1504,7 @@ object Profiles {
         S_ULTRA_8550, FLIP6, S_9945, S_EDGE_8750, S_FE_9945, A26, A17, A16, S_9965, A16_4G, A16_S166, A35, A54, A27, A17_5G, FLIP7_FE,
         A06, A07_5G, A15, A24, A25, A33, A34, A53, E55, S_FE_9925, S_FE_8450, S_PLUS_9925, S_ULTRA_9925, S_ULTRA_8450,
         A55, S25_FE, S_8450, M55S, S_ULTRA_8450_JP, S_PLUS_9945, S_ULTRA_8550_JP, S_9925, A16_MTK, S_8550_JP, M35, M36, A15_5G, S_PLUS_8650,
-        S26_FE, S_PLUS_8450, TAB_S9, TAB_S10_FE, TAB_S10_FE_WIFI, TAB_S12_ULTRA, TAB_S9_FE_PLUS, TAB_S9_FE, TAB_S9_FE_5G, TAB_S9_ULTRA, TAB_S11, TAB_S11_ULTRA,
+        S26_FE, S_PLUS_8450, TAB_S9, TAB_S10_FE, TAB_S10_FE_WIFI, TAB_S10_FE_PLUS_WIFI, TAB_S12_ULTRA, TAB_S9_FE_PLUS, TAB_S9_FE, TAB_S9_FE_5G, TAB_S9_ULTRA, TAB_S11, TAB_S11_ULTRA,
         S_8750_JP,
     )
 
@@ -1558,9 +1567,19 @@ object Profiles {
      */
     private fun withPixelOs(p: PhoneProfile): PhoneProfile {
         val oneUi = p.choices.indexOfFirst { it.imageId == Images.ID_ONEUI95 }
-        if (p.form != FormFactor.BAR || oneUi < 0 || p.choices.any { it.imageId == Images.ID_PIXELOS_ONYX }) return p
-        return p.copy(choices = p.choices.subList(0, oneUi) + ImageChoice(Images.ID_PIXELOS_ONYX, PackageSets.ID_PIXELOS, tested = false) +
-            p.choices.subList(oneUi, p.choices.size))
+        if (p.form != FormFactor.BAR || oneUi < 0) return p
+        var c = p.choices
+        if (c.none { it.imageId == Images.ID_PIXELOS_ONYX }) {
+            c = c.subList(0, oneUi) + ImageChoice(Images.ID_PIXELOS_ONYX, PackageSets.ID_PIXELOS, tested = false) + c.subList(oneUi, c.size)
+        }
+        // 0.5.57 (owner: Evolution X for every phone that has the PixelOS / LineageOS / Infinity-X fixes): Evolution X
+        // next to PixelOS on the same bar phones, untested beyond the A36 (its set carries PixelOS's fingerprint place,
+        // optical touch and One UI 9.5 camera files).
+        if (c.none { it.imageId == Images.ID_EVOX_GARNET }) {
+            val i = c.indexOfFirst { it.imageId == Images.ID_PIXELOS_ONYX } + 1
+            c = c.subList(0, i) + ImageChoice(Images.ID_EVOX_GARNET, PackageSets.ID_EVOX, tested = false) + c.subList(i, c.size)
+        }
+        return if (c == p.choices) p else p.copy(choices = c)
     }
 
     /** `ro.build.version.oneui` values of profiled phones: One UI 9.0, and 9.5 (0.5.28: S26 phones updated to it, whose installd the sets read at runtime). */

@@ -16,6 +16,7 @@ class OsArtworkView @JvmOverloads constructor(context: Context, attrs: Attribute
     private var rendered = 0
     private var family = SystemFamily.COLOROS
     private var hyperOsGlobal = false
+    private var evox = false
     internal val artworkFamily: SystemFamily get() = family
     init {
         scaleType = ScaleType.CENTER_CROP
@@ -26,7 +27,9 @@ class OsArtworkView @JvmOverloads constructor(context: Context, attrs: Attribute
     }
     // 0.5.27: HyperOS 4 Global has its own artwork ("Global" on it), apart from the Xiaomi 18 Fold build's.
     // 0.5.42: ColorOS 17 for tablets is in the OxygenOS family (its data) but shows ColorOS's artwork and header.
+    // 0.5.56: Evolution X (Pixel family for its data) has its own artwork and header.
     fun bind(image: ImageRef?) = bindArtwork(if (image?.id == com.fahadali.oneos.core.model.Images.ID_HYPEROS_HONGKONG) R.drawable.os_hyperos_global
+        else if (image?.id == com.fahadali.oneos.core.model.Images.ID_EVOX_GARNET) R.drawable.os_evox
         else if (image?.id == com.fahadali.oneos.core.model.Images.ID_OXYGEN17_PAD) R.drawable.os_coloros else when (image?.family) {
         SystemFamily.PIXEL -> R.drawable.os_pixel
         SystemFamily.PIXELOS -> R.drawable.os_pixelos
@@ -43,11 +46,12 @@ class OsArtworkView @JvmOverloads constructor(context: Context, attrs: Attribute
         if (artwork == resource) return
         artwork = resource
         hyperOsGlobal = resource == R.drawable.os_hyperos_global
+        evox = resource == R.drawable.os_evox
         family = when (resource) {
             R.drawable.os_hyperos, R.drawable.os_hyperos_global -> SystemFamily.HYPEROS
             R.drawable.os_nothing -> SystemFamily.NOTHING
             R.drawable.os_infinity -> SystemFamily.INFINITYX
-            R.drawable.os_pixel -> SystemFamily.PIXEL
+            R.drawable.os_pixel, R.drawable.os_evox -> SystemFamily.PIXEL
             R.drawable.os_pixelos -> SystemFamily.PIXELOS
             R.drawable.os_oxygenos -> SystemFamily.OXYGENOS
             R.drawable.os_originos -> SystemFamily.ORIGINOS
@@ -68,7 +72,7 @@ class OsArtworkView @JvmOverloads constructor(context: Context, attrs: Attribute
     private fun frame() {
         if (artwork == 0) return
         val header = tag?.toString()?.startsWith("heading") == true && height > 0 && width.toFloat() / height > .8f
-        val resource = if (!header) artwork else if (hyperOsGlobal) R.drawable.os_hyperos_global_header else when (family) {
+        val resource = if (!header) artwork else if (hyperOsGlobal) R.drawable.os_hyperos_global_header else if (evox) R.drawable.os_evox_header else when (family) {
             SystemFamily.HYPEROS -> R.drawable.os_hyperos_header
             SystemFamily.NOTHING -> R.drawable.os_nothing_header
             SystemFamily.INFINITYX -> R.drawable.os_infinity_header
@@ -85,7 +89,7 @@ class OsArtworkView @JvmOverloads constructor(context: Context, attrs: Attribute
         val bitmap = (drawable as? BitmapDrawable)?.bitmap ?: return
         scaleType = ScaleType.MATRIX
         val bottom = if (tag == "heading_progress") minOf(112 * resources.displayMetrics.density, height * .30f) else 0f
-        val crop = ArtworkFraming.transform(family, bitmap.width, bitmap.height, width, height, bottom, hyperOsGlobal)
+        val crop = ArtworkFraming.transform(family, bitmap.width, bitmap.height, width, height, bottom, hyperOsGlobal, evox)
         imageMatrix = Matrix().apply { setScale(crop.scale, crop.scale); postTranslate(crop.x, crop.y) }
     }
 }

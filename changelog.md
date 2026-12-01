@@ -801,6 +801,40 @@ battery drain fixed.**
   HyperOS files: HyperOS started its status bar and home screen before OneOS's sizes were on. Both now restart once
   when that happens.
 
+New in 0.5.56: **Evolution X 12.4 (Android 17)** on the Galaxy A36 and, untested, next to PixelOS on every bar phone that has it.
+- **Evolution X**: its own fingerprint on every phone (enrolled in Evolution X, One UI's are left alone; tested on the
+  A36's optical sensor, ultrasonic and side-key sensors untested), face unlock, Samsung Camera, calls, SMS and VoLTE,
+  Google services, the phone's own name, codename, picture and maintainer in About > Model (no Support button), AOD at
+  Evolution X's own brightness slider and straight to AOD on the power key, lift to wake, the fingerprint animation
+  centred on the sensor, the phone's rounded corners and brightness range, Restart SystemUI that no longer ends the
+  session, its own card and artwork on the Systems screen, and its Dolby app hidden (it crashed on a Galaxy; Dolby
+  stays in OneOS Sound effects).
+- **Wi-Fi and mobile data on One UI 9.5 phones** (S26 series, phones updated to One UI 9.5) in every system: sockets
+  failed to connect.
+- **Charging as fast as One UI with the screen off**: the battery driver now learns when the system's screen is off.
+- **Status bar right from the first frame** after every start (it took about 20 s and a SystemUI restart), and the
+  wallpaper no longer resets to the default.
+- **Smoother and lighter screen**: the Pixel-based systems switch between 60 Hz on a still screen and 120 Hz on touch
+  (also on phones with an in-display fingerprint sensor), and your refresh-rate setting is kept.
+- **Sound**: no more missing sound after a soft restart (for example after changing the animation level in ColorOS);
+  AAC Bluetooth earbuds play on Exynos phones (connected, no sound before); One UI as a system no longer crash-loops its
+  audio at boot.
+- **Galaxy S23 series, Z Fold5/Flip5 and Tab S9** (Snapdragon 8 Gen 2): voice wake-up off in the guest, which froze the
+  screen and panicked the phone at screen off; Bixby voice wake-up off on the Snapdragon S22 family too.
+- **LineageOS family**: a reboot from inside the system no longer runs the phone's whole shutdown (One UI failed after
+  the return).
+- **Tablets**: the Galaxy Tab S12 Ultra's screen is the right way round, every Galaxy Tab gets One UI 9.5's tablet
+  identity (pull request by Nessuno6), and the **Galaxy Tab S10 FE+ Wi-Fi** is new (untested).
+- **One UI 8 phones**: no more network-stats loop in Android 17 systems (pull request by nafta121).
+- **Battery**: the network watcher no longer runs every 10 s with the screen off, and Exynos phones no longer log
+  SurfaceFlinger colour-mode errors many times a second.
+- **Setup**: a failed setup now shows its reason on the failed step and sends it with the next report; an update that
+  did not finish keeps the system's data.
+- No more "Update" prompt after every return to One UI, the fingerprint circle no longer stays lit in One UI after a
+  return, and the screen goes off while charging as set.
+- Lift to wake in the AOSP-based systems through Samsung's pick-up sensor (tested in Evolution X).
+- Untested on a phone: Evolution X on phones other than the A36, the One UI 9.5 network fix, the tablets.
+
 New in 0.5.55: **Infinity-X, LineageOS and PixelOS start again on One UI 9.5 phones.**
 - **Infinity-X, LineageOS and PixelOS** start again on phones with One UI 9.5 (Galaxy S26 series, Z Fold8, phones updated
   to One UI 9.5): since 0.5.51 they stopped on the boot logo and went back to One UI.

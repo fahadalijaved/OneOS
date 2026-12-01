@@ -432,6 +432,34 @@ add)
         echo "$CM=$CMV" >> "$NEW"
         echo "guest_props: $CM=$CMV for the session (One UI's color mode)"
     fi
+    # Host display install orientation (oneos_switch.sh, host_install_orientation):
+    # tablets such as the Galaxy Tab S12 Ultra (SM-X940, MT6993) report host
+    # installOrientation=3 (ORIENTATION_270) so SurfaceFlinger rotates the landscape
+    # HWC panel (2960x1848) to match the portrait touchscreen (1848x2960). Phone
+    # guest images default to ORIENTATION_0 when this property is unset, leaving the
+    # screen rotated and touch coordinates rotated/skewed. Blanked on return by remove.
+    # ONEOS_GUEST_DISPLAY_ORIENTATION=0 leaves it unset; 1/2/3 or ORIENTATION_* overrides.
+    PDO=ro.surface_flinger.primary_display_orientation
+    PDOI=${ONEOS_GUEST_DISPLAY_ORIENTATION:-$(cat "$STAGE/host_install_orientation" 2>/dev/null)}
+    case "$PDOI" in
+        1|ORIENTATION_90)  PDOV=ORIENTATION_90 ;;
+        2|ORIENTATION_180) PDOV=ORIENTATION_180 ;;
+        3|ORIENTATION_270) PDOV=ORIENTATION_270 ;;
+        *) PDOV="" ;;
+    esac
+    if [ -n "$PDOV" ]; then
+        if grep -qxF "$PDO" "$HOST"; then
+            hv=$(getprop "$PDO")
+            if [ "$hv" != "$PDOV" ] && "$RP" -n "$PDO" "$PDOV" 2>/dev/null; then
+                echo "$PDO=$hv" >> "$OVR"
+                echo "guest_props: $PDO=$hv overridden to $PDOV for the session (One UI's installOrientation $PDOI)"
+            fi
+        else
+            sed -i '/^ro\.surface_flinger\.primary_display_orientation=/d' "$NEW"
+            echo "$PDO=$PDOV" >> "$NEW"
+            echo "guest_props: $PDO=$PDOV for the session (One UI's installOrientation $PDOI)"
+        fi
+    fi
     # OxygenOS 16 on a MediaTek Galaxy (A34): the guest's SurfaceFlinger hung in RenderEngine's
     # GL driver load ("Threaded RenderEngine with SkiaGL Backend", then nothing; system_server's
     # watchdog then killed the session: 0.4.67 deb8690c, 6d4eaf85, 91b699cf, 1dd827e1). ColorOS
@@ -670,6 +698,11 @@ add)
             case "$c" in sbc|aac|aptx|aptxhd|ldac) cap="${cap:+$cap-}$c" ;; esac
         done
         cap=${cap:-sbc}
+        # 0.5.56: AAC as well. Samsung's cap names no aac (sbc-aptx-ssc-hifi), yet the Exynos HAL's primary module
+        # offloads it (its "BT A2DP Out" ports: AUDIO_FORMAT_AAC, AUDIO_FORMAT_SBC). With cap sbc-aptx, AAC earbuds got
+        # a software session, which this HAL never plays: connected, no sound at all (Galaxy A56 ColorOS report
+        # 526e3f8d, A2DP format 0x4000000). A software session is silent here anyway, so AAC offload can only help.
+        case "-$cap-" in *-aac-*) ;; *) cap="$cap-aac" ;; esac
         for kv in ro.bluetooth.a2dp_offload.supported=true persist.bluetooth.a2dp_offload.disabled=false persist.bluetooth.a2dp_offload.cap=$cap; do
             sed -i "/^$(printf '%s' "${kv%%=*}" | sed 's/[.]/\\./g')=/d" "$NEW"
             echo "$kv" >> "$NEW"
@@ -2092,6 +2125,30 @@ ro.miui.backdrop_sampling_enabled=true"
         else
             echo "!!! guest_props: no $key on this phone and no base density read; One UI 9.5 will run at 213 dpi"
         fi
+    fi
+    # Evolution X's About > Model card (0.5.57, owner A36: "show the Samsung device and maintainer as OneOS"): it
+    # shows ro.product.marketname (else the model number) and the maintainer/picture of ro.evolution.device, which
+    # was the Xiaomi the build came from (Redmi picture, "samsung | garnet", its maintainer). The phone's market name
+    # (oneos_devices.tsv, from SamDecryptor's catalog: the longest model prefix the phone's model starts with) and its
+    # own codename, for the session; the maintainer and picture are the UI activator's. ONEOS_GUEST_MODEL_CARD=0: off.
+    if [ "${ONEOS_GUEST_MODEL_CARD:-1}" = 1 ] &&
+       grep -qs '^ro.evolution.version=' "$ROOTFS/product/etc/build.prop" "$ROOTFS/system/product/etc/build.prop"; then
+        mn=$(getprop ro.product.model | tr 'A-Z' 'a-z' | sed 's/^sm-//; s/-//g')
+        dname=$(awk -F'\t' -v m="$mn" '$1 != "" && index(m, $1) == 1 && length($1) > l { l = length($1); r = $2 } END { print r }' \
+            "$STAGE/oneos_devices.tsv" 2>/dev/null | tr -cd 'A-Za-z0-9 +/().-')
+        for kv in "ro.product.marketname=$dname" "ro.evolution.device=$(getprop ro.product.device | tr -cd 'A-Za-z0-9_-')"; do
+            key=${kv%%=*}; val=${kv#*=}
+            [ -n "$val" ] || continue
+            h=$(getprop "$key")
+            [ "$h" != "$val" ] || continue
+            if [ -n "$h" ] && ! grep -qxF "$key" "$ADDED" 2>/dev/null; then
+                echo "$key=$h" >> "$OVR"
+            elif [ -z "$h" ] && ! grep -qxF "$key" "$ADDED" 2>/dev/null; then
+                echo "$key" >> "$ADDED"
+            fi
+            "$RP" -n "$key" "$val" 2>/dev/null
+        done
+        echo "guest_props: Evolution X Model card: ${dname:-no market name for $mn}, codename $(getprop ro.evolution.device)"
     fi
     # The platform's minor SDK version (Build.VERSION.SDK_INT_FULL, read from
     # ro.build.version.sdk_full). One UI 8.5 says 36.1 (A07/A15/A17 probes,

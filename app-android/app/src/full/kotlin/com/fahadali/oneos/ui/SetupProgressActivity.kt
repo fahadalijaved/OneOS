@@ -306,7 +306,8 @@ class SetupProgressFragment : Fragment() {
                 row.title = label
                 row.summary = when {
                     current && s.busy && measured && previewImage == null -> s.detail
-                    failed -> s.plain?.line ?: s.message
+                    // 0.5.56: the reason itself under the plain line (it was only in a card below the steps).
+                    failed -> listOfNotNull(s.plain?.line, s.message?.takeIf { it.isNotBlank() }).distinct().joinToString("\n")
                     else -> null
                 }
                 val drawable = when {

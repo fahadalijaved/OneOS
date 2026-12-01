@@ -160,6 +160,7 @@ struct Session {
 
 struct ProviderData {
     AIBinder* seh;  // strong ref held
+    int32_t type = -1;  // the SessionType it was opened for (1 software A2DP, 2 offload A2DP, ...)
     std::shared_ptr<Session> session = std::make_shared<Session>();
 };
 
@@ -319,9 +320,11 @@ binder_status_t providerTransact(AIBinder* self, transaction_code_t code, const 
     if (code == kGetInterfaceVersion || code == kGetInterfaceHash)
         return answerMeta(code, out, kAospVersion, kAospHash);
     switch (code - FIRST_CALL_TRANSACTION) {
-        case 0:  // endSession
         case 2:  // streamStarted
         case 3:  // streamSuspended
+            logf("%s (session type %d)", code - FIRST_CALL_TRANSACTION == 2 ? "streamStarted" : "streamSuspended", pd->type);
+            return forward(pd->seh, code, in, AParcel_getDataPosition(in), out);
+        case 0:  // endSession
         case 5:  // setLowLatencyModeAllowed
             return forward(pd->seh, code, in, AParcel_getDataPosition(in), out);
         case 1: {  // startSession(port, AudioConfiguration, LatencyMode[])
@@ -357,7 +360,7 @@ binder_status_t providerTransact(AIBinder* self, transaction_code_t code, const 
             }
             st = AParcel_appendFrom(rep, out, 0, AParcel_getDataSize(rep));
             AParcel_delete(rep);
-            logf("startSession forwarded");
+            logf("startSession forwarded (session type %d)", pd->type);
             return st;
         }
         case 4: {  // updateAudioConfiguration(AudioConfiguration)
@@ -523,7 +526,9 @@ binder_status_t factoryTransact(AIBinder*, transaction_code_t code, const AParce
                 AIBinder_decStrong(prov);
                 return STATUS_BAD_TYPE;
             }
-            mine = AIBinder_new(gAospProviderCls, new ProviderData{prov});
+            auto* data = new ProviderData{prov};
+            data->type = sessionType;
+            mine = AIBinder_new(gAospProviderCls, data);
         }
         logf("openProvider(session type %d): %s", sessionType, prov ? "Samsung's provider" : "none");
         st = writeOkStatus(out);

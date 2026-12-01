@@ -306,8 +306,13 @@ data class StageStatus(
          */
         val LEFTOVER = Regex("""^(.*_patched.*|.*_payload\.img|.*\.apk|.*\.jar|.*\.so|.*\.sh|.*\.tar|Fold8AngleRelay\.dex|zygote_exec|oneos_btaudio|oneos_essential_key|socket_exec|clean_apex_info_list\.xml|oneui_floating_add\.txt|oneos-.*)$""")
 
-        /** Written into the stage by the session itself (guest_prepare.sh's watchdog feeder, still running after an in-place return). */
-        val RUNTIME = setOf("oneos_wdog_feeder.sh")
+        /**
+         * Written into the stage by the session itself, as oneos_root.sh's check_files allows them: guest_prepare.sh's
+         * watchdog feeder and Bring apps watcher (still running after an in-place return) and oneos_switch.sh's
+         * guest_panel_fit.sh. 0.5.56 (owner, A36: "why evoX is asking to update again after i just came back from same
+         * session"): the last two were missing here, so every return showed "Update" for files only the session wrote.
+         */
+        val RUNTIME = setOf("oneos_wdog_feeder.sh", "bring_watch.sh", "guest_panel_fit.sh")
 
         /** The list's entry ids and their output files. */
         val OUTPUTS: Map<String, String> = linkedMapOf(
@@ -392,6 +397,9 @@ data class StageStatus(
             val guestLines = lines("stage.guest")
             val guest = when {
                 statuses["stage.guest"] != ProbeStatus.OK -> GuestData.NONE
+                // 0.5.56: Evolution X's data has LineageOS's packages too; as root's data_family, the Pixel family (A36 test).
+                // Read as LineageOS, an update that did not finish (Wi-Fi lost) could never be kept again (owner, A36).
+                guestLines.any { it == "packages $EVOX_WORD" } -> GuestData.PIXEL
                 guestLines.any { it == "packages $PIXELOS_WORD" } -> GuestData.PIXELOS
                 guestLines.any { it == "packages $INFINITYX_WORD" } -> GuestData.INFINITYX
                 guestLines.any { it == "packages $OXYGENOS_WORD" } -> GuestData.OXYGENOS
@@ -444,6 +452,9 @@ data class StageStatus(
         /** The package status.list (and root's `begin keep`) takes for the Pixel guest's data: Pixel's launcher. */
         const val PIXEL_WORD = "com.google.android.apps.nexuslauncher"
         const val HYPEROS_WORD = "com.miui."
+
+        /** Evolution X's updater (oneos_root.sh data_family: the Pixel family). */
+        const val EVOX_WORD = "org.evolution.updater"
 
         /** PixelOS's updater (its system_ext/priv-app/Updater). */
         const val PIXELOS_WORD = "net.pixelos.ota"

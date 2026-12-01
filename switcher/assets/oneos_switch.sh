@@ -823,6 +823,18 @@ case "$HUD:$MDW:$MPW:$H0W" in
        fi ;;
 esac
 echo "preflight: display scale done $(date +%T)"
+# The main panel's installOrientation (0..3, multiples of 90 deg), for guest_props.sh:
+# tablets such as the Galaxy Tab S12 Ultra (SM-X940, MT6993) expose a landscape HWC
+# mode (2960x1848) with a portrait touchscreen (1848x2960) and host SurfaceFlinger
+# installOrientation 3 (ORIENTATION_270). Phone guest images default to ORIENTATION_0
+# when ro.surface_flinger.primary_display_orientation is unset, leaving both screen
+# and touch rotated/skewed.
+rm -f "$STAGE/host_install_orientation"
+HIO=$(printf '%s\n' "$MLINE" | sed -n 's/.*installOrientation \([0-3]\)[,} ].*/\1/p')
+case "$HIO" in
+    1|2|3) echo "$HIO" > "$STAGE/host_install_orientation"
+           echo "Host install orientation: $HIO (panel installed rotated $((HIO * 90)) deg)" ;;
+esac
 # The cover panel of a fold, for guest_prepare.sh (ColorOS cover density): the
 # smaller of the two default-capable internal displays, as
 # "<uniqueId> <port> <width> <height> <xdpi>". The guest's SurfaceFlinger
@@ -1747,10 +1759,17 @@ fi
 # booting, which for a broken guest is never. Run guest_prepare's net_fix.sh
 # from the host side for the whole session, and log what the network looked
 # like, so a drop that routing cannot fix (wifi itself going away) shows up.
+# 0.5.56 (A35 battery report: this loop's CPU with the screen off): every 10 s
+# for the first 3 minutes (the boot, where it matters), then every 60 s, and the
+# APEX check every 5 minutes. net_fix.sh itself stops early when nothing changed,
+# and the guest's app loop runs it every 10 s once the guest has booted.
 NETFIX="$STAGE/data/local/tmp/net_fix.sh"
 $BB sh -c "
+    n=0
     while [ -f $STAGE/rootfs/system/build.prop ]; do
+        n=\$((n + 1))
         /system/bin/sh $NETFIX 2>&1 | sed \"s/^/\$(date +%T) /\"
+        [ \$n -le 18 ] || [ \$((n % 5)) -eq 0 ] || { sleep 60; continue; }
         {
             echo \"--- \$(date +%T)\"
             ip -4 -o addr show wlan0 2>&1 | awk '{print \$4}'
@@ -1768,7 +1787,7 @@ $BB sh -c "
                 case \"\$(cat \$l 2>/dev/null)\" in /data/apex/*) echo \"\$(basename \$(dirname \$(dirname \$l))): \$(cat \$l)\";; esac
             done
         } >> $STAGE/apex_watch.log 2>&1
-        sleep 10
+        if [ \$n -le 18 ]; then sleep 10; else sleep 60; fi
     done
 " </dev/null >>"$STAGE/net_watch.log" 2>&1 &
 
@@ -1845,11 +1864,23 @@ rm -f "$STAGE/data/oneos_adaptive"
 # to 60 Hz on the still screen (test 10, owner: "stopped recognizing after 1st attempt"); with rendering at
 # 120 Hz it matched every time. One UI also runs the panel at its top rate for the sensor.
 if [ "$(cat "$STAGE/adaptive_panel" 2>/dev/null)" = 1 ] && [ "${ONEOS_GUEST_ADAPTIVE:-1}" = 1 ] && [ -d "$STAGE/data" ] && [ ! -L "$STAGE/data" ]; then
-    if [ -s "$STAGE/data/system/oneos_udfps" ]; then
-        echo "Adaptive refresh: off (an in-display fingerprint sensor: rendering stays at the panel's top rate)"
+    # 0.5.56 (owner, A36 Evolution X, 11-30): with the local HBM armed while the fingerprint overlay is up
+    # (guest_seh_arm.py) the optical sensor matches every time with rendering at 60-120 Hz ("Works fine"; and
+    # "extremely smooth"), so a phone with an in-display sensor takes adaptive rendering too.
+    # ONEOS_GUEST_ADAPTIVE_UDFPS=0 keeps such a phone at its top rate as before.
+    if [ -s "$STAGE/data/system/oneos_udfps" ] && [ "${ONEOS_GUEST_ADAPTIVE_UDFPS:-1}" = 0 ]; then
+        echo "Adaptive refresh: off (an in-display fingerprint sensor, ONEOS_GUEST_ADAPTIVE_UDFPS=0)"
     else
         : > "$STAGE/data/oneos_adaptive"
         echo "Adaptive refresh: on (the panel at its top rate, rendering down to the lower mode's on a still screen)"
+        # 0.5.56: the panel's own modes switched by the guest's DisplayManager (guest_start.sh oneos_sf_kick.sh), for the
+        # systems whose framework default OneOSDefaultRefresh.apk sets (guest_prepare.sh stages it for AOSP-based
+        # images: no ColorOS, HyperOS or One UI framework).
+        rm -f "$STAGE/data/oneos_dm_refresh"
+        if [ "${ONEOS_GUEST_DM_REFRESH:-1}" = 1 ] && [ -f "$STAGE/oem/overlay/OneOSDefaultRefresh.apk" ]; then
+            : > "$STAGE/data/oneos_dm_refresh"
+            echo "Adaptive refresh: the panel switched by the guest's DisplayManager (its Screen refresh rate settings)"
+        fi
     fi
 fi
 /system/bin/sh "$STAGE/guest_props.sh" add "$STAGE/rootfs"
@@ -2052,7 +2083,7 @@ else
         BT_WATCH=""
         case "$(getprop ro.product.model):$(getprop ro.soc.model)" in
             SM-S928*:SM8650)
-                grep -q -E '^  "image": "(pixel9proxl-komodo|pixelos17-onyx|lineage24-infiniti|infinityx41-findx9u)",$' "$STAGE/.oneos_stage" 2>/dev/null &&
+                grep -q -E '^  "image": "(pixel9proxl-komodo|pixelos17-onyx|lineage24-infiniti|infinityx41-findx9u|evox17-garnet)",$' "$STAGE/.oneos_stage" 2>/dev/null &&
                     BT_WATCH=--watch-replacements ;;
         esac
         (umask 027; $BB nohup "$STAGE/oneos_btaudio" $BT_WATCH > "$STAGE/oneos_btaudio.log" 2>&1 </dev/null &)
@@ -2645,18 +2676,67 @@ $G /system/bin/am start -n com.nothing.ntessentialspace/.MainActivity >/dev/null
 ESSOPEN
     chmod 700 "$STAGE/data/oneos_essential_open.sh"
 fi
+# 0.5.56 (owner, A36 EvoX: the status bar \"will take its sweet time of 20seconds to apply\"): the overlays OneOS
+# fabricates (oneos_ovl_state: the arguments each was last made with) do not come back with the guest's next boot.
+# The saved list and files are still there when it starts (A36 watcher, 12-01), yet its overlay service started
+# without them, so the UI activator made them again after Home and restarted SystemUI. This puts them back from
+# the saved arguments the moment the guest's overlay service answers, before SystemUI starts (A36 EvoX test: all
+# 12 back 2.4 s after the service, SystemUI 3.5 s later, no restart). The activator then finds them on with the
+# same arguments and leaves them. Started by the UI activator once per guest system_server.
+cat > "$STAGE/tmp/ovl_early.sh" <<'OVLEARLY'
+#!/system/bin/sh
+# ovl_early.sh <guest system_server pid> <busybox> <state dir>; written by oneos_switch.sh, see there.
+P=$1; BB=$2; ST=$3
+G() { "$BB" nsenter -t "$P" -m /system/bin/sh /data/oneos_genv.sh "$@"; }
+[ -d "$ST" ] && [ ! -L "$ST" ] || exit 0
+t=0
+while [ $t -lt 900 ]; do
+    kill -0 "$P" 2>/dev/null || exit 0
+    case "$(G /system/bin/service check overlay 2>/dev/null)" in *": found"*) break ;; esac
+    sleep 0.1; t=$((t + 1))
+done
+[ $t -lt 900 ] || { echo "[UI Activator] early overlays: the guest's overlay service did not answer"; exit 0; }
+ON=''; n0=0
+for f in "$ST"/OneOS*; do
+    [ -f "$f" ] && [ ! -L "$f" ] || continue
+    n=${f##*/}; a=$(cat "$f"); n0=$((n0 + 1))
+    case "$n" in *[!A-Za-z0-9_]*) continue ;; esac
+    case "$a" in
+        "fabricate "*)
+            set -f; set -- $a; set +f
+            [ $# -ge 8 ] || continue
+            h="$1 $2 $3 $4 $5 $6 $7"; shift 7
+            ( G /system/bin/cmd overlay $h "$*" >/dev/null 2>&1 && G /system/bin/cmd overlay enable --user 0 "com.android.shell:$n" >/dev/null 2>&1 ) &
+            ;;
+        "$n "*)
+            set -f; set -- $a; set +f
+            ( G /system/bin/env CLASSPATH=/data/oneos_overlay_dimen.dex /system/bin/app_process /system/bin OneOSOverlayDimen "$@" 2>/dev/null | grep -q '^registered' &&
+              G /system/bin/cmd overlay enable --user 0 "com.android.shell:$n" >/dev/null 2>&1 ) &
+            ;;
+    esac
+done
+wait
+ON=$(G /system/bin/cmd overlay list --user 0 2>/dev/null | sed -n 's/^.*\[x\] com\.android\.shell:\(OneOS[A-Za-z0-9_]*\)$/\1/p' | tr '\n' ' ')
+echo "[UI Activator] early overlays: $n0 saved, on before SystemUI: ${ON:-none} ($((t / 10)) s for the overlay service; SystemUI $(G /system/bin/pidof com.android.systemui >/dev/null 2>&1 && echo already up || echo not up yet))"
+OVLEARLY
+chmod 700 "$STAGE/tmp/ovl_early.sh"
 # 0.5.18: kept in a variable, written to a file through a here-document (no argument: /system/bin/sh's printf is a
 # program) and run from there. As `sh -c "<script>"` it hit the kernel's 128 KiB limit for one argument once it grew
 # past it (A36, Nothing: "Argument list too long", no status bar, power key or cutout overlays that session).
 UIA="
 BB=\"$BB\"
 [ -n \"\$BB\" ] || BB=\$(which busybox 2>/dev/null || echo /data/adb/ksu/bin/busybox)
-GEN=\$(cat $STAGE/tmp/softreboot.gen 2>/dev/null); PASS=1; BRPID=''
+GEN=\$(cat $STAGE/tmp/softreboot.gen 2>/dev/null); PASS=1; BRPID=''; OVPID=''
 while true; do
 while true; do
     sleep 2
     PID=\$(pidof system_server | awk '{print \$1}')
     if [ -n \"\$PID\" ]; then
+        # Overlays from the last session, before SystemUI starts (ovl_early.sh, see where the switch writes it).
+        if [ \"\$PID\" != \"\$OVPID\" ] && [ \"${ONEOS_GUEST_EARLY_OVERLAYS:-1}\" = 1 ] && [ -f $STAGE/tmp/ovl_early.sh ]; then
+            OVPID=\$PID
+            $BB sh $STAGE/tmp/ovl_early.sh \$PID \"\$BB\" $STAGE/data/oneos_ovl_state </dev/null &
+        fi
         # Bring apps, early (owner, 11-10: the apps came 10-15 s after the
         # launcher; the restore below only starts at the end of this pass, about
         # 35 s after Home). Once per guest system_server and only when a copy
@@ -2718,6 +2798,18 @@ while true; do
                         $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings put system min_refresh_rate 0
                         echo \"[UI Activator] refresh rate: default High set (oplus_customize_screen_refresh_rate=\${ORR:-unset} -> $GUEST_HIGH_ORR, peak $GUEST_REFRESH)\" ;;
                 esac
+            elif [ -f $STAGE/data/oneos_dm_refresh ]; then
+                # 0.5.56: the panel is the guest DisplayManager's (oneos_dm_refresh): its Screen refresh rate settings
+                # are the user's. Set once for a new stage (peak at the panel's top, no minimum: 60 Hz on a still
+                # screen), never again (owner, A36 EvoX: minimum 60 set by hand, back to 120 at every start).
+                if [ ! -d $STAGE/data/oneos_refresh_default ]; then
+                    $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings put system peak_refresh_rate $GUEST_REFRESH
+                    $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings put system min_refresh_rate 0
+                    mkdir $STAGE/data/oneos_refresh_default 2>/dev/null
+                    echo \"[UI Activator] refresh rate: DisplayManager's, default peak $GUEST_REFRESH, no minimum (set once)\"
+                else
+                    echo \"[UI Activator] refresh rate: DisplayManager's, the user's settings kept\"
+                fi
             else
                 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings put system peak_refresh_rate $GUEST_REFRESH
                 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings put system min_refresh_rate $GUEST_REFRESH
@@ -2788,10 +2880,25 @@ while true; do
                     # composition color mode SurfaceFlinger then keeps.
                     HCM=\$(cat $STAGE/host_color_mode 2>/dev/null)
                     case \"\$HCM\" in [1-9]|[1-9][0-9]) ;; *) HCM=\"\" ;; esac
+                    T0=\$(date +%s)
                     timeout 10 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/service call SurfaceFlinger 1023 i32 \$HRI \${HCM:+i32 \$HCM} >/dev/null 2>&1
-                    sleep 1
+                    sleep 3
                     AF=\$(timeout 10 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/dumpsys SurfaceFlinger 2>/dev/null | grep -o 'renderIntent=[A-Z0-9x_]*' | tr '\n' ' ')
-                    echo \"[UI Activator] Screen mode: One UI's render intent \$HRI asked (color mode \${HCM:-the guest's}); panels before: \$B4, after: \$AF\" ;;
+                    echo \"[UI Activator] Screen mode: One UI's render intent \$HRI asked (color mode \${HCM:-the guest's}); panels before: \$B4, after: \$AF\"
+                    # 0.5.56 (A35 Exynos, PixelOS: SurfaceFlinger logged \"map unknown
+                    # (DCI-P3 sRGB Full range)/(Unknown RenderIntent) to default color
+                    # mode\" on every composition, 75 lines a minute idle, logd and SF
+                    # CPU all session): a guest whose display has no such pairing
+                    # goes back to the default setting (managed, 0). The owner's
+                    # tester: 0 lines after it. ONEOS_GUEST_KEEP_RENDER_INTENT=1 keeps it.
+                    if [ \"\${ONEOS_GUEST_KEEP_RENDER_INTENT:-0}\" != 1 ]; then
+                        MU=\$(timeout 10 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/logcat -d -T \"\$T0.000\" 2>/dev/null | grep -c 'map unknown .* to default color mode')
+                        case \"\$MU\" in
+                            ''|0) ;;
+                            *) timeout 10 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/service call SurfaceFlinger 1023 i32 0 >/dev/null 2>&1
+                               echo \"[UI Activator] Screen mode: this display has no mode for render intent \$HRI (\$MU 'map unknown' lines in 3 s); back to the default setting\" ;;
+                        esac
+                    fi ;;
             esac
             # KernelSU's manager in the guest (0.4.39): One UI's own copy, staged by
             # the preflight, installed once; the guest's package manager gives it One
@@ -2903,12 +3010,23 @@ while true; do
                $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/pm disable 'com.coloros.bootreg/com.coloros.bootreg.settings.activity.GuidePage\$AlarmReceiver' >/dev/null 2>&1; then
                 echo \"[UI Activator] ColorOS setup: its power-off alarm (GuidePage\\\$AlarmReceiver) disabled\"
             fi
+            # 0.5.56 (owner, A36 Evolution X: why the Dolby Atmos app is crashing; hide it): Evolution X's own Dolby app
+            # (org.lunaris.dolby) drives the Xiaomi phone's Dolby engine (effect type ec7178ec-...), which a Galaxy does not
+            # have: Cannot initialize effect engine ... Error: -3, at every start. Samsung's Dolby (DAX3) is set from OneOS's
+            # Sound effects; that app and its Settings entry are turned off. ONEOS_GUEST_KEEP_LUNARIS_DOLBY=1 keeps them.
+            if [ \"${ONEOS_GUEST_KEEP_LUNARIS_DOLBY:-0}\" != 1 ] &&
+               $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/pm path org.lunaris.dolby >/dev/null 2>&1; then
+                $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/pm disable-user --user 0 org.lunaris.dolby >/dev/null 2>&1 &&
+                    echo \"[UI Activator] Evolution X Dolby app (Xiaomi's Dolby engine, not on a Galaxy) turned off; Dolby is OneOS Sound effects\"
+            fi
             # 0.5.48 (owner, S25 Ultra d55b55c3 on 0.5.44): One UI 9.5 froze the whole phone seconds after its setup's
             # Bixby step (Bixby voice wake-up being set up); the chip's watchdog restarted it (TZBSP_ERR_FATAL_NON_SECURE_WDT).
             # Bixby and its voice wake-up are turned off in the guest on the S25 Ultra (Snapdragon); ONEOS_GUEST_BIXBY=1 keeps them.
             # 0.5.55: the S26 Ultra too (S948U1 f7b268a3, 0.5.50: the same TZBSP_ERR_FATAL_NON_SECURE_WDT reset ~6.5 min into
             # One UI 9.5's setup, twice in a row).
-            if { [ \"${ONEOS_PROFILE:-}\" = s-ultra-8750 ] || [ \"${ONEOS_PROFILE:-}\" = s-ultra-8850 ]; } && [ \"${ONEOS_GUEST_BIXBY:-0}\" != 1 ]; then
+            # 0.5.56: the Snapdragon S22 family too (SM8450; pull request #423, nafta121: the same ADSP sound-model reset).
+            if case \"${ONEOS_PROFILE:-}\" in s-ultra-8750|s-ultra-8850|s-8450|s-plus-8450|s-ultra-8450|s-ultra-8450-jp|s-fe-8450) true ;; *) false ;; esac &&
+               [ \"${ONEOS_GUEST_BIXBY:-0}\" != 1 ]; then
                 for bx in com.samsung.android.bixby.wakeup com.samsung.android.bixby.agent; do
                     $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/pm disable-user --user 0 \$bx >/dev/null 2>&1 &&
                         echo \"[UI Activator] ${ONEOS_PROFILE:-}: \$bx turned off (Bixby voice wake-up froze the S25 and S26 Ultra)\"
@@ -3736,8 +3854,30 @@ while true; do
             # them. Re-made every session (a resolution change moves the height).
             # ONEOS_GUEST_HOST_CUTOUT=0 leaves them out, and disables those an
             # earlier session made.
-            gxo() { timeout 20 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/cmd overlay \"\$@\" >/dev/null 2>&1; }
-            gdim() { timeout 30 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/env CLASSPATH=/data/oneos_overlay_dimen.dex /system/bin/app_process /system/bin OneOSOverlayDimen \"\$@\" 2>&1 | grep -E '^(registered|failed)' | tail -n 1; }
+            # 0.5.56 (owner, A36 EvoX: \"overlays like status bar height take 20-30 s after every boot\", the status bar
+            # black until then): every session made each overlay again here, after Home, and every fabricate rewrote
+            # it, so SystemUI reloaded its resources then. Fabricated overlays stay in the guest's /data, on from
+            # the first frame of the next boot: one that is on with the same arguments as last made is left as it
+            # is (oneos_ovl_state). A first session, or a changed value, still makes it here.
+            OVL_PRE=\$(timeout 20 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/cmd overlay list --user 0 2>/dev/null | sed -n 's/^.*\\[x\\] com\\.android\\.shell:\\(OneOS[A-Za-z0-9_]*\\).*$/\\1/p' | tr '\\n' ' ')
+            ovl_same() { [ -n \"\$1\" ] && case \" \$OVL_PRE \" in *\" \$1 \"*) [ \"\$(cat $STAGE/data/oneos_ovl_state/\$1 2>/dev/null)\" = \"\$2\" ] ;; *) false ;; esac; }
+            ovl_save() { mkdir -p $STAGE/data/oneos_ovl_state 2>/dev/null && printf '%s' \"\$2\" > $STAGE/data/oneos_ovl_state/\$1; }
+            gxo() {
+                if [ \"\$1\" = fabricate ]; then
+                    _ovn=''; _ovp=''; for _ovx in \"\$@\"; do [ \"\$_ovp\" = --name ] && _ovn=\$_ovx; _ovp=\$_ovx; done
+                    ovl_same \"\$_ovn\" \"\$*\" && return 0
+                    timeout 20 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/cmd overlay \"\$@\" >/dev/null 2>&1 || return 1
+                    [ -z \"\$_ovn\" ] || ovl_save \"\$_ovn\" \"\$*\"
+                    return 0
+                fi
+                timeout 20 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/cmd overlay \"\$@\" >/dev/null 2>&1
+            }
+            gdim() {
+                if [ \"\$1\" != --unregister ] && ovl_same \"\$1\" \"\$*\"; then echo \"registered com.android.shell:\$1 (unchanged)\"; return 0; fi
+                _ovr=\$(timeout 30 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/env CLASSPATH=/data/oneos_overlay_dimen.dex /system/bin/app_process /system/bin OneOSOverlayDimen \"\$@\" 2>&1 | grep -E '^(registered|failed)' | tail -n 1)
+                case \"\$_ovr\" in registered*) [ \"\$1\" = --unregister ] || ovl_save \"\$1\" \"\$*\" ;; esac
+                echo \"\$_ovr\"
+            }
             # 0.5.18, Nothing OS (reports, A35: \"screen brightness is low compared to One UI\"): Nothing keeps its
             # slider at most at config_screenBrightnessSettingMaximumFloat 0.294 (mScreenBrightnessMaximum in every
             # Nothing session; every other guest 1.0 on the same panels), the rest being its own phones' sunlight
@@ -3777,6 +3917,8 @@ while true; do
                 case \"\$CRAD\" in ''|*[!0-9]*) CRAD='' ;; esac
                 [ $GUEST_MIUI = 1 ] && [ -n \"\$CRAD\" ] && CRAD=\$((CRAD / 2))
             fi
+            # SystemUI restarts asked below, done once (see the status bar top padding).
+            SUIR=''
             if [ \"${ONEOS_GUEST_HOST_CUTOUT:-1}\" = 1 ] && [ -f $STAGE/host_statusbar ] && [ ! -L $STAGE/host_statusbar ]; then
                 HCS=\$(sed -n 's/^spec=//p' $STAGE/host_statusbar | head -n 1)
                 # The cutout in pixels of the whole panel when the switch made it
@@ -3946,10 +4088,13 @@ while true; do
                 # SystemUI reads status_bar_padding_top only when it lays the bar out: turned on now (off when the
                 # guest started, so the first session on new files), SystemUI restarted once. Later sessions start
                 # with it on.
+                # 0.5.56 (owner, A36 EvoX: \"after overlay application my wallpaper reverts to default\"): this
+                # restart and the lock screen one below came seconds apart, and the framework takes a wallpaper
+                # service (SystemUI's ImageWallpaper) that dies twice within 10 s for a crashing one and puts the
+                # default wallpaper back. One restart for all of them, below.
                 case \" \$ON \" in *\" OneOSStatusBarTop \"*)
                     if ! printf '%s\\n' \"\$PRE\" | grep -q -x -F '[x] com.android.shell:OneOSStatusBarTop'; then
-                        sp=\$(timeout 10 $BB nsenter -t \$PID -m /system/bin/pidof com.android.systemui 2>/dev/null)
-                        case \"\$sp\" in ''|*[!0-9\ ]*) ;; *) kill \$sp 2>/dev/null && echo \"[UI Activator] SystemUI restarted for the status bar top padding (\$SBT px)\" ;; esac
+                        SUIR=\"\$SUIR status bar top padding (\$SBT px);\"
                     fi ;;
                 esac
                 # 0.5.18 (owner, A36): Nothing's SystemUI reads the power key's place (the screen-off animation) once,
@@ -3957,10 +4102,7 @@ while true; do
                 # own 620 px every session, and right only after a SystemUI restart (owner: \"power animation good\",
                 # double tap to wake still working). Nothing OS with the power key overlay on: SystemUI restarted
                 # once, here, every session.
-                case \" \$ON \" in *\" OneOSNtPowerKey \"*)
-                    sp=\$(timeout 10 $BB nsenter -t \$PID -m /system/bin/pidof com.android.systemui 2>/dev/null)
-                    case \"\$sp\" in ''|*[!0-9\ ]*) ;; *) kill \$sp 2>/dev/null && echo \"[UI Activator] Nothing's SystemUI restarted for the power key place and status bar\" ;; esac ;;
-                esac
+                case \" \$ON \" in *\" OneOSNtPowerKey \"*) SUIR=\"\$SUIR Nothing power key place and status bar;\" ;; esac
                 # 0.5.31 (owner's A36, HyperOS 4 Global r4, 11-20: \"the px adjustment for the status bar icons and
                 # the roundness of app open/close animations are not applied this session\"): HyperOS's SystemUI
                 # (the icons' corner padding) and launcher (the window corner radius of its open/close cards) read
@@ -4019,7 +4161,6 @@ while true; do
             #   moves that top line so the clock's centre comes to 44.57 % of the height, where the owner approved
             #   it live (\"clock is perfect now\"; A36: -223 px). Only ever up, never down.
             # SystemUI reads all three when it starts: one restart for whichever were turned on now.
-            SUIR=''
             if [ $GUEST_AOSP_SYSUI = 1 ]; then
                 PPG=\$(timeout 20 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/cmd overlay lookup com.android.systemui com.android.systemui:dimen/pixel_pitch 2>/dev/null | tr -d '\r' | head -n 1)
                 case \"\$PPG\" in
@@ -4054,6 +4195,26 @@ while true; do
                     STO=\$(lk com.android.systemui com.android.systemui:dimen/keyguard_smartspace_top_offset)
                     ESH=\$(lk com.android.systemui com.android.systemui:dimen/enhanced_smartspace_height)
                     SBH=\$(lk android android:dimen/status_bar_height_default)
+                    # 0.5.56 (owner, A36 Evolution X: \"the evoX fp animations overlay isnt aligned to our circle\"): its
+                    # UdfpsAnimation window (gravity top) is placed at sensor y - radius - size/2 + udfps_animation_offset,
+                    # in a window that starts under the status bar, so the animation sat (status bar - radius) px off the
+                    # circle. The offset that centres it is radius - status bar height (A36: 113 - 101 = 12 px, owner:
+                    # \"now animation sits perfectly\"). Only where SystemUI has that resource (Evolution X, crDroid).
+                    UAO=\$(lk com.android.systemui com.android.systemui:dimen/udfps_animation_offset)
+                    case \"\$UAO\" in
+                        *[0-9]*px|*[0-9]*dip|*[0-9]*dp)
+                            UAV=\$(awk -v r=\"\$UR\" -v lh=\"\$LH\" -v nh=\"\$NH\" -v den=\"\$DEN\" -v sbh=\"\$SBH\" 'BEGIN {
+                                n = sbh + 0; if (sbh ~ /di?p/) n = n * den / 160
+                                f = (nh + 0 > 0 && lh + 0 > 0) ? lh / nh : 1
+                                if (r + 0 <= 0 || n <= 0 || den + 0 < 100) { print \"-\"; exit }
+                                printf \"%d\", r * f - n + (r * f - n < 0 ? -0.5 : 0.5) }')
+                            case \"\$UAV\" in
+                                -|'') echo \"[UI Activator] fingerprint animation: not placed (radius \$UR, status bar \$SBH, density \$DEN)\" ;;
+                                *) r=\$(gdim OneOSUdfpsAnim com.android.systemui com.android.systemui:dimen/udfps_animation_offset=\$UAV)
+                                   case \"\$r\" in registered*) gxo enable --user 0 com.android.shell:OneOSUdfpsAnim && echo \"[UI Activator] fingerprint animation: centred on the sensor (offset \$UAV px = radius - status bar, was \$UAO)\" ;;
+                                       *) echo \"[UI Activator] fingerprint animation overlay not made: \$r\" ;; esac ;;
+                            esac ;;
+                    esac
                     set -- \$(awk -v y=\"\$UY\" -v r=\"\$UR\" -v lh=\"\$LH\" -v nh=\"\$NH\" -v den=\"\$DEN\" -v imb=\"\$IMB\" -v sto=\"\$STO\" -v esh=\"\$ESH\" -v sbh=\"\$SBH\" '
                         function px(v) { n = v + 0; if (v ~ /di?p/) n = n * den / 160; return n }
                         BEGIN { if (y + 0 <= 0 || r + 0 <= 0 || lh + 0 < 800 || den + 0 < 100 || esh == \"\" || sbh == \"\" || sto == \"\") { print \"-\"; exit }
@@ -4142,6 +4303,55 @@ while true; do
                     [ -z \"\$SDOFF\" ] || echo \"[UI Activator] stable display size: ONEOS_GUEST_STABLE_SIZE=${ONEOS_GUEST_STABLE_SIZE:-1}; overlays off:\$SDOFF\"
                 fi
             fi
+            # 0.5.57: Evolution X's About > Model card (owner, A36: show the Samsung device and the maintainer as OneOS -
+            # the OneOS maintainer with its picture; remove the Support button). Its config_deviceImageDrawable names a Settings
+            # drawable (empty: it downloads the picture of ro.evolution.device, a Redmi): here ic_device_diagnostics
+            # (Device diagnostics, not on a Galaxy), laid over with this phone's picture (guest_prepare, from SamDecryptor).
+            # The maintainer comes from Settings' evolution_maintainer_cache: written once per codename with OneOS, no donate
+            # link (no Support button) and a check time far ahead (never downloads Evolution X's own entry for it).
+            # Market name and codename: guest_props. ONEOS_GUEST_MODEL_CARD=0: off.
+            DPI=''
+            for f in $STAGE/data/local/tmp/oneos_devpic.png $STAGE/data/local/tmp/oneos_devpic.webp; do [ -s \$f ] && DPI=/data\${f#$STAGE/data}; done
+            if [ \"${ONEOS_GUEST_MODEL_CARD:-1}\" = 1 ] && [ -n \"\$DPI\" ]; then
+                MCO=''
+                gxo fabricate --target com.android.settings --name OneOSDevImg com.android.settings:drawable/ic_device_diagnostics drawable \$DPI &&
+                    gxo enable --user 0 com.android.shell:OneOSDevImg && MCO=\"\$MCO OneOSDevImg\"
+                gxo fabricate --target com.android.settings --name OneOSDevImgName com.android.settings:string/config_deviceImageDrawable string ic_device_diagnostics &&
+                    gxo enable --user 0 com.android.shell:OneOSDevImgName && MCO=\"\$MCO OneOSDevImgName\"
+                MCD=\$(getprop ro.product.device | tr -cd 'A-Za-z0-9_-')
+                MCP=$STAGE/data/user_de/0/com.android.settings/shared_prefs
+                MCF=\$MCP/evolution_maintainer_cache.xml
+                MCS='maintainer: kept'
+                if [ -z \"\$MCD\" ] || [ ! -d \$MCP ]; then
+                    MCS='maintainer: Settings has no prefs yet (next start)'
+                elif ! grep -q \"name=.maintainer_cnb_\$MCD.>OneOS\" \$MCF 2>/dev/null; then
+                    $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/am force-stop com.android.settings >/dev/null 2>&1
+                    { if [ -s \$MCF ]; then
+                          sed -e 's#<map />#<map>#' -e '/<.map>/d' -e \"/cnb_\$MCD/d\" -e '/name=.cache_version./d' \$MCF
+                      else
+                          printf '%s\\n' \"<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\" '<map>'
+                      fi
+                      echo '    <int name=\"cache_version\" value=\"3\" />'
+                      printf '    <string name=\"%s\">%s</string>\\n' maintainer_cnb_\$MCD 'OneOS' github_cnb_\$MCD oneos oem_cnb_\$MCD Samsung
+                      printf '    <boolean name=\"%s\" value=\"true\" />\\n' has_entry_cnb_\$MCD maintained_cnb_\$MCD
+                      printf '    <long name=\"cnb_%s_last_check\" value=\"4102444800000\" />\\n' \$MCD
+                      echo '</map>'
+                    } > \$MCF.oneos && chown 1000:1000 \$MCF.oneos && chmod 660 \$MCF.oneos &&
+                        chcon \$(stat -c %C \$MCP) \$MCF.oneos 2>/dev/null; mv -f \$MCF.oneos \$MCF && MCS=\"maintainer: OneOS for \$MCD\"
+                fi
+                echo \"[UI Activator] Evolution X Model card: picture \$DPI, overlays on:\${MCO:- none}; \$MCS\"
+            fi
+            # 0.5.57 (owner, A36 Evolution X on the charger: the screen did not go off, a lit wallpaper that flickered):
+            # LineageOS-based images keep the display on while charging (doze_on_charge, on by default), with its
+            # ambient wallpaper. Off once for a new stage, as One UI has it; the user's own choice later is kept.
+            if [ $GUEST_AOSP_SYSUI = 1 ] && [ ! -d $STAGE/data/oneos_doze_charge_default ]; then
+                DOC=\$(timeout 20 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings get secure doze_on_charge 2>/dev/null)
+                if [ \"\$DOC\" != 0 ] &&
+                   timeout 20 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings put secure doze_on_charge 0 >/dev/null 2>&1; then
+                    echo \"[UI Activator] display on while charging (doze_on_charge \$DOC) off, set once\"
+                fi
+                mkdir $STAGE/data/oneos_doze_charge_default 2>/dev/null
+            fi
             # AOD (Pixel on the Z Fold8 Ultra, 0.4.59 test): a Pixel names its doze
             # service and \"AOD available\" in its vendor overlay, and a guest runs on
             # One UI's vendor, so the guest's dream manager had getDozeComponent()=null
@@ -4161,17 +4371,56 @@ while true; do
                             gxo enable --user 0 com.android.shell:OneOSDozeAod && DZON=\"\$DZON OneOSDozeAod\"
                         echo \"[UI Activator] AOD: no doze service named (lookup '\$DZC'); overlays on:\${DZON:- none}; now \$(timeout 20 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/cmd overlay lookup android android:string/config_dozeComponent 2>/dev/null | head -n 1)\" ;;
                 esac
+                # 0.5.56 (owner, A36 Evolution X: \"lift to wake isnt working i turned it on too\"): Android's lift to
+                # wake wants a wake gesture sensor a Galaxy does not have, and SystemUI's pick-up pulse is off unless
+                # config_dozePulsePickup says so (a Pixel's vendor overlay; One UI's vendor does not). Every Galaxy has
+                # Samsung's Pick Up Gesture sensor (the standard type): on with it the phone woke when lifted (\"YES IT
+                # WAKES UP THE SCREEN\"). Read live; only where the sensor is there.
+                if timeout 20 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/dumpsys sensorservice 2>/dev/null | grep -q 'type: android.sensor.pick_up_gesture'; then
+                    PKU=\$(timeout 20 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/cmd overlay lookup android android:bool/config_dozePulsePickup 2>/dev/null | tr -d '\r' | head -n 1)
+                    if [ \"\$PKU\" = false ] || [ \"\$PKU\" = true ]; then
+                        gxo fabricate --target android --name OneOSDozePickup android:bool/config_dozePulsePickup 0x12 0xffffffff &&
+                            gxo enable --user 0 com.android.shell:OneOSDozePickup &&
+                            [ \"\$PKU\" = false ] && echo \"[UI Activator] lift to wake: the phone's Pick Up Gesture sensor for the guest's pick-up pulse (config_dozePulsePickup was false)\"
+                    fi
+                fi
                 # 0.5.35, PixelOS on the A36 (owner, 11-21: \"Aod is too bright for AOD\"): SystemUI asked for the
                 # display ON while dozing (mDozeScreenStateOverrideFromDreamManager=2) because doze_display_state_supported
                 # is false: a Pixel's vendor overlay sets it, One UI's vendor does not. The panel then showed AOD at
                 # the normal screen brightness instead of its own low-power AOD mode. Read on each doze, so live.
                 # Nothing OS keeps its own (its AOD was tuned on the A36).
                 if [ ! -e $STAGE/rootfs/system_ext/framework/nt-telephony-common.jar ] && [ ! -e $STAGE/rootfs/system/system_ext/framework/nt-telephony-common.jar ]; then
-                    DDS=\$(timeout 20 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/cmd overlay lookup com.android.systemui com.android.systemui:bool/doze_display_state_supported 2>/dev/null | tr -d '\r' | head -n 1)
-                    if [ \"\$DDS\" = false ]; then
-                        gxo fabricate --target com.android.systemui --name OneOSDozeDisplayState com.android.systemui:bool/doze_display_state_supported 0x12 0xffffffff &&
-                            gxo enable --user 0 com.android.shell:OneOSDozeDisplayState &&
-                            echo \"[UI Activator] AOD: the panel's own doze state (doze_display_state_supported was false)\"
+                    # 0.5.56, Evolution X on the A36 (owner, live, 12-01): with the panel's doze state the screen went
+                    # bright, then dim on every lock (SystemUI holds the panel in normal mode for 4 s on its way to AOD,
+                    # then Samsung's low-power mode takes its own fixed level), the power key faded and glitched, and
+                    # with AOD off the screen flickered on its way off. Evolution X has its own AOD brightness slider;
+                    # so for it: no panel doze state (AOD at the slider's brightness the whole time), the slider in
+                    # charge (doze_brightness_force, set once per stage, with a usable level if it sat at the bottom)
+                    # and no screen-off animation before AOD (config_displayBlanksAfterDoze; read when SystemUI starts).
+                    # Owner: \"now everything is perfect\". Other guests keep the panel's doze state (PixelOS: \"Aod is
+                    # too bright\" without it, 11-21), as before.
+                    EVOX=0
+                    grep -qs '^ro.evolution.version=' $STAGE/rootfs/product/etc/build.prop $STAGE/rootfs/system/product/etc/build.prop && EVOX=1
+                    if [ \$EVOX = 1 ]; then
+                        gxo disable --user 0 com.android.shell:OneOSDozeDisplayState
+                        if [ ! -d $STAGE/data/oneos_doze_brightness_default ]; then
+                            timeout 20 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings put system doze_brightness_force 1 >/dev/null 2>&1
+                            DZB=\$(timeout 20 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings get system doze_brightness 2>/dev/null | tr -d '\r')
+                            case \"\$DZB\" in ''|null|-*|0|1) timeout 20 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings put system doze_brightness 40 >/dev/null 2>&1 ;; esac
+                            mkdir $STAGE/data/oneos_doze_brightness_default 2>/dev/null
+                            echo \"[UI Activator] AOD: Evolution X's brightness slider in charge (doze_brightness_force 1, level \${DZB:-unset}, 40 if it was at the bottom; once per stage)\"
+                        fi
+                        if gxo fabricate --target android --name OneOSDozeBlank android:bool/config_displayBlanksAfterDoze 0x12 0xffffffff &&
+                           gxo enable --user 0 com.android.shell:OneOSDozeBlank; then
+                            echo \"[UI Activator] AOD: Evolution X at its slider's brightness, no panel doze state, straight to AOD on the power key\"
+                        fi
+                    else
+                        DDS=\$(timeout 20 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/cmd overlay lookup com.android.systemui com.android.systemui:bool/doze_display_state_supported 2>/dev/null | tr -d '\r' | head -n 1)
+                        if [ \"\$DDS\" = false ]; then
+                            gxo fabricate --target com.android.systemui --name OneOSDozeDisplayState com.android.systemui:bool/doze_display_state_supported 0x12 0xffffffff &&
+                                gxo enable --user 0 com.android.shell:OneOSDozeDisplayState &&
+                                echo \"[UI Activator] AOD: the panel's own doze state (doze_display_state_supported was false)\"
+                        fi
                     fi
                 fi
             fi
@@ -4601,7 +4850,8 @@ echo "Session sampler: every 30 s to $STAGE/diag_series.txt"
 rm -f "$STAGE/heat_cap.active"
 HEAT_CAP=0; [ "${ONEOS_HEAT_CAP:-1}" = 1 ] && HEAT_CAP=1
 GUEST_THERMAL_MAP=0
-[ "${ONEOS_GUEST_THERMAL_MAP:-1}" = 1 ] && grep -q '^  "image": "pixel' "$STAGE/.oneos_stage" 2>/dev/null && GUEST_THERMAL_MAP=1
+# 0.5.56: Evolution X (evox17-*) too, the same Pixel framework and JobScheduler (EvoX audit, 12-01).
+[ "${ONEOS_GUEST_THERMAL_MAP:-1}" = 1 ] && grep -q '^  "image": "\(pixel\|evox\)' "$STAGE/.oneos_stage" 2>/dev/null && GUEST_THERMAL_MAP=1
 # ColorOS too (0.5.20): Samsung's HAL says SEVERE from 45 C skin, and ColorOS throttles its frames and
 # animations at SEVERE (A36 11-17, charging at 43-45 C: "superrrr laggy"; status NONE live: smooth again).
 [ "${ONEOS_GUEST_THERMAL_MAP:-1}" = 1 ] && [ "$GUEST_OPLUS" = 1 ] && GUEST_THERMAL_MAP=1
@@ -4725,7 +4975,7 @@ if [ -w /sys/class/lcd/panel/local_hbm ]; then
     : oneos_lhbm_keeper
     echo \$\$ > /sys/fs/cgroup/cgroup.procs 2>/dev/null
     F=$STAGE/lhbm_keeper.log; H=/sys/class/lcd/panel/local_hbm
-    echo \"# \$(date) OneOS local HBM keeper: every 5 s, off after 3 readings in a row that are not 0\" > \$F
+    echo \"# \$(date) OneOS local HBM keeper: every 5 s, off after 3 readings in a row of a lit spot (2)\" > \$F
     n=0; offs=0
     while true; do
         if [ -f $STAGE/data/oneos_rec_stop ] || [ ! -s $STAGE/guest_mntns ]; then
@@ -4733,7 +4983,9 @@ if [ -w /sys/class/lcd/panel/local_hbm ]; then
             exit 0
         fi
         v=\$(cat \$H 2>/dev/null)
-        case \"\$v\" in 0|'') n=0 ;; *) n=\$((n + 1)) ;; esac
+        # 0.5.56: 1 is the armed state (OneOSSehTouch.arm, as One UI while its fingerprint icon is up), no glow;
+        # only a lit spot (2) left on is reset.
+        case \"\$v\" in 2) n=\$((n + 1)) ;; *) n=0 ;; esac
         if [ \$n -ge 3 ]; then
             echo 0 > \$H 2>/dev/null; offs=\$((offs + 1)); n=0
             echo \"\$(date +%T) local HBM \$v for 10+ s: off (now \$(cat \$H 2>/dev/null))\" >> \$F
