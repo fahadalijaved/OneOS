@@ -600,6 +600,24 @@ class OneiosTest {
         assertTrue(e.exceptionOrNull() is OneiosPackage.Problem)
     }
 
+    /**
+     * memberText reads one member's text (the staged runtime's `lib/devices.json`, captured at staging for
+     * OneiosDevices' order), wherever the reader stands, under the packer's one top folder too; a member that is not
+     * there is null, and the reader goes on behind the one it read.
+     */
+    @Test
+    fun memberTextReadsOneMemberOfThePackage() {
+        val tar = Tar().file("runtime.json", runtimeJson().toByteArray())
+            .file("lib/devices.json", """{"devices":[]}""".toByteArray())
+            .file("bin/xnuhost", xnuhost).bytes()
+        val reader = TarReader(ByteArrayInputStream(tar))
+        assertEquals("""{"devices":[]}""", OneiosPackage.memberText(reader, "lib/devices.json"))
+        assertNull(OneiosPackage.memberText(reader, "lib/devices.json"))
+        val top = Tar().dir("set").file("set/lib/devices.json", """{"devices":[]}""".toByteArray()).file("set/bin/xnuhost", xnuhost).bytes()
+        assertEquals("""{"devices":[]}""", OneiosPackage.memberText(TarReader(ByteArrayInputStream(top)), "lib/devices.json"))
+        assertNull(OneiosPackage.memberText(TarReader(ByteArrayInputStream(top)), "lib/other.json"))
+    }
+
     @Test
     fun aCopierThatHashedIsHeldToTheManifest() {
         val tar = Tar().file("manifest.json", imageJson().toByteArray()).file("os.img", os).file("overlay/kernel.kc", kc).bytes()

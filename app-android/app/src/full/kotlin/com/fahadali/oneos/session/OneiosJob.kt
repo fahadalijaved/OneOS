@@ -315,7 +315,8 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
 
     private fun offered(app: Context): Boolean =
         runCatching {
-            val profile = Profiles.resolve(FactProbe(app).collect(RootProbe(app).signals())).profile
+            val facts = FactProbe(app).collect(RootProbe(app).signals())
+            val profile = Profiles.resolve(facts).profile
             takeoverOffered = OneiosSystem.takeoverOfferedOn(profile)
             tested = OneiosSystem.testedOn(profile)
             notThisPhoneNote = profile?.let { OneiosSystem.NOT_THIS_PHONE_NOTES[it.id] }
@@ -323,7 +324,9 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
             choiceProfile = profile
             untestedPhone = profile?.takeIf { OneiosSystem.offeredOn(it) && !OneiosSystem.testedOn(it) }
                 ?.let { "${it.label}, iOS ${image.version}, untested there" }
-            OneiosSystem.offeredOn(profile)
+            // The de-centralized device list (OneiosDevices): the built-in profiles, or a matching host row of the
+            // fetched / cached / staged devices.json when there is one. Never a network call here.
+            OneiosSystem.offeredOn(profile, OneiosDevices.current(app).devices, facts.model, facts.socProps.model)
         }.getOrDefault(false)
 
     // --- What the app checked at staging (shown beside root's status) ----------------
@@ -360,7 +363,11 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
     private fun remember(app: Context, m: OneiosManifest) =
         app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(m.kind.word, OneiosStaged.of(m, System.currentTimeMillis()).encode()).apply()
 
-    private fun forget(app: Context) = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
+    private fun forget(app: Context) {
+        app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
+        // The runtime is gone: its lib/devices.json copy is not a source any more (OneiosDevices' order falls through).
+        OneiosDevices.clearStagedRuntime(app)
+    }
 
     /**
      * Runs [work] as the one job; afterwards reads the status again and shows [work]'s result line or
@@ -401,7 +408,11 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
     // --- What the screen calls --------------------------------------------------------
 
     /** Read only: what is staged and whether a switch would start. */
-    fun refresh(ctx: Context) = refresh(ctx.applicationContext, 0)
+    fun refresh(ctx: Context) {
+        // The committed devices.json (OneiosDevices): at most once a day, off the main thread, silent offline.
+        OneiosDevices.maybeFetch(ctx)
+        refresh(ctx.applicationContext, 0)
+    }
 
     /**
      * The check, or, while another job of the app runs ([blocker]), a wait for it that the screens show
@@ -835,7 +846,7 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
             override fun stopped(): Boolean = cancelled
         }
         try {
-            return OneiosImport(kind, root, listener).run({ tar(open()) }, scripts) { manifest ->
+            val m = OneiosImport(kind, root, listener).run({ tar(open()) }, scripts) { manifest ->
                 if (kind == OneiosKind.RUNTIME && manifest.sessionAbi != OneiosSystem.SESSION_ABI) {
                     throw Failed("This runtime speaks session ABI ${manifest.sessionAbi}; this version of OneOS speaks ${OneiosSystem.SESSION_ABI}.")
                 }
@@ -846,8 +857,24 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
                 }
                 bytes(0, manifest.bytes, force = true)
             }.manifest
+            // The staged runtime's own device manifest (OneiosDevices' source 3): read again from the package, cheaply.
+            if (kind == OneiosKind.RUNTIME) captureDevicesJson(app, open)
+            return m
         } catch (e: OneiosImport.Failed) {
             throw Failed(e.message ?: "the import failed")
+        }
+    }
+
+    /**
+     * The staged runtime's `lib/devices.json` (OneiosDevices' source 3 of the device-list order), read again from the
+     * package just staged: the tar is opened once more and only this member is read. A package without it (an older
+     * runtime) leaves the previous copy, and a read that cannot be repeated (a one-shot stream) only loses the copy.
+     */
+    private fun captureDevicesJson(app: Context, open: () -> InputStream) {
+        runCatching {
+            tar(open()).use { z ->
+                OneiosPackage.memberText(TarReader(z), "lib/devices.json")?.let { OneiosDevices.noteStagedRuntime(app, it) }
+            }
         }
     }
 

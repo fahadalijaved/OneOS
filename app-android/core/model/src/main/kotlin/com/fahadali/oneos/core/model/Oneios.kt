@@ -201,12 +201,14 @@ object OneiosSystem {
     }
 
     /**
-     * The supported OneiOS host devices, read from the staged runtime's `lib/devices.json` — the file
+     * The supported OneiOS host devices, read from a `devices.json` manifest — the file
      * `oneios-tool devices --json` writes from the OneiOS repo's `runtime/bridges/hw/host_device.rs` (the source of
-     * truth), and every runtime package carries ([OneiosKind]). This is the de-centralized source of what a phone is
-     * offered on: adding or updating a phone there puts it in `devices.json`, so the app needs no edit for the 
-     * host-device list. The built-in [PROFILE_IDS] / [NOT_THIS_PHONE_NOTES] stay as the offline fallback (before a
-     * runtime is staged) and as the gate's notes. Null on a manifest that does not parse.
+     * truth): every runtime package carries it (`lib/devices.json`, [OneiosKind]), OneiOS commits it at the repo root
+     * for the app's fetch ([OneiosHostDevices.REMOTE_URL]). This is the de-centralized source of what a phone is
+     * offered on: adding or updating a phone there puts it in `devices.json`, so the app needs no edit for the
+     * host-device list. The built-in [PROFILE_IDS] / [NOT_THIS_PHONE_NOTES] stay as the last fallback of
+     * [OneiosHostDevices.resolve]'s order (no fetch, no cache, no staged runtime) and as the gate's notes. Null on a
+     * manifest that does not parse.
      */
     fun hostDevicesOf(json: String): Set<HostDeviceRow>? {
         val root = runCatching { JsonRead.parse(json) }.getOrNull() as? Map<*, *> ?: return null
@@ -227,6 +229,16 @@ object OneiosSystem {
     /** Whether any OneiOS host-device row covers this phone's model and SoC (the manifest's `matches` gate for [offeredOn]). */
     fun offeredOnHost(devices: Set<HostDeviceRow>, model: String, soc: String): Boolean =
         devices.any { it.matches(model) && it.socs.any { s -> s.equals(soc, ignoreCase = true) } }
+
+    /**
+     * Whether this phone is offered the system: the built-in profiles ([offeredOn] above), or, when a resolved
+     * devices.json list stands ([OneiosHostDevices] — the fetch, its cache or the staged runtime's copy), a matching
+     * OneiOS host row ([offeredOnHost]): a phone OneiOS's host table offers is offered even when this build's
+     * built-in profiles do not know it yet, and [gate] warns it all the same. With no list (the offline fallback
+     * before any fetch, cache or staged runtime) this is [offeredOn] alone, exactly as before.
+     */
+    fun offeredOn(profile: PhoneProfile?, devices: Set<HostDeviceRow>?, model: String, soc: String): Boolean =
+        offeredOn(profile) || (devices != null && offeredOnHost(devices, model, soc))
 }
 
 /** One OneiOS host-device row from `lib/devices.json` (see [OneiosSystem.hostDevicesOf]). */
@@ -1093,6 +1105,21 @@ object OneiosPackage {
             val e = reader.next() ?: throw Problem("no ${kind.manifestName} in this file: it is not a ${kind.label}")
             if (e.directory) continue
             return manifestOf(reader, e, kind)
+        }
+    }
+
+    /**
+     * The text of one member called [name] (`lib/devices.json` of a runtime package; under the packer's one top
+     * folder or not), read from where [reader] stands; null when the archive ends first. The reader stops behind the
+     * member; a member over [max] bytes is a [Problem], like a manifest's.
+     */
+    fun memberText(reader: TarReader, name: String, max: Int = OneiosManifests.MAX_MANIFEST_BYTES): String? {
+        while (true) {
+            val e = reader.next() ?: return null
+            if (e.directory) continue
+            if (e.name != name && !e.name.endsWith("/$name")) continue
+            if (e.size > max) throw Problem("$name is too long")
+            return reader.data().readBytes().toString(Charsets.UTF_8)
         }
     }
 

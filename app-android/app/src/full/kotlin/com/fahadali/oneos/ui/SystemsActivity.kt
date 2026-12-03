@@ -191,6 +191,9 @@ class SystemsFragment : Fragment() {
     private val io = Executors.newSingleThreadExecutor()
     private val subs = mutableListOf<() -> Unit>()
     private var profile: PhoneProfile? = null
+
+    /** This phone's facts (the model and SoC the de-centralized device list matches on), beside [profile]. */
+    private var facts: com.fahadali.oneos.core.model.DeviceFacts? = null
     private var profileRead = false
     private var lastKey: List<Any?>? = null
     private var snapHelper: androidx.recyclerview.widget.PagerSnapHelper? = null
@@ -258,7 +261,10 @@ class SystemsFragment : Fragment() {
         })
 
         // This phone: from the last check when there is one, else read now (no root), as the OS image page does.
-        StageCheck.state.result?.facts?.let { f -> Profiles.resolve(f).profile }?.let {
+        StageCheck.state.result?.facts?.let { f ->
+            facts = f
+            Profiles.resolve(f).profile
+        }?.let {
             profile = it
             profileRead = true
         }
@@ -268,6 +274,7 @@ class SystemsFragment : Fragment() {
                 val f = runCatching { FactProbe(app).collect(RootProbe(app).signals()) }.getOrNull()
                 val p = f?.let { Profiles.resolve(it).profile }
                 activity?.runOnUiThread {
+                    facts = f
                     profile = p
                     profileRead = true
                     redraw(force = true)
@@ -298,6 +305,8 @@ class SystemsFragment : Fragment() {
         subs += StageCheck.observe { if (!it.busy) context?.let(Readiness::tick); redraw() }
         subs += com.fahadali.oneos.session.AppUpdater.observe { updateLine() }
         subs += com.fahadali.oneos.session.UpdateCheck.observe { updateLine() }
+        // The fetched devices.json can offer this phone between two checks (OneiosDevices): redraw the iOS card.
+        subs += com.fahadali.oneos.session.OneiosDevices.observe { redraw() }
         subs += com.fahadali.oneos.session.OneiosJob.observe { updateLine() }
         subs += com.fahadali.oneos.session.OneiosToolJob.observe { updateLine() }
         subs += PrepareJob.observe { redraw() }
@@ -542,9 +551,17 @@ class SystemsFragment : Fragment() {
             CatalogEntry(color.name, color, R.drawable.os_coloros, available.any { it.id == color.id }),
             CatalogEntry(nothing.name, nothing, R.drawable.os_nothing, available.any { it.id == nothing.id }),
             CatalogEntry(pixel.name, pixel, R.drawable.os_pixel, available.any { it.id == pixel.id }),
-            // Its own kind of system (docs/oneios.md): no image of the table, shown only on its phone, last.
+            // Its own kind of system (docs/oneios.md): no image of the table, shown only on its phone, last. Offered
+            // by the built-in profiles, or by a matching host row of the resolved devices.json (OneiosDevices).
             CatalogEntry(com.fahadali.oneos.core.model.OneiosSystem.NAME, null, R.drawable.os_oneios, true, own = true)
-                .takeIf { com.fahadali.oneos.core.model.OneiosSystem.offeredOn(p) },
+                .takeIf {
+                    com.fahadali.oneos.core.model.OneiosSystem.offeredOn(
+                        p,
+                        com.fahadali.oneos.session.OneiosDevices.state.devices,
+                        facts?.model.orEmpty(),
+                        facts?.socProps?.model.orEmpty(),
+                    )
+                },
         )
 
 
