@@ -197,6 +197,14 @@ if [ -n "$BB" ] && [ -n "$gp" ] && [ ! -L "$DR" ] && rm -rf "$DR" 2>/dev/null &&
     p6=$!
     gd sensorservice | "$BB" grep -i -A 12 'hinge' > "$DR/sensor_hinge.txt" 2>&1 &
     p7=$!
+    # Screen timeout (0.5.57, A26 Nothing OS/LineageOS: the picker could lower it once, then not change it; two
+    # reports had nothing after the taps): the settings history's screen_off_timeout writes (value, package,
+    # time) and the power service's timeout state. Only those lines: the full settings dump holds personal values.
+    { gd settings | "$BB" grep -i 'screen_off_timeout\|adaptive_sleep'
+      echo "== power"
+      gd power | "$BB" grep -E 'mScreenOffTimeoutSetting|MaximumScreenOffTimeout|mAttentive|mSleepTimeout|Screen off timeout|mUserActivityTimeoutOverride|mIsSettingEnabled|mMaxExtensionMillis|BatterySaverEnabled|Battery Saver is currently'
+    } > "$DR/screen_timeout.txt" 2>&1 &
+    p8=$!
     for t in /sys/class/sec/tsp*; do
         [ -r "$t/get_lp_dump" ] || continue
         echo "== $t (support_feature $(cat "$t/support_feature" 2>/dev/null))"
@@ -208,7 +216,7 @@ if [ -n "$BB" ] && [ -n "$gp" ] && [ ! -L "$DR" ] && rm -rf "$DR" 2>/dev/null &&
       done
       echo "audio HAL pid: $(timeout 3 dumpsys --pid android.hardware.audio.core.IModule/default 2>/dev/null | head -n 1)"
     } > "$DR/bt_props.txt" 2>&1
-    wait $p1 $p2 $p3 $p4 $p5 $p6 $p7 2>/dev/null
+    wait $p1 $p2 $p3 $p4 $p5 $p6 $p7 $p8 2>/dev/null
     echo "$(date +%T) Guest Bluetooth, audio and location at the return (pid $gp's namespace): $(ls "$DR" 2>/dev/null | tr '\n' ' ')in $DR"
 else
     why="no guest surfaceflinger or system_server"

@@ -27,6 +27,15 @@ object Experimental {
     @Volatile
     var colorOsOnA16: Boolean = false
 
+    /**
+     * The phone's SDK, set by the app before the profiles are first read (0: not known, as in unit tests). One UI 9.5
+     * beta 2 (0.5.57): [Profiles.withOneUi95OnA16] swaps in the One UI 8 set only on an SDK 36 phone; that set's jars
+     * are still beta 1 builds, and the A36 on One UI 9 died in system_server on it (Debug.getMemInfo: outLen <
+     * MEMINFO_LIGHT_COUNT, beta 1 framework.jar against beta 2's libandroid_runtime).
+     */
+    @Volatile
+    var hostSdk: Int = 0
+
     /** The phone's SDK the tester build accepts under an SDK 37 image (One UI 8.0 and 8.5). */
     const val A16_HOST_SDK = 36
 

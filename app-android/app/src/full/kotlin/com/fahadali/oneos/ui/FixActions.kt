@@ -162,7 +162,7 @@ internal object FixActions {
         val set = profile.choice(image.id)?.packageSetId?.let { PackageSets.byId(it) }
         val plan = SetupPlan.decide(r.status, image, profile, BuildConfig.VERSION_CODE, hasDownload = true)
         val msg = buildString {
-            append(a.getString(R.string.confirm_new_setup_msg, Units.bytes(SpaceRule.toStage(image, set))))
+            append(a.getString(R.string.confirm_new_setup_msg, Units.bytes(SpaceRule.toStage(image, set) + if (SessionPrefs.source(a) == SessionPrefs.Source.DOWNLOAD) image.gzBytes else 0L)))
             when {
                 plan == null -> Unit
                 plan.keepsData -> append("\n\n").append(a.getString(R.string.confirm_setup_keep_data, image.name))

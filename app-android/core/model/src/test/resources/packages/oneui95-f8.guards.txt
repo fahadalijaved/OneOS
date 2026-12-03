@@ -1,18 +1,22 @@
 # framework overlays built by scripts/make-overlays.sh with the storage, installd, power, sysrq, weaver, biometric, gatekeeper, pdb, apexd, appid15000, nousers, nativeservices, wipesecrets and ksuappid guards, and the secims carve-out (com.sec.imsservice kept in android.uid.system from /system_ext/priv-app/OneOSSecIms only)
 # installd and IOemNetd codes read on the phone at runtime (OneOSInstalldCodes, OneOSOemNetdCodes): One UI 9.0 and 9.5 phones
 # charger power from Samsung's charging_type in BatteryService (OneOSChargePower)
-# framework_patched.jar: the image's framework.jar with One UI's camera transaction codes (patches/pixel_camera_abi.py); Privacy Display off (patches/oneui_no_privacy_display.py); engmode off where the phone's VINTF lacks ISehEngmode/default (patches/oneui_engmode_undeclared.py, set r4)
-# services_patched.jar: WindowManagerService's Privacy Display calls safe without a controller (patches/oneui_privacy_display_null_safe.py, set r3); its PrivacyDisplayController always made (patches/oneui_privacy_display_controller_always.py, set r5); VaultKeeperService unsupported without a registered ISehVaultKeeper HAL (patches/oneui_vaultkeeper_unreachable.py, set r6); a vendor signer stanza emptied by ignore_mac_permissions_package dropped, not fatal (patches/oneui_mmac_empty_signer.py, set r6)
+# guest vold name: gvld (vold_patched, service.incremental_patched.so and services_patched.jar)
+# framework_patched.jar: the image's framework.jar with One UI's camera transaction codes (patches/pixel_camera_abi.py)
 # telephony-common_patched.jar: the SMS service centre as an international number (patches/guest_smsc_international.py); SEND_SMS error 66 (sent, no result payload) counted as sent (patches/guest_sms_invalid_response.py)
 # libcamera_client_patched.so, libcameracompatbilityinfo_patched.so: the native camera client with One UI's codes (patches/pixel_camera_native.py)
-# guest vold name: gvld (vold_patched, service.incremental_patched.so, services_patched.jar and framework_patched.jar: patches/guest_own_vold.py and --framework for Samsung's AppLockPolicy, set r10)
-90ab78f0a3fbb175c4607883f7359ed7ab305257e816ae27dabf3af527a88d6a  services_patched.jar
-3a3e65e4a58655f3f77ddf99c7bcc44a0d45c661a245c48024f49e22d7614e86  framework_patched.jar
-cd02dba1153b2a3a2c0f87da617753d4a8e6c339246cb130e4d91f22506af51e  telephony-common_patched.jar
-23d98173e40ce788bc66d4a9678d06869fe5010ade40f001128b30c17ea57e7a  libcamera_client_patched.so
+5aa6f0b1ba34db2cffb8f2b6df824ac97d46ec07496eb06c0fd564b89ad94e7a  services_patched.jar
+7c5ee3bd425be24b3146a1291464459142c6e7ef3e45ddec1a9e45a92daba93a  vold_patched
+be9e3089a6faf274492688ced75c41ec90f0a5321aacb5344421ee5d95b07981  service.incremental_patched.so
+8dd42046ad9c722accd8975a6dc8bad336e86cef26930615817a30b8826b09a6  framework_patched.jar
+ab00ad91909fd92f8c324cb66c1577841b68824f7cef5f306a16aa715e19f18f  telephony-common_patched.jar
+fa8e9a30492053683100eb30103c8dc872234b759e113c549ac11abd01fc2476  libcamera_client_patched.so
 720014ae5f57472b16183a563e1761798df3369a9dabe48a834158a5e2a9ce40  libcameracompatbilityinfo_patched.so
-22c4b0b701d623fc523f3be7e852716b4db384a00783fb6aad0cca9d6c30e941  vold_patched
-1ba375398bf0735df28af2d8e6ab5cd3e5609669e11f1f6dad503bc6e1568655  service.incremental_patched.so
-# Fold8 framework: guest-private PDI storage, native panel configuration and physical-display wallpaper routing.
-# 0.5.42 (oneui95_f8_r2): services_patched.jar with the guest's own screen lock (patches/guest_local_lock.py, adapted to One UI 9.5's R8 build); OneOSGuest.apk = the current OneOS app (0.15) without the Knox provider authority (scripts/build-guest-manager.sh oneui95)
-# 0.5.45 (oneui95_f8_r3): Fold8OneUI95Services.jar = his r24 jar with the same screen-lock patch (scripts/patch-built-jar.sh ... patches/guest_local_lock.py); guest_prepare.sh had stopped using it once services_patched.jar changed in r2 (Z Fold8 F971U 486f3ee7: system_server NPE in setWallpaperPhysicalDisplayId, the S26 Ultra build has that fold path stripped)
+# 0.5.57 oneui95-f8 r4 (One UI 9.5 beta 2, S948BXXU6ZZKU): set oneui95 r13 + Josh's Fold8 files; Fold8OneUI95Services.jar = r13 services_patched.jar + his Fold8 window-manager paths; framework_patched.jar = r13's + his Configuration/CoreRune/SemPassStorageManager (fold wallpaper policy and Smart Suggestions fallback also on the F8U q8q/SM-F976); F8UOneUI95Framework.apk (the F8U's panel values)
+# 0.5.57 oneui95_f8_r5: + samsung.shell_payload.img, the beta 2 image's Samsung shell module (com.samsung.android.shell.apex, sha256 6efe54df0dd3cc67...), mounted on One UI 9 phones: One UI 9's service-samsung-shell.jar called IActivityManager.preloadBoosterAppsFromIpm, which beta 2 moved (F8U 12-02, system_server NoSuchMethodError)
+# 0.5.57 oneui95_f8_r6: Josh's Fold8 SystemUI, Settings and One UI Home ported to beta 2 (S948BXXU6ZZKU): his beta 1 changes diffed against beta 1's stock apps (SystemUI fd1e6fb5, SecSettings 6043280d, Home 97d54eff) and applied to beta 2's (6fd61af4, 24c88f7d, 52b00632); Home's obfuscated classes matched by content (cg/o0 -> pg/f0, cg/i0 -> pg/b0, cg/f0 -> repository/n3); every call checked against beta 2
+# 0.5.57 oneui95_f8_r7: the r6 ports repacked with the stock APK signer block kept (r6 had lost it: the guest's package manager refused all three, No APK Signature Scheme v2 signature, so beta 2 ran without SystemUI, Home and Settings; F8U 12-02)
+# 0.5.57 oneui95_f8_r8: Fold8OneUI95SystemUI.apk: Josh's forced LANDSCAPE_FOLD (Quick Settings form factor, BasicRuneFeatureChecker.isFoldableTypeLandscapeFold) now follows the phone's SEC_FLOATING_FEATURE_FRAMEWORK_SUPPORT_FOLDABLE_TYPE_LANDSCAPE_FOLD: the Fold8 keeps LANDSCAPE_FOLD, the F8U is a FOLD (12-02: squeezed cover Quick Settings, hidden taskbar; tested live)
+# 0.5.57 oneui95_f8_r9: + FoldOneUI95SystemUIChips.apk (switcher/overlays/fold_oneui95_systemui: static SystemUI RRO, status bar chips about 25% larger from sw600dp: the Dynamic Island pill stayed phone-sized on the F8U's inner screen)
+# 0.5.57 oneui95_f8_r10: F8UOneUI95Framework.apk + config_deviceStatesToReverseDefaultDisplayRotationAroundZAxis [2, 3] (the inner panel at 270: opened, auto-rotate turned the screen to the side opposite the phone's)
+# 0.5.57 oneui95_f8_r11: F8UOneUI95Framework.apk + values-sw600dp status_bar_height_portrait 48dp / landscape 40dp (the inner screen's Headline pill fills the status bar; at 113 px it stayed phone-sized)

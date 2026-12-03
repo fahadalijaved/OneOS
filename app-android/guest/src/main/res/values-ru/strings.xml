@@ -115,4 +115,6 @@
     <string name="sound_db_neg">-%1$d дБ</string>
     <string name="sound_db_zero">0 дБ</string>
     <string name="sound_save_failed">Не удалось сохранить настройки звука: %1$s</string>
+    <string name="guest_hero_line">Один телефон, две системы</string>
+    <string name="guest_hero_other">Другая система</string>
 </resources>

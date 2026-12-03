@@ -499,8 +499,8 @@ if [ "$LAYOUT_HIDDEN" = 1 ] && [ "${ONEOS_GUEST_FOLD:-layout}" != off ]; then
         # the cover, 1 half open and 2 open on the inner panel (4 and 5, both
         # panels on, left out). Run 43 had only 0 and 3, so its rear display
         # state went to the inner panel. ColorOS keeps Samsung's 0 and 3.
-        if [ "${ONEOS_PROFILE:-}" = f8 ] && [ "${ONEOS_GUEST_FORM:-}" = fold ] &&
-           grep -qx 'ro.build.PDA=S948BXXU6ZZKN' /system/build.prop 2>/dev/null; then
+        if case "${ONEOS_PROFILE:-}" in f8|f8u) true ;; *) false ;; esac && [ "${ONEOS_GUEST_FORM:-}" = fold ] &&
+           grep -qxE 'ro.build.PDA=S948BXXU6ZZK[NU]' /system/build.prop 2>/dev/null; then
             # Fold8's native states mark CLOSE and TENT as OUTER_PRIMARY.
             STATES="-1:$INNER:$COVER 0:$COVER:$INNER 1:$COVER:$INNER 3:$INNER:$COVER"
             LNOTE="Fold8 One UI 9.5: closed and tent use the cover; open uses the inner."
@@ -593,8 +593,8 @@ LAYOUT
         # Fold8 One UI 9.5 reports 213 physical dpi for both displays even
         # when ro.sf.lcd_density is 420. Set a guest WindowManager default
         # for each physical panel before system_server reads its settings.
-        if [ "${ONEOS_PROFILE:-}" = f8 ] && [ "${ONEOS_GUEST_FORM:-}" = fold ] &&
-           grep -qx 'ro.build.PDA=S948BXXU6ZZKN' /system/build.prop 2>/dev/null; then
+        if case "${ONEOS_PROFILE:-}" in f8|f8u) true ;; *) false ;; esac && [ "${ONEOS_GUEST_FORM:-}" = fold ] &&
+           grep -qxE 'ro.build.PDA=S948BXXU6ZZK[NU]' /system/build.prop 2>/dev/null; then
             f8_density=$(getprop ro.sf.lcd_density)
             case "$f8_density" in
                 [2-6][0-9][0-9]) [ "$f8_density" -ge 240 ] && [ "$f8_density" -le 640 ] || f8_density=420 ;;
@@ -895,6 +895,8 @@ while [ $n -lt 10 ]; do
     n=$((n + 1)); sleep 3
 done
 usc=$(echo "$D" | sed -n 's/^useSurfaceControl=\([a-z]*\) .*/\1/p' | head -n 1)
+# For the next prepare (guest_prepare.sh BL_LIGHTS): whether this phone's composer takes the brightness.
+case "$usc" in true|false) echo "$usc" > /data/oneos_bl_usc 2>/dev/null ;; esac
 force=$(echo "$D" | sed -n 's/^useSurfaceControl=[a-z]* (force_anyway? \([a-z]*\))$/\1/p' | head -n 1)
 lo=$(echo "$D" | sed -n 's/^mScreenBrightnessRangeMinimum=//p' | head -n 1)
 hi=$(echo "$D" | sed -n 's/^mScreenBrightnessRangeMaximum=//p' | head -n 1)
@@ -1503,16 +1505,30 @@ if [ -f /data/guest_audio.flag ]; then
     # "A2dp routing was requested even though not ready" and kept the speaker
     # (Galaxy S26 b025cad0 and cdd92328; One UI's order on the S24: 87a4d7f1).
     # That line triggers the same key.
+    # 0.5.57: on the A56 (PixelOS a0fbc470) the key came a second after the route ("not ready" at 12:10:15.591,
+    # A2dpSuspended=false applied at 12:10:16.620), but the HAL had already put the output in standby, and it
+    # decides readiness only when a route to the A2DP device is requested: it skipped every write for the rest of
+    # the session (6055 "checkPreConditionForWrite: skip ... by device disconnection or suspended state" lines),
+    # and nothing asked for the route again. Those skip lines (every 50th, about 2 s) now get the key and then
+    # OneOSAudioParam --reroute: media off A2DP for 300 ms and back, so the policy requests the route again with
+    # A2DP enabled. Same limits (3 s, 5 tries, never in a call).
     # ONEOS_GUEST_A2DP_NUDGE=0 leaves it out.
     if [ "${ONEOS_GUEST_A2DP_NUDGE:-1}" = 1 ] &&
        { service check android.hardware.audio.core.IModule/bluetooth 2>/dev/null | grep -q ": found" ||
          [ "$(getprop ro.soc.manufacturer)" = Samsung ]; }; then
         echo "=== $(date '+%F %T') session: Bluetooth stream watch (A2dpSuspended=false when the HAL drops A2DP writes)" >> /data/oneos_a2dp.log
         $BB sh -c 'bb=$1; last=0; fails=0; sent=0
-            logcat -v brief -T 1 -s AHAL_StreamBluetooth:D AHAL_BluetoothAudioPort:I audio_hw_playback:W audio_hw_a2dp_proxy:I 2>/dev/null | while IFS= read -r l; do
+            skips=0
+            logcat -v brief -T 1 -s AHAL_StreamBluetooth:D AHAL_BluetoothAudioPort:I audio_hw_playback:W audio_hw_a2dp_proxy:I audio_hw_HalOdmAdapter:V 2>/dev/null | while IFS= read -r l; do
+                act=key
                 case "$l" in
                     *"stream state is disabled"*|*"A2dp routing was requested even though not ready"*) ;;
+                    *"checkPreConditionForWrite: skip"*)
+                        skips=$((skips + 1))
+                        [ $((skips % 50)) = 1 ] || continue
+                        act=reroute ;;
                     *"standby"*"done"*|*"start"*"STARTED"*|*"proxy_a2dp_open"*)
+                        skips=0
                         [ "$sent" = 1 ] && { echo "$(date +%T) Bluetooth stream back: ${l#*: }" | cut -c1-200; sent=0; fails=0; }
                         continue ;;
                     *) continue ;;
@@ -1527,8 +1543,11 @@ if [ -f /data/guest_audio.flag ]; then
                     [ $fails -lt 5 ] || { echo "$(date +%T) Bluetooth stream still disabled after 5 tries: watch off for the session"; exit 0; }
                 fi
                 r=$({ /system/bin/sh /data/oneos_genv.sh /system/bin/env CLASSPATH=/data/oneos_edm_stub.dex /system/bin/app_process /system/bin OneOSAudioParam "A2dpSuspended=false" || service call media.audio_flinger 18 i32 0 s16 "A2dpSuspended=false"; } 2>&1 | tr -s " \n" " " | head -c 80)
+                if [ "$act" = reroute ]; then
+                    r="$r; $(/system/bin/sh /data/oneos_genv.sh /system/bin/env CLASSPATH=/data/oneos_edm_stub.dex /system/bin/app_process /system/bin OneOSAudioParam --reroute 2>&1 | tr -s " \n" " " | head -c 80)"
+                fi
                 sent=1
-                echo "$(date +%T) HAL kept A2DP off (${l#*: }): A2dpSuspended=false to AudioFlinger: $r" | cut -c1-260
+                echo "$(date +%T) HAL kept A2DP off (${l#*: }): A2dpSuspended=false to AudioFlinger$([ "$act" = reroute ] && echo ", media route again"): $r" | cut -c1-300
             done' oneos_a2dp_watch "$BB" >> /data/oneos_a2dp.log 2>&1 &
         echo "[Pivoted Root] A2DP: Bluetooth stream watch on (the HAL has a bluetooth module; /data/oneos_a2dp.log)"
     fi
@@ -2258,7 +2277,9 @@ rm -f /dev/socket/zygote /dev/socket/usap_pool_primary 2>/dev/null || true
 # and the return sweeps the spawner with the other guest processes.
 if [ -x /system_ext/bin/hyos_spawner ] && [ -x /data/socket_exec ]; then
     rm -f /dev/socket/hyos_spawner
-    /data/socket_exec hyos_spawner /system_ext/bin/hyos_spawner /system_ext/bin --spawner --start-spawner-server \
+    # RUST_BACKTRACE: S26 Ultra HyperOS 6a6f1a40, the launcher died at each start (GLOBAL_RUNTIME not set) after the
+    # spawner's "panicked at src/app.rs:163:35 ... unwrap() on a None value"; the backtrace names what was missing.
+    RUST_BACKTRACE=1 /data/socket_exec hyos_spawner /system_ext/bin/hyos_spawner /system_ext/bin --spawner --start-spawner-server \
         </dev/null >/data/hyos_spawner.log 2>&1 &
     echo "[Pivoted Root] hyos_spawner PID: $! (socket /dev/socket/hyos_spawner)"
 fi
@@ -2312,15 +2333,15 @@ FOLD8_RESTORE_DEX_HOME=0
 if [ "$(cat /data/oneos_fold_mode 2>/dev/null)" = layout ] && [ "${ONEOS_GUEST_FOLD_CONTINUE:-1}" = 1 ]; then
     FOLD_CONTINUE=1
 fi
-if { [ "${ONEOS_PROFILE:-}" = f8 ] && [ "$(getprop ro.product.model)" = SM-F971B ] ||
+if { [ "${ONEOS_PROFILE:-}" = f8 ] && [ "$(getprop ro.product.model)" = SM-F971B ] || [ "${ONEOS_PROFILE:-}" = f8u ] ||
      case "${ONEOS_PROFILE:-}:$(getprop ro.product.model)" in tab-*:*|*:SM-X510|*:SM-X516*) true ;; *) false ;; esac; } &&
-   grep -qx 'ro.build.PDA=S948BXXU6ZZKN' /system/build.prop &&
+   grep -qxE 'ro.build.PDA=S948BXXU6ZZK[NU]' /system/build.prop &&
    [ ! -e /data/.oneui95-fold8-taskbar ] && [ ! -L /data/.oneui95-fold8-taskbar ]; then
     FOLD8_TASKBAR=1
 fi
 # Restore the narrow live launcher recovery once the running services JAR
 # prevents the inactive internal display from starting SecondaryLauncher.
-if [ "${ONEOS_PROFILE:-}" = f8 ] && [ -f /data/.oneui95-fold8-secondary-home-temporary ] &&
+if case "${ONEOS_PROFILE:-}" in f8|f8u) true ;; *) false ;; esac && [ -f /data/.oneui95-fold8-secondary-home-temporary ] &&
    [ ! -L /data/.oneui95-fold8-secondary-home-temporary ] &&
    [ "$($BB sha256sum /system/framework/services.jar | cut -d' ' -f1)" = "7f68fa1c2f4c384c2a79ceeedd76f0aebb70eff5447979b878d9fe42cbb64159" ]; then
     FOLD8_RESTORE_DEX_HOME=1
@@ -2380,9 +2401,10 @@ if [ "$FOLD_CONTINUE" = 1 ] || [ "$FOLD8_TASKBAR" = 1 ] || [ "$FOLD8_RESTORE_DEX
     echo "[Pivoted Root] Fold preferences will be applied when the guest settings provider answers (/data/fold_setting.log)"
 fi
 # Samsung's Live Notifications developer setting belongs to the guest user.
-if { [ "${ONEOS_PROFILE:-}" = f8 ] && [ "${ONEOS_GUEST_FORM:-}" = fold ] ||
-     case "${ONEOS_PROFILE:-}:$(getprop ro.product.model)" in tab-*:*|*:SM-X510|*:SM-X516*) true ;; *) false ;; esac; } &&
-   grep -qx 'ro.build.PDA=S948BXXU6ZZKN' /system/build.prop 2>/dev/null; then
+# 0.5.57 (owner: "enable the hidden features in the beta like the nowbar"): every One UI 9.5 guest, not only the
+# Fold8/F8U and the Tabs. ONEOS_GUEST_NOWBAR=0 leaves it.
+if [ "${ONEOS_GUEST_NOWBAR:-1}" = 1 ] &&
+   grep -qxE 'ro.build.PDA=S948BXXU6ZZK[NU]' /system/build.prop 2>/dev/null; then
     $BB sh -c '
         key=enable_notification_nowbar_test
         self=$(readlink /proc/self/ns/mnt)

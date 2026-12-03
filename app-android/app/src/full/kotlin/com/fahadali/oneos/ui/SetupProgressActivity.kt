@@ -16,6 +16,7 @@ import com.fahadali.oneos.core.model.FixAction
 import com.fahadali.oneos.core.model.ImageRef
 import com.fahadali.oneos.core.model.Images
 import com.fahadali.oneos.core.model.Profiles
+import com.fahadali.oneos.core.model.OverallProgress
 import com.fahadali.oneos.core.model.Units
 import com.fahadali.oneos.session.OldStagesJob
 import com.fahadali.oneos.session.PrepareJob
@@ -25,7 +26,7 @@ import com.fahadali.oneos.session.StageCheck
 /** The Figma setup screen, driven by the original PrepareJob or an isolated debug timeline. */
 
 /** Steps that report their own bytes (PrepareJob.State.stepFraction): the hash, the downloads, the image, the files. */
-private val MEASURED_STEPS = setOf(PrepareJob.Step.HASH, PrepareJob.Step.DOWNLOAD, PrepareJob.Step.IMAGE, PrepareJob.Step.FILES)
+private val MEASURED_STEPS = setOf(PrepareJob.Step.FETCH, PrepareJob.Step.HASH, PrepareJob.Step.DOWNLOAD, PrepareJob.Step.IMAGE, PrepareJob.Step.FILES)
 
 class SetupProgressActivity : EdgeToEdgeActivity() {
     var previewImage: ImageRef? = null
@@ -156,22 +157,6 @@ class SetupProgressFragment : Fragment() {
                 isFocusable = false
             }
         }
-        if (!resources.getBoolean(R.bool.home_two_pane)) {
-            view.findViewById<View>(R.id.setup_title).visibility = View.GONE
-            view.post {
-                val hero = view.findViewById<View>(R.id.setup_hero)
-                val viewport = view.height
-                hero.layoutParams = hero.layoutParams.apply {
-                    val image = previewImage ?: PrepareJob.state.image
-                    val family = image?.family ?: com.fahadali.oneos.core.model.SystemFamily.COLOROS
-                    val heading = com.fahadali.oneos.core.model.ArtworkFraming.heading(family, true)
-                    val headingHeight = (heading.bottom - heading.top) * 1548 * hero.width / 1050f
-                    val readable = headingHeight + 144 * resources.displayMetrics.density
-                    height = maxOf(minOf((hero.width * 356f / 392f).toInt(), (viewport * .55f).toInt()), readable.toInt())
-                        .coerceAtLeast((180 * resources.displayMetrics.density).toInt())
-                }
-            }
-        }
         if (previewImage != null) (activity as? SetupProgressActivity)?.setExpandedSubtitle(getString(R.string.setup_preview_badge))
     }
 
@@ -182,7 +167,7 @@ class SetupProgressFragment : Fragment() {
             previewHandler.post(previewTick)
             return
         }
-        val prepare = PrepareJob.observe { bind(it) }
+        val prepare = PrepareJob.observe { bind(it); tickHandler.removeCallbacks(ticker); tickHandler.postDelayed(ticker, 1000) }
         // Delete the old copy (0.4.11) runs in OldStagesJob.
         val old = OldStagesJob.observe { bind(displayedState()) }
         unsubscribe = { prepare(); old() }
@@ -193,6 +178,7 @@ class SetupProgressFragment : Fragment() {
             previewElapsedMs = elapsedPreview(); previewResumedAt = 0L
             previewHandler.removeCallbacks(previewTick)
         }
+        tickHandler.removeCallbacks(ticker)
         unsubscribe?.invoke()
         unsubscribe = null
         super.onStop()
@@ -237,13 +223,7 @@ class SetupProgressFragment : Fragment() {
             activity?.intent?.getBooleanExtra(SetupProgressActivity.EXTRA_REUSE_IMAGE, false) == true
         val system = image?.let { Images.systemName(it, profile) }
 
-        root.findViewById<OsArtworkView>(R.id.setup_artwork).bind(image)
-        // Step by step (0.4.41, owner: "it's not step wise"): each row of the checklist an equal
-        // part of the bar, the current one filled to its own progress.
-        root.findViewById<androidx.appcompat.widget.SeslProgressBar>(R.id.setup_linear_progress).apply {
-            isIndeterminate = false
-            progress = if (phase == PrepareJob.Phase.DONE) 100 else stepWisePercent(s, reuseImageFor(s))
-        }
+        renderCurrent(s, image, system, updating, reuseImage)
         // The title and its line (the result's plain message once it stops).
         val title: String
         val subtitle: String
@@ -268,26 +248,13 @@ class SetupProgressFragment : Fragment() {
         val titleView = root.findViewById<TextView>(R.id.setup_title)
         // Set only on a change: it is a polite live region.
         if (titleView.text.toString() != title) titleView.text = title
-        if (!resources.getBoolean(R.bool.home_two_pane)) (activity as? SetupProgressActivity)?.setBarTitle(title)
+        (activity as? SetupProgressActivity)?.setBarTitle(title)
         val subtitleView = root.findViewById<TextView>(R.id.setup_subtitle)
         subtitleView.text = subtitle
         subtitleView.visibility = if (subtitle.isEmpty()) View.GONE else View.VISIBLE
 
-        root.findViewById<TextView>(R.id.setup_artwork_state).text = when (phase) {
-            // "Installing · 42% · About 8 min left" (0.4.43, UX audit: the ETA was computed but never shown).
-            PrepareJob.Phase.RUNNING -> listOf(
-                getString(if (updating) R.string.setup_updating else R.string.setup_installing),
-                getString(R.string.setup_percent, stepWisePercent(s, reuseImageFor(s))),
-                s.etaSeconds?.let { if (it < 60) getString(R.string.setup_eta_soon) else getString(R.string.setup_eta_minutes, (it + 59) / 60) }
-                    ?: getString(R.string.setup_eta_estimating),
-            ).joinToString(" · ")
-            PrepareJob.Phase.DONE -> getString(R.string.setup_ring_done)
-            PrepareJob.Phase.STOPPED -> getString(R.string.setup_ring_stopped)
-            PrepareJob.Phase.FAILED -> getString(R.string.setup_ring_failed)
-            PrepareJob.Phase.IDLE -> ""
-        }
         val measured = s.step in MEASURED_STEPS
-        val checklistState = listOf(updating, reuseImage, s.phase, s.step, s.done, if (measured) s.detail else null,
+        val checklistState = listOf(s.fetching, updating, reuseImage, s.phase, s.step, s.done, if (measured) s.detail else null,
             if (measured) s.stepFraction?.let { (it * 100).toInt() } else null, s.plain?.line, s.message)
         if (checklistState != lastChecklistState) {
             lastChecklistState = checklistState
@@ -304,8 +271,11 @@ class SetupProgressFragment : Fragment() {
                 val current = s.step in stages
                 val failed = current && phase in setOf(PrepareJob.Phase.FAILED, PrepareJob.Phase.STOPPED)
                 row.title = label
+                // The running step's numbers are in the card above; the list shows state only (0.5.57).
+                row.alpha = if (!completed && !(current && s.busy) && !failed) 0.55f else 1f
+                // "Download the system" shows only when this run downloads the image in the app (0.5.57).
+                row.visibility = if (PrepareJob.Step.FETCH in stages && !s.fetching) View.GONE else View.VISIBLE
                 row.summary = when {
-                    current && s.busy && measured && previewImage == null -> s.detail
                     // 0.5.56: the reason itself under the plain line (it was only in a card below the steps).
                     failed -> listOfNotNull(s.plain?.line, s.message?.takeIf { it.isNotBlank() }).distinct().joinToString("\n")
                     else -> null
@@ -355,6 +325,7 @@ class SetupProgressFragment : Fragment() {
         return stages.all {
             it in s.done || when (it) {
                 // No hash when the image on the phone is reused; skipped, done once a later step runs.
+                PrepareJob.Step.FETCH -> now > PrepareJob.Step.FETCH.ordinal
                 PrepareJob.Step.HASH -> reuseImage || now > PrepareJob.Step.HASH.ordinal
                 PrepareJob.Step.DOWNLOAD -> now > PrepareJob.Step.DOWNLOAD.ordinal
                 else -> false
@@ -366,24 +337,123 @@ class SetupProgressFragment : Fragment() {
         if (s.source != null) s.source == SessionPrefs.Source.ON_PHONE
         else activity?.intent?.getBooleanExtra(SetupProgressActivity.EXTRA_REUSE_IMAGE, false) == true
 
-    /** The bar: every row an equal share, the current one filled to its step's own progress. */
-    private fun stepWisePercent(s: PrepareJob.State, reuseImage: Boolean): Int {
-        val rows = checklist
-        if (rows.isEmpty()) return 0
-        var done = 0f
-        for ((_, stages) in rows) {
-            done += when {
-                rowCompleted(s, stages, reuseImage) -> 1f
-                s.step in stages && s.step in MEASURED_STEPS -> s.stepFraction ?: 0f
-                else -> 0f
+    /** How much of the whole setup each row is (the download most of the time; the small steps still move the bar). */
+    private fun weight(stages: Set<PrepareJob.Step>): Double = when {
+        PrepareJob.Step.FETCH in stages -> 50.0
+        PrepareJob.Step.IMAGE in stages -> 25.0
+        PrepareJob.Step.DOWNLOAD in stages -> 6.0
+        PrepareJob.Step.FILES in stages -> 8.0
+        PrepareJob.Step.HASH in stages -> 4.0
+        PrepareJob.Step.FINISH in stages || PrepareJob.Step.VERIFY in stages -> 2.0
+        else -> 1.0
+    }
+
+    private fun visibleRows(s: PrepareJob.State) = checklist.filter { (_, stages) -> s.fetching || PrepareJob.Step.FETCH !in stages }
+
+    /** The whole setup's percent: weighted by row, never going back within a run. */
+    private fun overallPercent(s: PrepareJob.State, reuseImage: Boolean): Int {
+        if (s.phase == PrepareJob.Phase.DONE) return floor.hold(100)
+        if (s.step == PrepareJob.Step.CHECK && s.done.isEmpty()) floor.reset()
+        val parts = visibleRows(s).map { (_, stages) ->
+            weight(stages) to when {
+                rowCompleted(s, stages, reuseImage) -> 1.0
+                s.step in stages && s.step in MEASURED_STEPS -> (s.stepFraction ?: 0f).toDouble()
+                else -> 0.0
             }
         }
-        return (done * 100 / rows.size).toInt().coerceIn(0, 100)
+        return floor.hold(Math.round(OverallProgress.fraction(parts) * 100).toInt())
+    }
+
+    private val floor = OverallProgress.Floor()
+    private var shownStep: PrepareJob.Step? = null
+    private var stepStartedMs = 0L
+
+    private fun rowLabel(default: String, stages: Set<PrepareJob.Step>, updating: Boolean, reuseImage: Boolean): String = when {
+        reuseImage && PrepareJob.Step.IMAGE in stages -> getString(R.string.setup_verify_existing_image)
+        updating && PrepareJob.Step.CHECK in stages -> getString(R.string.setup_check_update)
+        else -> default
+    }
+
+    /**
+     * The card of the step running now (0.5.57, like the Make iOS screen): spinner, its name, "Setting up X · Step 3
+     * of 9 · name", a thin bar, the live numbers with this step's elapsed time, and the space the setup needs.
+     */
+    private fun renderCurrent(s: PrepareJob.State, image: com.fahadali.oneos.core.model.ImageRef?, system: String?, updating: Boolean, reuseImage: Boolean) {
+        val root = view ?: return
+        val ctx = root.context
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (s.step != shownStep) {
+            shownStep = s.step
+            stepStartedMs = now
+            keepRunningRowInView(s)
+        }
+        val rows = visibleRows(s)
+        val idx = rows.indexOfFirst { s.step in it.second }.takeIf { it >= 0 }
+            ?: if (s.phase == PrepareJob.Phase.DONE) rows.lastIndex else 0
+        val label = rows.getOrNull(idx)?.let { (d, st) -> rowLabel(d, st, updating, reuseImage) }.orEmpty()
+        root.findViewById<TextView>(R.id.setup_percent).text = getString(R.string.setup_percent, overallPercent(s, reuseImage))
+
+        val spinner = root.findViewById<View>(R.id.setup_now_spinner)
+        val icon = root.findViewById<android.widget.ImageView>(R.id.setup_now_icon)
+        val running = s.phase == PrepareJob.Phase.RUNNING
+        spinner.visibility = if (running) View.VISIBLE else View.GONE
+        icon.visibility = if (running) View.GONE else View.VISIBLE
+        icon.setImageResource(when (s.phase) {
+            PrepareJob.Phase.DONE -> R.drawable.ic_setup_complete
+            PrepareJob.Phase.IDLE -> R.drawable.ic_oneos_step_pending
+            else -> R.drawable.oneos_badge_warn
+        })
+        root.findViewById<TextView>(R.id.setup_now_title).text = if (s.phase == PrepareJob.Phase.DONE) getString(R.string.setup_ring_done) else label
+        root.findViewById<TextView>(R.id.setup_now_sub).text = getString(
+            if (updating) R.string.setup_now_sub_update else R.string.setup_now_sub, system ?: getString(R.string.setup_label), idx + 1, rows.size, label,
+        )
+        val bar = root.findViewById<androidx.appcompat.widget.SeslProgressBar>(R.id.setup_now_bar)
+        val fraction = if (s.phase == PrepareJob.Phase.DONE) 1f else s.stepFraction.takeIf { s.step in MEASURED_STEPS }
+        bar.isIndeterminate = running && fraction == null
+        if (fraction != null) bar.progress = (fraction * 1000).toInt().coerceIn(0, 1000)
+        val elapsed = if (running) OverallProgress.elapsedText((now - stepStartedMs) / 1000) else null
+        root.findViewById<TextView>(R.id.setup_now_numbers).text = when {
+            running -> listOfNotNull(s.detail?.takeIf { it.isNotBlank() }, elapsed).joinToString(" · ")
+            s.phase == PrepareJob.Phase.DONE -> getString(R.string.setup_done_subtitle)
+            else -> s.plain?.line.orEmpty()
+        }
+        val space = root.findViewById<View>(R.id.setup_space_block)
+        if (image != null && !reuseImage) {
+            val set = StageCheck.state.result?.facts?.let { Profiles.resolve(it).profile }?.choice(image.id)?.packageSetId?.let { com.fahadali.oneos.core.model.PackageSets.byId(it) }
+            val need = com.fahadali.oneos.core.model.SpaceRule.toStage(image, set, s.plan?.keepsData == true) + if (s.fetching) image.gzBytes else 0L
+            root.findViewById<TextView>(R.id.setup_space_value).text = getString(R.string.setup_space_value, Units.bytes(need), Units.bytes(ctx.filesDir.usableSpace))
+            space.visibility = View.VISIBLE
+        } else space.visibility = View.GONE
+    }
+
+    /** The running row stays visible in the page as the steps go by. */
+    private fun keepRunningRowInView(s: PrepareJob.State) {
+        val root = view ?: return
+        val scroll = root.findViewById<androidx.core.widget.NestedScrollView>(R.id.setup_scroll)
+        val steps = root.findViewById<LinearLayout>(R.id.setup_steps)
+        val list = checklist
+        val i = list.indexOfFirst { s.step in it.second }.takeIf { it >= 0 } ?: return
+        val row = stepRows.getOrNull(i) ?: return
+        scroll.post {
+            val top = steps.top + row.top
+            val bottom = steps.top + row.bottom
+            if (bottom > scroll.scrollY + scroll.height || top < scroll.scrollY) scroll.smoothScrollTo(0, (bottom - scroll.height + 48 * resources.displayMetrics.density).toInt().coerceAtLeast(0))
+        }
+    }
+
+    private val tickHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    /** The elapsed time of the step keeps counting between the job's updates. */
+    private val ticker = object : Runnable {
+        override fun run() {
+            if (!isAdded || view == null) return
+            if (PrepareJob.state.busy) { bind(PrepareJob.state); tickHandler.postDelayed(this, 1000) }
+        }
     }
 
     /** Group backend stages into the rows shown in the design (0.4.41: nine, with the download); no job semantics change. */
     private val checklist: List<Pair<String, Set<PrepareJob.Step>>> get() = listOf(
         getString(R.string.setup_check_phone) to setOf(PrepareJob.Step.CHECK),
+        getString(R.string.setup_download_system) to setOf(PrepareJob.Step.FETCH),
         getString(R.string.setup_check_files) to setOf(PrepareJob.Step.HASH),
         getString(R.string.setup_download_files) to setOf(PrepareJob.Step.DOWNLOAD),
         // The stage folder (BEGIN) comes after the downloads (0.4.41): with the image, not the local files.

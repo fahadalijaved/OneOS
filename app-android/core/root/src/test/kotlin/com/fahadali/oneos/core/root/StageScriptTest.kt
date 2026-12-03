@@ -2438,10 +2438,11 @@ class StageScriptTest {
             val s = Stager(fr, s22u, Images.ID_ONEUI95)
             for (r in stage(fr, s, installd)) s.ok(r)
             refused(s.launch(), "test root: every launch check passed")
-            // On a One UI 9 phone (SDK 37) its table is not One UI 8's: refused as in every build.
+            // On a One UI 9 phone (SDK 37) the One UI 8 set is not its file set (0.5.57: root routes oneui95-a16 to SDK 36
+            // phones only): refused before the installd check, as in every build.
             fr.props["ro.build.version.sdk"] = "37"
             fr.writeProps()
-            refused(s.launch(), "installd table differs")
+            refused(s.launch(), "not its file set")
         }
         // The Galaxy A56 on One UI 8.5 in the tester build: One UI 9.5 launches, its usual Android 17 system does not.
         eachShell(testerScript) { fr ->

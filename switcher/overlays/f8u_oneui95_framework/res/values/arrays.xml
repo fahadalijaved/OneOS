@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <integer-array name="config_deviceStatesOnWhichToSleep">
+        <item>0</item>
+    </integer-array>
+    <integer-array name="config_deviceStatesOnWhichToWakeUp">
+        <item>2</item>
+        <item>3</item>
+    </integer-array>
+    <string-array name="config_device_state_postures">
+        <item>0:1</item>
+        <item>1:1</item>
+        <item>2:2</item>
+        <item>3:3</item>
+    </string-array>
+    <integer-array name="config_foldedDeviceStates">
+        <item>0</item>
+        <item>1</item>
+    </integer-array>
+    <integer-array name="config_halfFoldedDeviceStates">
+        <item>2</item>
+    </integer-array>
+    <integer-array name="config_openDeviceStates">
+        <item>3</item>
+    </integer-array>
+    <!-- The F8U's inner panel is mounted at 270 (ro.surface_flinger.primary_display_orientation): One UI 9's fold code
+         turns the sensor's rotation around for it, the S26 Ultra build does not, so opened the screen turned to the
+         side opposite the one the phone was turned to (owner 12-02). Half-open and open only; the cover matched. -->
+    <integer-array name="config_deviceStatesToReverseDefaultDisplayRotationAroundZAxis">
+        <item>2</item>
+        <item>3</item>
+    </integer-array>
+</resources>

@@ -320,8 +320,9 @@ OneLineage-derived session scripts (published with WeWaffles' permission). See
   system OneOS runs from 0.4.27, unchanged, with OneOS's own framework patches.
 - **[OneUIProject](https://github.com/OneUIProject)**: SESL, oneui-design and
   oneui-icons (MIT) give the app its One UI look.
-- **[Josh Skinner (@thatjoshguy67)](https://github.com/thatjoshguy67)**: Galaxy
-  Z Fold8 support ([pull request #1](https://github.com/fahadalijaved/OneOS/pull/1)):
+- **[Josh Skinner (@thatjoshguy67)](https://github.com/thatjoshguy67)**: the OneOS app's One UI 9
+  look, its cards and screen design; One UI 9.5 on the Fold8 (its SystemUI, Settings and Home, and the
+  Headline switch); and Galaxy Z Fold8 support ([pull request #1](https://github.com/fahadalijaved/OneOS/pull/1)):
   the Fold8's Find N6 ColorOS set, its cover display, Quick Settings, AOD, widgets,
   Pocket Studio and Google fixes, and Samsung's hinge sensor for half-folded
   postures and the open/close animations in ColorOS and Pixel, which the Z Fold8

@@ -40,7 +40,9 @@ class StageAuditTest {
         assertEquals(added.map { it.first }.toSet(), listed)
         assertTrue(added.all { it.second == Images.ID_ONEUI95 && it.third == PackageSets.ID_ONEUI95_A16 })
         assertTrue(script.contains("        *) a17_on_a16_set \"\$1\" \"\$2\" ;;\n"))
-        assertTrue(script.contains("    [ \"\$ONEOS_A17_ON_A16\" = 1 ] && [ \"\$2\" = oneui95-s948b ] && in_list \"\$1\" \"\$A17_ON_A16_PROFILES\" || return 1\n    echo oneui95-a16\n"))
+        assertTrue(script.contains("    [ \"\$ONEOS_A17_ON_A16\" = 1 ] && [ \"\$2\" = oneui95-s948b ] && in_list \"\$1\" \"\$A17_ON_A16_PROFILES\" || return 1\n"))
+        // 0.5.57: only on a One UI 8 phone (SDK 36); with no SDK read (this test's shell) as before.
+        assertTrue(script.contains("    a16_sdk=\$(getprop ro.build.version.sdk 2>/dev/null)\n    [ -z \"\$a16_sdk\" ] || [ \"\$a16_sdk\" = 36 ] || return 1\n    echo oneui95-a16\n"))
     }
 
     @Test

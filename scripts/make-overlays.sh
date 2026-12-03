@@ -273,6 +273,16 @@ BUILDS = [
         "service.incremental.so": "9f095536c0f612ce6bdaa70cb3cffd418f59e8f010f581496f65e9d47342dd15",
         "crashrecovery-google-compressed.apex": "42f37d0571bf61cdd2f6e3ce50f24d245db1f59f57b135223549c21944818a5d",
     }, [("vold", 0x12f06, NAME), ("vold", 0xa313c, TRY_START), ("service.incremental.so", 0x665b4, NAME)]),
+    # One UI 9.5 beta 2 (S948BXXU6ZZKU, FOTA delta from beta 1 ZZKN, 2026-12-05 patch, 0.5.57): vold, service.incremental.so
+    # and the crashrecovery capex rebuilt. vold's only "\0vold\0" moved to 0x12f57; try_start's tbz w19, #0, +0xd4 is
+    # still the binary's only one, at 0xa313c (after isDeclared("android.system.vold.IVold/default", now at
+    # 0x1f1c3)). service.incremental.so has the string at 0x666ab. The capex keeps AOSP's RescueParty.isDisabled
+    # (persist.sys.enable_rescue / persist.sys.disable_rescue / the DeviceConfig flag in service-crashrecovery.jar).
+    ("One UI 9.5 S948BXXU6ZZKU (Galaxy S26 Ultra, beta 2)", {
+        "vold": "acb2f2e2ec2baad2336eb0d3de25b6e80dd49afbd242be98be0d9f4ba81ea9fc",
+        "service.incremental.so": "c678f8c861e7da22197e5daf71df2c18076e6ac686f49a10aa3523a89fb220a6",
+        "crashrecovery-google-compressed.apex": "cea3c0da6cee8430656b637b5b6419c9a0ca7cb65a98550f0362604e379780fc",
+    }, [("vold", 0x12f57, NAME), ("vold", 0xa313c, TRY_START), ("service.incremental.so", 0x666aa, NAME)]),
     # PixelOS 17.0 (onyx, Redmi Turbo 4 Pro / POCO F7, CP2A.260605.016, PixelOS_onyx-17.0-20261115-0723, 0.5.35):
     # VoldNativeService::start() takes "vold" at 0xe00c (adrp 0xe000 + add 0xc at 0x63a60, then String16 and
     # operator new; the binary's only "\0vold\0", its other references are log tags around 0xa1154). try_start's

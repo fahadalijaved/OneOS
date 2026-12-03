@@ -472,4 +472,10 @@
     <string name="lock_risk_message">Recent Samsung firmware blocks Download Mode while a PIN, pattern, password, fingerprint or face lock is set. If a switch goes wrong with your lock on, your phone may not start and may not reach Download Mode either: then the only way back is a factory reset, which erases everything on it. This has happened to a tester.\n\nA Download Mode module (such as backdownload) lowers this risk but does not remove it. Back up first. You alone are responsible for what happens to your phone and its data.</string>
     <string name="lock_risk_accept_wait">I understand the risk (%1$d)</string>
     <string name="lock_risk_accept">I understand the risk</string>
+    <string name="guest_fp_clear_title">Remove fingerprints added in other systems</string>
+    <string name="guest_fp_clear_summary">Fingerprints you added inside OneOS systems stay on the phone, even after a system is removed. One UI\'s own fingerprints are not affected.</string>
+    <string name="guest_fp_clear_confirm">This removes every fingerprint you added inside the systems you start with OneOS (all of them at once). Your One UI fingerprints stay as they are.\n\nYou can add fingerprints again inside a system at any time.</string>
+    <string name="guest_fp_clear_action">Remove</string>
+    <string name="guest_fp_clear_done">Fingerprints added in other systems were removed. Your One UI fingerprints stay.</string>
+    <string name="guest_fp_clear_failed">Could not remove them: %1$s</string>
 </resources>

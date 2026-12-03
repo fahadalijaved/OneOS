@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One UI 9.5 (S26 Ultra build) on a fold's inner screen: its status bar chips (Dynamic Island player, ongoing
+     activity chip) have no large-screen sizes, so on the 8-inch inner panel they stayed phone-sized (owner 12-02,
+     F8U: the pill small on the unfolded screen). About 25% larger from sw600dp; the cover keeps the stock sizes. -->
+<resources>
+    <dimen name="ongoing_activity_chip_height">25dp</dimen>
+    <dimen name="ongoing_activity_chip_icon_size">20dp</dimen>
+    <dimen name="ongoing_activity_chip_icon_size_compose">25dp</dimen>
+    <dimen name="ongoing_activity_chip_text_size">15dp</dimen>
+    <dimen name="ongoing_activity_chip_bg_radius">12.5dp</dimen>
+    <dimen name="ongoing_activity_chip_corner_radius">12.5dp</dimen>
+    <dimen name="ongoing_activity_chip_max_width">150dp</dimen>
+    <dimen name="media_chip_icon_size">22sp</dimen>
+    <dimen name="media_chip_min_width">58dp</dimen>
+    <dimen name="media_chip_max_width">175dp</dimen>
+</resources>

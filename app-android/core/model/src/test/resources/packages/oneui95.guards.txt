@@ -1,18 +1,18 @@
 # framework overlays built by scripts/make-overlays.sh with the storage, installd, power, sysrq, weaver, biometric, gatekeeper, pdb, apexd, appid15000, nousers, nativeservices, wipesecrets and ksuappid guards, and the secims carve-out (com.sec.imsservice kept in android.uid.system from /system_ext/priv-app/OneOSSecIms only)
 # installd and IOemNetd codes read on the phone at runtime (OneOSInstalldCodes, OneOSOemNetdCodes): One UI 9.0 and 9.5 phones
 # charger power from Samsung's charging_type in BatteryService (OneOSChargePower)
-# framework_patched.jar: the image's framework.jar with One UI's camera transaction codes (patches/pixel_camera_abi.py); Privacy Display off (patches/oneui_no_privacy_display.py); engmode off where the phone's VINTF lacks ISehEngmode/default (patches/oneui_engmode_undeclared.py, set r4)
-# services_patched.jar: WindowManagerService's Privacy Display calls safe without a controller (patches/oneui_privacy_display_null_safe.py, set r3); its PrivacyDisplayController always made (patches/oneui_privacy_display_controller_always.py, set r5); VaultKeeperService unsupported without a registered ISehVaultKeeper HAL (patches/oneui_vaultkeeper_unreachable.py, set r6); a vendor signer stanza emptied by ignore_mac_permissions_package dropped, not fatal (patches/oneui_mmac_empty_signer.py, set r6)
+# guest vold name: gvld (vold_patched, service.incremental_patched.so and services_patched.jar)
+# framework_patched.jar: the image's framework.jar with One UI's camera transaction codes (patches/pixel_camera_abi.py)
 # telephony-common_patched.jar: the SMS service centre as an international number (patches/guest_smsc_international.py); SEND_SMS error 66 (sent, no result payload) counted as sent (patches/guest_sms_invalid_response.py)
 # libcamera_client_patched.so, libcameracompatbilityinfo_patched.so: the native camera client with One UI's codes (patches/pixel_camera_native.py)
-# guest vold name: gvld (vold_patched, service.incremental_patched.so, services_patched.jar and framework_patched.jar: patches/guest_own_vold.py and --framework for Samsung's AppLockPolicy, set r10)
-1de5b5598178363bf32f9942a20d33b45893992d764bf30108952f119673ea0f  services_patched.jar
-770f6ce6017d4b1432afb5f78bc021648e6fc8663761ea0fb1b93af53f6522a5  framework_patched.jar
-cd02dba1153b2a3a2c0f87da617753d4a8e6c339246cb130e4d91f22506af51e  telephony-common_patched.jar
-23d98173e40ce788bc66d4a9678d06869fe5010ade40f001128b30c17ea57e7a  libcamera_client_patched.so
+5aa6f0b1ba34db2cffb8f2b6df824ac97d46ec07496eb06c0fd564b89ad94e7a  services_patched.jar
+7c5ee3bd425be24b3146a1291464459142c6e7ef3e45ddec1a9e45a92daba93a  vold_patched
+be9e3089a6faf274492688ced75c41ec90f0a5321aacb5344421ee5d95b07981  service.incremental_patched.so
+6e1fd904e961bc3d93b6b7890d20c7ca287dfbec9858de2217104b1dc586fbab  framework_patched.jar
+ab00ad91909fd92f8c324cb66c1577841b68824f7cef5f306a16aa715e19f18f  telephony-common_patched.jar
+fa8e9a30492053683100eb30103c8dc872234b759e113c549ac11abd01fc2476  libcamera_client_patched.so
 720014ae5f57472b16183a563e1761798df3369a9dabe48a834158a5e2a9ce40  libcameracompatbilityinfo_patched.so
-22c4b0b701d623fc523f3be7e852716b4db384a00783fb6aad0cca9d6c30e941  vold_patched
-1ba375398bf0735df28af2d8e6ab5cd3e5609669e11f1f6dad503bc6e1568655  service.incremental_patched.so
 # 0.5.37 (oneui95_r11): One UI 9.5 phones' camera codes (host_camera_oneui95.txt; guest_prepare.sh binds these when ro.build.version.oneui >= 90500): framework_patched_oneui95.jar
 dcb2381a704e7a150d9b4413b23fbb4d495cb17e2724f2ca6459e109bf8616fe  framework_patched_oneui95.jar
-# 0.5.42 (oneui95_r12): services_patched.jar with the guest's own screen lock (patches/guest_local_lock.py, adapted to One UI 9.5's R8 build); OneOSGuest.apk = the current OneOS app (0.15) without the Knox provider authority (scripts/build-guest-manager.sh oneui95)
+# 0.5.57 r13 (One UI 9.5 beta 2 S948BXXU6ZZKU): framework_patched_oneui95.jar is still r12's (beta 1) for the One UI 9.5 phones' camera: TEST ONLY, rebuild from the beta 2 framework before a release
+# 0.5.57 oneui95_r14: + samsung.shell_payload.img, the beta 2 image's Samsung shell module (com.samsung.android.shell.apex, sha256 6efe54df0dd3cc67...), mounted on One UI 9 phones: One UI 9's service-samsung-shell.jar called IActivityManager.preloadBoosterAppsFromIpm, which beta 2 moved (F8U 12-02, system_server NoSuchMethodError)

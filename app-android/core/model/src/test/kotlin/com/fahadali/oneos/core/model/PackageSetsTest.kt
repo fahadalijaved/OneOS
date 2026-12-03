@@ -63,7 +63,7 @@ class PackageSetsTest {
         // PixelOS 17 (0.5.35): the Lineage-like set for the A series, with the guest vold and its own gmssystem.
         val pxos = PackageSets.PIXELOS
         assertEquals(Images.ID_PIXELOS_ONYX, pxos.imageId)
-        assertEquals("out/overlays_pixelos_onyx_r9", pxos.sourceDir)
+        assertEquals("out/overlays_pixelos_onyx_r10", pxos.sourceDir)
         assertEquals(42, pxos.files.size) // r5: + the One UI 9.5 camera variants; r2: + OneOSPixelDoze.apk (AOD); r4: + OneOSBrightnessRange(34).apk
         assertEquals(FileRole.RRO, pxos.file("OneOSPixelDoze.apk")?.role)
         assertEquals(21, pxos.files.count { it.role == FileRole.APEX_PAYLOAD })
@@ -95,7 +95,7 @@ class PackageSetsTest {
         val lineage = PackageSets.LINEAGE
         assertEquals("lineage", lineage.id)
         assertEquals(Images.ID_LINEAGE, lineage.imageId)
-        assertEquals("out/overlays_lineage_r17", lineage.sourceDir)
+        assertEquals("out/overlays_lineage_r19", lineage.sourceDir)
         assertEquals(42, lineage.files.size) // r11: + the One UI 9.5 camera variants; 0.5.14 r6: + samcam_a.tar, samcam_bar.tar; 0.5.07 r3: + libbootanimation_preapex_patched.so; 0.5.06 r2: + OneOSPixelDoze.apk (AOD)
         assertEquals(20, lineage.files.count { it.role == FileRole.APEX_PAYLOAD })
         assertEquals(listOf(PackageSets.TETHERING, PackageSets.CELLBROADCAST), lineage.omitted)
@@ -111,9 +111,9 @@ class PackageSetsTest {
         val oneui = PackageSets.ONEUI95
         assertEquals("oneui95", oneui.id)
         assertEquals(Images.ID_ONEUI95, oneui.imageId)
-        assertEquals("out/overlays_oneui95_r12", oneui.sourceDir)
-        assertEquals(40, oneui.files.size) // r12: the guest screen lock (services, OneOSGuest noknox); r11: + framework_patched_oneui95.jar; r9: + samcam_a_oneui.tar; r10: + vold_patched, service.incremental_patched.so
-        assertEquals(22, oneui.files.count { it.role == FileRole.APEX_PAYLOAD })
+        assertEquals("out/overlays_oneui95_r14", oneui.sourceDir)
+        assertEquals(41, oneui.files.size) // r14: + samsung.shell_payload.img; r12: the guest screen lock (services, OneOSGuest noknox); r11: + framework_patched_oneui95.jar; r9: + samcam_a_oneui.tar; r10: + vold_patched, service.incremental_patched.so
+        assertEquals(23, oneui.files.count { it.role == FileRole.APEX_PAYLOAD })
         assertEquals(listOf(PackageSets.TETHERING), oneui.omitted)
         assertEquals(
             listOf("services_patched.jar", "framework_patched.jar", "vold_patched", "service.incremental_patched.so", "telephony-common_patched.jar", "libcamera_client_patched.so", "libcameracompatbilityinfo_patched.so", "framework_patched_oneui95.jar"),

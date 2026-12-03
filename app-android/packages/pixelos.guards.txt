@@ -5,7 +5,7 @@
 # framework_patched.jar: the image's framework.jar with One UI's camera transaction codes (patches/pixel_camera_abi.py)
 # telephony-common_patched.jar: the SMS service centre as an international number (patches/guest_smsc_international.py); SEND_SMS error 66 (sent, no result payload) counted as sent (patches/guest_sms_invalid_response.py)
 # libcamera_client_patched.so, libcameracompatbilityinfo_patched.so: the native camera client with One UI's codes (patches/pixel_camera_native.py)
-c3b28ff9b29f8a24f55cd079a3f91e4fb760436774d06cdf173f63f791f8abe0  services_patched.jar
+df9b943b9a5d2811fd1ae7486c8ab2c6fd55d2f35fa3ccb531179fd9bbb2bab6  services_patched.jar
 53424d591211bb917cfe66247f4d0d89b886fb44f5a4cdc4fcac5034867862e4  vold_patched
 49c634585f6163c26bfad10155aa1e51b5fdf01df9f4de7de3e8cd8e72fc6b39  service.incremental_patched.so
 60490985a8d1ff6cc7f9762613a07dc44e24777f0cd6322b30405cb9c13d65f5  framework_patched.jar
@@ -21,3 +21,4 @@ c3b28ff9b29f8a24f55cd079a3f91e4fb760436774d06cdf173f63f791f8abe0  services_patch
 # 0.5.51 (pixelos_onyx_r7): framework_patched_oneui95.jar also reads the sixth CameraCompatibilityInfo field (switcher/patches/cci_oneui95.py; S26 Ultra PixelOS 356d83de: six written, five read, no app started)
 # 0.5.55 (pixelos_onyx_r8): framework_patched_oneui95.jar + patches/cci_oneui95_read_fix.py (the sixth CameraCompatibilityInfo read on a kept copy of the Parcel: R8 had put the last readByte into the Parcel register, the verifier rejected the class and the guest zygote aborted on every One UI 9.5 phone; S26 Ultra Infinity-X 4611f1b8 on 0.5.54, broken since 0.5.51's read)
 # 0.5.56 r9: patches/guest_power_guards.py also rebootCustom, shutdownInner, beginShutdownSequence (the power menu's Restart via StatusBarManagerService.reboot -> rebootCustom ran the whole shutdown sequence on the phone: modem down, One UI failed after the return, kernel panic; A36 Evolution X 11-30); the ParanoidSense FaceRemovalClient (sensors/face/sense) unguarded: its faces are the guest's own (S24U c49b334d)
+# 0.5.57 pixelos r10: services_patched.jar + patches/guest_seh_arm.py, patches/guest_fp_own.py and patches/guest_fp_own_cleanup.py: the guest's own fingerprints under a throwaway secure user (uid 90, as Evolution X), One UI's never touched (owner 12-03: "bring fp in guest to pixelos n lineageos too")

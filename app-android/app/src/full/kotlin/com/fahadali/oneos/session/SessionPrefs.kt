@@ -25,7 +25,8 @@ object SessionPrefs {
 
     internal fun p(ctx: Context) = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    enum class Source { GZ, ON_PHONE }
+    /** DOWNLOAD (0.5.57): the .img.gz is downloaded in the app by setup's first step ([ImageFetcher]); then GZ. */
+    enum class Source { GZ, ON_PHONE, DOWNLOAD }
 
     data class PickedImage(
         val uri: Uri,

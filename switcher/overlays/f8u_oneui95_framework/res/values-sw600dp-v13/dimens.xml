@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The inner screen only (sw600dp): a taller status bar. One UI 9.5's Headline pill (Dynamic Island) fills the status
+     bar's height, and at the F8U's 113 px the pill stayed phone-sized on the 8-inch panel (owner 12-03: "taller").
+     The cover keeps 113 px. -->
+<resources>
+    <dimen name="status_bar_height_portrait">48.0dp</dimen>
+    <dimen name="status_bar_height_landscape">40.0dp</dimen>
+</resources>

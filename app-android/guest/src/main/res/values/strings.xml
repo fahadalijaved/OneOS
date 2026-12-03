@@ -129,4 +129,9 @@
     <string name="sound_db_neg">-%1$d dB</string>
     <string name="sound_db_zero">0 dB</string>
     <string name="sound_save_failed">Could not save sound settings: %1$s</string>
+    <!-- The hero card (GuestArtworkView): "OneOS" over the system's name, and one line under it. -->
+    <string name="guest_hero_overline" translatable="false">ONEOS</string>
+    <string name="guest_hero_line">One phone, two systems</string>
+    <!-- The hero's name when the guest's build.prop files have no friendly name. -->
+    <string name="guest_hero_other">Other system</string>
 </resources>

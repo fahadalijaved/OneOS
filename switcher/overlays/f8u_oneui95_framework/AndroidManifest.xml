@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest android:compileSdkVersion="37" android:compileSdkVersionCodename="17" package="com.oneos.overlay.f8u.oneui95" platformBuildVersionCode="37" platformBuildVersionName="17"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:hasCode="false" />
+    <overlay android:priority="99" android:targetPackage="android" android:isStatic="true" />
+</manifest>
