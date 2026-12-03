@@ -4526,6 +4526,37 @@ if grep -q 'patches/guest_fp_own.py' "$STAGE/guards.txt" 2>/dev/null && [ "${ONE
 elif [ ! -L "$FPO_FLAG" ]; then
     rm -f "$FPO_FLAG"
 fi
+# The guest's own faces in the phone's face HAL, under the same throwaway secure user (patches/guest_face_own.py;
+# HyperOS 4 Global, whose face unlock is the framework's face service). Only with the fingerprint flag: the
+# enrolment's token is that user's. ONEOS_GUEST_FACE_OWN=0 turns it off (no face unlock in the guest then).
+FCO_FLAG="$STAGE/data/system/oneos_guest_face_own"
+if [ -f "$FPO_FLAG" ] && [ ! -L "$FPO_FLAG" ] && grep -q 'patches/guest_face_own.py' "$STAGE/guards.txt" 2>/dev/null &&
+   [ "${ONEOS_GUEST_FACE_OWN:-1}" = 1 ]; then
+    if [ ! -f "$FCO_FLAG" ] && [ ! -L "$FCO_FLAG" ]; then
+        : > "$FCO_FLAG" && chown 1000:1000 "$FCO_FLAG" 2>/dev/null &&
+            chmod 644 "$FCO_FLAG" && $BB chcon u:object_r:system_data_file:s0 "$FCO_FLAG" 2>/dev/null
+    fi
+    # Samsung's face HAL keeps a user's faces in /data/vendor_de/<user>/facedata and gives no session without that
+    # folder ("setStorePath: mStorePath(/data/vendor_de/90/facedata) ... No such file or directory", S26 Ultra
+    # 2026-12-03; the guest's system_server then died on the null session). vold makes it for Android users only,
+    # and the throwaway user is none: made here once, with user 0's owners, modes and labels. Nothing of user 0's
+    # is read or changed. (The fingerprint HAL makes its own User_90 folder.)
+    FCO_DIR=/data/vendor_de/90
+    if [ -d /data/vendor_de/0/facedata ] && [ ! -L /data/vendor_de/0 ] && [ ! -L /data/vendor_de/0/facedata ] &&
+       [ ! -L "$FCO_DIR" ] && [ ! -L "$FCO_DIR/facedata" ] && [ ! -d "$FCO_DIR/facedata" ]; then
+        mkdir -p "$FCO_DIR/facedata" &&
+            chown "$(stat -c '%u:%g' /data/vendor_de/0)" "$FCO_DIR" && chmod "$(stat -c '%a' /data/vendor_de/0)" "$FCO_DIR" &&
+            $BB chcon "$(stat -c '%C' /data/vendor_de/0)" "$FCO_DIR" &&
+            chown "$(stat -c '%u:%g' /data/vendor_de/0/facedata)" "$FCO_DIR/facedata" &&
+            chmod "$(stat -c '%a' /data/vendor_de/0/facedata)" "$FCO_DIR/facedata" &&
+            $BB chcon "$(stat -c '%C' /data/vendor_de/0/facedata)" "$FCO_DIR/facedata" &&
+            echo "Guest biometrics: $FCO_DIR/facedata made for the phone's face HAL (the guest's faces, apart from user 0's)" ||
+            echo "Guest biometrics: could not make $FCO_DIR/facedata; the face HAL will give the guest no session"
+    fi
+    echo "Guest biometrics: the guest enrols its own faces (throwaway secure user; ONEOS_GUEST_FACE_OWN=0: off)"
+elif [ ! -L "$FCO_FLAG" ]; then
+    rm -f "$FCO_FLAG"
+fi
 # 0.5.56: Samsung Smart Switch has no use in a guest (owner: "always coming installed in guest OS ... Have to always
 # uninstall it"): its APK folder outlived an uninstall in the guest's /data/app and the package manager installed it
 # again at the next start. Removed before the guest boots; One UI's own copy is not touched.
@@ -4599,6 +4630,12 @@ if [ "${ONEOS_GUEST_BIOMETRICS:-1}" = 1 ] && grep -q '^# biometric-remove guard'
         [ -d "$d" ] && FACE_OWN=1
     done
     [ $FACE_OWN = 1 ] && echo "Guest biometrics: the system's own face unlock (ParanoidSense) keeps its face list"
+    # A guest that enrols its own faces in the face HAL (ONEOS_GUEST_FACE_OWN, patches/guest_face_own.py) keeps its
+    # own list too: One UI's are another user's templates there.
+    if [ $FACE_OWN = 0 ] && [ -f "$STAGE/data/system/oneos_guest_face_own" ] && [ ! -L "$STAGE/data/system/oneos_guest_face_own" ]; then
+        FACE_OWN=1
+        echo "Guest biometrics: the guest's own faces kept (ONEOS_GUEST_FACE_OWN; One UI's list not carried)"
+    fi
     for f in settings_face.xml face_enrolled_position_0.xml; do
         [ $FACE_OWN = 1 ] && continue
         if [ -f "/data/system/users/0/$f" ]; then

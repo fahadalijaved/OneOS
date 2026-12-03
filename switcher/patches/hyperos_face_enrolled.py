@@ -2,10 +2,13 @@
 
 Two checks of HyperOS's Security app, both answered in miui-framework.jar, stop gaze detection on a Galaxy:
   - android.hardware.face.MiuiFaceManager.hasEnrolledTemplates() ("skip: no face enrolled"): it now starts
-    with OneOSFaceGate.forced();
+    with OneOSFaceGate.enrolled() (not forced when the guest enrols its own face: guest_face_own.py);
   - miui.util.FeatureParser.getBoolean("support_owner_faces_aon_v2", ...) ("bind: not supported",
     "supportAntiPeeping: not featured device"): a Galaxy has no device_features file, so every feature is its
     default. getBoolean now starts with OneOSFaceGate.feature(name).
+  - FeatureParser.getStringArray("support_face_unlock_region_global" / "_dom"): the regions with face unlock,
+    null without a device_features file, so Settings showed no face unlock. It now starts with
+    OneOSFaceGate.strings(name) ("ALL" when the guest enrols its own face).
 Both are true only in the Security app's processes while the session runs the sensing stand-in
 (OneOSFaceGate.java, OneOSAon.java); everywhere else the methods run as before.
 
@@ -26,12 +29,18 @@ FEATURE = "miui/util/FeatureParser.smali"
 MARK = "# OneOS: gaze alert's face gate (hyperos_face_enrolled.py)"
 GATE = "Landroid/hardware/face/OneOSFaceGate;"
 FACE_HOOK = ("\n    " + MARK + "\n"
-             "    invoke-static {}, " + GATE + "->forced()Z\n\n"
+             "    invoke-static {}, " + GATE + "->enrolled()Z\n\n"
              "    move-result v0\n\n"
              "    if-eqz v0, :oneos_face_gate\n\n"
              "    const/4 v0, 0x1\n\n"
              "    return v0\n\n"
              "    :oneos_face_gate\n")
+STRINGS_HOOK = ("\n    " + MARK + "\n"
+                "    invoke-static {p0}, " + GATE + "->strings(Ljava/lang/String;)[Ljava/lang/String;\n\n"
+                "    move-result-object v0\n\n"
+                "    if-eqz v0, :oneos_face_gate\n\n"
+                "    return-object v0\n\n"
+                "    :oneos_face_gate\n")
 FEATURE_HOOK = ("\n    " + MARK + "\n"
                 "    invoke-static {p0}, " + GATE + "->feature(Ljava/lang/String;)Z\n\n"
                 "    move-result v0\n\n"
@@ -52,7 +61,7 @@ def find(root, cls):
 def hook(root, path, sig, code):
     """Insert code after .locals of the one method with this signature; returns the dex directory."""
     s = open(path).read()
-    if MARK in s:
+    if code in s:
         fail(f"{os.path.basename(path)} already patched")
     pat = re.compile(r"^(\.method public[^\n]* %s\n(?:[^\n]*\n)*?\s*\.locals )(\d+)\n" % re.escape(sig), re.M)
     found = pat.findall(s)
@@ -75,6 +84,7 @@ def main(root, helper):
         fail(f"{FACE} found {len(faces)} times, {FEATURE} {len(features)} times")
     top = hook(root, faces[0], "hasEnrolledTemplates()Z", FACE_HOOK)
     changed = {top, hook(root, features[0], "getBoolean(Ljava/lang/String;Z)Z", FEATURE_HOOK)}
+    changed.add(hook(root, features[0], "getStringArray(Ljava/lang/String;)[Ljava/lang/String;", STRINGS_HOOK))
     shutil.copy(helper, os.path.join(root, top, "android", "hardware", "face", os.path.basename(helper)))
     print(f"MiuiFaceManager.hasEnrolledTemplates and FeatureParser.getBoolean through OneOSFaceGate (helper in {top})",
           file=sys.stderr)

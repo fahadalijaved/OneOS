@@ -90,6 +90,25 @@ public final class OneOSAon {
  private static volatile int sFaces;
  private static long sLastReport;
 
+ // The owner's face, matched by the phone's face HAL (startMatch).
+ private static final int OWNER_UNKNOWN = -1;
+ private static final int OWNER_NO = 0;
+ private static final int OWNER_YES = 1;
+ private static final long OWNER_FRESH_MS = 60000;
+ private static final long MATCH_CAMERA_MS = 300; // between closing the sensing camera and the HAL's use of it
+ private static final long MATCH_TIMEOUT_MS = 4000;
+ private static final long MATCH_BACKOFF_MS = 10000;
+ private static final long MATCH_LONG_BACKOFF_MS = 120000;
+ private static final int MATCH_MISSES = 3;
+ private static int sOwner = OWNER_UNKNOWN;
+ private static long sOwnerAt;
+ private static long sNextMatch;
+ private static int sMisses;
+ private static int sMatchSeq;
+ private static boolean sMatching;
+ private static IBinder sPendingCb;
+ private static CancellationSignal sMatchCancel;
+
  private static void log(String s) {
   System.out.println(android.os.SystemClock.elapsedRealtime() / 1000 + " " + s);
   System.out.flush();
@@ -236,11 +255,35 @@ public final class OneOSAon {
   return true;
  }
 
- /** authenticateV2's answer: the first face is the owner, every further face a non-owner looking. */
+ /**
+  * authenticateV2's answer. Without the guest's own faces (no ro.oneos.guest.face_own): the first face is the
+  * owner, every further face a non-owner looking. With them (patches/guest_face_own.py: the guest enrols its
+  * faces in the phone's face HAL), "the owner is there" is a match of the enrolled face, as on a Xiaomi phone:
+  * see {@link #startMatch}. Runs on sHandler, like everything below.
+  */
  private static void authResult(IBinder cb) {
   if (cb == null) return;
   int faces = sFaces;
-  log("authenticateV2: faces " + faces);
+  if (!faceOwn()) {
+   log("authenticateV2: faces " + faces);
+   answer(cb, faces, faces > 0);
+   return;
+  }
+  long now = SystemClock.elapsedRealtime();
+  if (sMatching) {
+   sPendingCb = cb; // answered when the match ends
+  } else if (sOwner == OWNER_YES && now - sOwnerAt < OWNER_FRESH_MS) {
+   answer(cb, faces, true);
+  } else if (now < sNextMatch) {
+   // A match that just said no stands until the next one is due; one that could not tell (an error, a
+   // lockout, the HAL busy) leaves the first face as the owner, as without the guest's own faces.
+   answer(cb, faces, sOwner == OWNER_NO ? false : faces > 0);
+  } else {
+   startMatch(cb);
+  }
+ }
+
+ private static void answer(IBinder cb, int faces, boolean owner) {
   Parcel d = Parcel.obtain();
   Parcel r = Parcel.obtain();
   try {
@@ -248,8 +291,8 @@ public final class OneOSAon {
    d.writeInt(1); // a non-null AonAuthResult
    d.writeInt(20); // its size, this int included
    d.writeInt(faces); // gazerCount
-   d.writeInt(faces > 0 ? 1 : 0); // hasOwnerAmongGazers
-   d.writeInt(faces > 1 ? 1 : 0); // hasNonOwnerAmongGazers
+   d.writeInt(owner ? 1 : 0); // hasOwnerAmongGazers
+   d.writeInt((owner ? faces > 1 : faces > 0) ? 1 : 0); // hasNonOwnerAmongGazers
    d.writeInt(0); // hasOwnerAmongNonGazers
    cb.transact(1, d, r, 0);
    r.readException();
@@ -259,6 +302,90 @@ public final class OneOSAon {
    d.recycle();
    r.recycle();
   }
+ }
+
+ private static boolean faceOwn() {
+  try {
+   Object v = Class.forName("android.os.SystemProperties").getMethod("get", String.class, String.class)
+     .invoke(null, "ro.oneos.guest.face_own", "0");
+   return "1".equals(v);
+  } catch (Throwable t) {
+   return false;
+  }
+ }
+
+ /**
+  * Is the enrolled face among the faces in front of the phone? The phone's face HAL has the templates and
+  * needs the front camera for itself, so the sensing camera is closed, the guest's face service is asked for
+  * one authentication (user 0 of the guest: the HAL session's throwaway user, patches/guest_face_own.py), and
+  * the camera is opened again. The HAL matches one face per attempt and does not say which one it took.
+  *
+  * A match holds for OWNER_FRESH_MS while a face stays in front of the camera (report() drops it when none
+  * is left). A "no match" counts towards the HAL's lockout like a failed unlock, so the next attempt waits
+  * MATCH_BACKOFF_MS, and MATCH_LONG_BACKOFF_MS after MATCH_MISSES in a row.
+  */
+ private static void startMatch(IBinder cb) {
+  sMatching = true;
+  sPendingCb = cb;
+  final int seq = ++sMatchSeq;
+  log("authenticateV2: faces " + sFaces + ", matching the enrolled face");
+  closeCamera();
+  sHandler.postDelayed(new Runnable() { public void run() { beginMatch(seq); } }, MATCH_CAMERA_MS);
+ }
+
+ private static void beginMatch(final int seq) {
+  if (!sMatching || seq != sMatchSeq) return;
+  try {
+   android.hardware.face.FaceManager fm = (android.hardware.face.FaceManager) sContext.getSystemService("face");
+   if (fm == null || !fm.hasEnrolledTemplates(0)) {
+    endMatch(seq, OWNER_UNKNOWN, fm == null ? "no face service" : "no face enrolled");
+    return;
+   }
+   sMatchCancel = new CancellationSignal();
+   fm.authenticate(null, sMatchCancel, new android.hardware.face.FaceManager.AuthenticationCallback() {
+    @Override public void onAuthenticationSucceeded(android.hardware.face.FaceManager.AuthenticationResult result) {
+     endMatch(seq, OWNER_YES, "match");
+    }
+    @Override public void onAuthenticationFailed() {
+     endMatch(seq, OWNER_NO, "no match");
+    }
+    @Override public void onAuthenticationError(int code, CharSequence text) {
+     endMatch(seq, OWNER_UNKNOWN, "error " + code + " " + text);
+    }
+   }, sHandler, 0);
+   sHandler.postDelayed(new Runnable() { public void run() { endMatch(seq, OWNER_UNKNOWN, "no answer"); } }, MATCH_TIMEOUT_MS);
+  } catch (Throwable t) {
+   endMatch(seq, OWNER_UNKNOWN, String.valueOf(t));
+  }
+ }
+
+ private static void endMatch(int seq, int owner, String why) {
+  if (!sMatching || seq != sMatchSeq) return;
+  sMatching = false;
+  if (owner != OWNER_YES) {
+   try { if (sMatchCancel != null) sMatchCancel.cancel(); } catch (Throwable ignored) { }
+  }
+  sMatchCancel = null;
+  long now = SystemClock.elapsedRealtime();
+  sOwner = owner;
+  sOwnerAt = now;
+  if (owner == OWNER_YES) {
+   sMisses = 0;
+   sNextMatch = 0;
+  } else if (owner == OWNER_NO) {
+   sMisses++;
+   sNextMatch = now + (sMisses >= MATCH_MISSES ? MATCH_LONG_BACKOFF_MS : MATCH_BACKOFF_MS);
+  } else {
+   sNextMatch = now + MATCH_BACKOFF_MS;
+  }
+  int faces = sFaces;
+  log("enrolled face: " + why + " (faces " + faces + ", misses " + sMisses + ")");
+  IBinder cb = sPendingCb;
+  sPendingCb = null;
+  if (cb != null) answer(cb, faces, owner == OWNER_YES || (owner == OWNER_UNKNOWN && faces > 0));
+  sHandler.postDelayed(new Runnable() { public void run() {
+   if (sListener != null && sCamera == null && !sOpening) openCamera();
+  } }, MATCH_CAMERA_MS);
  }
 
  private static void register(int type, IBinder l) {
@@ -280,6 +407,13 @@ public final class OneOSAon {
  private static void unregister(String why) {
   if (sListener != null) log("stop: " + why);
   sListener = null;
+  if (sMatching) {
+   sMatching = false;
+   sPendingCb = null;
+   try { if (sMatchCancel != null) sMatchCancel.cancel(); } catch (Throwable ignored) { }
+   sMatchCancel = null;
+  }
+  sOwner = OWNER_UNKNOWN;
   closeCamera();
  }
 
@@ -302,7 +436,7 @@ public final class OneOSAon {
  }
 
  private static void openCamera() {
-  if (sListener == null || sCamera != null || sOpening) return;
+  if (sListener == null || sCamera != null || sOpening || sMatching) return; // a match has the camera
   try {
    final CameraManager cm = (CameraManager) sContext.getSystemService(Context.CAMERA_SERVICE);
    String front = null;
@@ -431,6 +565,7 @@ public final class OneOSAon {
   int peepers = faces > 1 ? faces - 1 : 0;
   long now = SystemClock.elapsedRealtime();
   sFaces = faces;
+  if (faces == 0) sOwner = OWNER_UNKNOWN; // whoever comes next is matched again
   // On a change, and once a second while someone else looks (each one makes com.xiaomi.aon ask who it is).
   if (peepers == sLastPeepers && (peepers == 0 || now - sLastReport < REPORT_MS)) return;
   if (peepers != sLastPeepers) log("faces " + faces + " -> others looking " + peepers);

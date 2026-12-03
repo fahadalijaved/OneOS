@@ -576,3 +576,68 @@ Found on the owner's S26 Ultra (SM-S948U1, One UI 9.5) with HyperOS 4 Global; st
   SurfaceFlinger to send Samsung's composer privacy regions (`docs/handoff-notification-privacy.md`).
 - HyperOS's gaze alert works through a stand-in for Xiaomi's AON sensing and auth HALs (front camera face
   count): `docs/hyperos-privacy-display.md`, "Gaze alert".
+
+## The guest's own fingerprint, PIN and face (HyperOS 4 Global, S26 Ultra, 2026-12-03)
+
+Run on the S26 Ultra (SM-S948U1, One UI 9.5): PIN, fingerprint (ultrasonic) and face were set up in HyperOS and
+kept apart from One UI's; the enrolled face was still there after a session restart. What the phone showed is
+under "On the phone" below.
+
+0.5.56 gave Evolution X its own fingerprints (`guest_fp_own.py`, `guest_fp_own_cleanup.py`, helper
+`OneOSGuestFp`: a throwaway gatekeeper user, uid 90, enrolled with the guest PIN; the fingerprint HAL session
+opened for user 90, so One UI's user-0 templates are never listed, matched or removed). HyperOS 4 Global gets
+the same, and its faces the same way.
+
+- **PIN**: hk r2's `services_patched.jar` already carries the guest screen lock with the enrolment handle
+  (`guest_local_lock.py`: `OneOSGuestLock`, the `0x4f4e454f53` handle and the `hat(JI)[B` hook are in the jar).
+- **Fingerprint**: both 0.5.56 patches apply to hk r2's jar as they are (`createSession` has the same
+  registers as Evolution X's). Applied with `scripts/patch-built-jar.sh`'s steps, like every biometric patch.
+- **Face**: HyperOS has no camera face app of its own in this image (Evolution X's is ParanoidSense). Its
+  face unlock is the framework's `FaceService` on the phone's AIDL face HAL, used only when the device feature
+  `support_tee_face_unlock` is true (`SystemServiceRegistryImpl$8`: `MiuiFaceManager` then wraps `FaceManager`;
+  Settings' `KeyguardSettingsFaceUnlockManager` and SystemUI read the same feature). A Galaxy has no
+  device_features file, so HyperOS asked for Xiaomi's `miui.face.FaceService`, which nothing registers.
+  A Galaxy does serve `android.hardware.biometrics.face.IFace/default`. Three parts:
+  - `OneOSFaceGate.feature()` (miui-framework_patched.jar, `hyperos_face_enrolled.py`) answers true for
+    `support_tee_face_unlock` in every process when `ro.oneos.guest.face_own=1` (`guest_props.sh`).
+  - `guest_face_own.py` (services_patched.jar, after the two fingerprint patches): `FaceStartUserClient`
+    opens the face HAL session for user 90 (`OneOSGuestFp.mapFaceUser`), and the AIDL face cleanup and removal
+    clients pass their guards, all only with `OneOSGuestFp.faceOn()`. The enrolment's token is the one
+    `guest_fp_own.py` already answers in `verifyGatekeeperPasswordHandle` (uid 90's).
+  - `guest_prepare.sh` writes `data/system/oneos_guest_face_own` when the set's guards.txt names
+    `patches/guest_face_own.py` and the fingerprint flag is on, and then keeps the guest's own face list.
+    `ONEOS_GUEST_FACE_OWN=0` turns face off alone; `ONEOS_GUEST_FP_OWN=0` turns both off.
+- **Gaze alert**: the Security app reads `hasEnrolledTemplates` and `support_owner_faces_aon_v2` only (both
+  OneOSFaceGate's), never `support_tee_face_unlock`. With the guest's own face, `hasEnrolledTemplates` is no
+  longer forced (`OneOSFaceGate.enrolled()`): the alert waits for a face, as on a Xiaomi phone, and
+  `OneOSAon` asks the face service whether the enrolled face is there (`startMatch`: the sensing camera is
+  closed for one authentication, a match is kept for a minute, a miss backs off because it counts towards the
+  HAL's lockout). Not yet tried with a second person in the frame.
+- The jars: `out/hyper-hk-fpface/` (local). The published `hyper-hk` lists are unchanged.
+
+### On the phone
+
+- **The face HAL needs the user's folder.** Samsung's face HAL keeps a user's faces in
+  `/data/vendor_de/<user>/facedata` and gives no session without it ("setStorePath:
+  mStorePath(/data/vendor_de/90/facedata) ... No such file or directory"). AOSP dereferences the null session:
+  the guest's system_server died in `FaceHandler` 24 s into the first boot and the session returned to One UI.
+  `guest_prepare.sh` now makes `/data/vendor_de/90/facedata` with user 0's owners, modes and labels, and
+  `guest_face_own.py` turns a null session into the RemoteException the method already catches. After that:
+  "setActiveUser (sensorId=1, userId=90) result=0", "enumerate: mFaceIds.size(0)".
+- **Settings showed no face unlock**: `BaseMiuiFaceManager.isFaceFeatureSupport` also wants the region in
+  `support_face_unlock_region_global` ("supportR:null nowR:gb"). `OneOSFaceGate.strings()` answers "ALL"
+  through a third hook, in `FeatureParser.getStringArray`.
+- **The enrol screen is made for Xiaomi's HAL** (Settings, `NewMultiFaceEnrollFragment`). It takes any
+  `onEnrollmentProgress` for "enrolled" (Xiaomi's HAL sends one, Samsung's about thirteen), waits on "Loading
+  camera" for Xiaomi's vendor code 19 ("a stage is captured") and moves one of its five bars on each. Samsung's
+  HAL enrolled the face in 3 s while the screen sat still, and the screen then deleted the face it took for
+  unfinished. `OneOSGuestFp.faceProgress` (hooked in `AidlResponseHandler.onEnrollmentProgress`) passes on only
+  the last progress and turns the steps before it into code 19: at the first step and at 30, 55 and 80 percent.
+- **Samsung's enrolment has three poses** (its own enrol app, `FaceEnrollActivity`: straight up to 30 percent,
+  head up from 30 to 70, straight again). While the pose is wrong the engine sends "not detected" and its
+  vendor codes 1006, 1050 and 1051, which HyperOS does not know. `OneOSGuestFp.faceFrame` (hooked in
+  `onEnrollmentFrame`) sends Xiaomi's codes instead: 18 ("the head is down": Settings asks to raise it) in the
+  head-up phase, 16 ("the head is up": lower it) from 70 percent, 33 ("keep your face in the frame") before 30.
+  The HAL interface's `AcquiredInfo.VENDOR` is 23; the framework's number for it, which `onAcquired` takes, is 22.
+- **Not seen yet**: whether `/data/vendor_de/90` outlives a reboot of the phone (One UI may remove the folders
+  of users it does not know), and the lock screen's face unlock while the gaze alert holds the front camera.

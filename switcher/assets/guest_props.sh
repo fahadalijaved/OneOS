@@ -1259,6 +1259,22 @@ add)
             echo "guest_props: $k=1 for the session (HyperOS gaze alert through OneOSAon)"
         fi
     fi
+    # HyperOS's face unlock in the phone's face HAL, as the guest's own (patches/guest_face_own.py: the session's
+    # faces under the throwaway secure user of guest_fp_own.py, One UI's never touched). HyperOS uses the
+    # framework's face service only on a phone whose device features say "support_tee_face_unlock"; a Galaxy has
+    # no such file, and Xiaomi's camera face service is not in the image. OneOSFaceGate (miui-framework_patched.jar)
+    # answers true for it with this property. Same conditions as guest_prepare.sh's face flag.
+    if grep -q 'patches/guest_face_own.py' "$STAGE/guards.txt" 2>/dev/null &&
+       [ "${ONEOS_GUEST_FP_OWN:-1}" = 1 ] && [ "${ONEOS_GUEST_FACE_OWN:-1}" = 1 ]; then
+        k=ro.oneos.guest.face_own
+        if grep -qxF "$k" "$HOST"; then
+            echo "guest_props: $k is One UI's ($(getprop "$k")), left alone"
+        else
+            sed -i "/^ro\.oneos\.guest\.face_own=/d" "$NEW"
+            echo "$k=1" >> "$NEW"
+            echo "guest_props: $k=1 for the session (HyperOS face unlock through the framework's face service)"
+        fi
+    fi
     # HyperOS's visual level (11-19 A36 test, Global OS4.0.5.0: no blur or glass anywhere, also with window
     # blur allowed). HyperOS picks blur, Control Center glass and animation effects from its device class,
     # persist.sys.computility(V2).* in the image's product build.prop, which the root-partition filter

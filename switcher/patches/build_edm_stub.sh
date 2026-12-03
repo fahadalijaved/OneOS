@@ -27,9 +27,31 @@ D8=$(ls "$SDK"/build-tools/*/d8 2>/dev/null | sort -V | tail -1)
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT INT TERM
 mkdir -p "$WORK/classes"
+# OneOSAon asks the guest's face service for a match (android.hardware.face.FaceManager, hidden: not in
+# android.jar). Compile-only stubs of what it calls; they are not part of the dex.
+mkdir -p "$WORK/stub/android/hardware/face" "$WORK/stub/android/hardware/biometrics" "$WORK/stubcls"
+cat > "$WORK/stub/android/hardware/biometrics/CryptoObject.java" <<'STUB'
+package android.hardware.biometrics;
+public class CryptoObject { }
+STUB
+cat > "$WORK/stub/android/hardware/face/FaceManager.java" <<'STUB'
+package android.hardware.face;
+public class FaceManager {
+    public static class AuthenticationResult { }
+    public abstract static class AuthenticationCallback {
+        public void onAuthenticationSucceeded(AuthenticationResult result) { }
+        public void onAuthenticationFailed() { }
+        public void onAuthenticationError(int errorCode, CharSequence errString) { }
+    }
+    public boolean hasEnrolledTemplates(int userId) { throw new RuntimeException("stub"); }
+    public void authenticate(android.hardware.biometrics.CryptoObject crypto, android.os.CancellationSignal cancel,
+            AuthenticationCallback callback, android.os.Handler handler, int userId) { throw new RuntimeException("stub"); }
+}
+STUB
+javac -nowarn --release 17 -classpath "$AJ" -d "$WORK/stubcls" "$WORK/stub/android/hardware/biometrics/CryptoObject.java" "$WORK/stub/android/hardware/face/FaceManager.java"
 
-javac -nowarn --release 17 -classpath "$AJ" -d "$WORK/classes" "$HERE/OneOSEdmStub.java" "$HERE/OneOSCameraWorker.java" "$HERE/OneOSSoundFx.java" "$HERE/OneOSScreenWatch.java" "$HERE/OneOSAudioParam.java" "$HERE/OneOSNtColor.java" "$HERE/OneOSCfmsStub.java" "$HERE/OneOSAon.java"
-"$D8" --release --min-api 31 --lib "$AJ" --output "$WORK" "$WORK"/classes/*.class
+javac -nowarn --release 17 -classpath "$AJ:$WORK/stubcls" -d "$WORK/classes" "$HERE/OneOSEdmStub.java" "$HERE/OneOSCameraWorker.java" "$HERE/OneOSSoundFx.java" "$HERE/OneOSScreenWatch.java" "$HERE/OneOSAudioParam.java" "$HERE/OneOSNtColor.java" "$HERE/OneOSCfmsStub.java" "$HERE/OneOSAon.java"
+"$D8" --release --min-api 31 --lib "$AJ" --classpath "$WORK/stubcls" --output "$WORK" "$WORK"/classes/*.class
 mv "$WORK/classes.dex" "$ROOT/switcher/assets/OneOSEdmStub.dex"
 
 echo "built switcher/assets/OneOSEdmStub.dex ($(stat -c%s "$ROOT/switcher/assets/OneOSEdmStub.dex") bytes)"
