@@ -1794,6 +1794,14 @@ class OneiosScriptTest {
             }
             assertFalse(sh, output(sh, "SM-S937B", "psq", "SM8750").contains("Galaxy S25 family"))
             assertFalse(sh, output(sh, "SM-S948B", "m3q", "SM8850").contains("Galaxy S25 family"))
+            // The Galaxy S23 (base, issue #111): warned with its galaxy-s23 host row; the S23+ / S23 Ultra (dm2q/dm3q,
+            // no OneiOS host row yet) and the S25 family get no S23 line.
+            assertTrue(sh, warned(sh, "SM-S911B", device = "dm1q", soc = "SM8550"))
+            val s23 = output(sh, "SM-S911B", "dm1q", "SM8550")
+            assertTrue(s23, s23.contains("WARNING: Galaxy S23 (SM8550): using OneiOS's galaxy-s23 host row (1080x2340@120"))
+            assertFalse(s23, s23.contains(s26) || s23.contains(s26Base))
+            assertFalse(sh, output(sh, "SM-S916B", "dm2q", "SM8550").contains("galaxy-s23"))
+            assertFalse(sh, output(sh, "SM-S918B", "dm3q", "SM8550").contains("galaxy-s23"))
             assertFalse(sh, output(sh, "SM-S928B", "e3q", "SM8650").contains(s26))
             // The S24 Ultra: no line at all, as before.
             assertEquals(sh, "S24U=0\n", output(sh, "SM-S928B", "e3q", "SM8650"))

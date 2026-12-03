@@ -62,7 +62,8 @@ object OneiosSystem {
      * (SM-A566, a56x, s5e8855; OneiOS issue 73), which makes and starts iOS 16.5 (20F66), not iOS 27
      * ([OneiosImageChoice.of]). Since OneiOS issue 100 also the Galaxy S25 Ultra (SM-S938, pa3q), S25+ (SM-S936, pa2q),
      * S25 (SM-S931, pa1q; all SM8750) and S26 Ultra (SM-S948, m3q, SM8850), which have OneiOS host rows
-     * (galaxy-s25-ultra, galaxy-s25-plus, galaxy-s25, galaxy-s26-ultra) and make iOS 27. A phone no profile matches
+     * (galaxy-s25-ultra, galaxy-s25-plus, galaxy-s25, galaxy-s26-ultra) and make iOS 27; and since OneiOS issue 111 the
+     * Galaxy S23 (SM-S911, dm1q, SM8550), which has the galaxy-s23 host row (1080x2340@120) and makes iOS 27. A phone no profile matches
      * (an SM-S941, an SCG36) is not offered. Only the S24 Ultra path has run through this app here; every other phone
      * is untested on hardware through it and warned by [gate].
      */
@@ -71,6 +72,7 @@ object OneiosSystem {
         Profiles.ID_S_ULTRA_8750,
         Profiles.ID_S_PLUS_8750,
         Profiles.ID_S_8750,
+        Profiles.ID_S_8550,
         Profiles.ID_S_ULTRA_8850,
         Profiles.ID_S_8850,
         Profiles.ID_S_8850_JP,
@@ -120,6 +122,10 @@ object OneiosSystem {
         Profiles.ID_S_8750 to "On the Galaxy S25 this app makes and starts iOS 27 (24A446) with OneiOS's galaxy-s25 " +
             "host row (1080x2340@120 fallback); this switch, its watchdog hand-off and the return to One UI in place are " +
             "not verified on a Galaxy S25 here. A return that fails restarts the phone into One UI.",
+        Profiles.ID_S_8550 to "On the Galaxy S23 this app makes and starts iOS 27 (24A446) with OneiOS's galaxy-s23 " +
+            "host row (1080x2340@120 fallback; the SM-S911 base, dm1q, SM8550 — the S23+ and S23 Ultra have no OneiOS " +
+            "host row yet); this switch, its watchdog hand-off and the return to One UI in place are not verified on a " +
+            "Galaxy S23 here. A return that fails restarts the phone into One UI.",
         Profiles.ID_S_8850 to S26_BASE_NOTE,
         Profiles.ID_S_8850_JP to S26_BASE_NOTE,
         Profiles.ID_S_9965 to S26_BASE_NOTE,
@@ -193,7 +199,38 @@ object OneiosSystem {
         !ticked -> Finding(GATE_ID, Level.WARN, "$NAME is experimental", ACK, R_EXPERIMENTAL)
         else -> Finding(GATE_ID, Level.OK, "$NAME: experimental, acknowledged")
     }
+
+    /**
+     * The supported OneiOS host devices, read from the staged runtime's `lib/devices.json` — the file
+     * `oneios-tool devices --json` writes from the OneiOS repo's `runtime/bridges/hw/host_device.rs` (the source of
+     * truth), and every runtime package carries ([OneiosKind]). This is the de-centralized source of what a phone is
+     * offered on: adding or updating a phone there puts it in `devices.json`, so the app needs no edit for the 
+     * host-device list. The built-in [PROFILE_IDS] / [NOT_THIS_PHONE_NOTES] stay as the offline fallback (before a
+     * runtime is staged) and as the gate's notes. Null on a manifest that does not parse.
+     */
+    fun hostDevicesOf(json: String): Set<HostDeviceRow>? {
+        val root = runCatching { JsonRead.parse(json) }.getOrNull() as? Map<*, *> ?: return null
+        val list = root["devices"] as? List<*> ?: return emptySet()
+        return list.mapNotNull { row ->
+            val m = row as? Map<*, *> ?: return@mapNotNull null
+            val name = m["name"] as? String ?: return@mapNotNull null
+            val models = (m["models"] as? List<*>)?.mapNotNull { it as? String }.orEmpty()
+            val socs = (m["socs"] as? List<*>)?.mapNotNull { it as? String }.orEmpty()
+            HostDeviceRow(name, models, socs)
+        }.toSet()
+    }
+
+    /** Whether this OneiOS host-device row covers [model] (`ro.product.model`; the models are prefixes). */
+    fun HostDeviceRow.matches(model: String): Boolean =
+        models.any { model.trim().uppercase(Locale.ROOT).startsWith(it.uppercase(Locale.ROOT)) }
+
+    /** Whether any OneiOS host-device row covers this phone's model and SoC (the manifest's `matches` gate for [offeredOn]). */
+    fun offeredOnHost(devices: Set<HostDeviceRow>, model: String, soc: String): Boolean =
+        devices.any { it.matches(model) && it.socs.any { s -> s.equals(soc, ignoreCase = true) } }
 }
+
+/** One OneiOS host-device row from `lib/devices.json` (see [OneiosSystem.hostDevicesOf]). */
+data class HostDeviceRow(val name: String, val models: List<String>, val socs: List<String>)
 
 /** The two things OneOS stages for iOS; [word] is root's name for it, [manifestName] the file at its top. */
 enum class OneiosKind(val word: String, val manifestName: String, val label: String) {

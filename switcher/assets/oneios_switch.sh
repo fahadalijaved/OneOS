@@ -1666,6 +1666,12 @@ elif [ "$S24U" = 1 ]; then
             echo "WARNING: Galaxy S25 family (SM8750): using OneiOS's $S25_ROW host row; this switch, the watchdog"
             echo "WARNING: hand-off and the return to One UI in place are not verified on this phone here."
             echo "WARNING: A return that fails restarts the phone into One UI." ;;
+        # The Galaxy S23 base (OneOS Profile s-8550, SM-S911/dm1q/SM8550; OneiOS issue 111): the base S23 only — the
+        # S23+ (dm2q) and S23 Ultra (dm3q) have no OneiOS host row yet, so they are not this case.
+        SM-S911*:dm1q:SM8550)
+            echo "WARNING: Galaxy S23 (SM8550): using OneiOS's galaxy-s23 host row (1080x2340@120 fallback); this"
+            echo "WARNING: switch, the watchdog hand-off and the return to One UI in place are not verified on this"
+            echo "WARNING: phone here. A return that fails restarts the phone into One UI." ;;
     esac
 fi
 

@@ -171,6 +171,22 @@ host row and stays unoffered. Host-tested only (`OneiosTest.theGalaxyS25FamilyIs
 `OneiosTest.theS26UltraIsWarnedWithWhatIsKnownNotRefused`,
 `OneiosScriptTest.theSwitchTakesEveryS24UltraModelAsTheTestedPhone`); nothing of it was run on those phones here.
 
+**The Galaxy S23 (base)** (2026-12-03, OneiOS issue #111; `galaxy-s23` host row) is offered on its base profile
+`s-8550` (SM-S911, dm1q, SM8550), which has been OneOS's own Galaxy profile for the guest side all along. It is in
+`OneiosSystem.PROFILE_IDS` and not in `TESTED_PROFILE_IDS`: `OneiosSystem.gate` warns it with its note
+(`NOT_THIS_PHONE_NOTES`: the `galaxy-s23` host row's `1080x2340@120` fallback) until the not-this-phone tick, Make iOS
+image makes iOS 27, and `oneios_switch.sh` prints a `WARNING: Galaxy S23 (SM8550): ...` line for exactly the
+`SM-S911*`/`dm1q`/`SM8550` triple. No Android takeover. The Galaxy S23+ (`dm2q`) and S23 Ultra (`dm3q`) have no OneiOS
+host row yet, so their profiles (`s-plus-8550`, `s-ultra-8550`) stay unoffered. Host-tested only
+(`OneiosTest.theGalaxyS23IsOfferedAndWarnedWithItsNote`, `OneiosScriptTest.theSwitchTakesEveryS24UltraModelAsTheTestedPhone`);
+nothing of it was run on an S23.
+
+**The device list is de-centralized into the OneiOS repo** (2026-12-03, issue #111): a runtime package carries
+`lib/devices.json` (`oneios-tool devices --json`, from OneiOS's `runtime/bridges/hw/host_device.rs` — the source of
+truth), and this app reads it with `OneiosSystem.hostDevicesOf` / matches it with `offeredOnHost`, so a phone added to
+that host table is offered with no app edit. The built-in `PROFILE_IDS` / `NOT_THIS_PHONE_NOTES` stay as the offline
+fallback (before a runtime is staged) and as the gate's notes.
+
 **The Galaxy S26 (base)** (2026-11-29, from `burugou05-wq/OneOS` `d8d58e64`; OneiOS `galaxy-s26` and
 `galaxy-s26-exynos` host rows) is offered on its three profiles only: `s-8850` (SM-S942, m1q, SM8850), `s-8850-jp`
 (the docomo SC-51G, m1q, SM8850) and `s-9965` (SM-S942, m1s, s5e9965) are in `OneiosSystem.PROFILE_IDS`, so the card
