@@ -734,6 +734,16 @@ for id in $(dumpsys SurfaceFlinger --display-id 2>/dev/null | sed -n 's/^Display
     lo=$2; [ -f /data/oneos_adaptive ] && [ "$4" -ge 48 ] && [ "$4" -lt "$2" ] && lo=$4
     r=$(timeout 5 service call SurfaceFlinger 1035 i32 "$1" i64 "$id" f "$lo" f "$2" 2>&1 | tr -s ' \n' ' ' | cut -c1-120)
     echo "display $id: through mode $3 ($4 Hz) to mode $1, pinned at $2 Hz, rendering $lo-$2: $r"
+    # 0.5.56 (owner, A36 Evolution X: "60hz for a36 etc ... not locked to 120hz always", tested live 11-30): on an
+    # adaptive panel, once the composer has the top mode, the pin comes off again and DisplayManager switches the
+    # panel itself (the guest's Screen refresh rate settings; 60 Hz on a still screen, 120 Hz on touch and while
+    # anything moves, with the framework's default at 120: OneOSDefaultRefresh.apk). SurfaceFlinger clears its
+    # backdoor flag only when a backdoor call fails, so a mode id the display does not have ends it.
+    # ONEOS_GUEST_DM_REFRESH=0 keeps the render-only range above.
+    if [ "$lo" != "$2" ] && [ -f /data/oneos_dm_refresh ]; then
+        r=$(timeout 5 service call SurfaceFlinger 1035 i32 999 i64 "$id" f "$lo" f "$2" 2>&1 | tr -s ' \n' ' ' | cut -c1-80)
+        echo "display $id: pin released to DisplayManager (panel $lo-$2 Hz): $r"
+    fi
     n=$((n + 1))
 done
 [ "$n" -gt 0 ] || echo "no physical displays listed yet"
@@ -1573,6 +1583,14 @@ if [ -f /data/guest_audio.flag ]; then
             exit 0
         fi
         echo "$(date +%T) guest audioserver $as registered after ${t}s"
+        # 0.5.56: the audio HAL pid once more now that this audioserver owns it. A HAL
+        # that restarted with an audioserver here (one that died before it registered,
+        # or a keeper restart below) left the start record on the old pid, and the next
+        # guest restart took the HAL it kept for a fresh one: no speaker output for the
+        # session (A34 ColorOS e8b70caf: HAL 7314 recorded, 7611 serving, sound gone
+        # after the second animation-level soft restart).
+        rechal() { hp=$(dumpsys --pid android.hardware.audio.core.IModule/default 2>/dev/null | head -n 1 | tr -dc 0-9); [ -z "$hp" ] || echo "$hp" > /data/oneos_audio_hal.pid; }
+        rechal
         # 0.5.13, Samsung SoC (Exynos): A2dpSuspended=false before any earbuds connect.
         # Samsung s audio HAL opens its A2DP stream only at the connect, and only when A2DP
         # is not suspended then; One UI s Bluetooth app clears it first, the guest never
@@ -1628,6 +1646,18 @@ if [ -f /data/guest_audio.flag ]; then
             hotword_off
             echo "$(date +%T) Exynos 2200 (s5e9925): voice wake-up off before the first model load (assistant role, Hey Google hotword, Bixby wake-up; the VTS DSP reset the phone on 0.5.49)" | tee -a /data/oneos_hotword_off.log
         fi
+        # 0.5.56 (S23+ Snapdragon SM8550 Filiposek09 91e84f57 / 1c61af25, One UI 9.5): at screen off the sound trigger
+        # restored its voice wake-up recognition on the low-power mic (PAL StreamSoundTrigger ST_STATE_SSR -> start,
+        # SINGLE_MIC_16KHZ_16BIT_RAW_LPI); 1.3 s later the ADSP audio domain went down (sscrpcd/audioadsprpcd
+        # "Connection reset by peer"), the screen stayed black, and this kernel panics on it ("Kernel panic - not
+        # syncing: PDR: Indication notifier msm/adsp/audio_pd"). The guard below reacts after the crash, too late
+        # for a panic: on kalama it runs at the start.
+        if [ "${ONEOS_GUEST_HOTWORD_KEEP:-0}" != 1 ] &&
+           { getprop ro.soc.model; getprop ro.hardware; getprop ro.board.platform; } 2>/dev/null | grep -qiE "kalama|SM8550"; then
+            hotword_off
+            KALAMA_HW=1
+            echo "$(date +%T) Snapdragon 8 Gen 2 (kalama): voice wake-up off before the first model load (the ADSP audio domain went down at screen off and the kernel panicked)" | tee -a /data/oneos_hotword_off.log
+        fi
         miss=0; r=0; last=0; qc=0
         while [ -f /data/guest_audio.flag ]; do
             sleep 3
@@ -1638,6 +1668,17 @@ if [ -f /data/guest_audio.flag ]; then
             # new recognition, every 0.7 s (23 starts), and every stream failed (Sound card offline/standby). Every
             # 30 s, until the off file exists: once that order is in the log, the same hotword_off.
             qc=$((qc + 1))
+            # 0.5.56 (S23+ s23test1 40f4c0d2, Filiposek09: crashed while updating apps from Google Play): an update of
+            # the Google app can set the voice assistant up again, and the off file written above keeps the check
+            # below from ever running. On kalama the state set at the start is checked every 30 s and restored when it drifted.
+            if [ "${KALAMA_HW:-0}" = 1 ] && [ $((qc % 10)) -eq 5 ]; then
+                vis=$(/system/bin/sh /data/oneos_genv.sh /system/bin/settings get secure voice_interaction_service 2>/dev/null)
+                hop=$(/system/bin/sh /data/oneos_genv.sh /system/bin/cmd appops get com.google.android.googlequicksearchbox RECORD_AUDIO_HOTWORD 2>/dev/null)
+                if { [ -n "$vis" ] && [ "$vis" != null ]; } || ! echo "$hop" | grep -q ignore; then
+                    hotword_off
+                    echo "$(date +%T) kalama: voice wake-up was set up again (voice_interaction_service [$vis], $(echo "$hop" | head -c 60)): off again" | tee -a /data/oneos_hotword_off.log
+                fi
+            fi
             if [ $((qc % 10)) -eq 0 ] && [ ! -f /data/oneos_hotword_off.log ] && [ "${ONEOS_GUEST_HOTWORD_KEEP:-0}" != 1 ] &&
                logcat -d -b main -s COSR:I 2>/dev/null | grep -q "state(0) service(avs/audio)" &&
                logcat -d -b main -s PAL:I COSR:I 2>/dev/null | grep -E "SoundTriggerEngineGsl: StartRecognition|state\(0\) service\(avs/audio\)" |
@@ -1698,7 +1739,7 @@ if [ -f /data/guest_audio.flag ]; then
             fi
             ([ -f /data/oneos_audio_rt ] && ulimit -r 99 2>/dev/null; exec /system/bin/audioserver) > /dev/null 2>&1 & as=$!; miss=0; r=$((r + 1))
             echo "$(date +%T) guest audioserver $why, restarted as $as"
-            ( n=0; while [ $n -lt 30 ] && [ "$(owner)" != "$as" ]; do sleep 2; n=$((n + 1)); done; unsusp ) &
+            ( n=0; while [ $n -lt 30 ] && [ "$(owner)" != "$as" ]; do sleep 2; n=$((n + 1)); done; unsusp; rechal ) &
         done' sh "$AS_PID" </dev/null >> /data/audio_keeper.log 2>&1 &
 fi
 
@@ -3023,6 +3064,35 @@ done
 GADBD
     chmod 755 /data/oneos_guest_adbd.sh
     ONEOS_BB="$BB" $BB sh /data/oneos_guest_adbd.sh </dev/null >/dev/null 2>&1 &
+fi
+# Charging speed (0.5.57; reports "charging is slower than One UI", owner A36 EvoX on a PPS charger, screen off):
+# Samsung's battery driver takes the screen state from /sys/class/power_supply/battery/lcd, which One UI's framework
+# writes at every screen on and off. A guest never wrote it, so the driver charged as if the screen were always on:
+# the stricter LRP temperature steps (A36: limit from 38.0 C instead of 39.0 C) held input at 1.7 A and the battery
+# at ~3.1 A, where lcd 0 gave 3.0 A and ~5.4 A on the same charger at the same temperature (A/B on the phone).
+# The guest's Notifier logs power_screen_state [0,...] going to sleep (AOD included) and [1,...] waking; one blocked
+# logcat writes the same 0/1. Back to 1 (screen on, the old state) when the reader ends. A One UI guest writes it
+# itself. ONEOS_GUEST_LCD_STATE=0 leaves the node alone.
+if [ "${ONEOS_GUEST_LCD_STATE:-1}" = 1 ] && [ -w /sys/class/power_supply/battery/lcd ] && ! grep -q '^ro.build.version.oneui=' /system/build.prop 2>/dev/null; then
+    $BB sh -c '
+        L=/sys/class/power_supply/battery/lcd
+        echo 1 > $L
+        n=0
+        while [ $n -lt 20 ]; do
+            logcat -b events -v raw -s power_screen_state -T "$(date +%s).000" 2>/dev/null |
+                while read -r l; do
+                    case "$l" in
+                        "[0,"*) echo 0 > $L ;;
+                        "[1,"*) echo 1 > $L ;;
+                    esac
+                done
+            echo 1 > $L
+            n=$((n + 1))
+            echo "$(date +%T) screen state for the battery driver: reader ended ($n), lcd 1"
+            sleep 5
+        done
+    ' </dev/null >> /data/oneos_lcd_state.log 2>&1 &
+    echo "$(date +%T) screen state for the battery driver: guest screen on/off written to battery/lcd" >> /data/oneos_lcd_state.log
 fi
 DT2W=${ONEOS_GUEST_DT2W:-1}
 # 0.5.32: not in a One UI image. Its own input service (SemInputDeviceManagerService) already writes the panel's

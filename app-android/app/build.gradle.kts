@@ -70,7 +70,7 @@ val packageSets: Map<String, Pair<File, List<String>>> = linkedMapOf(
     "pixel9-sultra" to (File(repoRoot, "out/overlays_pixel_komodo_r20") to listOf("tethering_payload.img")),
     // Infinity-X image (0.4.27), every phone: one set from that image. Its cellbroadcast module
     // is built from source (0.4.28): the guest keeps One UI's, like tethering.
-    "infinityx" to (File(repoRoot, "out/overlays_infinityx_r24") to listOf("tethering_payload.img", "cellbroadcast_payload.img")),
+    "infinityx" to (File(repoRoot, "out/overlays_infinityx_r25") to listOf("tethering_payload.img", "cellbroadcast_payload.img")),
     // HyperOS image (docs/hyperos.md), made for the Z Fold8 Ultra and Z Fold8, on every phone from 0.4.31: Xiaomi's guarded jars,
     // the signal poll and the image's payloads.
     "hyper-f8u" to (File(repoRoot, "out/overlays_hyperos_r33") to listOf("tethering_payload.img")),
@@ -89,7 +89,7 @@ val packageSets: Map<String, Pair<File, List<String>>> = linkedMapOf(
     // LineageOS 24 (0.5.06, experimental): the OnePlus 15 nightly, on every phone that offers Infinity-X. No gmssystem
     // payload (One UI's Google apps are laid over the guest at session time). Tethering never mounts; its source-built
     // cellbroadcast module is left out like Infinity-X's.
-    "lineage" to (File(repoRoot, "out/overlays_lineage_r16") to listOf("tethering_payload.img", "cellbroadcast_payload.img")),
+    "lineage" to (File(repoRoot, "out/overlays_lineage_r17") to listOf("tethering_payload.img", "cellbroadcast_payload.img")),
     // One UI 9.5 (0.5.22, untested): the Galaxy S26 Ultra build, on the phones on One UI 9. Tethering never mounts.
     "oneui95" to (File(repoRoot, "out/overlays_oneui95_r12") to listOf("tethering_payload.img")),
     "oneui95-f8" to (File(repoRoot, "out/overlays_oneui95_f8_r3") to listOf("tethering_payload.img")),
@@ -98,7 +98,9 @@ val packageSets: Map<String, Pair<File, List<String>>> = linkedMapOf(
     // ColorOS 17 on the S22s held on One UI 8 (0.5.51): the X9U IN set for One UI 8. Tethering stays One UI's.
     "x9u-in-1105-a16" to (File(repoRoot, "out/overlays_x9u_in_1105_a16_r8") to listOf("tethering_payload.img", "OneOSWallpapersFoldGrid.apk")),
     // PixelOS 17 (0.5.35): the POCO F7 build for the ARMv8.2 Galaxy A series.
-    "pixelos" to (File(repoRoot, "out/overlays_pixelos_onyx_r8") to listOf("tethering_payload.img", "cellbroadcast_payload.img")),
+    "pixelos" to (File(repoRoot, "out/overlays_pixelos_onyx_r9") to listOf("tethering_payload.img", "cellbroadcast_payload.img")),
+    // Evolution X 12.4 (0.5.56): the Redmi Note 13 Pro 5G build for the Galaxy A36 (testing).
+    "evox" to (File(repoRoot, "out/overlays_evox_garnet_r5") to listOf("tethering_payload.img", "cellbroadcast_payload.img")),
 )
 // The series downloads (0.4.25): -Poneos.series=<id> packs only the sets that
 // app-android/packages/series.txt lists for it (ApkSeries keeps the same lists,
@@ -178,6 +180,12 @@ val sessionScripts: Map<String, File> = linkedMapOf(
     // 0.5.36: PixelOS's screen corners at the phone's radius (switcher/overlays/pixel_corners,
     // scripts/build-pixel-corners-rro.sh); guest_prepare.sh installs it only on the framework it was linked against.
     "OneOSPixelCorners.apk" to File(repoRoot, "switcher/assets/OneOSPixelCorners.apk"),
+    // 0.5.56: the same overlay linked against Evolution X 12.4's framework-res.apk.
+    "OneOSEvoxCorners.apk" to File(repoRoot, "switcher/assets/OneOSEvoxCorners.apk"),
+    "OneOSDefaultRefresh.apk" to File(repoRoot, "switcher/assets/OneOSDefaultRefresh.apk"),
+    // 0.5.57: Evolution X About > Model card: market names and SamDecryptor device pictures (scripts/make-devpics.py).
+    "oneos_devices.tsv" to File(repoRoot, "switcher/assets/oneos_devices.tsv"),
+    "oneos_devpics.tar" to File(repoRoot, "switcher/assets/oneos_devpics.tar"),
     "OneOSGalleryStub.apk" to File(repoRoot, "switcher/assets/OneOSGalleryStub.apk"),
     "OneOSRcdCorners.apk" to File(repoRoot, "switcher/assets/OneOSRcdCorners.apk"),
     // Tab S9 FE (SM-X510) One UI 9.5 LCD brightness floor (switcher/overlays/tab_s9_fe_brightness).
@@ -571,8 +579,8 @@ android {
         // 0.5.00 (129, published 11-13): every system on the S23 family (SM8550, HIDL audio HAL) plays A2DP through
         // the vendor's Bluetooth module with offload off, as One UI does; 0.4.99's bridge got the session but the
         // offload path failed with -38 (ColorOS 7eeafc87, 5528e31a; Pixel e353ca45). Not tried yet.
-        versionCode = 198
-        versionName = "0.5.55"
+        versionCode = 199
+        versionName = "0.5.56"
         // 0.4.56 (73), TEST CHANNEL ONLY: the Find N6 set's Theme Store logs every OkHttp request and reply (n6g_r7,
         // patches/theme_store_netlog.py) for the owner's "No Data" log; the next public build goes back to n6g_r6.
         // Send to the OneOS team (0.4.29, both editions): the report service's

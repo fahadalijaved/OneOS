@@ -182,6 +182,7 @@ object PackageSets {
     const val ID_ONEUI95_A16 = "oneui95-a16"
     const val ID_OXYGEN17_PAD = "oxygen17pad"
     const val ID_PIXELOS = "pixelos"
+    const val ID_EVOX = "evox"
 
     /** Never mounted (guest_prepare.sh only keeps the host module); left out of every set. */
     const val TETHERING = "tethering_payload.img"
@@ -498,7 +499,7 @@ object PackageSets {
     val INFINITYX = PackageSet(
         id = ID_INFINITYX,
         imageId = Images.ID_INFINITYX,
-        sourceDir = "out/overlays_infinityx_r24",
+        sourceDir = "out/overlays_infinityx_r25",
         files = listOf(
             PackageFile("services_patched.jar", FileRole.GUARD_JAR),
             PackageFile("oplus-services_patched.jar", FileRole.GUARD_JAR),
@@ -909,7 +910,7 @@ object PackageSets {
     val LINEAGE = PackageSet(
         id = ID_LINEAGE,
         imageId = Images.ID_LINEAGE,
-        sourceDir = "out/overlays_lineage_r16", // 0.5.21 r8: video rotation in samcam_a and samcam_bar
+        sourceDir = "out/overlays_lineage_r17", // 0.5.21 r8: video rotation in samcam_a and samcam_bar
         files = listOf(
             PackageFile("services_patched.jar", FileRole.GUARD_JAR),
             PackageFile("framework_patched.jar", FileRole.GUARD_JAR),
@@ -1111,7 +1112,7 @@ object PackageSets {
     val PIXELOS = PackageSet(
         id = ID_PIXELOS,
         imageId = Images.ID_PIXELOS_ONYX,
-        sourceDir = "out/overlays_pixelos_onyx_r8",
+        sourceDir = "out/overlays_pixelos_onyx_r9",
         files = listOf(
             PackageFile("services_patched.jar", FileRole.GUARD_JAR),
             PackageFile("framework_patched.jar", FileRole.GUARD_JAR),
@@ -1141,7 +1142,27 @@ object PackageSets {
         hasReturnApp = true,
     )
 
-    val ALL: List<PackageSet> = listOf(N6_GLOBAL_F8, N6_F8U, X9U_IN_1105_SULTRA, PIXEL_F8U, PIXEL_SULTRA, PIXEL_F8, PIXEL9_SULTRA, INFINITYX, HYPER_F8U, HYPER_HK, NOTHING_F8U, NOTHING_A, OXYGEN16, OXYGEN17_PAD, ORIGINOS, LINEAGE, ONEUI95, ONEUI95_F8, ONEUI95_A16, X9U_IN_1105_A16, PIXELOS)
+    /**
+     * Evolution X 12.4 for the Galaxy A36 (0.5.56, testing): [Images.EVOX_GARNET]. make-overlays.sh on that image (r1, the
+     * guest vold as "gvld" for its pinned build) plus PixelOS r4's fingerprint patches on services_patched.jar and PixelOS's
+     * AOD, brightness-range and tablet-QS overlays. Without the auxiliary-camera filter (its CameraManager is not one of
+     * the shapes it knows) and without One UI 9.5's camera variants for now (the A36 is on One UI 9).
+     * r3: Samsung Camera (owner, A36: "we need to bring over Samsung camera like PixelOS or InfinityX has"):
+     * samcam_a.tar (the A36's own camera, A and M phones) and samcam_bar.tar (the S26 Ultra's, the other bar phones),
+     * built by samsung-camera/build-cached.sh against this image, as for LineageOS.
+     * r5 (0.5.57, owner: Evolution X on the flagships): One UI 9.5's camera variants (framework_patched_oneui95.jar with
+     * the sixth CameraCompatibilityInfo field, libcamera_client_patched_oneui95.so), as the other Pixel-family sets.
+     */
+    val EVOX = PIXELOS.copy(
+        id = ID_EVOX,
+        imageId = Images.ID_EVOX_GARNET,
+        sourceDir = "out/overlays_evox_garnet_r5",
+        files = PIXELOS.files + PackageFile("samcam_a.tar", FileRole.GUEST_FIX) +
+            PackageFile("samcam_bar.tar", FileRole.GUEST_FIX),
+        approxBytes = 712_118_701L + 50_186_082L,
+    )
+
+    val ALL: List<PackageSet> = listOf(N6_GLOBAL_F8, N6_F8U, X9U_IN_1105_SULTRA, PIXEL_F8U, PIXEL_SULTRA, PIXEL_F8, PIXEL9_SULTRA, INFINITYX, HYPER_F8U, HYPER_HK, NOTHING_F8U, NOTHING_A, OXYGEN16, OXYGEN17_PAD, ORIGINOS, LINEAGE, ONEUI95, ONEUI95_F8, ONEUI95_A16, X9U_IN_1105_A16, PIXELOS, EVOX)
 
     fun byId(id: String, sets: List<PackageSet> = ALL): PackageSet? = sets.firstOrNull { it.id == id }
 }

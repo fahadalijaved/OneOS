@@ -7,7 +7,7 @@
 # libcamera_client_patched.so, libcameracompatbilityinfo_patched.so: the native camera client with One UI's codes (patches/pixel_camera_native.py)
 # 0.5.07 r4: services_patched.jar with patches/guest_sp_migration_tolerant.py (a synthetic password Keystore refuses no longer stops system_server; S26 Ultra b5edb256)
 # 0.5.10 r5: services_patched.jar + patches/guest_local_lock.py (the guest's own screen lock; LineageOS keeps getCredentialType's answer in p0), scripts/patch-built-jar.sh on r4's jar
-9800930158473f05681b535b3607c3d75d49f30012c54c71d64fcdd5f734a0d7  services_patched.jar
+b96b24539499b566e0bd1fc80aa181d44841ac205f10e49c61b5d5fb0739b1a8  services_patched.jar
 edcf391437b107dc9a86a5c1435c7aba9a572373344aa62d9c972c7ab2d36dc2  vold_patched
 0235d2312e659dfb00b7bab3e6b8189e36ccd2b61d1c298f01347e8d4615bc5d  service.incremental_patched.so
 8eeb43db3299c6735887582769f69d78fbd09a7f24c12b919d5c7017639da6db  telephony-common_patched.jar
@@ -23,3 +23,4 @@ a736ff42026ee1b6e5095349f21bfa5b01d5e765d8a2c87c05047e4798c95984  libcamera_clie
 # biometric-remove guard: services_patched.jar never removes a fingerprint or face template (patches/guest_no_biometric_remove.py, owner 11-28: vdcoolok's fingerprint for LineageOS); it reaches the phone's AIDL fingerprint HAL itself, as PixelOS 17 does
 # 0.5.55 r15: services_patched.jar + patches/guest_local_lock_hat.py (the guest lock's enrolment handle: face and fingerprint enrolment in LineageOS's Settings and setup crashed with 'Unable to request Gatekeeper HAT'; A55 Oxielina 228fdea9; r5's guest lock predates the 0.5.17 handle)
 # 0.5.55 (lineage_r16): framework_patched_oneui95.jar + patches/cci_oneui95_read_fix.py (the sixth CameraCompatibilityInfo read on a kept copy of the Parcel: R8 had put the last readByte into the Parcel register, the verifier rejected the class and the guest zygote aborted on every One UI 9.5 phone; S26 Ultra Infinity-X 4611f1b8 on 0.5.54, broken since 0.5.51's read)
+# 0.5.56 r17: patches/guest_power_guards.py also rebootCustom, shutdownInner, beginShutdownSequence (the power menu's Restart via StatusBarManagerService.reboot -> rebootCustom ran the whole shutdown sequence on the phone: modem down, One UI failed after the return, kernel panic; A36 Evolution X 11-30)

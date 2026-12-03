@@ -104,7 +104,10 @@ internal object FixActions {
             FixAction.SET_UP -> setUp(a)
             FixAction.SEND_PHONE_DETAILS -> a.startActivity(Intent(a, RunTestsActivity::class.java))
             FixAction.SEND_REPORT -> {
-                val zip = LogJob.latestZip(a)
+                // 0.5.56: a setup failure newer than the last session's logs gets a new report (the tests, which carry
+                // app/setup_failed.txt); the older logs said nothing about it.
+                val failure = com.fahadali.oneos.probe.SetupFailureLog.recent(a)
+                val zip = LogJob.latestZip(a)?.takeIf { z -> failure == null || z.lastModified() >= failure.lastModified() }
                 if (zip != null) {
                     a.startActivity(Intent(a, FindingsActivity::class.java).putExtra(FindingsActivity.EXTRA_ZIP, zip.path))
                 } else {

@@ -133,13 +133,31 @@ object PrepareJob : BackgroundJob<PrepareJob.State>(State(), "oneos-prepare") {
                         plain = e.plain ?: Plain.setupFailed(e.message.orEmpty(), stopped, state.image),
                     ),
                 )
+                if (!stopped) recordFailure(app, plan, e)
                 republishStage(app)
             } catch (e: Throwable) {
                 val msg = "${e.javaClass.simpleName}: ${e.message.orEmpty()}".take(500)
                 update(state.copy(phase = Phase.FAILED, message = msg, plain = Plain.setupFailed(msg, cancelled, state.image)))
+                recordFailure(app, plan, e)
                 republishStage(app)
             }
         }
+    }
+
+    /** Why setup stopped, kept in the app's files for the screen and the next report (0.5.56). */
+    private fun recordFailure(app: Context, plan: Plan, e: Throwable) {
+        val s = state
+        com.fahadali.oneos.probe.SetupFailureLog.write(app, listOf(
+            "step" to s.step?.name,
+            "message" to s.message,
+            "shown" to s.plain?.line,
+            "finding" to s.finding?.let { "${it.id}: ${it.title}. ${it.detail}" },
+            "image" to s.image?.id,
+            "plan" to "mode=${plan.mode} source=${plan.source} auto=${s.plan?.mode} src=${s.source}",
+            "done" to s.done.joinToString(" ") { it.name },
+            "exception" to e.javaClass.name,
+            "at" to e.stackTrace.take(4).joinToString(" < ") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" },
+        ))
     }
 
     /**

@@ -524,14 +524,22 @@ fi
 # draws the icon only when this marker is there (oneui8test13; its font map load aborts on Android 16).
 rm -f "$STAGE/data/oneos_a17_on_a16"
 [ "$A17_ON_A16" = 1 ] && mkdir -p "$STAGE/data" && : > "$STAGE/data/oneos_a17_on_a16"
-# The Galaxy Tab S9 FE (pull request #371): everything its support adds runs only here. TAB_S9_FE_HOST is the
-# tablet with any system; ONEUI95_TAB_S9_FE the tablet on a One UI 9.5 image.
+# The Galaxy Tab S9 FE (pull request #371): hardware-specific support (LCD brightness,
+# Exynos camera compat, Himax TDDI) runs only for TAB_S9_FE_HOST / ONEUI95_TAB_S9_FE.
+# Generic Galaxy Tab One UI 9.5 identity (device_category_tablet, tablet floating
+# features, HoneyBoard category reset) runs for every Galaxy Tab (TAB_HOST / ONEUI95_TAB).
 TAB_S9_FE_HOST=0
 case "${ONEOS_PROFILE:-}:$(getprop ro.product.model)" in
     tab-s9-fe:*|tab-s9-fe-5g:*|*:SM-X51*) TAB_S9_FE_HOST=1 ;;
 esac
 ONEUI95_TAB_S9_FE=0
 [ "$ONEUI95_IMAGE" = 1 ] && [ "$TAB_S9_FE_HOST" = 1 ] && ONEUI95_TAB_S9_FE=1
+TAB_HOST=0
+case "${ONEOS_PROFILE:-}:$(getprop ro.product.model)" in
+    tab-*:*|*:SM-X*) TAB_HOST=1 ;;
+esac
+ONEUI95_TAB=0
+[ "$ONEUI95_IMAGE" = 1 ] && [ "$TAB_HOST" = 1 ] && ONEUI95_TAB=1
 for d in "$GUEST_SYSTEM_EXT" "$GUEST_PRODUCT"; do
     if [ -L "$d" ] || [ ! -d "$d" ]; then
         echo "ERROR: ${d#$ROOTFS/} in the guest image is a link or missing (system_ext and product: one real folder each); not starting the guest"
@@ -2761,7 +2769,7 @@ apm_include() {
 # images that play A2DP only through the vendor's Bluetooth module (see above).
 apm_s24u_module() {
     case "$(getprop ro.product.model):$(getprop ro.soc.model)" in SM-S928*:SM8650) ;; *) return 1 ;; esac
-    $BB grep -qs -E '^  "image": "(pixel9proxl-komodo|pixelos17-onyx|lineage24-infiniti|infinityx41-findx9u)",$' "$STAGE/.oneos_stage"
+    $BB grep -qs -E '^  "image": "(pixel9proxl-komodo|pixelos17-onyx|lineage24-infiniti|infinityx41-findx9u|evox17-garnet)",$' "$STAGE/.oneos_stage"
 }
 
 # apm_a2dp <vendor file> <copy>: the Bluetooth A2DP outputs, see above.
@@ -4062,7 +4070,7 @@ fi
 # Infinity-X's AOSP SystemUI takes it too (0.4.33); never ColorOS's (it has
 # oplus-telephony-common.jar, and make-overlays.sh builds the RRO for its sets
 # only from SystemUIGoogle or an AOSP SystemUI).
-if [ "$ONEUI95_FOLD8" != 1 ] && [ "$ONEUI95_TAB_S9_FE" != 1 ] && [ -f "$STAGE/OneOSPixelStatusBar.apk" ] && { [ -f "$GUEST_SYSTEM_EXT/priv-app/SystemUIGoogle/SystemUIGoogle.apk" ] ||
+if [ "$ONEUI95_FOLD8" != 1 ] && [ "$ONEUI95_TAB" != 1 ] && [ -f "$STAGE/OneOSPixelStatusBar.apk" ] && { [ -f "$GUEST_SYSTEM_EXT/priv-app/SystemUIGoogle/SystemUIGoogle.apk" ] ||
      { [ -f "$GUEST_SYSTEM_EXT/priv-app/SystemUI/SystemUI.apk" ] && [ ! -f "$GUEST_SYSTEM_EXT/framework/oplus-telephony-common.jar" ]; }; }; then
     if [ "${ONEOS_GUEST_STATUSBAR_PADDING:-1}" = 1 ]; then
         mkdir -p "$STAGE/oem/overlay" &&
@@ -4091,6 +4099,20 @@ if [ -f "$STAGE/OneOSPixelDoze.apk" ] && { [ -f "$GUEST_SYSTEM_EXT/priv-app/Syst
         echo "Pixel AOD overlay left out (ONEOS_GUEST_DOZE=0)"
     fi
 fi
+# The framework's default refresh rate at 120 Hz (0.5.56, switcher/overlays/default_refresh) for AOSP-based images:
+# Evolution X carries 60 from the phone it was built for, so with the panel's modes left to DisplayManager
+# (oneos_switch.sh oneos_dm_refresh) normal rendering stayed at 60 Hz (owner, A36: scrolling "sluggish"). Not for
+# ColorOS, HyperOS or One UI (their own refresh logic). ONEOS_GUEST_DM_REFRESH=0 leaves it out.
+rm -f "$STAGE/oem/overlay/OneOSDefaultRefresh.apk"
+if [ -f "$STAGE/OneOSDefaultRefresh.apk" ] && [ ! -L "$STAGE/OneOSDefaultRefresh.apk" ] && [ "${ONEOS_GUEST_DM_REFRESH:-1}" = 1 ] &&
+   [ ! -e "$ROOTFS/system/framework/oplus-services.jar" ] && [ ! -e "$ROOTFS/system/framework/miui-services.jar" ] &&
+   ! grep -q '^ro.build.version.oneui=' "$ROOTFS/system/build.prop" 2>/dev/null; then
+    mkdir -p "$STAGE/oem/overlay" &&
+        cp "$STAGE/OneOSDefaultRefresh.apk" "$STAGE/oem/overlay/" &&
+        chmod 755 "$STAGE/oem" "$STAGE/oem/overlay" && chmod 644 "$STAGE/oem/overlay/OneOSDefaultRefresh.apk" &&
+        OEM_FILES="$OEM_FILES overlay/OneOSDefaultRefresh.apk" &&
+        echo "Refresh rate: framework default 120 Hz (OneOSDefaultRefresh.apk)"
+fi
 # PixelOS's screen corners at this phone's radius (0.5.36, switcher/overlays/pixel_corners): its
 # SystemUI's corner images are AOSP's 8 dp, so apps rounding to the display's radius (One UI's,
 # 118 px on the A36) left grey corners the panel did not hide (owner, A36: "that grey area is coming
@@ -4098,17 +4120,30 @@ fi
 # correct now no more double rounds"). The overlay references the PixelOS framework's own resource
 # IDs, so only on the framework-res.apk it was linked against. guest_props.sh keeps the screen
 # decorations on (A/M phones) when it is in. ONEOS_GUEST_PIXEL_CORNERS=0 leaves it out.
+# 0.5.56: Evolution X 12.4 (garnet) the same, built from the same sources against its framework-res.apk
+# (OneOSEvoxCorners.apk, staged under the same name, so guest_props.sh keeps its screen decorations on):
+# without them its A36 corners showed the panel's colour fringes (owner: "weird rainbow colors on the corners").
 PIXEL_CORNERS_FWR=e109f04ce984cf39f398669551ef9af3e9dadf953e65bb03a21ebefc931b1aab
-if [ -f "$STAGE/OneOSPixelCorners.apk" ] && [ ! -L "$STAGE/OneOSPixelCorners.apk" ] &&
-   [ -f "$GUEST_SYSTEM_EXT/priv-app/SystemUI/SystemUI.apk" ] && [ -f "$ROOTFS/system/framework/framework-res.apk" ]; then
+EVOX_CORNERS_FWR=1874664e79948591cad3747ca85a279579ee9321f88243382439c09c03b29cfb
+CORNERS_FWR_NOW=""
+[ -f "$ROOTFS/system/framework/framework-res.apk" ] &&
+    CORNERS_FWR_NOW=$($BB sha256sum "$ROOTFS/system/framework/framework-res.apk" 2>/dev/null | cut -d' ' -f1)
+case "$CORNERS_FWR_NOW" in
+    "$PIXEL_CORNERS_FWR") CORNERS_APK=OneOSPixelCorners.apk ;;
+    "$EVOX_CORNERS_FWR") CORNERS_APK=OneOSEvoxCorners.apk ;;
+    *) CORNERS_APK="" ;;
+esac
+# Evolution X ships Pixel's SystemUIGoogle (same package, com.android.systemui), not SystemUI/SystemUI.apk.
+if [ -n "$CORNERS_APK" ] && [ -f "$STAGE/$CORNERS_APK" ] && [ ! -L "$STAGE/$CORNERS_APK" ] &&
+   { [ -f "$GUEST_SYSTEM_EXT/priv-app/SystemUI/SystemUI.apk" ] || [ -f "$GUEST_SYSTEM_EXT/priv-app/SystemUIGoogle/SystemUIGoogle.apk" ]; }; then
     if [ "${ONEOS_GUEST_PIXEL_CORNERS:-1}" != 1 ]; then
         echo "PixelOS corner overlay left out (ONEOS_GUEST_PIXEL_CORNERS=0)"
-    elif [ "$($BB sha256sum "$ROOTFS/system/framework/framework-res.apk" 2>/dev/null | cut -d' ' -f1)" = "$PIXEL_CORNERS_FWR" ]; then
+    else
         mkdir -p "$STAGE/oem/overlay" &&
-            cp "$STAGE/OneOSPixelCorners.apk" "$STAGE/oem/overlay/" &&
+            cp "$STAGE/$CORNERS_APK" "$STAGE/oem/overlay/OneOSPixelCorners.apk" &&
             chmod 755 "$STAGE/oem" "$STAGE/oem/overlay" && chmod 644 "$STAGE/oem/overlay/OneOSPixelCorners.apk" &&
             OEM_FILES="$OEM_FILES overlay/OneOSPixelCorners.apk" &&
-            echo "PixelOS screen corners at this phone's radius (OneOSPixelCorners.apk)"
+            echo "Screen corners at this phone's radius ($CORNERS_APK)"
     fi
 fi
 # Quick settings on a tablet-width panel: the split (two column) shade in
@@ -4163,10 +4198,33 @@ if [ "$TAB_S9_FE_HOST" = 1 ] && awk -v m="$BR_BM" 'BEGIN { exit !(m + 0 > 0 && m
 elif [ -f "$STAGE/OneOSBrightnessRange34.apk" ] && awk -v m="$BR_BM" 'BEGIN { exit !(m + 0 >= 1.5 && m + 0 < 4.2) }'; then
     BR_APK=OneOSBrightnessRange34.apk
 fi
+# 0.5.57: Evolution X's About > Model card shows this phone's own picture (SamDecryptor's, oneos_devpics.tar, the row
+# of oneos_devices.tsv guest_props takes the market name from) instead of the Xiaomi one it downloads for its build's
+# codename. Put in the guest's /data/local/tmp for the UI activator, which lays it over Settings (fabricated overlay).
+rm -f "$STAGE/data/local/tmp/oneos_devpic.png" "$STAGE/data/local/tmp/oneos_devpic.webp"
+if [ "${ONEOS_GUEST_MODEL_CARD:-1}" = 1 ] && grep -q '^ro.evolution.version=' "$GUEST_PRODUCT/etc/build.prop" 2>/dev/null &&
+   [ -f "$STAGE/oneos_devpics.tar" ] && [ -f "$STAGE/oneos_devices.tsv" ] && [ -d "$STAGE/data/local/tmp" ]; then
+    DPM=$(getprop ro.product.model | tr 'A-Z' 'a-z' | sed 's/^sm-//; s/-//g')
+    DPF=$("$BB" awk -F'\t' -v m="$DPM" '$1 != "" && index(m, $1) == 1 && length($1) > l { l = length($1); r = $3 } END { print r }' "$STAGE/oneos_devices.tsv")
+    case "$DPF" in
+        dev_[a-z0-9]*.png|dev_[a-z0-9]*.webp)
+            DPO="$STAGE/data/local/tmp/oneos_devpic.${DPF##*.}"
+            if "$BB" tar -xOf "$STAGE/oneos_devpics.tar" "$DPF" > "$DPO" 2>/dev/null && [ -s "$DPO" ]; then
+                chmod 644 "$DPO"
+                echo "Model card: picture $DPF for $DPM"
+            else
+                rm -f "$DPO"
+                echo "!!! Model card: $DPF not read from oneos_devpics.tar"
+            fi ;;
+        *) echo "Model card: no picture for $DPM" ;;
+    esac
+fi
 # 0.5.35, PixelOS too (owner, A36, 11-21: "Lowest brightness is still not very low"): it sets no float range, so the
 # framework took the old integer minimum 10/255 = 0.0354, about 33 nits on the A36 where One UI goes to 2.
 BR_PIXELOS=0
 grep -q '^ro.custom.version=PixelOS_' "$GUEST_PRODUCT/etc/build.prop" 2>/dev/null && BR_PIXELOS=1
+# 0.5.56: Evolution X the same (owner, A36: "lowest brightness isnt actually lowest ... just like PixelOS didnt").
+grep -q '^ro.evolution.version=' "$GUEST_PRODUCT/etc/build.prop" 2>/dev/null && BR_PIXELOS=1
 if [ -n "$BR_APK" ] && [ -f "$STAGE/$BR_APK" ] && { [ -f "$GUEST_SYSTEM_EXT/framework/nt-telephony-common.jar" ] || [ $BR_PIXELOS = 1 ]; } &&
    [ "${ONEOS_GUEST_BRIGHTNESS_RANGE:-1}" = 1 ]; then
     rm -f "$STAGE/oem/overlay/OneOSBrightnessRange.apk" "$STAGE/oem/overlay/OneOSBrightnessRange34.apk"
@@ -4451,6 +4509,36 @@ fi
 # null", 3 touches acquired, none matched). ONEOS_GUEST_BIOMETRICS=1: on.
 # Only a set whose services.jar refuses removals copies the lists: a guest that lists One UI's fingerprints
 # without it would delete one from the phone when "Delete" is tapped. Every other set keeps its empty lists.
+# 0.5.56: the guest's own fingerprints (patches/guest_fp_own.py: a throwaway secure user, One UI's never touched), on
+# by default for a set whose services.jar carries it (guards.txt names the patch). ONEOS_GUEST_FP_OWN=0 turns it off:
+# the guest then borrows One UI's enrolments, as before. The flag lives in the guest's data, read by OneOSGuestFp.
+# 0.5.56 (owner, 12-01: "guest only ofcourse!!!!"): on every sensor, optical, ultrasonic and side-key alike, so the
+# fingerprint works in the guest the same way on every phone (proven on the A36's optical sensor; ultrasonic and
+# side-key untested). ONEOS_GUEST_FP_OWN=0 turns it off: the guest then borrows One UI's enrolments.
+FPO_FLAG="$STAGE/data/system/oneos_guest_fp_own"
+FPO_DEF=1
+if grep -q 'patches/guest_fp_own.py' "$STAGE/guards.txt" 2>/dev/null && [ "${ONEOS_GUEST_FP_OWN:-$FPO_DEF}" = 1 ]; then
+    if [ ! -f "$FPO_FLAG" ] && [ ! -L "$FPO_FLAG" ]; then
+        mkdir -p "$STAGE/data/system" && : > "$FPO_FLAG" && chown 1000:1000 "$FPO_FLAG" 2>/dev/null &&
+            chmod 644 "$FPO_FLAG" && $BB chcon u:object_r:system_data_file:s0 "$FPO_FLAG" 2>/dev/null
+    fi
+    echo "Guest biometrics: the guest enrols its own fingerprints (throwaway secure user; ONEOS_GUEST_FP_OWN=0: One UI's)"
+elif [ ! -L "$FPO_FLAG" ]; then
+    rm -f "$FPO_FLAG"
+fi
+# 0.5.56: Samsung Smart Switch has no use in a guest (owner: "always coming installed in guest OS ... Have to always
+# uninstall it"): its APK folder outlived an uninstall in the guest's /data/app and the package manager installed it
+# again at the next start. Removed before the guest boots; One UI's own copy is not touched.
+# ONEOS_GUEST_KEEP_SMART_SWITCH=1 keeps it.
+if [ "${ONEOS_GUEST_KEEP_SMART_SWITCH:-0}" != 1 ]; then
+    ssw=0
+    for d in "$STAGE"/data/app/*/com.sec.android.easyMover-* "$STAGE"/data/app/com.sec.android.easyMover-*; do
+        [ -d "$d" ] && [ ! -L "$d" ] || continue
+        rm -rf "$d" && ssw=$((ssw + 1))
+        rmdir "${d%/*}" 2>/dev/null
+    done
+    [ $ssw -gt 0 ] && echo "Smart Switch: removed from the guest ($ssw APK folder(s); ONEOS_GUEST_KEEP_SMART_SWITCH=1 keeps it)"
+fi
 if [ "${ONEOS_GUEST_BIOMETRICS:-1}" = 1 ] && grep -q '^# biometric-remove guard' "$STAGE/guards.txt" 2>/dev/null; then
     # ColorOS can only use the biometrics the phone's TEE already holds. Enrolling
     # inside the guest needs a HardwareAuthToken, and the guest has no gatekeeper
@@ -4465,38 +4553,49 @@ if [ "${ONEOS_GUEST_BIOMETRICS:-1}" = 1 ] && grep -q '^# biometric-remove guard'
     # removed in One UI is removed here.
     BIO_DST=$STAGE/data/system/users/0
     mkdir -p "$BIO_DST" || true
-    rm -f "$BIO_DST"/settings_fingerprint*.xml
+    # 0.5.56: a guest that enrols its own fingerprints (ONEOS_GUEST_FP_OWN, patches/guest_fp_own.py: templates under
+    # the throwaway secure user 90) keeps its own list. Replacing it with One UI's at every start erased the guest's
+    # enrolment from its Settings (owner, A36 Evolution X: "there is no fingerprint saved" after an update + switch).
     bio=0
-    for f in /data/system/users/0/settings_fingerprint*.xml; do
-        [ -f "$f" ] || continue
-        out=${f##*/}
-        cp -f "$f" "$BIO_DST/$out" &&
-            chown 1000:1000 "$BIO_DST/$out" 2>/dev/null &&
-            chmod 644 "$BIO_DST/$out" 2>/dev/null &&
-            $BB chcon -h u:object_r:system_data_file:s0 "$BIO_DST/$out" 2>/dev/null
-        bio=$((bio + 1))
-    done
-    # The legacy name: sensor 0's file when One UI writes the numbered name, else
-    # the phone's own legacy file when it does not.
-    if [ -f /data/system/users/0/settings_fingerprint_0.xml ]; then
-        cp -f /data/system/users/0/settings_fingerprint_0.xml "$BIO_DST/settings_fingerprint.xml" &&
-            chown 1000:1000 "$BIO_DST/settings_fingerprint.xml" 2>/dev/null &&
-            chmod 644 "$BIO_DST/settings_fingerprint.xml" 2>/dev/null &&
-            $BB chcon -h u:object_r:system_data_file:s0 "$BIO_DST/settings_fingerprint.xml" 2>/dev/null &&
+    if [ -f "$STAGE/data/system/oneos_guest_fp_own" ] && [ ! -L "$STAGE/data/system/oneos_guest_fp_own" ]; then
+        echo "Guest biometrics: the guest's own fingerprints kept (ONEOS_GUEST_FP_OWN; One UI's list not carried)"
+    else
+        rm -f "$BIO_DST"/settings_fingerprint*.xml
+        bio=0
+        for f in /data/system/users/0/settings_fingerprint*.xml; do
+            [ -f "$f" ] || continue
+            out=${f##*/}
+            cp -f "$f" "$BIO_DST/$out" &&
+                chown 1000:1000 "$BIO_DST/$out" 2>/dev/null &&
+                chmod 644 "$BIO_DST/$out" 2>/dev/null &&
+                $BB chcon -h u:object_r:system_data_file:s0 "$BIO_DST/$out" 2>/dev/null
             bio=$((bio + 1))
-    elif [ -f /data/system/users/0/settings_fingerprint.xml ] && [ ! -f "$BIO_DST/settings_fingerprint_0.xml" ]; then
-        cp -f /data/system/users/0/settings_fingerprint.xml "$BIO_DST/settings_fingerprint_0.xml" &&
-            chown 1000:1000 "$BIO_DST/settings_fingerprint_0.xml" 2>/dev/null &&
-            chmod 644 "$BIO_DST/settings_fingerprint_0.xml" 2>/dev/null &&
-            $BB chcon -h u:object_r:system_data_file:s0 "$BIO_DST/settings_fingerprint_0.xml" 2>/dev/null &&
-            bio=$((bio + 1))
+        done
+        # The legacy name: sensor 0's file when One UI writes the numbered name, else
+        # the phone's own legacy file when it does not.
+        if [ -f /data/system/users/0/settings_fingerprint_0.xml ]; then
+            cp -f /data/system/users/0/settings_fingerprint_0.xml "$BIO_DST/settings_fingerprint.xml" &&
+                chown 1000:1000 "$BIO_DST/settings_fingerprint.xml" 2>/dev/null &&
+                chmod 644 "$BIO_DST/settings_fingerprint.xml" 2>/dev/null &&
+                $BB chcon -h u:object_r:system_data_file:s0 "$BIO_DST/settings_fingerprint.xml" 2>/dev/null &&
+                bio=$((bio + 1))
+        elif [ -f /data/system/users/0/settings_fingerprint.xml ] && [ ! -f "$BIO_DST/settings_fingerprint_0.xml" ]; then
+            cp -f /data/system/users/0/settings_fingerprint.xml "$BIO_DST/settings_fingerprint_0.xml" &&
+                chown 1000:1000 "$BIO_DST/settings_fingerprint_0.xml" 2>/dev/null &&
+                chmod 644 "$BIO_DST/settings_fingerprint_0.xml" 2>/dev/null &&
+                $BB chcon -h u:object_r:system_data_file:s0 "$BIO_DST/settings_fingerprint_0.xml" 2>/dev/null &&
+                bio=$((bio + 1))
+        fi
     fi
     # 0.5.35: a system with its own camera face unlock (PixelOS's ParanoidSense, co.aospa.sense: its faces are in its
     # own app data, not the phone's secure hardware) keeps its own face list; One UI's would be the wrong faces, and the
     # removal below deleted the guest's list at every start (owner, A36 PixelOS: face unlock set up, gone after a return
     # to One UI, the face data itself still in app_faceunlock_data).
     FACE_OWN=0
-    for d in "$ROOTFS"/system/system_ext/priv-app/ParanoidSense "$ROOTFS"/system_ext/priv-app/ParanoidSense "$ROOTFS"/system/product/priv-app/ParanoidSense; do
+    # 0.5.56: Evolution X ships the same ParanoidSense (co.aospa.sense) as priv-app/FaceUnlock; its face list was
+    # deleted at every start the same way (owner, A36: "Face works. But it will remain saved after a reboot?").
+    for d in "$ROOTFS"/system/system_ext/priv-app/ParanoidSense "$ROOTFS"/system_ext/priv-app/ParanoidSense "$ROOTFS"/system/product/priv-app/ParanoidSense \
+             "$ROOTFS"/system/system_ext/priv-app/FaceUnlock "$ROOTFS"/system_ext/priv-app/FaceUnlock "$ROOTFS"/system/product/priv-app/FaceUnlock; do
         [ -d "$d" ] && FACE_OWN=1
     done
     [ $FACE_OWN = 1 ] && echo "Guest biometrics: the system's own face unlock (ParanoidSense) keeps its face list"
@@ -5020,6 +5119,14 @@ if [ "$GMS_WANT" = 1 ]; then
 fi
 seed_settings "$GSET" settings_global $ADB_SEED auto_time=0 auto_time_zone=0 $PROV_GLOBAL launcher_support_card_no_padding=1
 [ -z "$PROV_SECURE" ] || seed_settings "$STAGE/data/system/users/0/settings_secure.xml" settings_secure $PROV_SECURE
+# 0.5.56: One UI's Separate app sound left on in the guest (global multisound_state=1) is sent to the audio policy
+# at every audioserver start; at boot its Bluetooth output is not there yet and audioserver dies in
+# AudioPolicyManager::setMultiSoundEnabled (SIGSEGV), restarts, gets it again: black screen until a forced reset
+# (Galaxy S25, One UI 9.5 S26U image, report 3b195e10, 9 crashes in 90 s). Off at start; it can be switched on
+# again in the session once the headphones are connected. ONEOS_GUEST_KEEP_MULTISOUND=1 keeps it.
+if [ "${ONEOS_GUEST_KEEP_MULTISOUND:-0}" != 1 ] && grep -q 'name="multisound_state" value="1"' "$GSET" 2>/dev/null; then
+    seed_settings "$GSET" settings_global multisound_state=0
+fi
 
 echo "=== 5.1 $(date +%T) settings seeded ==="
 # The switcher's return combo (hold Volume Up + Volume Down 3 s, read on the
@@ -7178,6 +7285,23 @@ cat > "$STAGE/data/local/tmp/net_fix.sh" <<'NETFIX'
 # Usable = an IPv4 address AND a carrier. After One UI stops, wlan0 keeps One
 # UI's DHCP address with the link down (run 28: 192.168.x.y on a "linkdown"
 # wlan0 all session); picking it sent all traffic to a dead link.
+# 0.5.56: both the host's watcher and the guest's app loop run this every 10 s,
+# screen off too, about 40 programs a pass (A35 battery report: the loops' CPU
+# plus Samsung's per-program FIVE check in kworkers). Links, addresses, rules
+# and routes are summed first; when they are as this script last left them
+# there is nothing to repair and it stops there. The sum is written when the
+# script ends (after its own changes); the switch removes it at every start.
+# ONEOS_NETFIX_FULL=1 always runs it.
+NFS="${0%/*}/.net_fix.sum"
+# Brief forms and IPv4 routes only: the address lifetimes and IPv6 route
+# expiries count down every second (A36: no pass ever matched with them).
+nf_sum() { { ip -br link show; ip -4 -br addr show; ip rule show; ip -4 route show table all; } 2>/dev/null | md5sum; }
+NFNOW=$(nf_sum)
+if [ "${ONEOS_NETFIX_FULL:-0}" != 1 ] && [ -n "$NFNOW" ]; then
+    NFOLD=""; [ -f "$NFS" ] && read -r NFOLD < "$NFS"
+    [ "$NFOLD" = "$NFNOW" ] && exit 0
+fi
+trap 'nf_sum > "$NFS" 2>/dev/null' EXIT
 usable() {
     [ "$(cat "/sys/class/net/$1/carrier" 2>/dev/null)" = 1 ] &&
         ip -4 addr show "$1" 2>/dev/null | grep -q "inet "
@@ -7276,6 +7400,7 @@ done
 exit 0
 NETFIX
 chmod 755 "$STAGE/data/local/tmp/net_fix.sh" 2>/dev/null || true
+rm -f "$STAGE/data/local/tmp/.net_fix.sum"
 
 cat > "$STAGE/data/local/tmp/app_storage_loop.sh" <<'APPLOOP'
 #!/system/bin/sh
@@ -7331,8 +7456,10 @@ while true; do
     cur=$(md5sum /data/system/packages.list 2>/dev/null | cut -d' ' -f1)
     # 0.5.18: the sweep (a few processes per package) only when the package list changed, and every 5 minutes;
     # every 10 s it was about 6 % of a core all session (owner, A36: Nothing OS sluggish).
+    # 0.5.56: every 30 minutes besides a change (owner, A36 Evolution X "laggy sometimes": a sweep forks about
+    # 1,200 stat calls for 240 apps; the reinstall it repairs always changes the package list).
     sweeps=$(( ${sweeps:-0} + 1 )); out=''
-    if [ "$cur" != "$last" ] || [ $sweeps -ge 30 ]; then
+    if [ "$cur" != "$last" ] || [ $sweeps -ge 180 ]; then
         sweeps=0
         out=$(/system/bin/sh /data/local/tmp/ensure_app_storage.sh 2>/dev/null)
     fi
@@ -8293,13 +8420,28 @@ fi
 # One UI 9.0's netd reads (FwmarkCommand structs), so every socket bind to a network failed with
 # EBADMSG and every DNS query with ENONET: Wi-Fi connected, "Internet not available", then
 # NETWORK_SELECTION_PERMANENTLY_DISABLED (A36 run 11). The exported C API is the same.
-if grep -q '^ro.build.version.oneui=' "$ROOTFS/system/build.prop" 2>/dev/null; then
+# 0.5.57: every other image too on a phone with One UI 9.5 (S26 Ultra ebece294, LineageOS 24 on One UI 90500: the
+# same EBADMSG on every bind, "Wi-Fi and data don't work"): its netd reads only the newer protocol, which the
+# images' Android 17.0 libraries do not speak. One UI's library is used only when every library it needs is in the
+# image (it links the platform's libbase/liblog/libc, none of Samsung's); else the image's, said so.
+NETD_OUI=$(getprop ro.build.version.oneui)
+case "$NETD_OUI" in ''|*[!0-9]*) NETD_OUI=0 ;; esac
+if grep -q '^ro.build.version.oneui=' "$ROOTFS/system/build.prop" 2>/dev/null ||
+   { [ "$NETD_OUI" -ge 90500 ] && [ "${ONEOS_GUEST_HOST_NETD_CLIENT:-1}" = 1 ]; }; then
     for b in lib64 lib; do
         g="$ROOTFS/system/$b/libnetd_client.so"
         [ -f "$g" ] && [ -f "/system/$b/libnetd_client.so" ] || continue
         cmp -s "$g" "/system/$b/libnetd_client.so" && continue
+        miss=""
+        for n in $("$BB" strings "/system/$b/libnetd_client.so" 2>/dev/null | "$BB" grep -E '^lib[A-Za-z0-9_+.-]*\.so$' | "$BB" grep -vx libnetd_client.so | "$BB" sort -u); do
+            [ -e "$ROOTFS/system/$b/$n" ] || [ -e "$ROOTFS/apex/com.android.runtime/$b/bionic/$n" ] || miss="$miss $n"
+        done
+        if [ -n "$miss" ]; then
+            echo "!!! netd client: One UI's /system/$b/libnetd_client.so needs$miss, not in the image: the image's kept (One UI $NETD_OUI)"
+            continue
+        fi
         $BB mount --bind -o ro "/system/$b/libnetd_client.so" "$g" && \
-            echo "Bound One UI's /system/$b/libnetd_client.so over the guest's (One UI image: One UI's netd protocol)"
+            echo "Bound One UI's /system/$b/libnetd_client.so over the guest's (One UI $NETD_OUI's netd protocol)"
     done
 fi
 # One UI images (0.5.32): Samsung's Message Guard policy, which One UI's KumihoSync service keeps in /data/system
@@ -8802,14 +8944,14 @@ if [ "${ONEOS_PROFILE:-}" = f8 ] && [ "$FORM" = fold ] &&
     fi
     rm -f "$f8_vendor.f8" "$f8_system.f8"
 fi
-# Tab S9 FE (SM-X510) on One UI 9.5:
-# Preserve the Tab S9 FE's tablet floating features (Taskbar, brand name, navbar theme, LCD
+# Galaxy Tabs on One UI 9.5 (generalized from Tab S9 FE PR #371 to all Galaxy Tabs):
+# Preserve the tablet's floating features (Taskbar, brand name, navbar theme, LCD
 # panel flags, and tablet/S-Pen HoneyBoard SIP flags) in both floating feature files, plus the
 # 20271 AI version floor (like Fold8).
-# Note: Do NOT bind host framework-res__gts9fewifixx__auto_generated_rro_product.apk over
+# Note: Do NOT bind host framework-res__gts*__auto_generated_rro_product.apk over
 # S26 Ultra's m3qxxx product RRO: One UI 9.5's BrightnessMappingStrategy.create() requires
-# config_screenBrightnessNitsPrivacy (size 257), which One UI 9.0's Tab S9 FE RRO lacks.
-if [ "$ONEUI95_TAB_S9_FE" = 1 ]; then
+# config_screenBrightnessNitsPrivacy (size 257), which One UI 9.0's tablet RROs lack.
+if [ "$ONEUI95_TAB" = 1 ]; then
     # Declare com.samsung.feature.device_category_tablet instead of phone: HoneyBoard (and
     # other One UI 9.5 Samsung apps) gate tablet layouts/keyboard proportions on
     # PackageManager.hasSystemFeature("com.samsung.feature.device_category_tablet").
@@ -8838,7 +8980,7 @@ if [ "$ONEUI95_TAB_S9_FE" = 1 ]; then
         echo "Keyboard: cleared HoneyBoard data for One UI 9.5 tablet category"
     fi
     if [ "${ONEOS_ONEUI_FLOATING:-1}" = 1 ]; then
-        oneui95_tab_s9_fe_features() {
+        oneui95_tab_features() {
             local input="$1" output="$2"
             awk '
                 function set_feature(key, value) {
@@ -8867,7 +9009,7 @@ if [ "$ONEUI95_TAB_S9_FE" = 1 ]; then
                     if (key == "") next
                     if (key == taskbar && content == "TRUE")
                         set_feature(key, content)
-                    else if (key == brand && content ~ /^Galaxy Tab S9 FE/)
+                    else if (key == brand && content ~ /^Galaxy Tab/)
                         set_feature(key, content)
                     else if (key == navigation && content ~ /^[A-Za-z0-9_|]+$/)
                         set_feature(key, content)
@@ -8897,14 +9039,14 @@ if [ "$ONEUI95_TAB_S9_FE" = 1 ]; then
         t9_vendor="$STAGE/data/oneos_floating_feature.xml"
         t9_system="$STAGE/data/oneos_system_floating_feature.xml"
         if [ -s "$t9_vendor" ] && [ -s "$t9_system" ] &&
-           oneui95_tab_s9_fe_features "$t9_vendor" "$t9_vendor.t9" &&
-           oneui95_tab_s9_fe_features "$t9_system" "$t9_system.t9" &&
+           oneui95_tab_features "$t9_vendor" "$t9_vendor.t9" &&
+           oneui95_tab_features "$t9_system" "$t9_system.t9" &&
            chown 0:0 "$t9_vendor.t9" "$t9_system.t9" &&
            chmod 644 "$t9_vendor.t9" "$t9_system.t9"; then
             mv -f "$t9_vendor.t9" "$t9_vendor" && mv -f "$t9_system.t9" "$t9_system" &&
-                echo "Floating features: Tab S9 FE tablet, LCD, HoneyBoard SIP and AI 20271 floor applied"
+                echo "Floating features: Galaxy Tab tablet, LCD, HoneyBoard SIP and AI 20271 floor applied"
         else
-            echo "!!! Floating features: could not apply the Tab S9 FE profile to both files"
+            echo "!!! Floating features: could not apply the Galaxy Tab profile to both files"
         fi
         rm -f "$t9_vendor.t9" "$t9_system.t9"
     fi
@@ -9708,6 +9850,16 @@ setprop service.bootanim.exit 0
 command -v oneos_boot_event >/dev/null 2>&1 && oneos_boot_event 'Starting guest services'
 echo "$(date +%T) soft reboot: starting the guest again"
 echo "=== OneOS soft reboot $(date '+%F %T') ($1) ===" >> $S/data/takeover.log
+# 0.5.56: the vendor audio HAL fresh for the new guest audioserver, as the switch does (oneos_switch.sh's list in
+# host_audio_hal_svcs). Without it the QTI HAL kept the old audioserver's streams and the session had no sound at
+# all, also after the audioserver was restarted (owner, A36 Evolution X, 11-30: two soft restarts, "speakers dead").
+if [ -s "$S/host_audio_hal_svcs" ] && [ ! -L "$S/host_audio_hal_svcs" ]; then
+    AHAL=$(tr -cd 'a-z0-9._ -' < "$S/host_audio_hal_svcs")
+    for s in $AHAL; do setprop ctl.stop "$s"; done
+    sleep 1
+    for s in $AHAL; do setprop ctl.start "$s"; done
+    echo "$(date +%T) soft reboot: audio HAL services restarted: ${AHAL:-none}"
+fi
 if [ -s "$S/host_boot_hardware" ] && [ ! -L "$S/host_boot_hardware" ]; then
     RP=""
     for c in /data/adb/ksu/bin/resetprop /data/adb/ap/bin/resetprop /debug_ramdisk/resetprop /sbin/resetprop; do
