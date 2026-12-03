@@ -81,10 +81,12 @@ object OneiosRoot {
         UNTOOL("untool", Stdin.NONE),
 
         /**
-         * xnuhost's switches (docs/oneios.md, "UI (2026-11-25)"): the staged image's overlay/userland/xnuhost.conf, read
-         * and changed through the staged bin/oneios-tool on a copy of root's, the image's lists rewritten after a change
-         * ([OneiosConf]). Its one word is the operation ([CONF_OPS]); stdin carries `set`'s and `unset`'s names, or
-         * the text of `write` and `check` (empty for the others).
+         * xnuhost's switches (docs/oneios.md, "UI (2026-11-25)"): the separate mutable $STAGE/config/xnuhost.conf
+         * (outside image/ and manifest.json, overriding the image's defaults), read and changed through the staged
+         * bin/oneios-tool on root's copy in $STAGE/conf; the changes are installed atomically into config/ without
+         * touching image/, manifest.json, image.sha256, image.ids or kernel.prev/ ([OneiosConf]). Its one word is the
+         * operation ([CONF_OPS]); stdin carries `set`'s and `unset`'s names, or the text of `write` and `check`
+         * (empty for the others).
          */
         CONF("conf", Stdin.DATA);
     }

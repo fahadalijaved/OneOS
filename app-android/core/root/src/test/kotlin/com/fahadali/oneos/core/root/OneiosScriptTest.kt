@@ -1236,12 +1236,13 @@ class OneiosScriptTest {
 
     // --- xnuhost's switches: conf (docs/oneios.md, "UI (2026-11-25)") ------------------------------------------
 
-    private val confText = "# the image's switches\npen=auto\nboot-args-add=oneios-ubt=1\n"
+    private val confText = "# the switches\npen=auto\nboot-args-add=oneios-ubt=1\n"
 
     /**
      * A runtime with the conf stand-in as bin/oneios-tool (`resources/oneios/conf-tool.sh`; with [kernelBid] also a
-     * kernel), the session scripts, and an image set whose manifest lists overlay/userland/xnuhost.conf (its entry
-     * over several lines, as serde writes it) beside kernel.kc ([kc]) and os.img.
+     * kernel), the session scripts, and an image set (kernel.kc, its hashes and os.img) beside them. The separate
+     * mutable config/xnuhost.conf (outside image/ and manifest.json, starting as [confText]) is the file `conf`
+     * reads and changes; the image carries no xnuhost.conf of its own here.
      */
     /** A runtime package's lib/switches.json (OneiOS's catalog, as `switches --json` prints it), three of its rows. */
     private val confCatalog = """
@@ -1280,7 +1281,7 @@ class OneiosScriptTest {
             assertOk(f.verb(OneiosRoot.Verb.FINISH, listOf("runtime", files.toString(), "0.1.33", "1", "bin/xnuhost", "1", "0", "none", "none", "none")))
         }
         f.scripts()
-        val conf = confText.toByteArray()
+        // The image set without an xnuhost.conf: the mutable config/ is the separate, unlisted file `conf` owns.
         val manifest = """
             {
               "format": 1,
@@ -1291,13 +1292,7 @@ class OneiosScriptTest {
               "files": [
                 { "path": "kernel.kc", "size": ${kc.size}, "sha256": "${Hashes.sha256(kc)}", "role": "kernel", "read_only": true, "hashes": "kernel.kc.hashes" },
                 { "path": "kernel.kc.hashes", "size": 8, "sha256": "${Hashes.sha256("hashes-1".toByteArray())}", "role": "hashes" },
-                { "path": "os.img", "size": 100, "sha256": "${Hashes.sha256(ByteArray(100))}" },
-                {
-                  "path": "overlay/userland/xnuhost.conf",
-                  "size": ${conf.size},
-                  "sha256": "${Hashes.sha256(conf)}",
-                  "role": "overlay"
-                }
+                { "path": "os.img", "size": 100, "sha256": "${Hashes.sha256(ByteArray(100))}" }
               ]
             }
         """.trimIndent().toByteArray()
@@ -1306,30 +1301,31 @@ class OneiosScriptTest {
         assertOk(f.receive("image", "kernel.kc", kc))
         assertOk(f.receive("image", "kernel.kc.hashes", "hashes-1".toByteArray()))
         assertOk(f.receive("image", "os.img", ByteArray(100)))
-        assertOk(f.receive("image", "overlay/userland/xnuhost.conf", conf))
-        assertOk(f.verb(OneiosRoot.Verb.FINISH, listOf("image", "5", "1", "27.0.1", "24A446")))
+        assertOk(f.verb(OneiosRoot.Verb.FINISH, listOf("image", "4", "1", "27.0.1", "24A446")))
+        // The separate mutable config, as a phone that has one (or whose first change made it): `conf` reads and writes it.
+        val live = File(f.stage, "config/xnuhost.conf")
+        live.parentFile.mkdirs()
+        live.writeText(confText)
     }
 
     private fun conf(f: Fake, op: String, stdin: String = ""): Fake.Out = f.verb(OneiosRoot.Verb.CONF, listOf(op), stdin.toByteArray())
 
     private fun confReply(o: Fake.Out) = com.fahadali.oneos.core.model.OneiosConf.Reply.parse(o.text.lines())
 
-    /** The live file is the one the image's lists and manifest name, and the preflight passes (it hashes small files). */
-    private fun confListed(f: Fake, lists: File = f.stage, manifest: File = File(f.stage, "image/manifest.json")) {
-        val live = File(f.stage, "image/overlay/userland/xnuhost.conf")
-        val sha = Hashes.sha256(live.readBytes())
-        assertEquals("$sha  overlay/userland/xnuhost.conf", shaLine(File(lists, "image.sha256"), "overlay/userland/xnuhost.conf"))
-        assertEquals("${Hashes.sha256(manifest.readBytes())}  manifest.json", shaLine(File(lists, "image.sha256"), "manifest.json"))
-        val m = manifest.readText()
-        assertTrue(m, m.contains("\"sha256\": \"$sha\"") && m.contains("\"size\": ${live.length()},"))
-        // Nothing of the tool's lands in image/: the preflight lists exactly its files.
-        assertFalse(File(f.stage, "image/overlay/userland").list()!!.any { it != "xnuhost.conf" })
+    /** The live file is config/xnuhost.conf (the separate mutable config): the image's lists and manifest never name it, and the kept kernel set has none either. */
+    private fun confListed(f: Fake, prev: File = File(f.stage, "kernel.prev")) {
+        val listed = File(f.stage, "image.sha256").readLines() + File(f.stage, "image.ids").readLines()
+        assertTrue(listed.joinToString("\n"), listed.none { it.endsWith("xnuhost.conf") })
+        assertFalse(File(f.stage, "image/manifest.json").readText().contains("xnuhost.conf"))
+        // Nothing of the tool's lands in image/ (the preflight lists exactly its files) or in the kept kernel set.
+        assertEquals(listOf("kernel.kc", "kernel.kc.hashes", "os.img"), File(f.stage, "image").list()!!.filterNot { it == "manifest.json" }.sorted())
+        if (prev.isDirectory) assertFalse(prev.walkTopDown().any { it.name.endsWith("xnuhost.conf") })
     }
 
     @Test
-    fun confChangesTheImagesXnuhostConfWithItsListsAndTheSwitchStillPasses() = each { f ->
+    fun confChangesConfigXnuhostConfAndTheSwitchStillPasses() = each { f ->
         confStage(f)
-        val live = File(f.stage, "image/overlay/userland/xnuhost.conf")
+        val live = File(f.stage, "config/xnuhost.conf")
         assertTrue(f.verb(OneiosRoot.Verb.STATUS).status.ready)
         // load: the runtime's catalog and the file as the tool reads it.
         val load = conf(f, "load")
@@ -1396,7 +1392,7 @@ class OneiosScriptTest {
     }
 
     @Test
-    fun confKeepsTheKeptKernelSetListingTheFile() = each { f ->
+    fun confKeepsTheKeptKernelSetAndTheConfig() = each { f ->
         val bid = "xnu-12377.121.6-ios-27.0.1-24A446-abcdef012345"
         val xnu = ByteArray(100) { it.toByte() }
         confStage(f, kernelBid = bid, xnu = xnu)
@@ -1410,13 +1406,13 @@ class OneiosScriptTest {
         assertTrue(prev.isDirectory)
         assertOk(conf(f, "set", "sensors=off\n"))
         confListed(f)
-        confListed(f, prev, File(prev, "manifest.json"))
-        // Restoring the kernel keeps the new file listed: the switch still passes.
+        confListed(f, prev)
+        // Restoring the kernel keeps the config, and the switch still passes.
         assertOk(f.verb(OneiosRoot.Verb.RESTORE, listOf("kernel")))
         confListed(f)
         val st = f.verb(OneiosRoot.Verb.STATUS).status
         assertTrue(st.notReady.orEmpty(), st.ready)
-        assertTrue(File(f.stage, "image/overlay/userland/xnuhost.conf").readText().contains("sensors=off"))
+        assertTrue(File(f.stage, "config/xnuhost.conf").readText().contains("sensors=off"))
     }
 
     @Test
@@ -1453,7 +1449,7 @@ class OneiosScriptTest {
         val tool = bin.readBytes()
         each { f ->
             confStage(f, catalog = catalogJson, toolBytes = tool)
-            val live = File(f.stage, "image/overlay/userland/xnuhost.conf")
+            val live = File(f.stage, "config/xnuhost.conf")
             val load = confReply(conf(f, "load").also { assertOk(it) })
             assertTrue(load.tool)
             assertEquals(catalog.switches.map { it.name }, load.catalog!!.switches.map { it.name })
@@ -1498,7 +1494,7 @@ class OneiosScriptTest {
         confStage(f)
         File(f.root, "conftool").mkdirs()
         File(f.root, "conftool/mode").writeText("old\n")
-        val live = File(f.stage, "image/overlay/userland/xnuhost.conf")
+        val live = File(f.stage, "config/xnuhost.conf")
         val load = conf(f, "load")
         assertOk(load)
         val r = confReply(load)
@@ -2200,7 +2196,7 @@ class OneiosScriptTest {
         f.assertInPlace()
         // In xnuhost's namespace that folder, and the scripts, are read-only.
         val inner = code(switchScript).joinToString("\n").let { it.substring(it.indexOf("    --inner)"), it.indexOf("    --stop-loop)")) }
-        assertTrue(inner.contains("for d in runtime image control bin oneios_switch.sh oneios_return.sh; do"))
+        assertTrue(inner.contains("for d in runtime image config control bin oneios_switch.sh oneios_return.sh; do"))
         assertTrue(inner.contains("the way back's control folder is writable in the session's namespace"))
     }
 
@@ -3539,7 +3535,7 @@ class OneiosScriptTest {
             assertTrue(n, OneiosRoot.problems(OneiosRoot.Verb.SCRIPT, listOf(n, "10", sum)).isNotEmpty())
         }
         val inner = code(switchScript).joinToString("\n").let { it.substring(it.indexOf("    --inner)"), it.indexOf("    --stop-loop)")) }
-        assertTrue(inner.contains("for d in runtime image control bin oneios_switch.sh oneios_return.sh; do"))
+        assertTrue(inner.contains("for d in runtime image config control bin oneios_switch.sh oneios_return.sh; do"))
         // A changed file is not taken, and what was staged stays.
         val icon = bootScreenFiles.last().readBytes()
         assertRefused(f.verb(OneiosRoot.Verb.SCRIPT, listOf("oneos_boot_icon.png", icon.size.toString(), sum), icon), "did not arrive intact")
@@ -4579,7 +4575,7 @@ class OneiosScriptTest {
             val bad = code(s).filter { one.containsMatchIn(it) }
             assertTrue("${s.name} remounts with one path: $bad", bad.isEmpty())
         }
-        val loop = inner.indexOf("for d in runtime image control bin oneios_switch.sh oneios_return.sh; do")
+        val loop = inner.indexOf("for d in runtime image config control bin oneios_switch.sh oneios_return.sh; do")
         val check = inner.indexOf("at \"checking that the two session scripts are read-only\"")
         val write = inner.indexOf("if true 2>/dev/null >> \"/data/\$f\"; then")
         val control = inner.indexOf("at \"checking that /data/control is read-only\"")
@@ -4602,7 +4598,7 @@ class OneiosScriptTest {
     @Test
     fun theReadOnlyStepFallsBackToXnuhostRoBindOnlyWhenTheRemountFails() {
         val inner = switchScript.readText().substringAfter("    --inner)\n").substringBefore("\n        ;;\n")
-        val start = inner.indexOf("        for d in runtime image control bin oneios_switch.sh oneios_return.sh; do")
+        val start = inner.indexOf("        for d in runtime image config control bin oneios_switch.sh oneios_return.sh; do")
         val loop = inner.substring(start, inner.indexOf("        done\n", start) + "        done\n".length)
         fun run(remountFails: Boolean, roBindFails: Boolean): Pair<Int, String> {
             val dir = Files.createTempDirectory("oneios-robind").toFile().also { roots += it }
