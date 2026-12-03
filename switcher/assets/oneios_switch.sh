@@ -611,16 +611,16 @@ clocks_tops() {
 
 # --- THE SESSION MODE: hosted (the default) or the Android takeover ------------
 # session-mode= comes from the app (root's switch verb passes ONEIOS_SESSION_MODE when its toggle is on), else from
-# the staged image's xnuhost.conf files (the last session-mode= line, as xnuhost reads them: image/xnuhost.conf,
-# then image/overlay/userland/xnuhost.conf), else hosted. takeover is refused, before anything changes, where the
-# phone's row of OneiOS's host table does not allow it (xnuhost --host-info: takeover=yes), where the runtime's
-# xnuhost is too old to say, and where there is no CPU policy for its cap. hosted adds no line and no step.
+# the xnuhost.conf files (the last session-mode= line, as xnuhost reads them: image/xnuhost.conf, then
+# image/overlay/userland/xnuhost.conf, then config/xnuhost.conf), else hosted. takeover is refused, before anything
+# changes, where the phone's row of OneiOS's host table does not allow it (xnuhost --host-info: takeover=yes), where
+# the runtime's xnuhost is too old to say, and where there is no CPU policy for its cap. hosted adds no line and no step.
 SMODE=hosted SMODE_FROM=default
 session_mode_pick() {
     if [ -n "${ONEIOS_SESSION_MODE:-}" ]; then
         SMODE=$ONEIOS_SESSION_MODE SMODE_FROM="the app"
     else
-        v=$(cat "$STAGE/image/xnuhost.conf" "$STAGE/image/overlay/userland/xnuhost.conf" 2>/dev/null |
+        v=$(cat "$STAGE/image/xnuhost.conf" "$STAGE/image/overlay/userland/xnuhost.conf" "$STAGE/config/xnuhost.conf" 2>/dev/null |
             sed -n 's/^[[:space:]]*session-mode=//p' | tail -n 1 | tr -d ' \t\r')
         [ -z "$v" ] || SMODE=$v SMODE_FROM="the image's xnuhost.conf"
     fi
@@ -636,14 +636,15 @@ cap_policies() {
 # The Android takeover's stops (OneiOS docs/plan-ios-first-session.md 4, stage 2b): services of One UI's zygote's
 # restart list that no bridge of a session uses. Every return restarts this list already (oneios_return.sh, Gate B
 # and its step 4), so a stop adds no new step to the way back. The first five are the default; mediametrics (needed
-# by oneios-encoder's AMediaCodec / libmediametrics), netd, and media only when the image's xnuhost.conf names them.
-# takeover-stops= (the last such line of image/xnuhost.conf, then image/overlay/userland/xnuhost.conf): default, none,
-# or names of this list separated by commas. OneiOS's xnuhost checks the same word (config.rs TAKEOVER_STOPPABLE).
+# by oneios-encoder's AMediaCodec / libmediametrics), netd, and media only when xnuhost.conf names them.
+# takeover-stops= (the last such line of image/xnuhost.conf, image/overlay/userland/xnuhost.conf, then
+# config/xnuhost.conf): default, none, or names of this list separated by commas. OneiOS's xnuhost checks the same
+# word (config.rs TAKEOVER_STOPPABLE).
 TAKEOVER_STOPPABLE="cameraserver mediaextractor mediametrics media.tuner perfmond wificond netd media"
 TAKEOVER_DEFAULT="cameraserver mediaextractor media.tuner perfmond wificond"
 DISPLAY_BACK=shm
 display_back_pick() {
-    v=$(cat "$STAGE/image/xnuhost.conf" "$STAGE/image/overlay/userland/xnuhost.conf" 2>/dev/null |
+    v=$(cat "$STAGE/image/xnuhost.conf" "$STAGE/image/overlay/userland/xnuhost.conf" "$STAGE/config/xnuhost.conf" 2>/dev/null |
         sed -n 's/^[[:space:]]*display=//p' | tail -n 1 | tr -d ' \t\r')
     [ -z "$v" ] || DISPLAY_BACK=$v
 }
@@ -657,7 +658,7 @@ composer_svc_find() {
 takeover_stops_pick() {
     display_back_pick
     TSTOPS=$TAKEOVER_DEFAULT TSTOPS_FROM="the default list"
-    v=$(cat "$STAGE/image/xnuhost.conf" "$STAGE/image/overlay/userland/xnuhost.conf" 2>/dev/null |
+    v=$(cat "$STAGE/image/xnuhost.conf" "$STAGE/image/overlay/userland/xnuhost.conf" "$STAGE/config/xnuhost.conf" 2>/dev/null |
         sed -n 's/^[[:space:]]*takeover-stops=//p' | tail -n 1 | tr -d ' \t\r')
     [ -n "$v" ] || return 0
     TSTOPS_FROM="the image's xnuhost.conf (takeover-stops=$v)"
@@ -741,8 +742,8 @@ takeover_stops() {
 #   control/base/swappiness first; every return writes it back (oneios_return.sh swappiness_restore). Lower: the
 #   host drops page cache before it swaps out the kept services, the swap-in floor behind xnuhost's headroom.
 # A word it does not take is logged and changes nothing (xnuhost's --host-info in the preflight refuses it first).
-takeover_conf() { # <key>: its last value in the image's xnuhost.conf files, "" without one
-    cat "$STAGE/image/xnuhost.conf" "$STAGE/image/overlay/userland/xnuhost.conf" 2>/dev/null |
+takeover_conf() { # <key>: its last value in the xnuhost.conf files, "" without one
+    cat "$STAGE/image/xnuhost.conf" "$STAGE/image/overlay/userland/xnuhost.conf" "$STAGE/config/xnuhost.conf" 2>/dev/null |
         sed -n "s/^[[:space:]]*$1=//p" | tail -n 1 | tr -d ' \t\r'
 }
 mem_mib() { # <meminfo key>: MiB, ? without it
@@ -800,7 +801,7 @@ takeover_checks() { # <xnuhost to ask>
     checking "Checking Android takeover mode (xnuhost --host-info)…"
     # The stop list first: a word xnuhost does not know would make it refuse the conf below, with a less clear line.
     takeover_stops_pick
-    info=$("$1" --host-info $(for f in "$STAGE/image/xnuhost.conf" "$STAGE/image/overlay/userland/xnuhost.conf"; do [ -f "$f" ] && echo "--config $f"; done) 2>&1 </dev/null)
+    info=$("$1" --host-info $(for f in "$STAGE/image/xnuhost.conf" "$STAGE/image/overlay/userland/xnuhost.conf" "$STAGE/config/xnuhost.conf"; do [ -f "$f" ] && echo "--config $f"; done) 2>&1 </dev/null)
     rc=$?
     info=$(printf '%s\n' "$info" | grep -m1 '^host-info: ')
     [ $rc = 0 ] && [ -n "$info" ] ||
@@ -1122,6 +1123,9 @@ case "$MODE" in
         R_XNUHOST=$(conf "$STAGE/runtime.conf" xnuhost)
         [ -n "$BB" ] && [ -x "$BB" ] || die_inner "no busybox"
         [ "$(readlink /proc/$$/ns/mnt)" != "$(readlink /proc/1/ns/mnt)" ] || die_inner "still in init's mount namespace"
+        # Record the session's mount namespace before binding /data or starting
+        # xnuhost so an early return already knows the namespace to stop (OneiOS #109).
+        readlink /proc/$$/ns/mnt 2>/dev/null > "$CTL/mntns.tmp" && mv -f "$CTL/mntns.tmp" "$CTL/mntns" 2>/dev/null
         # The root manager's busybox is in One UI's /data (/data/adb), which the bind below hides: the rest of
         # this namespace's setup runs a copy in the way back's control folder (root's, read-only in here), as
         # OneOS's guest_prepare.sh copies busybox into the guest's /data. It keeps the name busybox (a
@@ -1145,7 +1149,7 @@ case "$MODE" in
         # burugou05-wq/OneOS d8d58e64), the runtime's xnuhost --ro-bind makes the same mount(2) call itself
         # (MS_BIND|MS_REMOUNT|MS_RDONLY; OneiOS runtime/xnuhost/src/session.rs). Only as the fallback: a
         # runtime without --ro-bind fails it, and the step ends as before.
-        for d in runtime image control bin oneios_switch.sh oneios_return.sh; do
+        for d in runtime image config control bin oneios_switch.sh oneios_return.sh; do
             [ -e "/data/$d" ] || continue
             at "making /data/$d read-only"
             "$BB" mount --bind "/data/$d" "/data/$d" && {
@@ -1278,9 +1282,9 @@ case "$MODE" in
                 lsay "$s was running: ctl.stop $s"
             done
         }
-        # stop-loop=poll (OneiOS docs/switches.md: the last such line of image/xnuhost.conf, then
-        # image/overlay/userland/xnuhost.conf): no --prop-wait, one look a second; wait (the default) as above.
-        sl=$(cat "$STAGE/image/xnuhost.conf" "$STAGE/image/overlay/userland/xnuhost.conf" 2>/dev/null |
+        # stop-loop=poll (OneiOS docs/switches.md: the last such line of image/xnuhost.conf,
+        # image/overlay/userland/xnuhost.conf, then config/xnuhost.conf): no --prop-wait, one look a second; wait (the default) as above.
+        sl=$(cat "$STAGE/image/xnuhost.conf" "$STAGE/image/overlay/userland/xnuhost.conf" "$STAGE/config/xnuhost.conf" 2>/dev/null |
             sed -n 's/^[[:space:]]*stop-loop=//p' | tail -n 1 | tr -d ' \t\r')
         if [ "$sl" = poll ]; then lsay "stop-loop=poll (the image's xnuhost.conf): no --prop-wait"; W=""; fi
         if [ -n "$W" ] && [ -f "$W" ] && [ -x "$W" ]; then
@@ -1997,9 +2001,10 @@ if [ -z "$XP" ] || [ -z "$XNS" ] || [ "$XNS" = "$INIT_NS" ]; then
     exit 4
 fi
 # The switch's own record of the two, where the guest cannot write: what the
-# watcher and the return go by.
-echo "$XP" > "$CTL/xnuhost.pid"
-echo "$XNS" > "$CTL/mntns"
+# watcher and the return go by (mntns first, atomic renames so an early return
+# never reads a half-written file).
+echo "$XNS" > "$CTL/mntns.tmp" && mv -f "$CTL/mntns.tmp" "$CTL/mntns"
+echo "$XP" > "$CTL/xnuhost.pid.tmp" && mv -f "$CTL/xnuhost.pid.tmp" "$CTL/xnuhost.pid"
 # Never overwrite returning/returned if a return began while xnuhost was starting.
 return_asked && end_for_return "the session entered running"
 echo running > "$CTL/state"

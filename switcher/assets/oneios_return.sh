@@ -484,6 +484,45 @@ INIT_NS=$(readlink "$P/1/ns/mnt" 2>/dev/null)
 # Never kill by a namespace that is init's own (a session that did not get as
 # far as a namespace has none recorded).
 [ "$XNS" != "$INIT_NS" ] || XNS=""
+# Early-return fallback (OneiOS #109): if a return fires after --inner exec'd
+# xnuhost (writing session/xnuhost.pid) but before oneios_switch.sh copied the
+# pid and mount namespace to control/xnuhost.pid and control/mntns, recover
+# them safely: require a numeric pid (not 0, 1 or $$) whose /proc/$p/comm is
+# exactly "xnuhost" and whose mount namespace differs from init's (and matches
+# control/mntns when already recorded). Never trust an unverified pid from the
+# guest-writable session/ folder.
+if [ -z "$XP" ] || [ -z "$XNS" ]; then
+    cand=$XP
+    from="control/xnuhost.pid"
+    if [ -z "$cand" ] && [ -f "$S/session/xnuhost.pid" ] && [ ! -L "$S/session/xnuhost.pid" ]; then
+        cand=$(head -n 1 "$S/session/xnuhost.pid" 2>/dev/null | tr -d ' \t\r\n')
+        from="session/xnuhost.pid"
+    fi
+    case "$cand" in
+        ''|*[!0-9]*|0|1|"$$") cand="" ;;
+    esac
+    if [ -n "$cand" ] && [ "$(cat "$P/$cand/comm" 2>/dev/null)" = xnuhost ]; then
+        cns=$(readlink "$P/$cand/ns/mnt" 2>/dev/null)
+        if [ -n "$cns" ] && [ "$cns" != "$INIT_NS" ] && { [ -z "$XNS" ] || [ "$cns" = "$XNS" ]; }; then
+            XP=$cand
+            XNS=$cns
+            say "early-return fallback: found xnuhost $XP in $XNS via $from"
+        fi
+    fi
+fi
+# If the mount namespace is still unknown while --inner is alive in its own
+# namespace, adopt --inner's mount namespace so session_left catches any child
+# it spawned just before end_helper kills it.
+if [ -z "$XNS" ]; then
+    for ip in $(cat "$CTL/inner.pid" 2>/dev/null); do
+        is_ours "$ip" "oneios_switch.sh --inner" || continue
+        ins=$(readlink "$P/$ip/ns/mnt" 2>/dev/null)
+        if [ -n "$ins" ] && [ "$ins" != "$INIT_NS" ]; then
+            XNS=$ins
+            break
+        fi
+    done
+fi
 [ -d "$CG" ] || CG=""
 # The pids in the session's mount namespace: one ls for every process (a
 # readlink each took over a second a round on a phone's few hundred).
