@@ -134,12 +134,14 @@ object Images {
     const val ID_NOTHING_METROID = "nothingos5-metroid"
     const val ID_NOTHING_ASTEROIDS = "nothingos5-asteroids"
     const val ID_OXYGEN16 = "oxygenos16-cph2745"
+    const val ID_OXYGEN17_PAD = "oxygenos17-opd2514"
     const val ID_ORIGINOS7 = "originos7-pd2609ma"
     /** Starts with "lineage": switcher/assets/boot_status.sh names the boot splash from it. */
     const val ID_LINEAGE = "lineage24-infiniti"
     /** Starts with "oneui": switcher/assets/boot_status.sh names the boot splash from it. */
     const val ID_ONEUI95 = "oneui95-s948b"
     const val ID_PIXELOS_ONYX = "pixelos17-onyx"
+    const val ID_EVOX_GARNET = "evox17-garnet"
 
     /** Where root stages the unpacked image. */
     const val STAGE_NAME = "system.raw"
@@ -537,6 +539,39 @@ object Images {
     )
 
     /**
+     * ColorOS 17 for tablets (0.5.41, testing; called OxygenOS 17 until 0.5.42: OnePlus ships no OxygenOS 17,
+     * the build is oplusrom 17.0, owner 2026-11-24): OnePlus's Android 17 system from the OnePlus Pad 4 OTA
+     * (OPD2514 / OP657AL1, OPD2514_11.C.08_1080_202610220019, CP2A.260605.016, security patch 2026-09-01),
+     * the only system Galaxy Tabs on One UI 9 are offered (owner, 2026-11-24). MysticGSI --no-debloat
+     * --type=oxygenos from system, system_ext, product, odm and the eight my_* partitions. The bionic
+     * linker's MOPS/SME/SVE2 routines run only when the CPU reports them.
+     */
+    val OXYGEN17_PAD = ImageRef(
+        id = ID_OXYGEN17_PAD,
+        label = "ColorOS 17, OnePlus Pad 4 build",
+        shortName = "ColorOS 17",
+        name = "ColorOS 17",
+        variant = "tablet",
+        blurb = "OnePlus's Android 17 tablet system, for Galaxy Tabs on One UI 9. Testing. With Google apps.",
+        downloadUrl = SHARED_FOLDER_URL,
+        sdk = 37,
+        buildId = "CP2A.260605.016",
+        gzName = "OneOS_OxygenOS17_Pad4.img.gz",
+        gzBytes = 5_823_156_363L,
+        gzSha256 = "015852af3c161867f764b47a18008de1d581681e300fac8f358a4e4ed8717183",
+        rawBytes = 11_920_068_608L,
+        rawSha256 = "3fd6ea6021333e942c985067e8d2fdf4ce6f28494cdfb182b07a76b07233c81c",
+        testedOn = null,
+        cpuRequired = emptyList(),
+        cpuUsedByApps = emptyList(),
+        googleServices = true,
+        // Still the OxygenOS family: its data has OnePlus's membership app (StageStatus.OXYGENOS_WORD,
+        // oneos_root.sh data_family), and the ids and file names stay as hosted. Only the name and the
+        // artwork (OsArtworkView, SystemsActivity) are ColorOS's.
+        family = SystemFamily.OXYGENOS,
+    )
+
+    /**
      * OriginOS 7 (0.4.73, experimental): vivo's Android 17 system from the CN PD2609MA build
      * (CP2A.260605.016, 260919185055, security patch 2026-09-01; ro.vivo.os.build.display.id
      * "OriginOS 7"), for the Snapdragon S25/S26 series and the Z Fold7, Fold8 and Fold8 Ultra;
@@ -673,7 +708,38 @@ object Images {
         family = SystemFamily.PIXELOS,
     )
 
-    val ALL: List<ImageRef> = listOf(FIND_N6, FIND_X9U_IN_1105, PIXEL_YOGI, PIXEL_KODIAK, PIXEL_KOMODO, INFINITYX, HYPEROS_LHASA, HYPEROS_HONGKONG, NOTHING_METROID, NOTHING_ASTEROIDS, OXYGEN16, ORIGINOS7, LINEAGE24, ONEUI95, PIXELOS_ONYX)
+    /**
+     * Evolution X 12.4 (0.5.56, testing on the Galaxy A36): the Redmi Note 13 Pro 5G (garnet) build
+     * EvolutionX-17.0-20261117-garnet-12.4-Official, LineageOS-based with Google's apps and the Pixel launcher, prepared
+     * with MysticGSI (--type=custom --no-debloat). garnet's Snapdragon 7s Gen 2 has the A36's Cortex-A78/A55 cores (ARMv8.2):
+     * no PAuth retaa or RCpc2 ldapur in linker64, libc, libutils, libbinder, libhwui, surfaceflinger, init or
+     * libandroid_runtime (objdump). Google services from its own gmssystem payload. In the Pixel family for the A36 test
+     * (the A36 has no other Pixel-family image); its data is told by org.evolution.updater (oneos_root.sh data_family).
+     */
+    val EVOX_GARNET = ImageRef(
+        id = ID_EVOX_GARNET,
+        label = "Evolution X 17, Redmi Note 13 Pro build",
+        shortName = "Evolution X",
+        name = "Evolution X",
+        variant = null,
+        blurb = "Evolution X (Android 17): Pixel style with deep customization, built for the Galaxy A series' CPUs.",
+        downloadUrl = SHARED_FOLDER_URL,
+        sdk = 37,
+        buildId = "CP2A.260605.016",
+        gzName = "OneOS_EvolutionX17_RedmiNote13Pro.img.gz",
+        gzBytes = 3_224_316_422L,
+        gzSha256 = "1eb2c32d932f4c0fbbee8624dcb02251aaa689a5e32c924eadea0d17a2beeb9f",
+        rawBytes = 6_170_165_248L,
+        rawSha256 = "1e6b04abd7bfcc6b5bc56171cc17f5f98f70db016f96eaa7118060ece3b8845b",
+        testedOn = null,
+        cpuRequired = emptyList(),
+        cpuUsedByApps = emptyList(),
+        googleServices = true,
+        presentsGms = true,
+        family = SystemFamily.PIXEL,
+    )
+
+    val ALL: List<ImageRef> = listOf(FIND_N6, FIND_X9U_IN_1105, PIXEL_YOGI, PIXEL_KODIAK, PIXEL_KOMODO, INFINITYX, HYPEROS_LHASA, HYPEROS_HONGKONG, NOTHING_METROID, NOTHING_ASTEROIDS, OXYGEN16, OXYGEN17_PAD, ORIGINOS7, LINEAGE24, ONEUI95, PIXELOS_ONYX, EVOX_GARNET)
 
     fun byId(id: String, images: List<ImageRef> = ALL): ImageRef? = images.firstOrNull { it.id == id }
 

@@ -255,6 +255,8 @@ object ProbeSession {
             stream = outcome.copy(error = outcome.error ?: end.error ?: if (end.killed) "stopped: no output in time" else null),
             installd = installd,
         )
+        // A recent setup failure goes with the report ("Send report" from a failed setup, 0.5.56).
+        SetupFailureLog.copyInto(app, capture)
         val result = FindingsBuilder(Redactor.forBundle()).build(input, capture, findingsDir(app))
         // The raw capture held personal data; only the redacted folder and zip stay.
         capture.deleteRecursively()

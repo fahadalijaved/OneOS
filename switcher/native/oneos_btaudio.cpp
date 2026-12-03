@@ -46,6 +46,7 @@
 #include <string.h>
 #include <unistd.h>
 
+#include <condition_variable>
 #include <memory>
 #include <mutex>
 #include <vector>
@@ -67,6 +68,7 @@ const char* kSehPort = "vendor.samsung.hardware.bluetooth.audio.ISehBluetoothAud
 // Android's own factory, codec tags are left as they are, and the bridge
 // registers as .../oneostest, which nothing but --client uses.
 bool gLoop = false;
+bool gWatchReplacements = false;
 const char* kLoopName = "android.hardware.bluetooth.audio.IBluetoothAudioProviderFactory/oneostest";
 
 // android.hardware.bluetooth.audio version 2 (aidl_api/.../2/.hash): Samsung's
@@ -96,6 +98,7 @@ struct Platform {
     AIBinder* (*checkService)(const char*) = nullptr;
     binder_exception_t (*addService)(AIBinder*, const char*) = nullptr;
     bool (*isDeclared)(const char*) = nullptr;
+    void* (*registerForServiceNotifications)(const char*, void (*)(const char*, AIBinder*, void*), void*) = nullptr;
     void (*markVintf)(AIBinder*) = nullptr;
     bool (*setThreads)(uint32_t) = nullptr;
     void (*startPool)() = nullptr;
@@ -106,6 +109,8 @@ struct Platform {
         checkService = reinterpret_cast<decltype(checkService)>(dlsym(h, "AServiceManager_checkService"));
         addService = reinterpret_cast<decltype(addService)>(dlsym(h, "AServiceManager_addService"));
         isDeclared = reinterpret_cast<decltype(isDeclared)>(dlsym(h, "AServiceManager_isDeclared"));
+        registerForServiceNotifications = reinterpret_cast<decltype(registerForServiceNotifications)>(
+                dlsym(h, "AServiceManager_registerForServiceNotifications"));
         markVintf = reinterpret_cast<decltype(markVintf)>(dlsym(h, "AIBinder_markVintfStability"));
         setThreads = reinterpret_cast<decltype(setThreads)>(dlsym(h, "ABinderProcess_setThreadPoolMaxThreadCount"));
         startPool = reinterpret_cast<decltype(startPool)>(dlsym(h, "ABinderProcess_startThreadPool"));
@@ -113,6 +118,27 @@ struct Platform {
         return checkService && addService && isDeclared && markVintf && setThreads && startPool && joinPool;
     }
 } P;
+
+struct FactoryWatch {
+    std::mutex mutex;
+    std::condition_variable changed;
+    bool replaced = false;
+};
+
+void onFactoryRegistration(const char*, AIBinder* registered, void* cookie) {
+    auto* watch = static_cast<FactoryWatch*>(cookie);
+    // The bridge is local. A remote binder means another process took the name.
+    // Do not call servicemanager here: its notification lock is held in callback.
+    const bool remote = AIBinder_isRemote(registered);
+    AIBinder_decStrong(registered);  // the callback transfers ownership
+    if (remote) {
+        {
+            std::lock_guard<std::mutex> lock(watch->mutex);
+            watch->replaced = true;
+        }
+        watch->changed.notify_one();
+    }
+}
 
 AIBinder_Class* gAospFactoryCls;
 AIBinder_Class* gAospProviderCls;
@@ -134,6 +160,7 @@ struct Session {
 
 struct ProviderData {
     AIBinder* seh;  // strong ref held
+    int32_t type = -1;  // the SessionType it was opened for (1 software A2DP, 2 offload A2DP, ...)
     std::shared_ptr<Session> session = std::make_shared<Session>();
 };
 
@@ -293,9 +320,11 @@ binder_status_t providerTransact(AIBinder* self, transaction_code_t code, const 
     if (code == kGetInterfaceVersion || code == kGetInterfaceHash)
         return answerMeta(code, out, kAospVersion, kAospHash);
     switch (code - FIRST_CALL_TRANSACTION) {
-        case 0:  // endSession
         case 2:  // streamStarted
         case 3:  // streamSuspended
+            logf("%s (session type %d)", code - FIRST_CALL_TRANSACTION == 2 ? "streamStarted" : "streamSuspended", pd->type);
+            return forward(pd->seh, code, in, AParcel_getDataPosition(in), out);
+        case 0:  // endSession
         case 5:  // setLowLatencyModeAllowed
             return forward(pd->seh, code, in, AParcel_getDataPosition(in), out);
         case 1: {  // startSession(port, AudioConfiguration, LatencyMode[])
@@ -331,7 +360,7 @@ binder_status_t providerTransact(AIBinder* self, transaction_code_t code, const 
             }
             st = AParcel_appendFrom(rep, out, 0, AParcel_getDataSize(rep));
             AParcel_delete(rep);
-            logf("startSession forwarded");
+            logf("startSession forwarded (session type %d)", pd->type);
             return st;
         }
         case 4: {  // updateAudioConfiguration(AudioConfiguration)
@@ -497,7 +526,9 @@ binder_status_t factoryTransact(AIBinder*, transaction_code_t code, const AParce
                 AIBinder_decStrong(prov);
                 return STATUS_BAD_TYPE;
             }
-            mine = AIBinder_new(gAospProviderCls, new ProviderData{prov});
+            auto* data = new ProviderData{prov};
+            data->type = sessionType;
+            mine = AIBinder_new(gAospProviderCls, data);
         }
         logf("openProvider(session type %d): %s", sessionType, prov ? "Samsung's provider" : "none");
         st = writeOkStatus(out);
@@ -596,6 +627,9 @@ int main(int argc, char** argv) {
         return 0;
     }
     if (argc == 3 && !strcmp(argv[1], "--client")) return client(argv[2]);
+    for (int i = 1; i < argc; ++i) {
+        if (!strcmp(argv[i], "--watch-replacements")) gWatchReplacements = true;
+    }
     if (argc == 2 && !strcmp(argv[1], "--loop")) {
         gLoop = true;
         kSehFactoryName = kAospFactoryName;
@@ -632,6 +666,33 @@ int main(int argc, char** argv) {
         return 1;
     }
     logf("serving %s for Samsung's factory (declared: %d)", kAospFactoryName, P.isDeclared(kAospFactoryName) ? 1 : 0);
+    if (gWatchReplacements) {
+        // Galaxy S24 Ultra with the Pixel, PixelOS, LineageOS and Infinity-X
+        // images (oneos_switch.sh passes the flag there only; pull request
+        // #358, ankaserdev): servicemanager tells this process when another
+        // one registers the name, and only then does the bridge take it back,
+        // instead of registering again every second. Where the phone's
+        // libbinder_ndk lacks the notification call, or the watch is refused,
+        // the once-a-second loop below runs as everywhere else.
+        FactoryWatch* watch = new FactoryWatch;  // lives as long as the process
+        void* notification = P.registerForServiceNotifications
+                ? P.registerForServiceNotifications(kAospFactoryName, onFactoryRegistration, watch) : nullptr;
+        if (notification) {
+            logf("watching %s for registrations by other processes", kAospFactoryName);
+            int restorations = 0;
+            while (true) {
+                {
+                    std::unique_lock<std::mutex> lock(watch->mutex);
+                    watch->changed.wait(lock, [watch] { return watch->replaced; });
+                    watch->replaced = false;
+                }
+                ex = P.addService(factory, kAospFactoryName);
+                logf("%s taken by another process: registered again (%d): exception %d", kAospFactoryName,
+                     ++restorations, ex);
+            }
+        }
+        logf("no registration notifications for %s: registering again every second", kAospFactoryName);
+    }
     // Keep the name. Samsung's audio HAL also carries Qualcomm's provider for
     // Android's factory and registers it under the same name once the guest's
     // Bluetooth opens (it can, now that the session declares the name). That

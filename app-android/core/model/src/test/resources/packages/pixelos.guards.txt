@@ -5,7 +5,7 @@
 # framework_patched.jar: the image's framework.jar with One UI's camera transaction codes (patches/pixel_camera_abi.py)
 # telephony-common_patched.jar: the SMS service centre as an international number (patches/guest_smsc_international.py); SEND_SMS error 66 (sent, no result payload) counted as sent (patches/guest_sms_invalid_response.py)
 # libcamera_client_patched.so, libcameracompatbilityinfo_patched.so: the native camera client with One UI's codes (patches/pixel_camera_native.py)
-750bc07712e81cee2bd0d41a0a03b616c43f4fab9d46666fbaa350950af343db  services_patched.jar
+c3b28ff9b29f8a24f55cd079a3f91e4fb760436774d06cdf173f63f791f8abe0  services_patched.jar
 53424d591211bb917cfe66247f4d0d89b886fb44f5a4cdc4fcac5034867862e4  vold_patched
 49c634585f6163c26bfad10155aa1e51b5fdf01df9f4de7de3e8cd8e72fc6b39  service.incremental_patched.so
 60490985a8d1ff6cc7f9762613a07dc44e24777f0cd6322b30405cb9c13d65f5  framework_patched.jar
@@ -14,3 +14,10 @@
 # biometric-remove guard: services_patched.jar never removes a fingerprint or face template (patches/guest_no_biometric_remove.py); PixelOS 17 reaches the phone's AIDL fingerprint HAL itself (no HIDL config_biometric_sensors), so no guest_force_aidl_fingerprint.py
 # in-display fingerprint place: FingerprintProvider.getWorkaroundSensorProps asks OneOSUdfps (/data/system/oneos_udfps, from the phone's sysfs) first (patches/guest_udfps_location.py)
 # optical sensor: FingerprintProvider.onPointerDown/onPointerUp light the panel's local HBM and send Samsung's touch request first (patches/guest_seh_touch.py, OneOSSehTouch; /data/system/oneos_fp_lhbm)
+# 0.5.37 (pixelos_onyx_r5): One UI 9.5 phones' camera codes (host_camera_oneui95.txt; guest_prepare.sh binds these when ro.build.version.oneui >= 90500): framework_patched_oneui95.jar libcamera_client_patched_oneui95.so
+124cba6573141206bd6befb646cdd8c918d05a337fe2e467e2b52ab81edb87f7  framework_patched_oneui95.jar
+15e90ad83ab01593817039d45344081de7afbd01819efd824823d213d5ea90db  libcamera_client_patched_oneui95.so
+# 0.5.49 (pixelos_onyx_r6): framework_patched_oneui95.jar writes One UI 9.5's sixth CameraCompatibilityInfo field (switcher/patches/cci_oneui95.py; HyperOS on the S26 Ultra died on the five-field one)
+# 0.5.51 (pixelos_onyx_r7): framework_patched_oneui95.jar also reads the sixth CameraCompatibilityInfo field (switcher/patches/cci_oneui95.py; S26 Ultra PixelOS 356d83de: six written, five read, no app started)
+# 0.5.55 (pixelos_onyx_r8): framework_patched_oneui95.jar + patches/cci_oneui95_read_fix.py (the sixth CameraCompatibilityInfo read on a kept copy of the Parcel: R8 had put the last readByte into the Parcel register, the verifier rejected the class and the guest zygote aborted on every One UI 9.5 phone; S26 Ultra Infinity-X 4611f1b8 on 0.5.54, broken since 0.5.51's read)
+# 0.5.56 r9: patches/guest_power_guards.py also rebootCustom, shutdownInner, beginShutdownSequence (the power menu's Restart via StatusBarManagerService.reboot -> rebootCustom ran the whole shutdown sequence on the phone: modem down, One UI failed after the return, kernel panic; A36 Evolution X 11-30); the ParanoidSense FaceRemovalClient (sensors/face/sense) unguarded: its faces are the guest's own (S24U c49b334d)

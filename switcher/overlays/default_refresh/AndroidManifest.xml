@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The framework's default refresh rate at 120 Hz for AOSP-based guests (0.5.56). Evolution X's framework carries
+     config_defaultRefreshRate 60 from the phone it was built for, where the vendor's display service raised the rate
+     on touch; on a Galaxy nothing does, so DisplayModeDirector capped normal rendering at 60 Hz with the user's peak at
+     120 (owner, A36: scrolling "sluggish"). With 120 the range is 60-120: touch and scrolling at 120, a still screen at
+     60. Read at boot: a static overlay in the guest's /oem (guest_prepare.sh). Built by hand with aapt2 (the
+     samsung_brightness_range recipe in make-overlays.sh), checked in as switcher/assets/OneOSDefaultRefresh.apk. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="oneos.overlay.defaultrefresh">
+    <application android:hasCode="false"/>
+    <overlay android:targetPackage="android" android:isStatic="true" android:priority="4"/>
+</manifest>

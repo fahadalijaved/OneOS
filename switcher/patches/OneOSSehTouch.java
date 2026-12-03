@@ -53,8 +53,27 @@ public final class OneOSSehTouch {
     public static void up() {
         if (!on()) return;
         seh(1);
-        write(LHBM, "0");
+        // Back to armed (1), not off: One UI keeps local HBM at 1 while the fingerprint overlay is up, so the
+        // next touch lights the spot at once (0.5.56, A36 Evolution X: from 0 the spot fired too late and
+        // ~30% of enrolment captures were BAD_QUALITY).
+        write(LHBM, "1");
         brightness(Float.NaN);
+    }
+
+    /**
+     * The fingerprint overlay is shown (SensorOverlays.show, patches/guest_seh_arm.py): arm the panel's local HBM
+     * (1), as One UI does from the moment its fingerprint icon is up, so a touch's 2 lights the spot without the
+     * cold start that left the sensor capturing in the dark.
+     */
+    public static void arm() {
+        if (!on()) return;
+        write(LHBM, "1");
+    }
+
+    /** The fingerprint overlay is hidden (SensorOverlays.hide): local HBM off. */
+    public static void disarm() {
+        if (!on()) return;
+        write(LHBM, "0");
     }
 
     /** The default display at [value] (0..1), or back to its own brightness for NaN. */

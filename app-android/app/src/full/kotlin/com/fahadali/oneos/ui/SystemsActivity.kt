@@ -142,6 +142,28 @@ internal object SystemsNav {
         a.startActivity(Intent(a, SetupProgressActivity::class.java))
     }
 
+    /**
+     * "Download" (0.5.41, owner: "SourceForge for many users is slow but app only takes us there"; "We have gofile
+     * too"): the user picks the mirror, SourceForge (the image's own file, resumable), the Google Drive folder or
+     * the gofile folder; the last pick is offered first next time.
+     */
+    fun download(a: Activity, image: ImageRef) {
+        val prefs = a.getSharedPreferences("download_mirror", Context.MODE_PRIVATE)
+        val mirrors = listOfNotNull(
+            Triple("sourceforge", a.getString(R.string.systems_mirror_sourceforge), image.mirrorUrl),
+            image.downloadUrl?.let { Triple("drive", a.getString(R.string.systems_mirror_drive), it) },
+            Triple("gofile", a.getString(R.string.systems_mirror_gofile), Images.GOFILE_FOLDER_URL),
+        )
+        val last = prefs.getString("last", "sourceforge")
+        val items = mirrors.sortedBy { if (it.first == last) 0 else 1 }
+        AlertDialog.Builder(a).setTitle(a.getString(R.string.systems_mirror_title, image.name))
+            .setItems(items.map { it.second }.toTypedArray()) { _, which ->
+                prefs.edit().putString("last", items[which].first).apply()
+                open(a, items[which].third)
+            }
+            .setNegativeButton(android.R.string.cancel, null).show()
+    }
+
     /** "Download": the shared link in the browser (no in-app download). */
     fun open(a: Activity, url: String) {
         try {
@@ -193,6 +215,9 @@ class SystemsFragment : Fragment() {
         lastKey = null
         viewportKey = null
         carousel.viewTreeObserver.addOnGlobalLayoutListener {
+            // 0.5.55: a layout pass can still arrive after the fragment left its activity (Tab S9 FE e26bc3ba:
+            // "Fragment SystemsFragment not attached to a context" from resources below).
+            if (!isAdded) return@addOnGlobalLayoutListener
             // Fold/unfold can change ancestor clipping or insets without changing
             // RecyclerView's own bounds in the same frame.
             val key = listOf(carousel.width, carousel.height, visibleCardHeight(carousel),
@@ -349,8 +374,8 @@ class SystemsFragment : Fragment() {
             if (label != null) {
                 when (plain.action) {
                     FixAction.CHOOSE_FILE -> b.setPositiveButton(label) { _, _ -> a.choose(cardId) }
-                    FixAction.DOWNLOAD_AGAIN -> (id.image ?: card)?.mirrorUrl?.let { url ->
-                        b.setPositiveButton(label) { _, _ -> SystemsNav.open(a, url) }
+                    FixAction.DOWNLOAD_AGAIN -> (id.image ?: card)?.let { img ->
+                        b.setPositiveButton(label) { _, _ -> SystemsNav.download(a, img) }
                     }
                     else -> Unit
                 }
@@ -483,7 +508,9 @@ class SystemsFragment : Fragment() {
                 ?: rememberedImage?.takeIf { it.family == family && it.id != except && it.id == setUpId }
                 ?: available.firstOrNull { it.family == family && it.id != except } ?: fallback
         val color = image(com.fahadali.oneos.core.model.SystemFamily.COLOROS, Images.FIND_N6)
-        val pixel = image(com.fahadali.oneos.core.model.SystemFamily.PIXEL, Images.PIXEL_YOGI)
+        // 0.5.56: Evolution X is in the Pixel family (its data) but has a card of its own, so the Pixel card leaves it out.
+        val pixel = image(com.fahadali.oneos.core.model.SystemFamily.PIXEL, Images.PIXEL_YOGI, except = Images.ID_EVOX_GARNET)
+        val evox = Images.EVOX_GARNET
         val infinity = image(com.fahadali.oneos.core.model.SystemFamily.INFINITYX, Images.INFINITYX)
         val hyper = image(com.fahadali.oneos.core.model.SystemFamily.HYPEROS, Images.HYPEROS_LHASA, except = Images.ID_HYPEROS_HONGKONG)
         val hyperGlobal = Images.HYPEROS_HONGKONG
@@ -497,13 +524,17 @@ class SystemsFragment : Fragment() {
         val entries = listOfNotNull(
             // HyperOS 4 Global (0.5.27, tested on the Galaxy A36) first, with its own artwork, on the phones that offer it.
             CatalogEntry(hyperGlobal.shortName, hyperGlobal, R.drawable.os_hyperos_global, true).takeIf { available.any { it.id == hyperGlobal.id } },
-            CatalogEntry(oxygen.name, oxygen, R.drawable.os_oxygenos, true).takeIf { available.any { it.id == oxygen.id } },
+            // 0.5.42: on the tablets this is ColorOS 17 (the Pad 4 build), with ColorOS's artwork.
+            CatalogEntry(oxygen.name, oxygen, if (oxygen.id == Images.ID_OXYGEN17_PAD) R.drawable.os_coloros else R.drawable.os_oxygenos, true)
+                .takeIf { available.any { it.id == oxygen.id } },
             // OriginOS 7 (0.4.73, experimental) only on its phones (the Snapdragon S23 to S26 series, the Exynos S24 and S24+, and Z Fold7/8).
             CatalogEntry(origin.name, origin, R.drawable.os_originos, true).takeIf { available.any { it.id == origin.id } },
             // LineageOS 24 (0.5.06, experimental) only on the phones that offer it.
             CatalogEntry(lineage.name, lineage, R.drawable.os_lineage, true).takeIf { available.any { it.id == lineage.id } },
             // PixelOS 17 (0.5.35), a custom ROM with a card and artwork of its own (not the Pixel card), only on the phones that offer it.
             CatalogEntry(pixelOs.name, pixelOs, R.drawable.os_pixelos, true).takeIf { available.any { it.id == pixelOs.id } },
+            // Evolution X 17 (0.5.56, testing) with its own card and artwork, only on the phones that offer it.
+            CatalogEntry(evox.name, evox, R.drawable.os_evox, true).takeIf { available.any { it.id == evox.id } },
             // One UI 9.5 (0.5.22, untested) only on the phones on One UI 9 that offer it.
             CatalogEntry(oneui.name, oneui, R.drawable.os_oneui, true).takeIf { available.any { it.id == oneui.id } },
             CatalogEntry(infinity.name, infinity, R.drawable.os_infinity, available.any { it.id == infinity.id }),
@@ -699,10 +730,7 @@ class SystemsFragment : Fragment() {
                         details()
                     }
                     else -> {
-                        menu.add(R.string.systems_download).setOnMenuItemClickListener { SystemsNav.open(host, image.mirrorUrl); true }
-                        image.downloadUrl?.let { drive ->
-                            menu.add(R.string.systems_download_drive).setOnMenuItemClickListener { SystemsNav.open(host, drive); true }
-                        }
+                        menu.add(R.string.systems_download).setOnMenuItemClickListener { SystemsNav.download(host, image); true }
                         menu.add(R.string.systems_have_file).setOnMenuItemClickListener { (host as? SystemsActivity)?.choose(image.id); true }
                         menu.add(R.string.systems_phone_status).setOnMenuItemClickListener {
                             startActivity(Intent(ctx, MainActivity::class.java).putExtra("system_detail", true)); true
@@ -798,7 +826,7 @@ class SystemsFragment : Fragment() {
                 else a.choose(image.id)
             }
             .setNegativeButton(R.string.setup_download_no) { _, _ ->
-                SystemsNav.open(a, image.mirrorUrl)
+                SystemsNav.download(a, image)
             }
             .setNeutralButton(android.R.string.cancel, null).show()
     }

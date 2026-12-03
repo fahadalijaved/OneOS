@@ -341,6 +341,12 @@ class StageStatusTest {
         }
         // The session's own watchdog feeder is not another set's file.
         assertFalse(problems(Images.FIND_N6, PackageSets.N6_F8U, "f 0 700 10 oneos_wdog_feeder.sh\n").any { "oneos_wdog_feeder.sh" in it })
+        // Nor are the Bring apps watcher and the camera hole helper the session writes (0.5.56: "Update" after every return).
+        for (n in listOf("bring_watch.sh", "guest_panel_fit.sh")) {
+            assertFalse(n, problems(Images.FIND_N6, PackageSets.N6_F8U, "f 0 755 10 $n\n").any { n in it })
+        }
+        // Any other script is still a leftover.
+        assertTrue(problems(Images.FIND_N6, PackageSets.N6_F8U, "f 0 755 10 other_watch.sh\n").contains("other_watch.sh is in the stage but was not prepared"))
         // ColorOS's files in the Pixel stage.
         for (n in listOf("surfaceflinger_patched", "oplus-services_patched.jar", "OneOSWallpapersFoldGrid.apk")) {
             assertTrue(n, problems(Images.PIXEL_YOGI, PackageSets.PIXEL_F8U, "f 0 644 10 $n\n").contains("$n is in the stage but was not prepared"))

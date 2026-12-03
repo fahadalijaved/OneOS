@@ -1,0 +1,25 @@
+# framework overlays built by scripts/make-overlays.sh with the storage, installd, power, sysrq, weaver, biometric, gatekeeper, pdb, apexd, appid15000, nousers, nativeservices, wipesecrets and ksuappid guards, and the secims carve-out (com.sec.imsservice kept in android.uid.system from /system_ext/priv-app/OneOSSecIms only)
+# biometric-remove guard: services_patched.jar never removes a fingerprint or face template (patches/guest_no_biometric_remove.py); Evolution X 17 reaches the phone's AIDL fingerprint HAL itself, as PixelOS 17 does
+# in-display fingerprint place: FingerprintProvider.getWorkaroundSensorProps asks OneOSUdfps (/data/system/oneos_udfps, from the phone's sysfs) first (patches/guest_udfps_location.py)
+# optical sensor: FingerprintProvider.onPointerDown/onPointerUp light the panel's local HBM and send Samsung's touch request first (patches/guest_seh_touch.py, OneOSSehTouch; /data/system/oneos_fp_lhbm)
+# installd and IOemNetd codes read on the phone at runtime (OneOSInstalldCodes, OneOSOemNetdCodes): One UI 9.0 and 9.5 phones
+# charger power from Samsung's charging_type in BatteryService (OneOSChargePower)
+# guest vold name: gvld (vold_patched, service.incremental_patched.so and services_patched.jar)
+# framework_patched.jar: the image's framework.jar with One UI's camera transaction codes (patches/pixel_camera_abi.py)
+# telephony-common_patched.jar: the SMS service centre as an international number (patches/guest_smsc_international.py); SEND_SMS error 66 (sent, no result payload) counted as sent (patches/guest_sms_invalid_response.py)
+# libcamera_client_patched.so, libcameracompatbilityinfo_patched.so: the native camera client with One UI's codes (patches/pixel_camera_native.py)
+f9e815742f5281ebb472e82ec24d959b3668f6996cfb42098cf39054399ba225  services_patched.jar
+8b97e24af8ae686dfaf268dfb49c7c0c5ddd26c611a20ac3d8b9f4ed1a068074  vold_patched
+1cd39a6f8dc071c3d935f76a92aa161f964bd7c2d606290c96112dd459da5e4a  service.incremental_patched.so
+61561199aec16fd06a946d15a84fef8f08d1305abd6e0e799c21a4bf077edbc2  framework_patched.jar
+02c58d0373e70193e3fcddc412b2f22bbdaa3512317ac0333fcdc497353e6fdf  telephony-common_patched.jar
+0afd26681079324c3ef901c4c04066b5b3aae68de9c42fc5efc3871ad540cd1f  libcamera_client_patched.so
+# 0.5.56 evox r1 (Evolution X 12.4, garnet build): services_patched.jar + patches/guest_no_biometric_remove.py, guest_udfps_location.py, guest_seh_touch.py (One UI's fingerprints, the in-display sensor place and the optical sensor touch, as PixelOS r4)
+# 0.5.56 evoxfp1 (testing): + patches/guest_fp_own.py (helper OneOSGuestFp): the guest enrols its OWN fingerprint under a throwaway gatekeeper user (uid 90) with the guest PIN, separate from One UI's user 0, wiped on return; flag-gated by ONEOS_GUEST_FP_OWN, a no-op without it.
+# 0.5.56 evoxfp4: + patches/guest_seh_arm.py (OneOSSehTouch arm/disarm): local HBM armed (1) while the fingerprint overlay is up and back to 1 on lift, as One UI measured on the A36 (from 0 the spot lit late: ~30% BAD_QUALITY at enrolment)
+# 0.5.56 evoxfp5: + patches/guest_fp_own_cleanup.py: with ONEOS_GUEST_FP_OWN the guest removes its own unknown fingerprint templates (user 90) and may delete one; face cleanup and every other case stay guarded (4 templates with 2 orphans failed every identify, qsapp 51)
+# 0.5.56 evox r3: OneOSGuestFp keeps the throwaway user's secure id on a guest PIN change (re-enrol with the old PIN); the ParanoidSense FaceRemovalClient (sensors/face/sense) unguarded: its faces are the guest's own (co.aospa.sense); + samcam_a.tar (A36's camera) and samcam_bar.tar (S26 Ultra's) from samsung-camera/build-cached.sh on this image
+# 0.5.56 evox r4: patches/guest_power_guards.py also rebootCustom, shutdownInner, beginShutdownSequence (Settings' custom reboot ran the whole shutdown sequence on the phone: modem down, One UI failed after the return, kernel panic, A36 11-30); patches/guest_sysui_restart.py (StatusBarManagerService.restart kills and respawns SystemUI instead of restarting the framework)
+97004560b96ad4223711c7a5e77ba6103ca8d822f4bcf69046f842c14c482b12  framework_patched_oneui95.jar
+7b05d7a4af2b3e5b350e7f7c5ca18f43c65bd99b07b303822f203c58db0ce857  libcamera_client_patched_oneui95.so
+# 0.5.57 evox r5 (owner: Evolution X on the flagships): One UI 9.5 phones' camera codes (host_camera_oneui95.txt, ONEOS_CAMERA_NO_AUX_FILTER=1) with One UI 9.5's sixth CameraCompatibilityInfo field written and read (patches/cci_oneui95.py; cci_oneui95_read_fix.py not needed: this framework keeps the Parcel register); guest_prepare.sh binds them when ro.build.version.oneui >= 90500: framework_patched_oneui95.jar libcamera_client_patched_oneui95.so
