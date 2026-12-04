@@ -4,15 +4,17 @@
     android:layout_height="wrap_content"
     android:layout_gravity="bottom"
     android:paddingVertical="12dp">
-    <FrameLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
+    <!-- 0.5.58: full width, like Stop setup on the setup screen. -->
+    <FrameLayout android:layout_width="match_parent" android:layout_height="wrap_content"
         android:layout_gravity="center_horizontal" android:layout_marginHorizontal="16dp">
     <androidx.appcompat.widget.AppCompatButton
         android:id="@+id/environment_boot"
         style="@style/OneUI.ContainedButton"
         android:theme="@style/OneUI.ContainedPrimaryColorButtonTheme"
-        android:layout_width="wrap_content"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="center_horizontal"
+        android:maxLines="1" android:ellipsize="end"
         android:minHeight="60dp" android:textSize="20sp" android:textStyle="bold"
         android:paddingHorizontal="24dp" android:paddingVertical="18dp"
         android:backgroundTint="@color/preboot_primary" />

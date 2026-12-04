@@ -128,7 +128,8 @@ class SetupProgressFragment : Fragment() {
     private var stopping = false
     private var routed = false
     private var lastChecklistState: Any? = null
-    private var stepRows: List<dev.oneuiproject.oneui.widget.CardItemView> = emptyList()
+    /** The steps as a timeline (0.5.58): finished ones fold into a deck, the running one is a card. */
+    private var timeline: SetupTimeline? = null
     /** The set-aside copy the old copies were listed for (once per screen). */
     private var listedFor: String? = null
 
@@ -149,13 +150,17 @@ class SetupProgressFragment : Fragment() {
         }
         ArtworkTransitions.bindTarget(requireActivity(), view.findViewById(R.id.setup_artwork))
         lastChecklistState = null
+        shownStats = null; shownPercent = -1; shownStep = null
         val steps = view.findViewById<LinearLayout>(R.id.setup_steps)
         Cards.round(steps)
-        stepRows = checklist.map { (title, _) ->
-            (Cards.row(steps, R.drawable.ic_oneos_step_pending, title) as dev.oneuiproject.oneui.widget.CardItemView).apply {
-                isClickable = false
-                isFocusable = false
-            }
+        timeline = SetupTimeline(steps)
+        // 0.5.58: the steps fill the rest of the screen (rows grow) instead of leaving it empty.
+        val scroll = view.findViewById<androidx.core.widget.NestedScrollView>(R.id.setup_scroll)
+        val column = view.findViewById<LinearLayout>(R.id.setup_column)
+        scroll.viewTreeObserver.addOnGlobalLayoutListener {
+            if (!isAdded || timeline == null || scroll.height == 0) return@addOnGlobalLayoutListener
+            val lp = steps.layoutParams as ViewGroup.MarginLayoutParams
+            timeline?.fitTo(scroll.height - steps.top - column.paddingBottom - lp.bottomMargin)
         }
         if (previewImage != null) (activity as? SetupProgressActivity)?.setExpandedSubtitle(getString(R.string.setup_preview_badge))
     }
@@ -182,6 +187,13 @@ class SetupProgressFragment : Fragment() {
         unsubscribe?.invoke()
         unsubscribe = null
         super.onStop()
+    }
+
+    override fun onDestroyView() {
+        percentAnimator?.cancel(); percentAnimator = null
+        barAnimator?.cancel(); barAnimator = null
+        timeline = null
+        super.onDestroyView()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -255,10 +267,10 @@ class SetupProgressFragment : Fragment() {
 
         val measured = s.step in MEASURED_STEPS
         val checklistState = listOf(s.fetching, updating, reuseImage, s.phase, s.step, s.done, if (measured) s.detail else null,
-            if (measured) s.stepFraction?.let { (it * 100).toInt() } else null, s.plain?.line, s.message)
+            if (measured) s.stepFraction?.let { (it * 100).toInt() } else null, s.plain?.line, s.message, rowTookMs.toMap())
         if (checklistState != lastChecklistState) {
             lastChecklistState = checklistState
-            stepRows.zip(checklist).forEach { (row, item) ->
+            val items = checklist.mapIndexed { index, item ->
                 val (defaultLabel, stages) = item
                 val label = when {
                     reuseImage && PrepareJob.Step.IMAGE in stages -> getString(R.string.setup_verify_existing_image)
@@ -270,31 +282,41 @@ class SetupProgressFragment : Fragment() {
                 val completed = rowCompleted(s, stages, reuseImage)
                 val current = s.step in stages
                 val failed = current && phase in setOf(PrepareJob.Phase.FAILED, PrepareJob.Phase.STOPPED)
-                row.title = label
-                // The running step's numbers are in the card above; the list shows state only (0.5.57).
-                row.alpha = if (!completed && !(current && s.busy) && !failed) 0.55f else 1f
-                // "Download the system" shows only when this run downloads the image in the app (0.5.57).
-                row.visibility = if (PrepareJob.Step.FETCH in stages && !s.fetching) View.GONE else View.VISIBLE
-                row.summary = when {
+                val state = when {
+                    completed -> SetupTimeline.State.DONE
+                    failed -> SetupTimeline.State.FAILED
+                    current && s.busy -> SetupTimeline.State.CURRENT
+                    else -> SetupTimeline.State.PENDING
+                }
+                val fraction = if (state == SetupTimeline.State.CURRENT && measured) s.stepFraction else null
+                val took = rowTookMs[index]
+                val detail = when (state) {
                     // 0.5.56: the reason itself under the plain line (it was only in a card below the steps).
-                    failed -> listOfNotNull(s.plain?.line, s.message?.takeIf { it.isNotBlank() }).distinct().joinToString("\n")
+                    SetupTimeline.State.FAILED -> listOfNotNull(s.plain?.line, s.message?.takeIf { it.isNotBlank() }).distinct().joinToString("\n")
+                    SetupTimeline.State.CURRENT -> listOfNotNull(getString(R.string.setup_row_running),
+                        fraction?.let { getString(R.string.setup_percent, (it * 100).toInt()) }).joinToString(" · ")
                     else -> null
                 }
-                val drawable = when {
-                    completed -> R.drawable.ic_setup_complete
-                    failed -> R.drawable.oneos_badge_warn
-                    current && s.busy -> R.drawable.ic_oneos_step_current
-                    else -> R.drawable.ic_oneos_step_pending
-                }
-                row.icon = if (current && s.busy && !completed && !failed) StepRingDrawable(ctx, if (measured) s.stepFraction else null)
-                    else androidx.appcompat.content.res.AppCompatResources.getDrawable(ctx, drawable)
-                row.contentDescription = "$label, " + getString(when {
-                    completed -> R.string.setup_state_done
-                    failed -> R.string.setup_state_failed
-                    current && s.busy -> R.string.setup_state_current
-                    else -> R.string.setup_state_pending
-                }) + row.summary?.let { ", $it" }.orEmpty()
+                val tookText = took?.let { OverallProgress.elapsedText(it / 1000) }
+                SetupTimeline.Item(
+                    title = label,
+                    state = state,
+                    // "Download the system" shows only when this run downloads the image in the app (0.5.57).
+                    visible = !(PrepareJob.Step.FETCH in stages && !s.fetching),
+                    detail = detail,
+                    fraction = fraction,
+                    took = tookText,
+                    tookMs = took,
+                    description = "$label, " + getString(when (state) {
+                        SetupTimeline.State.DONE -> R.string.setup_state_done
+                        SetupTimeline.State.FAILED -> R.string.setup_state_failed
+                        SetupTimeline.State.CURRENT -> R.string.setup_state_current
+                        SetupTimeline.State.PENDING -> R.string.setup_state_pending
+                    }) + listOfNotNull(detail?.takeIf { state != SetupTimeline.State.CURRENT },
+                        tookText?.let { getString(R.string.setup_row_took, it) }).joinToString("") { ", $it" },
+                )
             }
+            timeline?.update(items)
         }
         // Failure diagnostics stay available without duplicating every step in a second card.
         val slot = root.findViewById<LinearLayout>(R.id.setup_details_slot)
@@ -314,7 +336,10 @@ class SetupProgressFragment : Fragment() {
                 PrepareJob.Phase.STOPPED -> R.string.setup_preview_cancelled
                 else -> R.string.setup_preview_finished
             }))
-            if (phase == PrepareJob.Phase.STOPPED) titleView.setText(R.string.setup_preview_cancelled_title)
+            if (phase == PrepareJob.Phase.STOPPED) {
+                titleView.setText(R.string.setup_preview_cancelled_title)
+                (activity as? SetupProgressActivity)?.setBarTitle(titleView.text)
+            }
         }
     }
 
@@ -374,69 +399,201 @@ class SetupProgressFragment : Fragment() {
         else -> default
     }
 
+    /** When this run started (for the time so far under the ring), and the percent the ring shows. */
+    private var runStartedMs = 0L
+    private var shownPercent = -1
+    private var percentAnimator: android.animation.ValueAnimator? = null
+    /** Per checklist row: when it started and how long it took (0.5.58: "Took 12 s" under finished rows). */
+    private val rowStartedMs = mutableMapOf<Int, Long>()
+    private val rowTookMs = mutableMapOf<Int, Long>()
+    private var timedRow = -1
+    private var shownStats: List<String>? = null
+    private var barAnimator: android.animation.ObjectAnimator? = null
+
     /**
-     * The card of the step running now (0.5.57, like the Make iOS screen): spinner, its name, "Setting up X · Step 3
-     * of 9 · name", a thin bar, the live numbers with this step's elapsed time, and the space the setup needs.
+     * The card of the step running now (0.5.57, refreshed 0.5.58): spinner, its name and a "Step 3 of 9" label,
+     * the system being set up, a rounded bar with this step's percent, its live numbers as small labels (with the
+     * step's elapsed time), and the space the setup takes out of what is free. Above it, the whole setup's percent
+     * in a ring that glides to each new value, and the time the run has taken so far.
      */
     private fun renderCurrent(s: PrepareJob.State, image: com.fahadali.oneos.core.model.ImageRef?, system: String?, updating: Boolean, reuseImage: Boolean) {
         val root = view ?: return
         val ctx = root.context
         val now = android.os.SystemClock.elapsedRealtime()
-        if (s.step != shownStep) {
+        val running = s.phase == PrepareJob.Phase.RUNNING
+        if (running && (runStartedMs == 0L || (s.step == PrepareJob.Step.CHECK && s.done.isEmpty() && shownStep != s.step))) {
+            runStartedMs = now
+            rowStartedMs.clear(); rowTookMs.clear(); timedRow = -1
+        }
+        val stepChanged = s.step != shownStep
+        if (stepChanged) {
             shownStep = s.step
             stepStartedMs = now
             keepRunningRowInView(s)
         }
+        // Time each checklist row (a row can hold more than one step).
+        val row = checklist.indexOfFirst { s.step in it.second }
+        if (row != timedRow) {
+            if (timedRow >= 0) rowStartedMs[timedRow]?.let { rowTookMs[timedRow] = now - it }
+            if (row >= 0 && running) rowStartedMs[row] = now
+            timedRow = row
+        }
+        if (s.phase == PrepareJob.Phase.DONE && timedRow >= 0) {
+            rowStartedMs[timedRow]?.let { rowTookMs.getOrPut(timedRow) { now - it } }
+        }
+
         val rows = visibleRows(s)
         val idx = rows.indexOfFirst { s.step in it.second }.takeIf { it >= 0 }
             ?: if (s.phase == PrepareJob.Phase.DONE) rows.lastIndex else 0
         val label = rows.getOrNull(idx)?.let { (d, st) -> rowLabel(d, st, updating, reuseImage) }.orEmpty()
-        root.findViewById<TextView>(R.id.setup_percent).text = getString(R.string.setup_percent, overallPercent(s, reuseImage))
 
-        val spinner = root.findViewById<View>(R.id.setup_now_spinner)
-        val icon = root.findViewById<android.widget.ImageView>(R.id.setup_now_icon)
-        val running = s.phase == PrepareJob.Phase.RUNNING
-        spinner.visibility = if (running) View.VISIBLE else View.GONE
-        icon.visibility = if (running) View.GONE else View.VISIBLE
-        icon.setImageResource(when (s.phase) {
-            PrepareJob.Phase.DONE -> R.drawable.ic_setup_complete
-            PrepareJob.Phase.IDLE -> R.drawable.ic_oneos_step_pending
-            else -> R.drawable.oneos_badge_warn
-        })
-        root.findViewById<TextView>(R.id.setup_now_title).text = if (s.phase == PrepareJob.Phase.DONE) getString(R.string.setup_ring_done) else label
+        // The ring and its percent, counting up rather than jumping.
+        val percent = overallPercent(s, reuseImage)
+        val percentView = root.findViewById<TextView>(R.id.setup_percent)
+        val ring = root.findViewById<OverallRingView>(R.id.setup_ring)
+        if (percent != shownPercent) {
+            val from = shownPercent.coerceAtLeast(0)
+            val first = shownPercent < 0
+            shownPercent = percent
+            ring.setFraction(percent / 100f, animate = !first)
+            percentAnimator?.cancel()
+            if (first) percentView.text = getString(R.string.setup_percent, percent)
+            else percentAnimator = android.animation.ValueAnimator.ofInt(from, percent).apply {
+                duration = 650L
+                interpolator = android.view.animation.DecelerateInterpolator(1.5f)
+                addUpdateListener { if (isAdded) percentView.text = getString(R.string.setup_percent, it.animatedValue as Int) }
+                start()
+            }
+        }
+        root.findViewById<TextView>(R.id.setup_elapsed).apply {
+            val total = if (runStartedMs > 0L) OverallProgress.elapsedText((now - runStartedMs) / 1000) else null
+            // Inside the ring (0.5.58): just the time, short enough to fit under the percent.
+            text = if (total != null && (running || s.phase == PrepareJob.Phase.DONE)) total else ""
+            contentDescription = when {
+                total == null -> null
+                running -> getString(R.string.setup_elapsed_total, total)
+                s.phase == PrepareJob.Phase.DONE -> getString(R.string.setup_finished_in, total)
+                else -> null
+            }
+            visibility = if (text.isNullOrEmpty()) View.GONE else View.VISIBLE
+        }
+        root.findViewById<View>(R.id.setup_ring_box).contentDescription =
+            listOfNotNull(getString(R.string.setup_percent, percent), root.findViewById<TextView>(R.id.setup_elapsed).contentDescription).joinToString(", ")
+        val titleView = root.findViewById<TextView>(R.id.setup_now_title)
+        val title = if (s.phase == PrepareJob.Phase.DONE) getString(R.string.setup_ring_done) else label
+        if (titleView.text.toString() != title) {
+            titleView.text = title
+            // A new step slides in.
+            if (stepChanged && titleView.isLaidOut) {
+                titleView.alpha = 0f
+                titleView.translationY = 8f * resources.displayMetrics.density
+                titleView.animate().alpha(1f).translationY(0f).setDuration(260L)
+                    .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+            }
+        }
+        root.findViewById<TextView>(R.id.setup_now_step).apply {
+            text = getString(R.string.setup_step_of, idx + 1, rows.size)
+            visibility = if (s.phase == PrepareJob.Phase.DONE || s.phase == PrepareJob.Phase.IDLE) View.GONE else View.VISIBLE
+        }
         root.findViewById<TextView>(R.id.setup_now_sub).text = getString(
-            if (updating) R.string.setup_now_sub_update else R.string.setup_now_sub, system ?: getString(R.string.setup_label), idx + 1, rows.size, label,
+            if (updating) R.string.setup_now_system_update else R.string.setup_now_system, system ?: getString(R.string.setup_label),
         )
+
         val bar = root.findViewById<androidx.appcompat.widget.SeslProgressBar>(R.id.setup_now_bar)
         val fraction = if (s.phase == PrepareJob.Phase.DONE) 1f else s.stepFraction.takeIf { s.step in MEASURED_STEPS }
         bar.isIndeterminate = running && fraction == null
-        if (fraction != null) bar.progress = (fraction * 1000).toInt().coerceIn(0, 1000)
-        val elapsed = if (running) OverallProgress.elapsedText((now - stepStartedMs) / 1000) else null
-        root.findViewById<TextView>(R.id.setup_now_numbers).text = when {
-            running -> listOfNotNull(s.detail?.takeIf { it.isNotBlank() }, elapsed).joinToString(" · ")
-            s.phase == PrepareJob.Phase.DONE -> getString(R.string.setup_done_subtitle)
-            else -> s.plain?.line.orEmpty()
+        val target = fraction?.let { (it * 1000).toInt().coerceIn(0, 1000) }
+        barAnimator?.cancel()
+        when {
+            target == null -> if (stepChanged) bar.progress = 0
+            // The bar glides to each new value (a new step starts from empty).
+            stepChanged || target < bar.progress -> bar.progress = target
+            else -> barAnimator = android.animation.ObjectAnimator.ofInt(bar, "progress", bar.progress, target).apply {
+                duration = 600L
+                interpolator = android.view.animation.DecelerateInterpolator()
+                start()
+            }
         }
+        root.findViewById<TextView>(R.id.setup_now_step_percent).apply {
+            text = fraction?.let { getString(R.string.setup_percent, (it * 100).toInt()) }.orEmpty()
+            visibility = if (fraction == null) View.GONE else View.VISIBLE
+        }
+
+        // The live numbers ("0 of 44 files · 0 B of 762 MB · …") as small labels, with the step's time last.
+        val elapsed = if (running) OverallProgress.elapsedText((now - stepStartedMs) / 1000) else null
+        val stats = when {
+            running -> s.detail?.split(" · ")?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty() +
+                listOfNotNull(elapsed?.let { getString(R.string.setup_stat_elapsed, it) })
+            s.phase == PrepareJob.Phase.DONE -> listOf(getString(R.string.setup_done_subtitle))
+            else -> listOfNotNull(s.plain?.line?.takeIf { it.isNotBlank() })
+        }
+        renderStats(root.findViewById(R.id.setup_now_stats), stats, plain = !running)
+
         val space = root.findViewById<View>(R.id.setup_space_block)
         if (image != null && !reuseImage) {
             val set = StageCheck.state.result?.facts?.let { Profiles.resolve(it).profile }?.choice(image.id)?.packageSetId?.let { com.fahadali.oneos.core.model.PackageSets.byId(it) }
             val need = com.fahadali.oneos.core.model.SpaceRule.toStage(image, set, s.plan?.keepsData == true) + if (s.fetching) image.gzBytes else 0L
-            root.findViewById<TextView>(R.id.setup_space_value).text = getString(R.string.setup_space_value, Units.bytes(need), Units.bytes(ctx.filesDir.usableSpace))
+            val free = ctx.filesDir.usableSpace
+            root.findViewById<TextView>(R.id.setup_space_value).text = getString(R.string.setup_space_value, Units.bytes(need), Units.bytes(free))
+            root.findViewById<android.widget.ProgressBar>(R.id.setup_space_bar).apply {
+                progress = if (free <= 0L) 1000 else ((need.toDouble() / free) * 1000).toInt().coerceIn(0, 1000)
+                progressTintList = if (need > free) android.content.res.ColorStateList.valueOf(ctx.getColor(R.color.oneos_warn)) else null
+                contentDescription = if (need > free) getString(R.string.setup_space_short) else null
+            }
             space.visibility = View.VISIBLE
         } else space.visibility = View.GONE
+    }
+
+    /** The live numbers as rounded labels; rebuilt only when their text changes. [plain]: one line of text, no labels. */
+    private fun renderStats(flow: ChipFlowLayout, stats: List<String>, plain: Boolean) {
+        val key = stats + if (plain) "plain" else "chips"
+        if (key == shownStats) return
+        val ctx = flow.context
+        val density = resources.displayMetrics.density
+        flow.contentDescription = stats.joinToString(", ")
+        if (shownStats?.size == stats.size && !plain && flow.childCount == stats.size) {
+            // Same labels, new numbers: change the text in place so nothing jumps.
+            stats.forEachIndexed { i, t -> (flow.getChildAt(i) as TextView).text = t }
+            shownStats = key
+            return
+        }
+        shownStats = key
+        flow.removeAllViews()
+        flow.gap = (8 * density).toInt()
+        stats.forEach { t ->
+            flow.addView(androidx.appcompat.widget.AppCompatTextView(ctx).apply {
+                text = t
+                textSize = 13f
+                fontFeatureSettings = "tnum"
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                if (plain) {
+                    setTextColor(ctx.getColor(R.color.oneos_text_secondary))
+                } else {
+                    val a = ctx.obtainStyledAttributes(intArrayOf(android.R.attr.textColorPrimary))
+                    a.getColorStateList(0)?.let { setTextColor(it) }
+                    a.recycle()
+                    setBackgroundResource(R.drawable.setup_pill)
+                    setPadding((10 * density).toInt(), (5 * density).toInt(), (10 * density).toInt(), (5 * density).toInt())
+                }
+            }, ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
     }
 
     /** The running row stays visible in the page as the steps go by. */
     private fun keepRunningRowInView(s: PrepareJob.State) {
         val root = view ?: return
         val scroll = root.findViewById<androidx.core.widget.NestedScrollView>(R.id.setup_scroll)
-        val steps = root.findViewById<LinearLayout>(R.id.setup_steps)
         val list = checklist
         val i = list.indexOfFirst { s.step in it.second }.takeIf { it >= 0 } ?: return
-        val row = stepRows.getOrNull(i) ?: return
         scroll.post {
-            val top = steps.top + row.top
-            val bottom = steps.top + row.bottom
+            val row = timeline?.rowView(i) ?: return@post
+            val content = scroll.getChildAt(0) as? ViewGroup ?: return@post
+            if (!row.isLaidOut || row.visibility != View.VISIBLE) return@post
+            val rect = android.graphics.Rect()
+            row.getDrawingRect(rect)
+            content.offsetDescendantRectToMyCoords(row, rect)
+            val top = rect.top
+            val bottom = rect.bottom
             if (bottom > scroll.scrollY + scroll.height || top < scroll.scrollY) scroll.smoothScrollTo(0, (bottom - scroll.height + 48 * resources.displayMetrics.density).toInt().coerceAtLeast(0))
         }
     }

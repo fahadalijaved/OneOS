@@ -94,6 +94,7 @@
     <string name="setup_expanded">Expanded</string>
     <string name="setup_collapsed">Collapsed</string>
     <string name="systems_mirror_title">Download %1$s from</string>
+    <string name="systems_pick_on_phone">Already downloaded? Pick the file on this phone</string>
     <string name="systems_mirror_sourceforge">SourceForge: the nearest mirror, resumable</string>
     <string name="systems_mirror_drive">Google Drive: the OneOS folder (often faster)</string>
     <string name="systems_mirror_gofile">gofile: the OneOS folder</string>

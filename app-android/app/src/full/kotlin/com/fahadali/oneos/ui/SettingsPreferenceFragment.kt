@@ -155,6 +155,59 @@ class SettingsPreferenceFragment : InsetPreferenceFragment() {
         val help = category(R.string.settings_help)
         row(help, R.string.about_title, target = AboutActivity::class.java)
         row(help, R.string.team_title, R.string.advanced_team_summary, target = DebugSettingsActivity::class.java)
+        badgeIcons()
         preferenceScreen.addBottomInset()
+    }
+
+    /**
+     * 0.5.58: every setting gets its icon in a round badge, in its group's colour (system blue, sessions green,
+     * experimental purple, risky orange, help blue), as on a system's page; toggles get one too.
+     */
+    private fun badgeIcons() {
+        val ctx = preferenceManager.context
+        val icons = mapOf(
+            "setting_download_source" to OuiIcons.drawable.ic_oui_download,
+            "remove_data" to OuiIcons.drawable.ic_oui_delete_outline,
+            "setting_${R.string.last_title}" to OuiIcons.drawable.ic_oui_time,
+            "setting_${R.string.advanced_heat_cap_title}" to OuiIcons.drawable.ic_oui_battery_filled,
+            "setting_${R.string.advanced_full_logs_title}" to OuiIcons.drawable.ic_oui_file_type_txt,
+            "setting_${R.string.advanced_share_files_title}" to OuiIcons.drawable.ic_oui_share,
+            "setting_${R.string.usage_count_title}" to OuiIcons.drawable.ic_oui_report,
+            "session_logs" to OuiIcons.drawable.ic_oui_file_type_zip,
+            "guest_fingerprints" to OuiIcons.drawable.ic_oui_privacy,
+            "setting_${R.string.advanced_sec_ims_title}" to OuiIcons.drawable.ic_oui_phone_outline,
+            "setting_${R.string.advanced_edm_stub_title}" to OuiIcons.drawable.ic_oui_tool_outline,
+            "setting_${R.string.verbose_boot_title}" to OuiIcons.drawable.ic_oui_info_outline,
+            "setting_${R.string.advanced_allow_lock_title}" to OuiIcons.drawable.ic_oui_lock_outline,
+            "setting_${R.string.about_title}" to OuiIcons.drawable.ic_oui_info_outline,
+            "setting_${R.string.team_title}" to OuiIcons.drawable.ic_oui_tool_outline,
+        )
+        val colors = listOf(
+            ctx.getColor(R.color.oneos_primary_text),
+            ctx.getColor(R.color.oneos_ok),
+            ctx.getColor(R.color.oneos_purple_text),
+            ctx.getColor(R.color.oneos_warn),
+            ctx.getColor(R.color.oneos_primary_text),
+        )
+        val screen = preferenceScreen
+        var group = 0
+        for (i in 0 until screen.preferenceCount) {
+            val category = screen.getPreference(i) as? PreferenceCategory ?: continue
+            val color = colors.getOrElse(group++) { colors.first() }
+            for (j in 0 until category.preferenceCount) {
+                val pref = category.getPreference(j)
+                // The page-coloured captions under rows are text, not settings.
+                if (pref.key?.endsWith("_description") == true || pref.javaClass.simpleName.contains("Caption")) continue
+                val res = icons[pref.key]
+                val drawable = when {
+                    res != null -> SystemPage.badge(ctx, res, color)
+                    pref.icon != null -> SystemPage.badge(ctx, pref.icon!!, color)
+                    pref.key == null && pref.title == getString(R.string.last_restore_title) -> SystemPage.badge(ctx, OuiIcons.drawable.ic_oui_restart, color)
+                    else -> SystemPage.badge(ctx, OuiIcons.drawable.ic_oui_settings_outline, color)
+                }
+                pref.icon = drawable
+                pref.isIconSpaceReserved = true
+            }
+        }
     }
 }
