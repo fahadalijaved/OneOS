@@ -18,7 +18,7 @@ OUT=$(cd "$3" && pwd)
 # switcher/patches/host_camera_oneui8.txt with ONEOS_CAMERA_COMPAT_AS_INT=1 for One UI 8.0 phones).
 # CAMERA_SUFFIX: optional filename suffix (e.g. _oneui8, _oneui85, _oneui95) for libcamera_client_patched<suffix>.so;
 # when set, libcameracompatbilityinfo.so is left to the base set.
-TABLE="${CAMERA_TABLE:-$ROOT/switcher/patches/host_camera.txt}"
+TABLE="${CAMERA_TABLE:-${HOST_CAMERA:-$ROOT/switcher/patches/host_camera.txt}}"
 SUFFIX="${CAMERA_SUFFIX:-}"
 PAIRS="$1:libcamera_client_patched${SUFFIX}.so"
 [ -z "$SUFFIX" ] && PAIRS="$PAIRS $2:libcameracompatbilityinfo_patched.so"

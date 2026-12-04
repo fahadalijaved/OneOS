@@ -78,6 +78,8 @@ val packageSets: Map<String, Pair<File, List<String>>> = linkedMapOf(
     "hyper-f8u" to (File(repoRoot, "out/overlays_hyperos_r33") to listOf("tethering_payload.img")),
     // HyperOS 4 Global (0.5.27): Xiaomi's global build OS4.0.5.0.XFRMIXM with Google apps (gmssystem payload). Tethering never mounts.
     "hyper-hk" to (File(repoRoot, "out/overlays_hyperos_hk_r7") to listOf("tethering_payload.img")),
+    // HyperOS 3.0 Global (Android 16, SDK 36, OS3.0.5.0.WOEMIXM) on Galaxy Z Fold4.
+    "hyper16" to (File(repoRoot, "out/overlays_hyperos16") to listOf("tethering_payload.img")),
     // Nothing OS 5.0 (0.4.33), the Z Fold8 Ultra only: its chips need SVE/SME.
     "nothing-f8u" to (File(repoRoot, "out/overlays_nothing_r43") to listOf("tethering_payload.img")),
     "nothing-a" to (File(repoRoot, "out/overlays_nothing_a_r8") to listOf("tethering_payload.img")),
@@ -86,6 +88,8 @@ val packageSets: Map<String, Pair<File, List<String>>> = linkedMapOf(
     "oxygen16" to (File(repoRoot, "out/overlays_oxygen16_r3") to listOf("tethering_payload.img", "OneOSWallpapersFoldGrid.apk",
         "OneOSFoldCutout.apk", "OneOSTabletQs.apk", "oneos-apex-requires.txt")),
     "oxygen17pad" to (File(repoRoot, "out/overlays_oxygen17pad_r1") to listOf("tethering_payload.img", "OneOSWallpapersFoldGrid.apk", "OneOSFoldCutout.apk", "OneOSTabletQs.apk", "oneos-apex-requires.txt")),
+    // Pixel 16 (Android 16 GSI BP4A): Google GSI for phones on One UI 8 (Galaxy Z Fold4).
+    "pixel16" to (File(repoRoot, "out/overlays_pixel16") to listOf("tethering_payload.img")),
     // OriginOS 7 (0.4.73, experimental): set r17 = r14 plus the vivo fold cutout overlay (the cover's lens).
     "originos" to (File(repoRoot, "out/overlays_originos_cn_r26") to listOf("OneOSWallpapersFoldGrid.apk", "OneOSTabletQs.apk")),
     // LineageOS 24 (0.5.06, experimental): the OnePlus 15 nightly, on every phone that offers Infinity-X. No gmssystem
@@ -99,6 +103,8 @@ val packageSets: Map<String, Pair<File, List<String>>> = linkedMapOf(
     "oneui95-a16" to (File(repoRoot, "out/overlays_oneui95_a16_r10") to listOf("tethering_payload.img")),
     // ColorOS 17 on the S22s held on One UI 8 (0.5.51): the X9U IN set for One UI 8. Tethering stays One UI's.
     "x9u-in-1105-a16" to (File(repoRoot, "out/overlays_x9u_in_1105_a16_r8") to listOf("tethering_payload.img", "OneOSWallpapersFoldGrid.apk")),
+    // One UI 8.5 (Android 16, SDK 36, F956BXXS4DZI1 from Galaxy Z Fold6) on Galaxy Z Fold4.
+    "oneui85-f6" to (File(repoRoot, "out/overlays_oneui85_fold6") to listOf("tethering_payload.img", "crashrecovery_payload.img")),
     // PixelOS 17 (0.5.35): the POCO F7 build for the ARMv8.2 Galaxy A series.
     "pixelos" to (File(repoRoot, "out/overlays_pixelos_onyx_r10") to listOf("tethering_payload.img", "cellbroadcast_payload.img")),
     // Evolution X 12.4 (0.5.56): the Redmi Note 13 Pro 5G build for the Galaxy A36 (testing).
@@ -361,11 +367,11 @@ abstract class OneOsFilesTask : DefaultTask() {
             if (!dst.exists()) src.copyTo(dst)
             sizes[sum] = src.length()
         }
-        // A set file: in the APK (packSets), else its size and Drive id only.
+        // A set file: in the APK (packSets or local build), else its size and Drive id only.
         fun putSet(src: File, sum: String, problems: MutableList<String>) {
             if (pack) { put(src, sum); return }
             val id = ids[sum]
-            if (id == null) { problems += "${src.name} ($sum) is not on Drive: run scripts/release-files.py"; return }
+            if (id == null) { if (src.isFile) { put(src, sum); return }; problems += "${src.name} ($sum) is not on Drive: run scripts/release-files.py"; return }
             sizes[sum] = src.length()
             remote[sum] = id
         }

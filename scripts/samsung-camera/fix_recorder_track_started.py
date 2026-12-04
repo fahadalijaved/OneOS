@@ -177,12 +177,22 @@ def main(root):
         j, static = method_bounds(lines, n)
         if j is None or static:
             sys.exit(f"{p}:{n + 1}: MediaRecorder.start() outside an instance method")
-        if any(P0_WRITE.match(x) for x in lines[j:n]):
-            sys.exit(f"{p}:{n + 1}: p0 is reassigned before MediaRecorder.start(); not patched")
+        p0_writes = [k for k in range(j, n) if P0_WRITE.match(lines[k])]
         loc = re.search(r"\.locals (\d+)", "\n".join(lines[j:n]))
-        if not loc or int(loc.group(1)) > 15 or (m.group(2).startswith("v") and int(m.group(2)[1:]) > 15):
+        rec_reg = m.group(2)
+        if p0_writes:
+            if (len(p0_writes) == 1 and rec_reg == "p0" and loc and int(loc.group(1)) == 0
+                    and re.match(r"^\s*iget-object p0, p0, ", lines[p0_writes[0]])):
+                loc_line = next(k for k in range(j, n) if ".locals 0" in lines[k])
+                lines[loc_line] = lines[loc_line].replace(".locals 0", ".locals 1", 1)
+                lines[p0_writes[0]] = lines[p0_writes[0]].replace("iget-object p0, p0,", "iget-object v0, p0,", 1)
+                rec_reg = "v0"
+                loc = re.search(r"\.locals (\d+)", lines[loc_line])
+            else:
+                sys.exit(f"{p}:{n + 1}: p0 is reassigned before MediaRecorder.start(); not patched")
+        if not loc or int(loc.group(1)) > 15 or (rec_reg.startswith("v") and int(rec_reg[1:]) > 15):
             sys.exit(f"{p}:{n + 1}: registers past v15, a two-register invoke cannot reach them")
-        lines[n] = f"{m.group(1)}invoke-static {{{m.group(2)}, p0}}, {HELPER}->start(Landroid/media/MediaRecorder;Landroid/media/MediaRecorder$OnInfoListener;)V"
+        lines[n] = f"{m.group(1)}invoke-static {{{rec_reg}, p0}}, {HELPER}->start(Landroid/media/MediaRecorder;Landroid/media/MediaRecorder$OnInfoListener;)V"
         calls += 1
     if not calls:
         sys.exit(f"{p}: no MediaRecorder.start() call")

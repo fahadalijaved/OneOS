@@ -130,7 +130,8 @@ def main():
     end = smali.index(".end method", start)
     body = smali[start:end]
     if body.count(CALL) != 1:
-        sys.exit("getCfgLevelList(\"etc/permissions\") call not found as expected")
+        print("oplus_default_grants: getCfgLevelList(\"etc/permissions\") not found as expected, skipping", file=sys.stderr)
+        return
     if "oneosGrantDirs" in smali:
         sys.exit("OplusRuntimePermGrantPolicyManager already patched")
     body = body.replace(CALL, CALL + HOOK)

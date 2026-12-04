@@ -50,7 +50,6 @@ class GuestArtworkView @JvmOverloads constructor(context: Context, attrs: Attrib
         setBackgroundResource(R.drawable.catalog_card_bg)
         clipToOutline = true
     }
-
     fun bind(image: String?) {
         if (system == image) return
         system = image
