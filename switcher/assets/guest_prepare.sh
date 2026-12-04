@@ -449,7 +449,7 @@ if [ "${ONEOS_GUEST_ODM_AI:-1}" = 1 ] && [ -f "$ODM_AI_TAR" ] && [ ! -L "$ODM_AI
             echo "OPPO AI engine: odm/lib64/libaiboost.so and its delegates over the guest's /odm (read-only overlay)"
         else
             $BB mount --bind /odm "$ROOTFS/odm" && $BB mount --make-rslave "$ROOTFS/odm" 2>/dev/null
-            echo "!!! OPPO AI engine: overlay on the guest's /odm refused; One UI's /odm as before"
+            ODM_AI_FALLBACK=1
         fi
     else
         echo "!!! OPPO AI engine: oplus_odm_ai.tar is not plain lib64 files; left out"
@@ -975,7 +975,8 @@ samcam_extra_libs() {
                  /system/etc/public.libraries-quram.txt \
                  /system/etc/public.libraries-spenocr.samsung.txt \
                  /system/etc/public.libraries-vexfwk.samsung.txt \
-                 /system/etc/public.libraries-edensdk.samsung.txt; do
+                 /system/etc/public.libraries-edensdk.samsung.txt \
+                 /system/etc/public.libraries-qti*.txt; do
             [ -f "$f" ] && awk '{ sub(/#.*/, ""); if ($1 != "") print $1 }' "$f"
         done
         for p in /system/lib64/*.camera.samsung.so \
@@ -1068,9 +1069,10 @@ samcam_files() {
     # binder call (scripts/samsung-camera/scamera_util). Without it the HAL got
     # no Samsung parameters and configuring the streams failed (run 15).
     if [ -f "$SAMCAM_SRC/scamera_sdk_util.jar" ]; then echo "sys framework/scamera_sdk_util.jar $SAMCAM_SRC/scamera_sdk_util.jar"; fi
-    for d in cameradata saiv; do
-        [ -d "/system/$d" ] && echo "sys $d /system/$d"
-    done
+    if [ -d "${SAMCAM_CAMERADATA:-/system/cameradata}" ]; then
+        echo "sys cameradata ${SAMCAM_CAMERADATA:-/system/cameradata}"
+    fi
+    [ -d /system/saiv ] && echo "sys saiv /system/saiv"
 }
 samcam_prepare() {
     echo "Samsung Camera: prepare $(date +%T)"
@@ -1123,7 +1125,8 @@ samcam_prepare() {
     SAMCAM_FF=/system/etc/floating_feature.xml
     rm -f "$SAMCAM_SRC/oneos-samcam-floating_feature.xml"
     ff_drop=""
-    for pair in ai_clear_zoom:libdtsr_wrapper_v1.camera.samsung.so; do
+    for pair in ai_clear_zoom:libdtsr_wrapper_v1.camera.samsung.so \
+                super_night.mpi:libAIQSolution_MPI.camera.samsung.so; do
         [ -e "/system/lib64/${pair#*:}" ] || [ -e "$SAMCAM_SRC/${pair#*:}" ] || ff_drop="$ff_drop ${pair%%:*}"
     done
     # 0.5.51 (S22 Ultra Exynos One UI 8 e24e6495): One UI 8 lists image_codec.samsung.v1; the S26 Ultra camera
@@ -1143,8 +1146,9 @@ samcam_prepare() {
                     v = substr($0, s + length(k), e - s - length(k)); m = split(v, a, ","); out = ""; cut = ""
                     for (i = 1; i <= m; i++) {
                         x = a[i]; gsub(/^[ \t]+|[ \t]+$/, "", x); f = x; sub(/\..*/, "", f)
+                        f2 = x; sub(/\.v[0-9]+$/, "", f2)
                         if (x == "") continue
-                        if (f in gone) { cut = cut (cut == "" ? "" : ",") x; continue }
+                        if ((f in gone) || (f2 in gone) || (x in gone)) { cut = cut (cut == "" ? "" : ",") x; continue }
                         if (x in to) { cut = cut (cut == "" ? "" : ",") x "->" to[x]; x = to[x] }
                         out = out (out == "" ? "" : ",") x
                     }
@@ -1162,6 +1166,51 @@ samcam_prepare() {
             rm -f "$SAMCAM_SRC/oneos-samcam-floating_feature.xml"
         fi
         rm -f "$STAGE/samcam_ff_cut.txt"
+    fi
+    # Sanitize host /system/cameradata/camera-feature.xml for S26 Ultra's SamsungCamera.apk
+    # (samcam.tar / samcam_bar.tar; skipped for samcam_a.tar which knows A-series modes/sizes):
+    # strip unsupported shooting modes (LIVE_FOCUS_LITE, SHOOTING_MODE_MACRO) and clamp any
+    # picture sizes outside S26 Ultra's 170-entry RESOLUTION_* table to the nearest same-aspect size
+    # (prevents getResolution: argument is invalid on FULL 19.5:9 or older sensor sizes).
+    # Stored outside $SAMCAM_SRC so chmod 644 "$SAMCAM_SRC"/* below never strips +x on the directory.
+    # ONEOS_GUEST_SAMCAM_CAMRES=0 binds /system/cameradata raw.
+    SAMCAM_CAMERADATA=/system/cameradata
+    rm -rf "$STAGE/samcam_cameradata"
+    if [ "${ONEOS_GUEST_SAMCAM_CAMRES:-1}" = 1 ] && [ "${SAMCAM_TAR##*/}" != samcam_a.tar ] &&
+       [ -f /system/cameradata/camera-feature.xml ] &&
+       cp -a /system/cameradata "$STAGE/samcam_cameradata" 2>/dev/null; then
+        scf="$STAGE/samcam_cameradata/camera-feature.xml"
+        if [ -f "$scf" ] && [ ! -L "$scf" ]; then
+            $BB sed -i -e 's/="LIVE_FOCUS_LITE"/=""/g' \
+                -e '/name="SHOOTING_MODE_MACRO"/{s/back="MACRO"/back=""/;s/enable="true"/enable="false"/}' "$scf" 2>/dev/null || true
+            SCAMRES="3264x2448 2560x1920 2048x1536 1600x1200 1280x960 640x480 1920x1080 1280x720 352x288 320x240 176x144 3264x1836 2560x1440 2048x1152 2592x1944 1440x1080 4128x3096 4128x2322 1024x576 3840x2160 5312x2988 3984x2988 2976x2976 1072x1072 2448x2448 4608x2592 1440x1440 1920x1440 2592x1458 3344x3344 1936x1936 1920x1920 1088x1088 2576x1932 960x960 4608x3456 4032x3024 4032x2268 2880x2160 3024x3024 2160x2160 1066x800 800x800 1616x1212 1600x900 720x720 3456x3456 1536x1536 720x540 540x540 3088x3088 4032x1960 3264x1592 2224x1080 3648x2052 3648x2736 2736x2736 4032x1908 3968x2232 3968x1880 2280x1080 4608x2184 2288x1080 3216x1528 2640x1288 3216x1808 2640x1488 2944x2208 2640x1980 2208x2208 1968x1968 4032x1800 4032x1816 3968x1784 2400x1080 3216x1448 4000x1800 4000x2252 4000x3000 2992x2992 9248x6936 7680x4320 12000x9000 7296x5472 5888x4416 3840x1644 1920x824 7680x3296 4000x1868 3968x1852 3216x1500 2320x1080 8160x6120 3968x1832 2336x1080 4000x1844 3216x1488 4000x1848 3392x1564 3392x1580 3392x1908 3392x2544 2544x2544 16320x12240 3840x1648 7936x4464 5472x5472 7936x3700 7936x3664 7936x3572 8160x4592 6112x6112 8160x3808 8160x3768 9248x5204 6928x6928 9248x4312 9248x4268 9248x4164 12000x6752 8992x8992 12000x5596 12000x5540 12000x5400 16320x9180 12240x12240 16320x7612 16320x7532 7680x3248 3840x1624 2560x1080 1712x720 7680x2784 3840x1392 2976x1080 1984x720 1920x808 1920x696 4000x1716 3968x1700 4000x1688 4000x1456 3840x2880 5712x4284 5712x3212 4272x4272 5712x2636 7680x2160 3968x1116 3328x936 2240x630 1920x540 4000x1124 3056x1412 3056x1720 3056x2296 2288x2288 1920x2160 3840x4320 4640x3480 4640x2612 3472x3472 4640x2142 4640x1988 3008x2256 3008x1692 2256x2256 3008x1388 4080x3060 960x540"
+            if $BB awk -v known="$SCAMRES" '
+                BEGIN { n = split(known, k, " "); for (i = 1; i <= n; i++) ok[k[i]] = 1 }
+                function pick(w, h,    i, a, b, kw, kh, best, ba, up, ua) {
+                    best = ""; ba = 0; up = ""; ua = 0
+                    for (i = 1; i <= n; i++) { split(k[i], a, "x"); kw = a[1] + 0; kh = a[2] + 0
+                        b = kw * h - kh * w; if (b < 0) b = -b; if (b * 100 > kh * h) continue
+                        if (kw * kh <= w * h) { if (kw * kh > ba) { ba = kw * kh; best = k[i] } }
+                        else if (ua == 0 || kw * kh < ua) { ua = kw * kh; up = k[i] } }
+                    return best != "" ? best : up }
+                { line = $0; out = ""
+                  while (match(line, /value="[0-9]+x[0-9]+"/)) {
+                      v = substr(line, RSTART + 7, RLENGTH - 8); split(v, d, "x"); r = v
+                      if (!(v in ok)) { r = pick(d[1] + 0, d[2] + 0); if (r == "") r = v; else if (r != v) changed++ }
+                      out = out substr(line, 1, RSTART - 1) "value=\"" r "\""; line = substr(line, RSTART + RLENGTH) }
+                  print out line }
+                END { print changed + 0 > "/dev/stderr" }' "$scf" > "$scf.tmp" 2> "$scf.n" && [ -s "$scf.tmp" ]; then
+                mv -f "$scf.tmp" "$scf"
+                scn=$(cat "$scf.n" 2>/dev/null); rm -f "$scf.n"
+                [ "${scn:-0}" -gt 0 ] 2>/dev/null && echo "Samsung Camera: clamped $scn unsupported picture size(s) in camera-feature.xml"
+            else
+                rm -f "$scf.tmp" "$scf.n"
+            fi
+            chown -R 0:0 "$STAGE/samcam_cameradata" 2>/dev/null || true
+            chmod -R go-w "$STAGE/samcam_cameradata" 2>/dev/null || true
+            $BB chcon -R u:object_r:system_file:s0 "$STAGE/samcam_cameradata" 2>/dev/null || true
+            SAMCAM_CAMERADATA="$STAGE/samcam_cameradata"
+        fi
     fi
     chmod 755 "$SAMCAM_SRC"; chmod 644 "$SAMCAM_SRC"/*
     [ "$SAMCAM_FF" = /system/etc/floating_feature.xml ] || $BB chcon u:object_r:system_file:s0 "$SAMCAM_FF" 2>/dev/null || true
@@ -1266,7 +1315,12 @@ farm_dir() {
     fd_t=$1; fd_w=$2; shift 2
     fd_f="$fd_w/farm"; fd_o="$fd_w/orig"
     $BB umount -l "$fd_f" 2>/dev/null; $BB umount -l "$fd_o" 2>/dev/null
-    mkdir -p "$fd_f" "$fd_o" && $BB mount -t tmpfs -o size=256k,mode=755 tmpfs "$fd_f" || return 1
+    mkdir -p "$fd_f" "$fd_o" && $BB mount -t tmpfs -o size=2m,mode=755 tmpfs "$fd_f" || return 1
+    # Isolate the farm tmpfs from /data's shared propagation before binding it onto
+    # $fd_t: otherwise $fd_t and every child bound into it become shared, so a later
+    # bind-to-orig/farm-to-target step (e.g. system_ext without overlayfs) propagates
+    # the empty farm straight onto orig and wipes the directory.
+    $BB mount --make-private "$fd_f" || { $BB umount -l "$fd_f"; return 1; }
     for fd_e in "$fd_t"/* "$fd_t"/.[!.]*; do
         [ -e "$fd_e" ] || [ -L "$fd_e" ] || continue
         fd_n=${fd_e##*/}
@@ -1275,43 +1329,108 @@ farm_dir() {
         else : > "$fd_f/$fd_n"; fi || { $BB umount -l "$fd_f"; return 1; }
     done
     for fd_e in "$@"; do
-        case "$fd_e" in */) mkdir -p "$fd_f/${fd_e%/}" ;; *) : > "$fd_f/$fd_e" ;; esac || { $BB umount -l "$fd_f"; return 1; }
+        case "$fd_e" in
+            */) mkdir -p "$fd_f/${fd_e%/}" ;;
+            */*) mkdir -p "$fd_f/${fd_e%/*}" && : > "$fd_f/$fd_e" ;;
+            *) : > "$fd_f/$fd_e" ;;
+        esac || { $BB umount -l "$fd_f"; return 1; }
     done
-    chmod 755 "$fd_f"; $BB chcon -R u:object_r:system_file:s0 "$fd_f" 2>/dev/null
-    # 0.5.51: the copy's own folder labelled as the image's (system/lib64 is system_lib_file).
+    find "$fd_f" -type d -exec chmod 755 {} + 2>/dev/null || true
+    # 0.5.51+: label the copy, its symlinks, and new mount-point stubs to match the
+    # image directory (system/lib64 -> system_lib_file, odm/lib64 -> vendor_file).
     fd_c=$(ls -Zd "$fd_t" 2>/dev/null | awk '{print $1}')
-    case "$fd_c" in u:object_r:*) $BB chcon "$fd_c" "$fd_f" 2>/dev/null ;; esac
+    case "$fd_c" in u:object_r:*) ;; *) fd_c=u:object_r:system_file:s0 ;; esac
+    $BB chcon -h -R "$fd_c" "$fd_f" 2>/dev/null || $BB chcon -R "$fd_c" "$fd_f" 2>/dev/null || true
     # Recursive (oneui8test9): what is already mounted inside an entry comes along with it.
     $BB mount --rbind "$fd_t" "$fd_o" || { $BB umount -l "$fd_f"; return 1; }
     # Private before the farm goes over the target: a shared bind would show the farm here too.
     $BB mount --make-rprivate "$fd_o" || { $BB umount -l "$fd_o"; $BB umount -l "$fd_f"; return 1; }
     $BB mount --bind "$fd_f" "$fd_t" || { $BB umount -l "$fd_o"; $BB umount -l "$fd_f"; return 1; }
+    $BB mount --make-private "$fd_t" || { $BB umount -l "$fd_t"; $BB umount -l "$fd_o"; $BB umount -l "$fd_f"; return 1; }
+    fd_list="$fd_w/entries.list"
+    : > "$fd_list"
+    fd_cnt=0; fd_safe=1
     for fd_e in "$fd_o"/* "$fd_o"/.[!.]*; do
         [ -e "$fd_e" ] && [ ! -L "$fd_e" ] || continue
-        $BB mount --rbind "$fd_e" "$fd_t/${fd_e##*/}" || {
-            awk -v r="$fd_t/" 'index($2, r) == 1 {print $2}' /proc/mounts | sort -r | while read -r m; do $BB umount -l "$m"; done
-            $BB umount -l "$fd_t"; $BB umount -l "$fd_o"; $BB umount -l "$fd_f"; return 1
-        }
+        fd_n=${fd_e##*/}
+        case "$fd_n" in *[[:space:]\'\"\\]*) fd_safe=0 ;; esac
+        printf '%s\n' "$fd_n" >> "$fd_list"
+        fd_cnt=$((fd_cnt + 1))
     done
-    $BB mount -o remount,ro "$fd_f" 2>/dev/null
+    fd_sh=${SAMCAM_SH:-${ONEOS_TEST_SH:-/system/bin/sh}}
+    if [ "$fd_cnt" -ge 16 ] && [ "$fd_safe" = 1 ] && [ -z "${FARM_XARGS_P:-}" ]; then
+        if printf 'a\nb\n' | $BB xargs -P 2 -n 32 "$fd_sh" -c 'exit 0' sh 2>/dev/null; then
+            FARM_XARGS_P=$($BB nproc 2>/dev/null || nproc 2>/dev/null || echo 4)
+            case "$FARM_XARGS_P" in ''|*[!0-9]*) FARM_XARGS_P=4 ;; esac
+            [ "$FARM_XARGS_P" -gt 8 ] && FARM_XARGS_P=8
+            [ "$FARM_XARGS_P" -lt 2 ] && FARM_XARGS_P=2
+        else
+            FARM_XARGS_P=1
+        fi
+    fi
+    fd_rc=0
+    if [ "$fd_cnt" -ge 16 ] && [ "$fd_safe" = 1 ] && [ "${FARM_XARGS_P:-1}" -ge 2 ]; then
+        FO="$fd_o" FT="$fd_t" BB="$BB" $BB xargs -P "$FARM_XARGS_P" -n 32 "$fd_sh" -c '
+            for n in "$@"; do
+                ${BB:+"$BB"} mount --rbind "$FO/$n" "$FT/$n" || exit 1
+            done
+        ' sh < "$fd_list" || fd_rc=1
+    else
+        for fd_e in "$fd_o"/* "$fd_o"/.[!.]*; do
+            [ -e "$fd_e" ] && [ ! -L "$fd_e" ] || continue
+            $BB mount --rbind "$fd_e" "$fd_t/${fd_e##*/}" || { fd_rc=1; break; }
+        done
+    fi
+    rm -f "$fd_list"
+    if [ "$fd_rc" != 0 ]; then
+        awk -v r="$fd_t/" 'index($2, r) == 1 {print $2}' /proc/mounts | sort -r | while read -r m; do $BB umount -l "$m"; done
+        $BB umount -l "$fd_t"; $BB umount -l "$fd_o"; $BB umount -l "$fd_f"; return 1
+    fi
+    $BB mount -o remount,ro "$fd_f" 2>/dev/null || true
     return 0
+}
+# unfarm_dir <target> <work dir>: take back a completed farm_dir mount (and any binds under <target>).
+unfarm_dir() {
+    uf_t=$1; uf_w=$2
+    if [ -n "$BB" ] && echo / | "$BB" xargs -n 1 true 2>/dev/null; then
+        awk -v r="$uf_t/" 'index($2, r) == 1 {print $2}' /proc/mounts | sort -r | "$BB" xargs -n 64 "$BB" umount -l 2>/dev/null || true
+    fi
+    awk -v r="$uf_t/" 'index($2, r) == 1 {print $2}' /proc/mounts | sort -r | while read -r m; do $BB umount -l "$m" 2>/dev/null || true; done
+    grep -q " $uf_t tmpfs " /proc/mounts && $BB umount -l "$uf_t" 2>/dev/null || true
+    $BB umount -l "$uf_w/orig" 2>/dev/null || true
+    $BB umount -l "$uf_w/farm" 2>/dev/null || true
 }
 # merge_up <layer> <target> <work dir>: what a read-only overlay "lowerdir=<layer>:<target>" would show, for the
 # android12-5.10 kernels (S22 series, S23 FE, A25, A33, A53) that refuse overlayfs on the guest's /system and
 # system_ext ("Operation not supported on transport endpoint"). Every entry of <layer> that <target> lacks gets
 # its mount point: the deepest folder of <target> that exists is made a farm (farm_dir) with the missing names in
 # it, shallow folders first. Files of <layer> with content (feature lists) are then bound onto theirs; empty ones
-# are mount points for later binds (Samsung Camera). Status 1 when anything failed; the caller takes back what
-# is mounted under <target>. 0.5.51 (owner: Samsung Camera for ColorOS on the S22s; abhera's S22 Ultra:
+# are mount points for later binds (Samsung Camera). Status 1 when anything failed; everything it mounted is
+# rolled back. 0.5.51 (owner: Samsung Camera for ColorOS on the S22s; abhera's S22 Ultra:
 # "Samsung Camera in the guest: off (overlay on .../system refused)").
 merge_up() {
     mu_u=$1 mu_t=$2 mu_w=$3
     $BB mkdir -p "$mu_w" || return 1
     ( cd "$mu_u" && find . -mindepth 1 \( -type f -o -type d \) ) | sed 's|^\./||' > "$mu_w/layer" || return 1
-    : > "$mu_w/groups"; : > "$mu_w/made"
+    : > "$mu_w/groups"; : > "$mu_w/made"; : > "$mu_w/farmed"; : > "$mu_w/bound"
+    mu_rollback() {
+        if [ -s "$mu_w/bound" ]; then
+            awk '{ a[NR] = $0 } END { for (i = NR; i >= 1; i--) print a[i] }' "$mu_w/bound" | while read -r uf_b; do
+                $BB umount -l "$uf_b" 2>/dev/null
+            done
+        fi
+        if [ -s "$mu_w/farmed" ]; then
+            awk '{ a[NR] = $0 } END { for (i = NR; i >= 1; i--) print a[i] }' "$mu_w/farmed" | while IFS='|' read -r uf_p uf_d; do
+                unfarm_dir "$uf_p" "$uf_d"
+            done
+        fi
+    }
     while read -r mu_r; do
         [ -n "$mu_r" ] || continue
-        [ -e "$mu_t/$mu_r" ] && continue
+        if [ -e "$mu_t/$mu_r" ]; then
+            [ ! -d "$mu_u/$mu_r" ] && [ -s "$mu_u/$mu_r" ] && [ -f "$mu_t/$mu_r" ] && echo "$mu_r" >> "$mu_w/made"
+            continue
+        fi
         case "$mu_r" in */*) mu_d=${mu_r%/*} ;; *) mu_d=. ;; esac
         while [ "$mu_d" != . ] && [ ! -d "$mu_t/$mu_d" ]; do
             case "$mu_d" in */*) mu_d=${mu_d%/*} ;; *) mu_d=. ;; esac
@@ -1325,15 +1444,45 @@ merge_up() {
         mu_i=$((mu_i + 1))
         if [ "$mu_d" = . ]; then mu_p=$mu_t; else mu_p=$mu_t/$mu_d; fi
         # shellcheck disable=SC2046
-        farm_dir "$mu_p" "$mu_w/f$mu_i" $(awk -v d="$mu_d" '$1 == d {print $2}' "$mu_w/groups") || return 1
+        if farm_dir "$mu_p" "$mu_w/f$mu_i" $(awk -v d="$mu_d" '$1 == d {print $2}' "$mu_w/groups"); then
+            echo "$mu_p|$mu_w/f$mu_i" >> "$mu_w/farmed"
+        else
+            mu_rollback; return 1
+        fi
     done
     while read -r mu_r; do
         [ -s "$mu_u/$mu_r" ] || continue
-        $BB mount --bind "$mu_u/$mu_r" "$mu_t/$mu_r" || return 1
+        if $BB mount --bind "$mu_u/$mu_r" "$mu_t/$mu_r"; then
+            $BB mount --make-rslave "$mu_t/$mu_r" 2>/dev/null || true
+            $BB mount -o remount,bind,ro "$mu_t/$mu_r" 2>/dev/null || true
+            echo "$mu_t/$mu_r" >> "$mu_w/bound"
+        else
+            mu_rollback; return 1
+        fi
     done < "$mu_w/made"
     echo "$mu_i"
     return 0
 }
+# android12-5.10 fallback for oplus_odm_ai.tar (deferred from section 4 until farm_dir/merge_up exist):
+# bind libaiboost.so and its aiframe/ delegates into a private farmed copy of /odm/lib64 (or /odm).
+if [ "${ODM_AI_FALLBACK:-0}" = 1 ] && [ -d "$ODM_AI/lib64" ]; then
+    if [ -d "$ROOTFS/odm/lib64" ] && [ ! -L "$ROOTFS/odm/lib64" ] &&
+       ODMN=$(merge_up "$ODM_AI/lib64" "$ROOTFS/odm/lib64" "$STAGE/odm_ai_merge"); then
+        echo "OPPO AI engine: no overlayfs on this kernel; odm/lib64/libaiboost.so and its delegates in a bound copy of /odm/lib64 ($ODMN folder(s))"
+    elif [ -d "$ROOTFS/odm" ] && [ ! -L "$ROOTFS/odm" ] && [ ! -e "$ROOTFS/odm/lib64" ] &&
+         farm_dir "$ROOTFS/odm" "$STAGE/odm_ai_merge/f0" lib64/; then
+        if $BB mount --bind "$ODM_AI/lib64" "$ROOTFS/odm/lib64"; then
+            $BB mount --make-rslave "$ROOTFS/odm/lib64" 2>/dev/null || true
+            $BB mount -o remount,bind,ro "$ROOTFS/odm/lib64" 2>/dev/null || true
+            echo "OPPO AI engine: no overlayfs on this kernel; odm/lib64/libaiboost.so and its delegates bound into /odm"
+        else
+            unfarm_dir "$ROOTFS/odm" "$STAGE/odm_ai_merge/f0"
+            echo "!!! OPPO AI engine: overlay and non-overlayfs bind on /odm refused; One UI's /odm as before"
+        fi
+    else
+        echo "!!! OPPO AI engine: overlay and non-overlayfs bind on /odm refused; One UI's /odm as before"
+    fi
+fi
 # Add the missing guest su mount point to an overlay before its read-only
 # system view is mounted. Modern guest images need not ship /system/xbin.
 guest_root_mountpoint() {
@@ -1372,6 +1521,7 @@ elif [ -d "$SAMCAM_SRC" ] && [ "${ONEOS_GUEST_SAMSUNG_CAMERA:-1}" = 1 ]; then
         SOV="$STAGE/system_ov"
         mkdir -p "$SOV"
         mount | grep -q " $SOV " || $BB mount -t tmpfs -o size=4m,mode=755 tmpfs "$SOV"
+        $BB mount --make-private "$SOV" 2>/dev/null || true
         rm -rf "$SOV/up" && mkdir -p "$SOV/up" && bio_features_into "$SOV/up"
         echo "Samsung Camera: overlay $(date +%T)"
         if samcam_mountpoints "$SOV/up" sys && guest_root_mountpoint "$SOV/up" &&
@@ -1382,17 +1532,20 @@ elif [ -d "$SAMCAM_SRC" ] && [ "${ONEOS_GUEST_SAMSUNG_CAMERA:-1}" = 1 ]; then
                 awk -v r="$ROOTFS/system/" 'index($2, r) == 1 {print $2}' /proc/mounts | sort -r | while read -r m; do $BB umount -l "$m"; done
                 $BB umount -l "$ROOTFS/system" 2>/dev/null || true
             fi
-        # coloros22test10: off unless ONEOS_MERGE_UP=1. On test 9 ColorOS no longer started on the S22s (S22 Ultra
-        # tomindabuilding 23ad5f08, abhera, Exynos S22 Homak: black screen): the guest's surfaceflinger, bootanimation
-        # and vold stopped at "CANNOT LINK ... library not found" (vendor.qti.hardware.display.composer@3.0.so,
-        # libimmlistservice.so, libcommon_dcs_service.so) with these bound copies in place. Cause not found yet.
-        elif [ "${ONEOS_MERGE_UP:-0}" = 1 ] && SMN=$(merge_up "$SOV/up" "$ROOTFS/system" "$STAGE/samcam_merge") && samcam_bind sys "$ROOTFS/system"; then
-            # android12-5.10 kernels (the S22 series on One UI 8): no overlayfs here, so the same mount points
-            # (and the layer's feature files and xbin) in bound copies of the folders that lack them.
+        # android12-5.10 kernels (the S22 series on One UI 8): no overlayfs here, so the same mount points
+        # (and the layer's feature files and xbin) go into private farmed copies of the folders that lack them.
+        # farm_dir marks both the staging tmpfs and target mount point --make-private so bind-mounts do not
+        # echo back into the donor mount or break dynamic linker paths (ONEOS_MERGE_UP=0 opts out).
+        elif [ "${ONEOS_MERGE_UP:-1}" = 1 ] && SMN=$(merge_up "$SOV/up" "$ROOTFS/system" "$STAGE/samcam_merge") && samcam_bind sys "$ROOTFS/system"; then
             SAMCAM=1
             echo "Samsung Camera: no overlayfs on this kernel; its mount points in bound copies of $SMN folder(s) of $ROOTFS/system"
         else
             awk -v r="$ROOTFS/system/" 'index($2, r) == 1 {print $2}' /proc/mounts | sort -r | while read -r m; do $BB umount -l "$m"; done
+            if [ -s "$STAGE/samcam_merge/farmed" ]; then
+                awk '{ a[NR] = $0 } END { for (i = NR; i >= 1; i--) print a[i] }' "$STAGE/samcam_merge/farmed" | while IFS='|' read -r uf_p uf_d; do
+                    unfarm_dir "$uf_p" "$uf_d"
+                done
+            fi
             grep -q " $ROOTFS/system tmpfs " /proc/mounts && $BB umount -l "$ROOTFS/system"
             echo "Samsung Camera in the guest: off (overlay on $ROOTFS/system refused, and the bound copies failed)"
         fi
@@ -1464,12 +1617,14 @@ if [ "$BIO_FEATURES" = 1 ] && [ ! -e "$ROOTFS/system/etc/permissions/android.har
         if [ -L "$BFO" ]; then echo 'ERROR: biometric features overlay is a symlink'; exit 3; fi
         mkdir -p "$BFO"
         mount | grep -q " $BFO " || $BB mount -t tmpfs -o size=1m,mode=755 tmpfs "$BFO"
+        $BB mount --make-private "$BFO" 2>/dev/null || true
         if rm -rf "$BFO/up" && mkdir -p "$BFO/up" && bio_features_into "$BFO/up" &&
            $BB mount -t overlay overlay -o "ro,lowerdir=$BFO/up:$ROOTFS/system" "$ROOTFS/system"; then
             echo "Biometric features: fingerprint and face declared in a private /system layer"
-        elif [ "${ONEOS_MERGE_UP:-0}" = 1 ] && [ -d "$BFO/up/etc/permissions" ] && BFN=$(merge_up "$BFO/up" "$ROOTFS/system" "$STAGE/bio_features_merge"); then
+        elif [ "${ONEOS_MERGE_UP:-1}" = 1 ] && [ -d "$BFO/up/etc/permissions" ] && [ -d "$ROOTFS/system/etc/permissions" ] &&
+             BFN=$(merge_up "$BFO/up/etc/permissions" "$ROOTFS/system/etc/permissions" "$STAGE/bio_features_merge"); then
             # 0.5.51: android12-5.10 kernels (the S22 series on One UI 8) refuse that overlay; the two feature
-            # files bound into a copy of etc/permissions instead.
+            # files bound into a private copy of etc/permissions instead, leaving /system and /system/lib64 untouched.
             echo "Biometric features: fingerprint and face declared in a bound copy of $BFN folder(s) (no overlayfs on this kernel)"
         else
             # A failed farm_dir takes back its own mounts; copies made before it only mirror the image.
@@ -1846,6 +2001,7 @@ if { [ -d /system_ext/apex ] && [ -d "$GUEST_SYSTEM_EXT" ]; } || [ $INJ = 1 ] ||
                 echo "Camera: staged OneOSTabS9FeCamCompat.jar in $GUEST_SYSTEM_EXT/framework (OneUiVersion 90500 shim)"
             fi
         fi
+        INJ_NO_OV=0
         if [ $INJ = 1 ]; then
             mkdir -p "$OV/up/framework" && cp "$STAGE/oneos-telephony.jar" "$OV/up/framework/" &&
                 chmod 755 "$OV/up" "$OV/up/framework" && chmod 644 "$OV/up/framework/oneos-telephony.jar"
@@ -1864,10 +2020,11 @@ if { [ -d /system_ext/apex ] && [ -d "$GUEST_SYSTEM_EXT" ]; } || [ $INJ = 1 ] ||
                     fi
                 fi
             else
-                # The apex mount point matters more: today's rw form then.
+                # The apex mount point matters more: today's rw form then (and farm_dir fallback on kernel 5.10).
+                INJ_NO_OV=1
                 INJ=0
                 rm -f "$OV/up/framework/oneos-telephony.jar"
-                echo "Signal poll: off (read-only overlay on $GUEST_SYSTEM_EXT refused)"
+                echo "Signal poll: read-only overlay on $GUEST_SYSTEM_EXT refused (will retry via farm_dir if overlayfs is unavailable)"
             fi
         fi
         if [ $INJ = 0 ] && { [ ! -d "$GUEST_SYSTEM_EXT/apex" ] || [ $HWSM = 1 ] || [ $SEC_IMS = 1 ] || [ $SAMCAM = 1 ] || [ $TAB_CAM_COMPAT = 1 ]; }; then
@@ -1895,12 +2052,9 @@ if { [ -d /system_ext/apex ] && [ -d "$GUEST_SYSTEM_EXT" ]; } || [ $INJ = 1 ] ||
                         echo "Samsung IMS in the guest: off (bind-mount onto the read-only $GUEST_SYSTEM_EXT failed)"
                     fi
                 fi
-            elif [ $SEC_IMS = 1 ] && [ $NT_A16 = 1 ]; then
-                # Nothing OS 5 on One UI 8 (pull request #416): bound copies without overlayfs below instead.
-                echo "Samsung IMS in the guest: overlay on $GUEST_SYSTEM_EXT refused (bound copies without overlayfs next)"
             elif [ $SEC_IMS = 1 ]; then
-                SEC_IMS=0; rm -f "$STAGE/data/oneos_sec_ims"
-                echo "Samsung IMS in the guest: off (overlay on $GUEST_SYSTEM_EXT refused)"
+                # Bound copies without overlayfs below (Nothing OS 5 on One UI 8, or opt-in ONEOS_GUEST_SEC_IMS=1).
+                echo "Samsung IMS in the guest: overlay on $GUEST_SYSTEM_EXT refused (bound copies without overlayfs next)"
             fi
         fi
         # The android12-5.10 kernels (the S22 series, S23 FE, A25, A33, A53 on One UI 8) refuse
@@ -1909,8 +2063,9 @@ if { [ -d /system_ext/apex ] && [ -d "$GUEST_SYSTEM_EXT" ]; } || [ $INJ = 1 ] ||
         # died on One UI's system_ext APEXes ("Unable to parse: /system_ext/apex/com.android.vndk.
         # v31.apex"). Without overlayfs: system_ext's top level copied on the stage's tmpfs
         # (folders, empty files, links), each entry bound from the image, plus the apex mount
-        # point. The overlay's other additions (bin/hwservicemanager, etc/permissions features,
-        # Samsung IMS and camera mount points) are not in it; those are off as on a refusal.
+        # point. Key overlay entries (VIVO_SE, oneos-guest-user-types.xml, oneos-vendor-ndk.xml,
+        # bin/hwservicemanager, framework/oneos-telephony.jar, oneos-my-product-features.xml,
+        # Samsung IMS, and Samsung Camera mount points) are added through farm_dir / merge_up below.
         if [ ! -d "$GUEST_SYSTEM_EXT/apex" ] && [ -d /system_ext/apex ] && ! mount | grep -q " $GUEST_SYSTEM_EXT type overlay"; then
             FARM="$OV/farm"; FORIG="$OV/orig"; fok=1; fn=0
             rm -rf "$FARM" && mkdir -p "$FARM/apex" "$FORIG" || fok=0
@@ -1925,10 +2080,11 @@ if { [ -d /system_ext/apex ] && [ -d "$GUEST_SYSTEM_EXT" ]; } || [ $INJ = 1 ] ||
             if [ $fok = 1 ]; then
                 chmod 755 "$FARM" "$FARM/apex"
                 $BB chcon -R u:object_r:system_file:s0 "$FARM" 2>/dev/null || true
-                if $BB mount --bind "$GUEST_SYSTEM_EXT" "$FORIG" && $BB mount --bind "$FARM" "$GUEST_SYSTEM_EXT"; then
+                if $BB mount --rbind "$GUEST_SYSTEM_EXT" "$FORIG" && $BB mount --make-rprivate "$FORIG" &&
+                   $BB mount --bind "$FARM" "$GUEST_SYSTEM_EXT" && $BB mount --make-private "$GUEST_SYSTEM_EXT"; then
                     for e in "$FORIG"/* "$FORIG"/.[!.]*; do
                         [ -e "$e" ] && [ ! -L "$e" ] || continue
-                        if $BB mount --bind "$e" "$GUEST_SYSTEM_EXT/${e##*/}"; then fn=$((fn + 1)); else fok=0; break; fi
+                        if $BB mount --rbind "$e" "$GUEST_SYSTEM_EXT/${e##*/}"; then fn=$((fn + 1)); else fok=0; break; fi
                     done
                 else
                     fok=0
@@ -1965,9 +2121,56 @@ if { [ -d /system_ext/apex ] && [ -d "$GUEST_SYSTEM_EXT" ]; } || [ $INJ = 1 ] ||
                     [ $utok = 1 ] && echo "OneOS app: user-type entry bound into system_ext/etc/sysconfig (no overlayfs)" ||
                         echo "!!! OneOS app: could not bind its user-type entry; One UI's package manager may leave it out"
                 fi
+                # VINTF vendor-ndk fragment written into $OV/up earlier (vndk_fragment clears VNDK_NEED).
+                VFX="$OV/up/etc/vintf/manifest/oneos-vendor-ndk.xml"
+                if [ -f "$VFX" ] && [ -d "$GUEST_SYSTEM_EXT/etc/vintf/manifest" ] &&
+                   [ ! -L "$GUEST_SYSTEM_EXT/etc/vintf/manifest" ] &&
+                   [ ! -e "$GUEST_SYSTEM_EXT/etc/vintf/manifest/oneos-vendor-ndk.xml" ]; then
+                    if farm_dir "$GUEST_SYSTEM_EXT/etc/vintf/manifest" "$OV/vintf_farm" oneos-vendor-ndk.xml; then
+                        if $BB mount --bind "$VFX" "$GUEST_SYSTEM_EXT/etc/vintf/manifest/oneos-vendor-ndk.xml"; then
+                            $BB mount -o remount,bind,ro "$GUEST_SYSTEM_EXT/etc/vintf/manifest/oneos-vendor-ndk.xml" 2>/dev/null || true
+                            echo "VINTF: vendor-ndk fragment bound into system_ext/etc/vintf/manifest (no overlayfs)"
+                        else
+                            unfarm_dir "$GUEST_SYSTEM_EXT/etc/vintf/manifest" "$OV/vintf_farm"
+                        fi
+                    fi
+                fi
+                # HIDL hwservicemanager marker for HIDL-only HALs on kernel 5.10 without overlayfs.
+                if [ $HWSM = 1 ] && [ -f "$OV/up/bin/hwservicemanager" ] && [ -d "$GUEST_SYSTEM_EXT/bin" ] &&
+                   [ ! -L "$GUEST_SYSTEM_EXT/bin" ] && [ ! -e "$GUEST_SYSTEM_EXT/bin/hwservicemanager" ]; then
+                    if farm_dir "$GUEST_SYSTEM_EXT/bin" "$OV/bin_farm" hwservicemanager; then
+                        if $BB mount --bind "$OV/up/bin/hwservicemanager" "$GUEST_SYSTEM_EXT/bin/hwservicemanager"; then
+                            $BB mount -o remount,bind,ro "$GUEST_SYSTEM_EXT/bin/hwservicemanager" 2>/dev/null || true
+                        else
+                            unfarm_dir "$GUEST_SYSTEM_EXT/bin" "$OV/bin_farm"
+                        fi
+                    fi
+                fi
+                # Signal poll (oneos-telephony.jar): bind read-only into a farmed system_ext/framework
+                # so InjectedComponents sees statvfs ST_RDONLY without requiring overlayfs.
+                if [ $INJ_NO_OV = 1 ] && [ -f "$STAGE/oneos-telephony.jar" ] && [ -d "$GUEST_SYSTEM_EXT/framework" ] &&
+                   [ ! -L "$GUEST_SYSTEM_EXT/framework" ] && [ ! -e "$GUEST_SYSTEM_EXT/framework/oneos-telephony.jar" ]; then
+                    mkdir -p "$OV/inj" && cp "$STAGE/oneos-telephony.jar" "$OV/inj/oneos-telephony.jar" &&
+                        chmod 755 "$OV/inj" && chmod 644 "$OV/inj/oneos-telephony.jar" &&
+                        { $BB chcon u:object_r:system_file:s0 "$OV/inj/oneos-telephony.jar" 2>/dev/null || true; }
+                    if [ -f "$OV/inj/oneos-telephony.jar" ] &&
+                       farm_dir "$GUEST_SYSTEM_EXT/framework" "$OV/fw_farm" oneos-telephony.jar; then
+                        if $BB mount --bind "$OV/inj/oneos-telephony.jar" "$GUEST_SYSTEM_EXT/framework/oneos-telephony.jar" &&
+                           $BB mount -o remount,bind,ro "$GUEST_SYSTEM_EXT/framework/oneos-telephony.jar" &&
+                           awk -v m="$GUEST_SYSTEM_EXT/framework/oneos-telephony.jar" '$2 == m && ("," $4 ",") ~ /,ro,/ { f = 1 } END { exit !f }' /proc/mounts; then
+                            INJ=1
+                            echo "Signal poll: framework/oneos-telephony.jar bound read-only via farm_dir (no overlayfs)"
+                        else
+                            unfarm_dir "$GUEST_SYSTEM_EXT/framework" "$OV/fw_farm"
+                            rm -f "$OV/inj/oneos-telephony.jar"
+                        fi
+                    else
+                        rm -f "$OV/inj/oneos-telephony.jar"
+                    fi
+                fi
                 # Nothing OS 5 on One UI 8 (pull request #416, ItsJustJoshDev, tested on the S22 S901E): Samsung IMS's
                 # mount points the same way, each in a bound copy of its folder (only names the image lacks), then
-                # sec_ims_bind. Every other system keeps IMS off on these kernels, as before.
+                # sec_ims_bind.
                 if [ $NT_A16 = 1 ] && [ $SEC_IMS = 1 ] && [ $SECIMS_BOUND = 0 ]; then
                     secims_farm_ok=1
                     if [ ! -e "$GUEST_SYSTEM_EXT/priv-app/OneOSSecIms" ]; then
@@ -1998,7 +2201,7 @@ if { [ -d /system_ext/apex ] && [ -d "$GUEST_SYSTEM_EXT" ]; } || [ $INJ = 1 ] ||
                 # 0.5.51: Samsung Camera's system_ext entries (priv-app/SamsungCamera, its jars and permission
                 # files) the same way, from a layer of their own: only the camera's mount points, nothing else of
                 # the overlay's layer, so a session without the camera stays as before.
-                if [ $SAMCAM = 1 ] && [ "${ONEOS_MERGE_UP:-0}" = 1 ]; then
+                if [ $SAMCAM = 1 ] && [ "${ONEOS_MERGE_UP:-1}" = 1 ]; then
                     SEUP="$STAGE/samcam_se_up"
                     $BB umount -l "$SEUP" 2>/dev/null; mkdir -p "$SEUP"
                     if $BB mount -t tmpfs -o size=1m,mode=755 tmpfs "$SEUP" && $BB mount --make-private "$SEUP" &&
@@ -2007,6 +2210,12 @@ if { [ -d /system_ext/apex ] && [ -d "$GUEST_SYSTEM_EXT" ]; } || [ $INJ = 1 ] ||
                         SAMCAM_BOUND=1
                         echo "Samsung Camera: system_ext without overlayfs; its mount points in bound copies of $SEM folder(s)"
                     else
+                        if [ -s "$STAGE/samcam_se_merge/farmed" ]; then
+                            awk '{ a[NR] = $0 } END { for (i = NR; i >= 1; i--) print a[i] }' "$STAGE/samcam_se_merge/farmed" | while IFS='|' read -r uf_p uf_d; do
+                                unfarm_dir "$uf_p" "$uf_d"
+                            done
+                        fi
+                        $BB umount -l "$SEUP" 2>/dev/null || true
                         SAMCAM=0; echo "Samsung Camera in the guest: off (system_ext without overlayfs: its bound copies failed)"
                     fi
                 fi
@@ -2017,9 +2226,71 @@ if { [ -d /system_ext/apex ] && [ -d "$GUEST_SYSTEM_EXT" ]; } || [ $INJ = 1 ] ||
                 echo "!!! system_ext without overlayfs: the bound copy failed, left as the image has it"
             fi
         fi
+        # Without overlayfs on system_ext (android12-5.10 kernels), supply my_product feature declarations
+        # (Circle to Search, Gemini Power Menu, Lens, Wireless/Reverse Wireless Charging) and opt-in Samsung IMS
+        # through private farmed copies of their target subfolders. When both are active, combine them into a
+        # single merge_up() pass so system_ext/etc/permissions is not farmed twice.
+        if ! mount | grep -q " $GUEST_SYSTEM_EXT type overlay"; then
+            MPX="$OV/up/etc/permissions/oneos-my-product-features.xml"
+            mp_need=0; mpok=0
+            [ -f "$MPX" ] && [ ! -f "$GUEST_SYSTEM_EXT/etc/permissions/oneos-my-product-features.xml" ] && [ -d "$GUEST_SYSTEM_EXT/etc" ] && mp_need=1
+            if [ $SEC_IMS = 1 ] && [ $SECIMS_BOUND = 0 ] && [ "${ONEOS_MERGE_UP:-1}" = 1 ]; then
+                SIUP="$STAGE/secims_se_up"
+                $BB umount -l "$SIUP" 2>/dev/null; mkdir -p "$SIUP"
+                if $BB mount -t tmpfs -o size=1m,mode=755 tmpfs "$SIUP" && $BB mount --make-private "$SIUP" &&
+                   secims_mountpoints "$SIUP" &&
+                   { [ $mp_need = 0 ] || { mkdir -p "$SIUP/etc/permissions" && cp "$MPX" "$SIUP/etc/permissions/oneos-my-product-features.xml" &&
+                     chmod 644 "$SIUP/etc/permissions/oneos-my-product-features.xml" &&
+                     { $BB chcon u:object_r:system_file:s0 "$SIUP/etc/permissions/oneos-my-product-features.xml" 2>/dev/null || true; }; }; } &&
+                   SIM=$(merge_up "$SIUP" "$GUEST_SYSTEM_EXT" "$STAGE/secims_se_merge") &&
+                   sec_ims_bind; then
+                    SECIMS_BOUND=1
+                    [ $mp_need = 1 ] && [ -s "$GUEST_SYSTEM_EXT/etc/permissions/oneos-my-product-features.xml" ] && mpok=1
+                    echo "Samsung IMS in the guest: system_ext without overlayfs; its mount points in bound copies of $SIM folder(s)"
+                    [ $mpok = 1 ] && echo "Features from my_product: bound into system_ext/etc/permissions with Samsung IMS (single merge_up pass, no overlayfs)"
+                else
+                    if [ -s "$STAGE/secims_se_merge/bound" ]; then
+                        awk '{ a[NR] = $0 } END { for (i = NR; i >= 1; i--) print a[i] }' "$STAGE/secims_se_merge/bound" | while read -r uf_b; do
+                            $BB umount -l "$uf_b" 2>/dev/null || true
+                        done
+                    fi
+                    if [ -s "$STAGE/secims_se_merge/farmed" ]; then
+                        awk '{ a[NR] = $0 } END { for (i = NR; i >= 1; i--) print a[i] }' "$STAGE/secims_se_merge/farmed" | while IFS='|' read -r uf_p uf_d; do
+                            unfarm_dir "$uf_p" "$uf_d"
+                        done
+                    fi
+                    $BB umount -l "$SIUP" 2>/dev/null || true
+                fi
+            fi
+            if [ $mp_need = 1 ] && [ $mpok = 0 ]; then
+                if [ -d "$GUEST_SYSTEM_EXT/etc/permissions" ] && [ ! -L "$GUEST_SYSTEM_EXT/etc/permissions" ]; then
+                    if farm_dir "$GUEST_SYSTEM_EXT/etc/permissions" "$STAGE/sysext_mpf_farm" oneos-my-product-features.xml; then
+                        if $BB mount --bind "$MPX" "$GUEST_SYSTEM_EXT/etc/permissions/oneos-my-product-features.xml"; then
+                            $BB mount --make-rslave "$GUEST_SYSTEM_EXT/etc/permissions/oneos-my-product-features.xml" 2>/dev/null || true
+                            $BB mount -o remount,bind,ro "$GUEST_SYSTEM_EXT/etc/permissions/oneos-my-product-features.xml" 2>/dev/null || true
+                            mpok=1
+                        else
+                            unfarm_dir "$GUEST_SYSTEM_EXT/etc/permissions" "$STAGE/sysext_mpf_farm"
+                        fi
+                    fi
+                elif [ ! -e "$GUEST_SYSTEM_EXT/etc/permissions" ]; then
+                    if farm_dir "$GUEST_SYSTEM_EXT/etc" "$STAGE/sysext_mpf_etc_farm" permissions/oneos-my-product-features.xml; then
+                        if $BB mount --bind "$MPX" "$GUEST_SYSTEM_EXT/etc/permissions/oneos-my-product-features.xml"; then
+                            $BB mount --make-rslave "$GUEST_SYSTEM_EXT/etc/permissions/oneos-my-product-features.xml" 2>/dev/null || true
+                            $BB mount -o remount,bind,ro "$GUEST_SYSTEM_EXT/etc/permissions/oneos-my-product-features.xml" 2>/dev/null || true
+                            mpok=1
+                        else
+                            unfarm_dir "$GUEST_SYSTEM_EXT/etc" "$STAGE/sysext_mpf_etc_farm"
+                        fi
+                    fi
+                fi
+                [ $mpok = 1 ] && echo "Features from my_product: bound into system_ext/etc/permissions (no overlayfs)" ||
+                    echo "!!! Features from my_product: could not bind oneos-my-product-features.xml (no overlayfs)"
+            fi
+        fi
         # The Samsung IMS set binds onto either overlay (the read-only one through the
-        # mount points made in its layer); an earlier prepare's overlay has none.
-        [ $SEC_IMS = 1 ] && [ $SECIMS_BOUND = 0 ] && { SEC_IMS=0; rm -f "$STAGE/data/oneos_sec_ims"; echo "Samsung IMS in the guest: off (no writable overlay to bind onto)"; }
+        # mount points made in its layer) or the non-overlayfs farmed folders above.
+        [ $SEC_IMS = 1 ] && [ $SECIMS_BOUND = 0 ] && { SEC_IMS=0; rm -f "$STAGE/data/oneos_sec_ims"; echo "Samsung IMS in the guest: off (no overlay or bound copy to bind onto)"; }
         # Samsung Camera's mount points are in the overlay's own layer, so the
         # read-only form takes it as well.
         if [ $SAMCAM = 1 ] && [ "${SAMCAM_BOUND:-0}" != 1 ]; then
@@ -4609,6 +4880,62 @@ fi
 # transaction codes (patches/pixel_camera_abi.py). Listed in guards.txt and
 # checked above, so a stage that has the jar binds the one the set was built
 # with or does not start.
+# Android 17 guests (ColorOS 17 x9u-in-1105-a16, One UI 9.5 Beta 1 oneui95-a16 r7..r9) on One UI 8.0
+# (SDK 36, < 80500): patch known un-rebuilt framework_patched_oneui8.jar builds at session start so
+# CaptureResultExtras.readFromParcel does not read A17's multiResConcurrentReadersStartInfo array
+# from One UI 8.0's cameraserver parcel (already rebuilt upstream in One UI 9.5 Beta 2 r10+ and
+# Evolution X r1+, whose hashes return 2 no-op). Placed under $STAGE/session/ so StageStatus.LEFTOVER
+# ignores it and return_to_oneui.sh cleans it up. ONEOS_A16_CAMERA_FW_SESSION=0 disables.
+oneui8_patch_framework_jar() {
+    _src=$1; _dst=$2
+    [ -f "$_src" ] && [ ! -L "$_src" ] || return 2
+    _sha=$(sha256sum "$_src" 2>/dev/null | cut -c1-64)
+    case "$_sha" in
+        8048477f623e812581e6080feb68d53f3b093d2abf57bf0b853ebbab89272704)
+            _want=4d165e2e53726ad3a3463196d782a725bc9eab006c08e5bab88a3eda825d330c
+            set -- \
+                '9062721:\232\255\262\134' \
+                '9062785:\006\377\344\034\370\037\176\135\071\031\176\276\110\212\276\272\135\360\267\247\375\127\203\155' \
+                '14304625:\011' \
+                '14304629:\003' \
+                '14715373:\022' \
+                '14715375:\043\003\212\036\000\000\000' \
+                '14715383:\000\000\000\000\000\000' \
+                '58981173:\232\255\262\134' ;;
+        da7da5165927a53111aaf60f069e608ef9fce3e3251065a9e05eeba6594d2d62)
+            _want=54d6d42a06c193a243ac6c22c74bbf37cdab4cc1daf667b542db04927082479f
+            set -- \
+                '10105266:\104\231\061\206' \
+                '10105330:\136\130\056\100\055\377\045\262\275\201\250\206\103\333\111\376\171\202\237\224\255\017\351\011' \
+                '15716106:\022\000\043\001\143\037\000\000\000' \
+                '15716116:\000\000\000\000\000\000' \
+                '52508459:\104\231\061\206' ;;
+        *) return 2 ;;
+    esac
+    rm -f "$_dst" && cp "$_src" "$_dst" || return 1
+    for _ent in "$@"; do
+        $BB printf "${_ent#*:}" | $BB dd of="$_dst" bs=1 seek="${_ent%%:*}" conv=notrunc 2>/dev/null || { rm -f "$_dst"; return 1; }
+    done
+    [ "$(sha256sum "$_dst" 2>/dev/null | cut -c1-64)" = "$_want" ] || { rm -f "$_dst"; return 1; }
+    chmod 644 "$_dst" && chown 0:0 "$_dst" 2>/dev/null || true
+    $BB touch -t 202611280000 "$_dst" 2>/dev/null || true
+    $BB chcon u:object_r:system_file:s0 "$_dst" 2>/dev/null || true
+    return 0
+}
+rm -f "$STAGE/session/framework.oneui8.session.jar"
+if [ "$A17_ON_A16" = 1 ] && [ "$A16_CAMERA" = 1 ] && [ "${A16_OUI:-0}" -lt 80500 ] &&
+   [ "$CAM_FW" = framework_patched_oneui8.jar ] && [ "${ONEOS_A16_CAMERA_FW_SESSION:-1}" = 1 ] &&
+   [ ! -L "$STAGE/session" ]; then
+    mkdir -p "$STAGE/session"
+    oneui8_patch_framework_jar "$STAGE/$CAM_FW" "$STAGE/session/framework.oneui8.session.jar"
+    _fwrc=$?
+    if [ "$_fwrc" = 0 ]; then
+        CAM_FW="session/framework.oneui8.session.jar"
+        echo "Camera: framework_patched_oneui8.jar patched for One UI 8.0 callbacks (CaptureResultExtras A16 parcel + listener)"
+    elif [ "$_fwrc" = 1 ]; then
+        echo "!!! Camera: could not build One UI 8.0 framework session patch; keeping $CAM_FW"
+    fi
+fi
 if [ -f "$STAGE/$CAM_FW" ]; then
     $BB umount -l "$ROOTFS/system/framework/framework.jar" 2>/dev/null || true
     $BB mount --bind "$STAGE/$CAM_FW" "$ROOTFS/system/framework/framework.jar"
@@ -4634,6 +4961,109 @@ fi
 # (patches/pixel_camera_native.py); guards.txt lists them, checked above.
 # libsensorservice_patched.so (vivo OriginOS): One UI's light and hinge events as
 # scalars (make-overlays.sh; system_server aborted on the first one).
+# Android 17 guests on One UI 8.0 (SDK 36, < 80500): when the set has not yet shipped a prebuilt
+# libcamera_client_patched_oneui8.so, patch known libcamera_client_patched.so binaries (sha256 pinned
+# before and after, verified by pixel_camera_native.py against host_camera_oneui8.txt with
+# ONEOS_CAMERA_COMPAT_AS_INT=1: BpCameraService int32 rotationOverride + A17 methods -> 200,
+# BpCameraDeviceUser codes >= 10 shifted to One UI 8.0, BTI-safe BnCameraServiceListener ignore for
+# code 9 where needed, and CaptureResultExtras::readFromParcel skipping A17's
+# multiResConcurrentReadersStartInfo). Covers One UI 9.5 Beta 2 (fa8e9a30) & Beta 1 (23d98173),
+# ColorOS 17 (fae755c0), Nothing OS 5 (357fa17f), and Evolution X (0afd2668). Placed under
+# $STAGE/session/ so StageStatus.LEFTOVER ignores it and return_to_oneui.sh cleans it up.
+# ONEOS_A16_CAMERA_NATIVE=0 keeps the One UI 9.0 binary.
+oneui8_patch_camera_client() {
+    _src=$1; _dst=$2
+    [ -f "$_src" ] && [ ! -L "$_src" ] || return 2
+    _sha=$(sha256sum "$_src" 2>/dev/null | cut -c1-64)
+    case "$_sha" in
+        fa8e9a30492053683100eb30103c8dc872234b759e113c549ac11abd01fc2476)
+            # One UI 9.5 Beta 2 (oneui95-a16 r10/r11)
+            _want=7ac13617a41b0434b8563dc02f529d5bce97ed56b664539fdc55d9be60c1b4d2
+            set -- \
+                '312784:\001\000\200\122\175' '313768:\001\000\200\122\207\231' '314768:\001\000\200\122\215\230' '321260:\001\000\200\122\066' \
+                '335392:\001\000\200\122\151' '336428:\001\031' '338112:\141' '340068:\241' \
+                '340852:\301' '341716:\341\003' '342564:\001' '343488:\041' \
+                '344420:\101' '345264:\141' '346120:\201' '346920:\241' \
+                '475920:\001\031' '476800:\101' '477744:\141' '478620:\201' \
+                '479464:\241' '480340:\301' '481196:\341\001' '482044:\001' \
+                '482888:\041' '483756:\101' '484616:\141' '485500:\201' \
+                '486388:\241' '487276:\301' '488124:\341\002' '488992:\001' \
+                '489836:\041' '490732:\101' '491588:\141' '492716:\001\031' \
+                '629324:\037\040\003\325' ;;
+        23d98173e40ce788bc66d4a9678d06869fe5010ade40f001128b30c17ea57e7a)
+            # One UI 9.5 Beta 1 (oneui95-a16 r7..r9)
+            _want=7ac13617a41b0434b8563dc02f529d5bce97ed56b664539fdc55d9be60c1b4d2
+            set -- \
+                '312784:\001\000\200\122' '312788:\175\232\001\224' '313768:\001\000\200\122' '313772:\207\231\001\224' \
+                '314768:\001\000\200\122' '314772:\215\230\001\224' '321260:\001\000\200\122' '321264:\066\222\001\224' \
+                '335392:\001\000\200\122' '335396:\151\204\001\224' '336428:\001\031\200\122' '338112:\141\003\200\122' \
+                '340068:\241\003\200\122' '340852:\301\003\200\122' '341716:\341\003\200\122' '342564:\001\004\200\122' \
+                '343488:\041\004\200\122' '344420:\101\004\200\122' '345264:\141\004\200\122' '346120:\201\004\200\122' \
+                '346920:\241\004\200\122' '398880:\353\377\377\027' '475920:\001\031\200\122' '476800:\101\001\200\122' \
+                '477744:\141\001\200\122' '478620:\201\001\200\122' '479464:\241\001\200\122' '480340:\301\001\200\122' \
+                '481196:\341\001\200\122' '482044:\001\002\200\122' '482888:\041\002\200\122' '483756:\101\002\200\122' \
+                '484616:\141\002\200\122' '485500:\201\002\200\122' '486388:\241\002\200\122' '487276:\301\002\200\122' \
+                '488124:\341\002\200\122' '488992:\001\003\200\122' '489836:\041\003\200\122' '490732:\101\003\200\122' \
+                '491588:\141\003\200\122' '492716:\001\031\200\122' '629324:\037\040\003\325' ;;
+        fae755c0225bb9cdd3553fc26a11092fd035984c8432adbf22c3c8d70275fa30)
+            # ColorOS 17 (x9u-in-1105-a16 r1..r8)
+            _want=154b51d9a0cb6e853d9e8d0de528b312e9f06cad1306b4459b6f15c29e6028c0
+            set -- \
+                '245500:\001\000\200\122' '245504:\356\072\001\224' '246488:\001\000\200\122' '246492:\367\071\001\224' \
+                '247492:\001\000\200\122' '247496:\374\070\001\224' '253056:\001\000\200\122' '253060:\215\063\001\224' \
+                '267960:\001\000\200\122' '267964:\377\044\001\224' '268996:\001\031\200\122' '346516:\001\031\200\122' \
+                '347400:\101\001\200\122' '348348:\141\001\200\122' '349212:\241\001\200\122' '350092:\301\001\200\122' \
+                '350952:\341\001\200\122' '351804:\001\002\200\122' '352652:\041\002\200\122' '353524:\101\002\200\122' \
+                '354388:\141\002\200\122' '355276:\201\002\200\122' '356168:\241\002\200\122' '357060:\301\002\200\122' \
+                '357912:\341\002\200\122' '358784:\001\003\200\122' '359632:\041\003\200\122' '360532:\101\003\200\122' \
+                '361392:\141\003\200\122' '362524:\001\031\200\122' '467404:\037\040\003\325' ;;
+        357fa17f86b9cb7f0f4e517b940b5476693db1c4e411a0dc95bb701666ad724c)
+            # Nothing OS 5 (nothing-a-a16 r1)
+            _want=c747401c1a5f75c1094780d58afb493f51bb02badde24d2409c8ae21617c74e6
+            set -- \
+                '262616:\001\000\200\122\077' '263592:\001\000\200\122\113' '264584:\001\000\200\122\123' '270076:\001\000\200\122\366\105' \
+                '283232:\001\000\200\122\035' '284256:\001\031' '360000:\001\031' '360884:\101' \
+                '361832:\141' '362696:\241' '363576:\301' '364436:\341\001' \
+                '365288:\001' '366136:\041' '367008:\101' '367872:\141' \
+                '368760:\201' '369652:\241' '370544:\301' '371396:\341\002' \
+                '372268:\001' '373116:\041' '374016:\101' '374876:\141' \
+                '376008:\001\031' '497656:\037\040\003\325' ;;
+        0afd26681079324c3ef901c4c04066b5b3aae68de9c42fc5efc3871ad540cd1f)
+            # Evolution X (evox-a16 r1..r5)
+            _want=16ca5d948eb58d7b40bc933be3192dc4c8cfe666fe101c981fe8cb015fcc31ac
+            set -- \
+                '241280:\001\000\200\122\145' '242256:\001\000\200\122\161' '243248:\001\000\200\122\171' '248740:\001\000\200\122\034' \
+                '261896:\001\000\200\122\103' '262920:\001\031' '337560:\001\031' '338444:\101' \
+                '339392:\141' '340256:\241' '341136:\301' '341996:\341\001' \
+                '342848:\001' '343696:\041' '344568:\101' '345432:\141' \
+                '346320:\201' '347212:\241' '348104:\301' '348956:\341\002' \
+                '349828:\001' '350676:\041' '351576:\101' '352436:\141' \
+                '353568:\001\031' '458288:\037\040\003\325' ;;
+        *) return 2 ;;
+    esac
+    rm -f "$_dst" && cp "$_src" "$_dst" || return 1
+    for _ent in "$@"; do
+        $BB printf "${_ent#*:}" | $BB dd of="$_dst" bs=1 seek="${_ent%%:*}" conv=notrunc 2>/dev/null || { rm -f "$_dst"; return 1; }
+    done
+    [ "$(sha256sum "$_dst" 2>/dev/null | cut -c1-64)" = "$_want" ] || { rm -f "$_dst"; return 1; }
+    chmod 644 "$_dst" && chown 0:0 "$_dst" 2>/dev/null || true
+    $BB chcon u:object_r:system_lib_file:s0 "$_dst" 2>/dev/null || true
+    return 0
+}
+rm -f "$STAGE/session/libcamera_client.oneui8.session.so"
+if [ "$A17_ON_A16" = 1 ] && [ "$A16_CAMERA" = 1 ] && [ "${A16_OUI:-0}" -lt 80500 ] &&
+   [ "$CAM_CL" = libcamera_client_patched.so ] && [ "${ONEOS_A16_CAMERA_NATIVE:-1}" = 1 ] &&
+   [ ! -L "$STAGE/session" ]; then
+    mkdir -p "$STAGE/session"
+    oneui8_patch_camera_client "$STAGE/$CAM_CL" "$STAGE/session/libcamera_client.oneui8.session.so"
+    _clrc=$?
+    if [ "$_clrc" = 0 ]; then
+        CAM_CL="session/libcamera_client.oneui8.session.so"
+        echo "Camera: native libcamera_client patched for One UI 8.0 ABI (Camera1/NDK codes + int rotationOverride + BTI-safe listener + A16 CaptureResultExtras)"
+    elif [ "$_clrc" = 1 ]; then
+        echo "!!! Camera: could not build One UI 8.0 native libcamera_client session patch; keeping $CAM_CL"
+    fi
+fi
 for pair in $CAM_CL:libcamera_client.so ${CAM_CI:+$CAM_CI:libcameracompatbilityinfo.so} \
             libsensorservice_patched.so:libsensorservice.so; do
     # Experimental One UI 9.5 on One UI 8: these carry One UI 9.0's camera codes, never sent to One UI 8's cameraserver
