@@ -128,7 +128,8 @@ class SetupProgressFragment : Fragment() {
     private var stopping = false
     private var routed = false
     private var lastChecklistState: Any? = null
-    private var stepRows: List<dev.oneuiproject.oneui.widget.CardItemView> = emptyList()
+    /** The steps as a timeline (0.5.58): finished ones fold into a deck, the running one is a card. */
+    private var timeline: SetupTimeline? = null
     /** The set-aside copy the old copies were listed for (once per screen). */
     private var listedFor: String? = null
 
@@ -152,12 +153,7 @@ class SetupProgressFragment : Fragment() {
         shownStats = null; shownPercent = -1; shownStep = null
         val steps = view.findViewById<LinearLayout>(R.id.setup_steps)
         Cards.round(steps)
-        stepRows = checklist.map { (title, _) ->
-            (Cards.row(steps, R.drawable.ic_oneos_step_pending, title) as dev.oneuiproject.oneui.widget.CardItemView).apply {
-                isClickable = false
-                isFocusable = false
-            }
-        }
+        timeline = SetupTimeline(steps)
         if (previewImage != null) (activity as? SetupProgressActivity)?.setExpandedSubtitle(getString(R.string.setup_preview_badge))
     }
 
@@ -188,6 +184,7 @@ class SetupProgressFragment : Fragment() {
     override fun onDestroyView() {
         percentAnimator?.cancel(); percentAnimator = null
         barAnimator?.cancel(); barAnimator = null
+        timeline = null
         super.onDestroyView()
     }
 
@@ -265,7 +262,7 @@ class SetupProgressFragment : Fragment() {
             if (measured) s.stepFraction?.let { (it * 100).toInt() } else null, s.plain?.line, s.message, rowTookMs.toMap())
         if (checklistState != lastChecklistState) {
             lastChecklistState = checklistState
-            stepRows.zip(checklist).forEach { (row, item) ->
+            val items = checklist.mapIndexed { index, item ->
                 val (defaultLabel, stages) = item
                 val label = when {
                     reuseImage && PrepareJob.Step.IMAGE in stages -> getString(R.string.setup_verify_existing_image)
@@ -277,35 +274,41 @@ class SetupProgressFragment : Fragment() {
                 val completed = rowCompleted(s, stages, reuseImage)
                 val current = s.step in stages
                 val failed = current && phase in setOf(PrepareJob.Phase.FAILED, PrepareJob.Phase.STOPPED)
-                row.title = label
-                // The running step's numbers are in the card above; the list shows state only (0.5.57).
-                row.alpha = if (!completed && !(current && s.busy) && !failed) 0.55f else 1f
-                // "Download the system" shows only when this run downloads the image in the app (0.5.57).
-                row.visibility = if (PrepareJob.Step.FETCH in stages && !s.fetching) View.GONE else View.VISIBLE
-                val index = checklist.indexOf(item)
-                row.summary = when {
+                val state = when {
+                    completed -> SetupTimeline.State.DONE
+                    failed -> SetupTimeline.State.FAILED
+                    current && s.busy -> SetupTimeline.State.CURRENT
+                    else -> SetupTimeline.State.PENDING
+                }
+                val fraction = if (state == SetupTimeline.State.CURRENT && measured) s.stepFraction else null
+                val took = rowTookMs[index]
+                val detail = when (state) {
                     // 0.5.56: the reason itself under the plain line (it was only in a card below the steps).
-                    failed -> listOfNotNull(s.plain?.line, s.message?.takeIf { it.isNotBlank() }).distinct().joinToString("\n")
-                    // 0.5.58: how long each finished step took, and which one runs now.
-                    completed -> rowTookMs[index]?.let { getString(R.string.setup_row_took, OverallProgress.elapsedText(it / 1000)) }
-                    current && s.busy -> getString(R.string.setup_row_running)
+                    SetupTimeline.State.FAILED -> listOfNotNull(s.plain?.line, s.message?.takeIf { it.isNotBlank() }).distinct().joinToString("\n")
+                    SetupTimeline.State.CURRENT -> listOfNotNull(getString(R.string.setup_row_running),
+                        fraction?.let { getString(R.string.setup_percent, (it * 100).toInt()) }).joinToString(" · ")
                     else -> null
                 }
-                val drawable = when {
-                    completed -> R.drawable.ic_setup_complete
-                    failed -> R.drawable.oneos_badge_warn
-                    current && s.busy -> R.drawable.ic_oneos_step_current
-                    else -> R.drawable.ic_oneos_step_pending
-                }
-                row.icon = if (current && s.busy && !completed && !failed) StepRingDrawable(ctx, if (measured) s.stepFraction else null)
-                    else androidx.appcompat.content.res.AppCompatResources.getDrawable(ctx, drawable)
-                row.contentDescription = "$label, " + getString(when {
-                    completed -> R.string.setup_state_done
-                    failed -> R.string.setup_state_failed
-                    current && s.busy -> R.string.setup_state_current
-                    else -> R.string.setup_state_pending
-                }) + row.summary?.let { ", $it" }.orEmpty()
+                val tookText = took?.let { OverallProgress.elapsedText(it / 1000) }
+                SetupTimeline.Item(
+                    title = label,
+                    state = state,
+                    // "Download the system" shows only when this run downloads the image in the app (0.5.57).
+                    visible = !(PrepareJob.Step.FETCH in stages && !s.fetching),
+                    detail = detail,
+                    fraction = fraction,
+                    took = tookText,
+                    tookMs = took,
+                    description = "$label, " + getString(when (state) {
+                        SetupTimeline.State.DONE -> R.string.setup_state_done
+                        SetupTimeline.State.FAILED -> R.string.setup_state_failed
+                        SetupTimeline.State.CURRENT -> R.string.setup_state_current
+                        SetupTimeline.State.PENDING -> R.string.setup_state_pending
+                    }) + listOfNotNull(detail?.takeIf { state != SetupTimeline.State.CURRENT },
+                        tookText?.let { getString(R.string.setup_row_took, it) }).joinToString("") { ", $it" },
+                )
             }
+            timeline?.update(items)
         }
         // Failure diagnostics stay available without duplicating every step in a second card.
         val slot = root.findViewById<LinearLayout>(R.id.setup_details_slot)
@@ -576,13 +579,17 @@ class SetupProgressFragment : Fragment() {
     private fun keepRunningRowInView(s: PrepareJob.State) {
         val root = view ?: return
         val scroll = root.findViewById<androidx.core.widget.NestedScrollView>(R.id.setup_scroll)
-        val steps = root.findViewById<LinearLayout>(R.id.setup_steps)
         val list = checklist
         val i = list.indexOfFirst { s.step in it.second }.takeIf { it >= 0 } ?: return
-        val row = stepRows.getOrNull(i) ?: return
         scroll.post {
-            val top = steps.top + row.top
-            val bottom = steps.top + row.bottom
+            val row = timeline?.rowView(i) ?: return@post
+            val content = scroll.getChildAt(0) as? ViewGroup ?: return@post
+            if (!row.isLaidOut || row.visibility != View.VISIBLE) return@post
+            val rect = android.graphics.Rect()
+            row.getDrawingRect(rect)
+            content.offsetDescendantRectToMyCoords(row, rect)
+            val top = rect.top
+            val bottom = rect.bottom
             if (bottom > scroll.scrollY + scroll.height || top < scroll.scrollY) scroll.smoothScrollTo(0, (bottom - scroll.height + 48 * resources.displayMetrics.density).toInt().coerceAtLeast(0))
         }
     }
