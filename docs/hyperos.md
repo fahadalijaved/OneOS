@@ -667,6 +667,15 @@ Same phone and image as the section above; each item was staged by hand and run 
   focus). `switcher/apps/mic_tile` is its switch: a control centre tile (one tap steps through the modes of the
   running call) and a long-press panel with one row per kind of call and the helper's report
   (`debug.oneos.mic.state`). Not heard yet: the difference on the other side, cellular calls, the third mode.
+- **Echo on internet calls.** In an Instagram call on the speaker the far end heard himself (2026-11-29): the mic
+  ran on `VOIP_TX` with echo cancel and noise suppression, but HyperOS played the far end on its FAST output, and
+  Samsung's HAL takes the echo reference from the VoIP output only (One UI puts the same track on `VOIP_RX`).
+  Xiaomi's `AudioPolicyManager::getOutputForDevices` sets `AUDIO_OUTPUT_FLAG_VOIP_RX` for a voice-call stream only
+  for two Tencent apps. `guest_prepare.sh` binds a copy of HyperOS OS4.0.5.0's `libaudiopolicymanagerdefault.so`
+  with that one branch made unconditional (hash-pinned before and after; `ONEOS_GUEST_VOIP_RX=0`: off), and writes
+  Xiaomi's rule file for the common VoIP apps into the guest's `/data/system/audio`
+  (`ONEOS_GUEST_VOIP_RULES=0`: off). Both loaded in the guest that day and audio started; no call was made with
+  them before the stage was set up again, so the far end has not confirmed it.
 - **AOD brightness.** HyperOS's AOD (`com.miui.aod`, `MiuiDozeScreenBrightnessController`) sets the doze
   brightness from two Xiaomi sensors (types 33171029 and 33171027). A Galaxy has neither: every doze state ran
   at the brightness the screen had when it went off (`reason=manual, lux=-1`). `switcher/overlays/hyperos_doze`

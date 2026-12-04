@@ -8892,6 +8892,80 @@ if [ "${ONEOS_GUEST_MIUI_FIND_DEVICE:-0}" != 1 ]; then
             echo "Hid guest ${d#"$ROOTFS"/} (Xiaomi Find Device held wakelocks for hours; ONEOS_GUEST_MIUI_FIND_DEVICE=1 keeps it)"
     done
 fi
+# HyperOS: VoIP calls on the VoIP output pair, so the echo canceller has its reference (S26 Ultra 2026-11-29: an
+# Instagram call's far end played on the FAST output, the mic ran on VOIP_TX with aec/ns, and the far end heard
+# himself on the speaker; One UI puts the same track on VOIP_RX). Xiaomi's audio policy moves a VoIP app's playback
+# to VOIP_RX only for the apps in its rule file (libaudiopolicymanagerimpl.so, AudioPolicyFeatureManager:
+# /vendor/etc/AudioFeatureConfig.xml, else /data/system/audio/AudioFeatureConfig.xml); a Galaxy's vendor has none,
+# so no app ever moved. The guest's /data gets one with the common VoIP apps (format read from the parser:
+# AudioPolicyFeature / GlobalConfig EnableRuleEngine / SwitchVoipClient Rule id enabled, Info RuleName PackageName,
+# MatchConditions NameCompare UidCompare OutputSampleRate OutputChannelMask, 0 = any). A file without OneOS's
+# marker (written by hand) is left alone. ONEOS_GUEST_VOIP_RULES=0: none.
+AFC_DIR="$STAGE/data/system/audio"
+AFC="$AFC_DIR/AudioFeatureConfig.xml"
+if [ "${ONEOS_GUEST_VOIP_RULES:-1}" = 1 ] && [ ! -e /vendor/etc/AudioFeatureConfig.xml ] &&
+   { [ -f "$ROOTFS/system_ext/lib64/libaudiopolicymanagerimpl.so" ] || [ -f "$ROOTFS/system/system_ext/lib64/libaudiopolicymanagerimpl.so" ]; } &&
+   [ ! -L "$STAGE/data/system" ] && [ ! -L "$AFC_DIR" ] && [ ! -L "$AFC" ] &&
+   { [ ! -e "$AFC" ] || grep -q 'OneOS: guest_prepare.sh' "$AFC" 2>/dev/null; }; then
+    mkdir -p "$AFC_DIR"
+    {
+        echo '<?xml version="1.0" encoding="utf-8"?>'
+        echo '<!-- OneOS: guest_prepare.sh (VoIP apps on the VoIP output pair; ONEOS_GUEST_VOIP_RULES=0 leaves it out) -->'
+        echo '<AudioPolicyFeature>'
+        echo '    <GlobalConfig><EnableRuleEngine>true</EnableRuleEngine></GlobalConfig>'
+        echo '    <SwitchVoipClient>'
+        id=0
+        for pkg in com.instagram.android com.instagram.android.piko com.instagram.lite com.instagram.barcelona \
+                   com.facebook.orca com.facebook.katana com.facebook.mlite com.facebook.lite \
+                   com.whatsapp com.whatsapp.w4b org.telegram.messenger org.telegram.messenger.web org.telegram.plus \
+                   org.thunderdog.challegram com.discord com.google.android.apps.tachyon com.google.android.apps.meetings \
+                   com.google.android.apps.dynamite com.google.android.gm com.microsoft.teams com.microsoft.skydrive \
+                   com.skype.raider us.zoom.videomeetings com.snapchat.android org.thoughtcrime.securesms \
+                   com.viber.voip jp.naver.line.android com.tencent.mm com.tencent.mobileqq com.tencent.wemeet.app \
+                   com.Slack com.imo.android.imoim com.zhiliaoapp.musically com.ss.android.ugc.trill \
+                   com.kakao.talk com.bereal.ft com.truecaller com.google.android.apps.messaging; do
+            id=$((id + 1))
+            printf '        <Rule id="%d" enabled="true"><Info><RuleName>oneos_%s</RuleName><PackageName>%s</PackageName></Info>' "$id" "$pkg" "$pkg"
+            printf '<MatchConditions><OutputName>voip_rx</OutputName><NameCompare>true</NameCompare><UidCompare>true</UidCompare>'
+            printf '<OutputSampleRate>0</OutputSampleRate><OutputChannelMask>0</OutputChannelMask></MatchConditions></Rule>\n'
+        done
+        echo '    </SwitchVoipClient>'
+        echo '</AudioPolicyFeature>'
+    } > "$AFC.tmp" && mv -f "$AFC.tmp" "$AFC"
+    chown 1000:1000 "$AFC_DIR" "$AFC" 2>/dev/null
+    chmod 755 "$AFC_DIR"; chmod 644 "$AFC"
+    $BB chcon u:object_r:system_data_file:s0 "$AFC_DIR" "$AFC" 2>/dev/null || true
+    echo "VoIP calls: $(grep -c '<Rule ' "$AFC") VoIP apps on the VoIP output pair ($AFC, Xiaomi's rule file)"
+fi
+# HyperOS: every VoIP app's playback on the VoIP output, as stock Android and One UI do. Xiaomi's
+# AudioPolicyManager::getOutputForDevices sets AUDIO_OUTPUT_FLAG_VOIP_RX for a voice-call stream only for
+# com.tencent.wemeet.app and com.tencent.wework and leaves every other app's FAST request alone (Xiaomi's HAL takes
+# its echo reference from any output). Samsung's HAL takes it from the VoIP output only, so an Instagram call on the
+# speaker sent the far end his own voice back (S26 Ultra 2026-11-29; One UI put the same track on VOIP_RX). At
+# 0x7f320 the "package is wemeet" branch (cbz w0) becomes unconditional (b), so every voice-call stream outside a
+# phone call gets VOIP_RX. HyperOS 4 Global OS4.0.5.0's libaudiopolicymanagerdefault.so only, hash-pinned before and
+# after; the guest's library, never the phone's. ONEOS_GUEST_VOIP_RX=0: off.
+APD="$ROOTFS/system/lib64/libaudiopolicymanagerdefault.so"
+APD_OLD=891a5e35785001954459b568f3f9bf96907641e5ffcccaca5571a45180b8e5e2
+APD_NEW=0960f4646131567e7c8741d337b48570288c8deee21b322b444ab7109f6b6369
+if [ "${ONEOS_GUEST_VOIP_RX:-1}" = 1 ] && [ -f "$APD" ] && [ ! -L "$APD" ] && [ ! -L "$ROOTFS/system/lib64" ] &&
+   [ "$($BB sha256sum "$APD" 2>/dev/null | $BB cut -c1-64)" = "$APD_OLD" ]; then
+    # Not named .so: the launch refuses a library in the stage that the set's list does not name.
+    APP="$STAGE/hyperos_audiopolicy_voip.bin"
+    if [ "$($BB sha256sum "$APP" 2>/dev/null | $BB cut -c1-64)" != "$APD_NEW" ]; then
+        rm -f "$APP.tmp"
+        cp -f "$APD" "$APP.tmp" &&
+            $BB printf '\030\000\000\024' | $BB dd of="$APP.tmp" bs=1 seek=520992 count=4 conv=notrunc 2>/dev/null &&
+            [ "$($BB sha256sum "$APP.tmp" | $BB cut -c1-64)" = "$APD_NEW" ] && mv -f "$APP.tmp" "$APP" || rm -f "$APP.tmp"
+    fi
+    if [ "$($BB sha256sum "$APP" 2>/dev/null | $BB cut -c1-64)" = "$APD_NEW" ]; then
+        chmod 644 "$APP"
+        $BB chcon u:object_r:system_lib_file:s0 "$APP" 2>/dev/null || true
+        $BB mount --bind "$APP" "$APD" && echo "VoIP calls: every VoIP app on the VoIP output (patched copy of libaudiopolicymanagerdefault.so)"
+    else
+        echo "VoIP calls: libaudiopolicymanagerdefault.so patch failed verification; the image's kept"
+    fi
+fi
 # One UI images (0.5.22): the phone's own netd client library. netd is One UI's; One UI 9.5's
 # libnetd_client.so speaks a newer fwmarkd protocol (FwmarkClient::send(fd, CmdId, ...)) than
 # One UI 9.0's netd reads (FwmarkCommand structs), so every socket bind to a network failed with
