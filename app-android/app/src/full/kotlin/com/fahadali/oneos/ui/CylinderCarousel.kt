@@ -87,7 +87,7 @@ internal object CylinderCarousel {
             val x = (radius * sin(theta) * scale).toFloat()
             child.pivotX = w / 2f
             child.pivotY = child.height / 2f
-            child.cameraDistance = viewer.toFloat() * 1.6f
+            child.cameraDistance = viewer * 1.6f
             child.translationX = x - d * pitch
             child.scaleX = scale
             child.scaleY = scale
