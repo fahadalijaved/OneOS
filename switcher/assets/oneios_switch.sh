@@ -1319,8 +1319,10 @@ case "$MODE" in
         ;;
     --takeover-stops)
         # The tests' way in (against a fake phone): the Android takeover's stops as the switch makes them, after its
-        # preflight's choice of the list (which refuses as the preflight refuses).
+        # preflight's choice of the list (which refuses as the preflight refuses). Resolve the session mode too, so
+        # display=drm exercises the same SurfaceFlinger/composer handoff as the real switch.
         [ -n "$T" ] || { echo "$MODE: for the tests only"; exit 2; }
+        session_mode_pick
         mkdir -p "$CTL/base"
         takeover_stops_pick
         takeover_stops

@@ -3073,6 +3073,38 @@ class OneiosScriptTest {
         assertTrue(log.toString(), log.indexOf("ctl.start media.tuner") in 0 until log.indexOf("ctl.restart netd"))
     }
 
+    /** DRM takeover releases the panel from Android before xnuhost, then the return restores the composer and One UI. */
+    @Test
+    fun drmTakeoverStopsSurfaceFlingerAndComposerAndReturnRestartsThem() = each { f ->
+        f.phone()
+        restartList(f)
+        File(f.stage, "config").mkdirs()
+        File(f.stage, "config/xnuhost.conf").writeText("session-mode=takeover\ndisplay=drm\n")
+        File(f.root, "system/etc/init").mkdirs()
+        File(f.root, "system/etc/init/surfaceflinger.rc")
+            .writeText("service surfaceflinger /system/bin/surfaceflinger\n    class core\n")
+        File(f.root, "vendor/etc/init").mkdirs()
+        File(f.root, "vendor/etc/init/$COMPOSER.rc")
+            .writeText("service $COMPOSER /vendor/bin/hw/$COMPOSER\n    class hal\n")
+
+        val switched = f.run("oneios_switch.sh", "--takeover-stops")
+        assertEquals(switched.text, 0, switched.exit)
+        val stopped = File(f.control, "base/stopped").readLines()
+        assertTrue("DRM master owners not recorded as stopped: $stopped\n${switched.text}", stopped.containsAll(listOf("surfaceflinger", COMPOSER)))
+        assertTrue(f.setprops.toString(), f.setprops.contains("ctl.stop surfaceflinger"))
+        assertTrue(f.setprops.toString(), f.setprops.contains("ctl.stop $COMPOSER"))
+        assertEquals("stopped", prop(f, "init.svc.surfaceflinger"))
+        assertEquals("stopped", prop(f, "init.svc.$COMPOSER"))
+
+        val back = f.returns()
+        assertEquals(back.text, 0, back.exit)
+        f.assertInPlace(back.text)
+        assertTrue(back.text, back.text.contains("display: composer $COMPOSER restarted"))
+        assertTrue(back.text, back.text.contains("surfaceflinger"))
+        assertEquals("running", prop(f, "init.svc.surfaceflinger"))
+        assertEquals("running", prop(f, "init.svc.$COMPOSER"))
+    }
+
     /** A stopped service that does not run again: the restart, before One UI's framework starts (rule 5). */
     @Test
     fun aStoppedServiceThatDoesNotComeBackIsTheFailsafe() = each { f ->
@@ -3909,6 +3941,8 @@ class OneiosScriptTest {
         assertTrue(helpers.contains("[ -f \"\$BOOTBIN/\$f\" ] && root_only \"\$BOOTBIN/\$f\" ||"))
         assertTrue(helpers.contains("BOOTBIN=\"\$STAGE/bin\"") && helpers.contains("BOOTUI=\"\$CTL/bootui\""))
         val start = helpers.substring(helpers.indexOf("bootui_begin() {"), helpers.indexOf("log_scan() {"))
+        assertTrue(start, start.contains("[ \"\$SMODE\" = takeover ] && [ \"\$DISPLAY_BACK\" = drm ]"))
+        assertTrue(start, start.contains("Boot screen: off (display=drm in takeover)"))
         assertFalse(start, Regex("""(^|\s)exit [0-9]""").containsMatchIn(start.replace(". \"\$BOOTBIN/boot_status.sh\" || exit 1", "")))
         // The watcher's own check of xnuhost does not rest on anything of the screen's.
         val watch = sw.substring(sw.indexOf("    --watch)"), sw.indexOf("    session|--check) ;;"))
