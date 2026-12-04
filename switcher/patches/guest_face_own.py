@@ -53,6 +53,7 @@ def main(root):
     text = open(face, encoding="utf-8").read()
     if FP in text:
         print("guest_face_own: already applied", file=sys.stderr)
+        null_session_guard(root)
         removal_unguard(root)
         enroll_hints(root)
         return
@@ -75,8 +76,60 @@ def main(root):
     open(face, "w", encoding="utf-8").write(text)
     print("guest_face_own: the guest enrols its own face under the throwaway secure user (uid 90)", file=sys.stderr)
     print(os.path.relpath(face, root).split(os.sep)[0])
+    null_session_guard(root)
     removal_unguard(root)
     enroll_hints(root)
+
+
+RESULT = re.compile(r"^ *move-result-object (v\d+)$", re.M)
+
+
+def null_session_guard(root):
+    """A face HAL that gives no session for the throwaway user fails the start instead of killing system_server.
+
+    S23 (SM-S911U) LineageOS r19, 12-04: createSession for uid 90 returned null, asBinder() on it threw a
+    NullPointerException in FaceHandler and the guest's system_server died at every boot. AOSP only expects a
+    RemoteException here; a null session now takes the same way out (onClientFinished false): no face unlock in
+    the guest on that phone, but it boots.
+    """
+    face = one(root, FACE_REL)
+    if not face:
+        return
+    text = open(face, encoding="utf-8").read()
+    if "OneOS: the face HAL gave no session" in text:
+        print("guest_face_own: null-session guard already in", file=sys.stderr)
+        return
+    hits = list(CREATE.finditer(text))
+    if len(hits) != 1:
+        print("guest_face_own: null-session guard: %d createSession calls; left alone" % len(hits), file=sys.stderr)
+        return
+    m = RESULT.search(text, hits[0].end())
+    if not m or text[hits[0].end():m.start()].strip():
+        print("guest_face_own: null-session guard: no move-result-object after createSession; left alone",
+              file=sys.stderr)
+        return
+    r = m.group(1)
+    x = "v1" if r == "v0" else "v0"
+    if int(r[1:]) >= 16:
+        print("guest_face_own: null-session guard: session in %s; left alone" % r, file=sys.stderr)
+        return
+    cb = "Lcom/android/server/biometrics/sensors/ClientMonitorCallback;"
+    block = ("\n\n    # OneOS face-own: no session from the face HAL -> fail this start, don't crash (guest_face_own.py).\n"
+             "    if-nez " + r + ", :oneos_face_session_ok\n\n"
+             "    const-string " + r + ", \"FaceStartUserClient\"\n\n"
+             "    const-string " + x + ", \"OneOS: the face HAL gave no session; face unlock is off\"\n\n"
+             "    invoke-static {" + r + ", " + x + "}, Landroid/util/Slog;->w(Ljava/lang/String;Ljava/lang/String;)I\n\n"
+             "    invoke-virtual {p0}, Lcom/android/server/biometrics/sensors/BaseClientMonitor;->getCallback()" + cb + "\n\n"
+             "    move-result-object " + r + "\n\n"
+             "    const/4 " + x + ", 0x0\n\n"
+             "    invoke-interface {" + r + ", p0, " + x + "}, " + cb +
+             "->onClientFinished(Lcom/android/server/biometrics/sensors/BaseClientMonitor;Z)V\n\n"
+             "    return-void\n\n"
+             "    :oneos_face_session_ok")
+    text = text[:m.end()] + block + text[m.end():]
+    open(face, "w", encoding="utf-8").write(text)
+    print("guest_face_own: a null face session fails the start instead of crashing system_server", file=sys.stderr)
+    print(os.path.relpath(face, root).split(os.sep)[0])
 
 
 ENROLL_REL = os.path.join("com", "android", "server", "biometrics", "sensors", "face", "aidl", "FaceEnrollClient.smali")
@@ -90,7 +143,10 @@ def enroll_hints(root):
         print("guest_face_own: no AIDL FaceEnrollClient; enrolment hints left as they are", file=sys.stderr)
         return
     lines = open(path, encoding="utf-8").read().split("\n")
-    if any("oneos_face_hint_keep" in l for l in lines):
+    # labels do not survive a build: look for the on() call inside onAcquired itself
+    body = "\n".join(lines)
+    head = next((i for i, l in enumerate(lines) if ENROLL_HEAD.match(l)), None)
+    if head is not None and FP + "->on()Z" in body[len("\n".join(lines[:head])):].split(".end method", 1)[0]:
         print("guest_face_own: enrolment hints already filtered", file=sys.stderr)
         return
     heads = [i for i, l in enumerate(lines) if ENROLL_HEAD.match(l)]

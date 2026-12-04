@@ -1567,13 +1567,35 @@ object Profiles {
     }
 
     /**
-     * The profiles this build switches: [STABLE], with [withOneUi95OnA16] in an a17OnA16 build, and [withColorOsOnA16]
-     * as well in the ColorOS testing APK (Experimental.colorOsOnA16). Read once, at first use.
+     * 0.5.57 testing APK (owner 12-03: "add evox to s22 this build", "post a test apk with EvoX in testing topic"): the S22s
+     * in [COLOROS_A16_PROFILES] also offer the AOSP-family systems of [Experimental.AOSP_A16_SETS] with their One UI 8
+     * sets (Evolution X: [PackageSets.EVOX_A16]), untested, after ColorOS 17 (else after One UI 9.5); a phone that
+     * already lists the image keeps its own choice. Root's AOSP_A16 rows (oneos_root.sh a17_on_a16_set) agree.
+     */
+    fun withAospOnA16(profiles: List<PhoneProfile>): List<PhoneProfile> = profiles.map { p ->
+        if (!p.enabled || p.id !in COLOROS_A16_PROFILES) p
+        else {
+            val add = Experimental.AOSP_A16_SETS.filter { (image, _) -> p.choices.none { it.imageId == image } }
+                .map { (image, set) -> ImageChoice(image, set, tested = false) }
+            if (add.isEmpty()) p
+            else {
+                val at = (p.choices.indexOfFirst { it.packageSetId == PackageSets.ID_X9U_IN_1105_A16 }.takeIf { it >= 0 }
+                    ?: p.choices.indexOfFirst { it.imageId == Images.ID_ONEUI95 }).let { if (it < 0) p.choices.size else it + 1 }
+                p.copy(choices = p.choices.subList(0, at) + add + p.choices.subList(at, p.choices.size))
+            }
+        }
+    }
+
+    /**
+     * The profiles this build switches: [STABLE], with [withOneUi95OnA16] in an a17OnA16 build, [withColorOsOnA16]
+     * as well in the ColorOS testing APK (Experimental.colorOsOnA16), and [withAospOnA16] in the 0.5.57 Evolution X
+     * testing APK (Experimental.aospOnA16). Read once, at first use.
      */
     val BUILT_IN: List<PhoneProfile> = when {
         !Experimental.a17OnA16 -> STABLE
-        Experimental.colorOsOnA16 -> withColorOsOnA16(withOneUi95OnA16(STABLE))
         else -> withOneUi95OnA16(STABLE)
+            .let { if (Experimental.colorOsOnA16) withColorOsOnA16(it) else it }
+            .let { if (Experimental.aospOnA16) withAospOnA16(it) else it }
     }
 
     /**

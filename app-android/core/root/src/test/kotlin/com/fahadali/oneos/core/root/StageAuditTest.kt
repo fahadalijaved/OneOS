@@ -45,6 +45,28 @@ class StageAuditTest {
         assertTrue(script.contains("    a16_sdk=\$(getprop ro.build.version.sdk 2>/dev/null)\n    [ -z \"\$a16_sdk\" ] || [ \"\$a16_sdk\" = 36 ] || return 1\n    echo oneui95-a16\n"))
     }
 
+    /**
+     * 0.5.57 testing APK (-Poneos.aospOnA16=true): the copy also says ONEOS_AOSP_ON_A16=1, passes the same audit, and
+     * routes Evolution X to evox-a16 on exactly the S22s Profiles.withAospOnA16 offers it to.
+     */
+    @Test
+    fun aospTesterCopyPassesTheAuditAndRoutesTheS22s() {
+        assertEquals(1, Regex("""(?m)^ONEOS_AOSP_ON_A16=0$""").findAll(script).count())
+        assertEquals(0, Regex("""(?m)^ONEOS_AOSP_ON_A16=1$""").findAll(script).count())
+        val tester = script.replace("\nONEOS_A17_ON_A16=0\n", "\nONEOS_A17_ON_A16=1\n").replace("\nONEOS_AOSP_ON_A16=0\n", "\nONEOS_AOSP_ON_A16=1\n")
+        val p = StageAudit.audit(tester)
+        assertTrue("audit problems:\n${p.joinToString("\n")}", p.isEmpty())
+        val base = Profiles.withOneUi95OnA16(Profiles.STABLE, hostSdk = 36)
+        val before = base.associateBy { it.id }
+        val added = Profiles.withAospOnA16(base).flatMap { pr ->
+            pr.choices.filter { c -> before.getValue(pr.id).choices.none { it == c } }.map { Triple(pr.id, it.imageId, it.packageSetId) }
+        }
+        val listed = Regex("""(?m)^COLOROS_A16_PROFILES="([^"]*)"$""").find(script)!!.groupValues[1].split(' ').toSet()
+        assertEquals(listed, added.map { it.first }.toSet())
+        assertTrue(added.all { it.second == Images.ID_EVOX_GARNET && it.third == PackageSets.ID_EVOX_A16 })
+        assertTrue(script.contains("    if [ \"\$ONEOS_A17_ON_A16\" = 1 ] && [ \"\$ONEOS_AOSP_ON_A16\" = 1 ] && [ \"\$2\" = evox17-garnet ] && in_list \"\$1\" \"\$COLOROS_A16_PROFILES\"; then\n        echo evox-a16; return 0\n"))
+    }
+
     @Test
     fun selfUpdateGetsNoMoreThanItsOwnInstall() {
         fun bad(from: String, to: String) {

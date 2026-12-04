@@ -801,7 +801,7 @@ battery drain fixed.**
   HyperOS files: HyperOS started its status bar and home screen before OneOS's sizes were on. Both now restart once
   when that happens.
 
-New in 0.5.57: **download systems right in OneOS**, from the fastest server, with a new setup screen; **ColorOS fingerprint like One UI and all-day AOD**; and many fixes from your reports.
+New in 0.5.57: **One UI 9.5 Beta 2**, **download systems right in OneOS**, from the fastest server, with a new setup screen; **ColorOS fingerprint like One UI and all-day AOD**; and many fixes from your reports.
 - **Download in OneOS**: setup can now download the system itself (Systems > Download in OneOS, recommended).
   OneOS picks the fastest server (Hugging Face or SourceForge) with a short speed test, resumes a stalled
   download on the other one, checks every file and removes the download after a successful setup. The setup
@@ -827,8 +827,8 @@ New in 0.5.57: **download systems right in OneOS**, from the fastest server, wit
 - **Smoother and cooler**: a OneOS helper no longer keeps a whole CPU core busy while a system starts (A06, A35,
   S25 FE); the refresh rate is no longer locked at 120 Hz in PixelOS on the S24 Ultra; touches no longer wait
   behind debug logging on phones whose firmware logs input at debug level (S23).
-- **One UI 9.5** as the other system: sound, Bluetooth pairings kept, the device name from One UI, the
-  fingerprint and face of the phone, the SIM manager, the camera's voice control off (video no longer stops),
+- **One UI 9.5 Beta 2** (S948BXXU6ZZKU) as the other system, with its own fingerprints and face unlock (tested on the A36's
+  optical and the Z Fold8 Ultra's side-key sensor): sound, Bluetooth pairings kept, the device name from One UI, the SIM manager, the camera's voice control off (video no longer stops),
   carrier features (no more lag and heat from a reload loop), Now Bar and other hidden features, and on the
   Z Fold8 Ultra its own status bar, rotation and Quick Settings.
 - **Galaxy Tabs with OxygenOS Pad**: icons and home screen at the right size (they were about twice too big).
@@ -1181,3 +1181,13 @@ the S24+, S25+ and Ultras.**
   screen still shows it worked.
 - Pixel 11 phones' modem thermal manager and HyperOS (Lhasa) Find Device are left out like their siblings'.
 - Untested on a phone: the One UI 9.5 A-series camera, the QHD fingerprint and HyperOS fixes (A36: 1080 px).
+
+New in 0.5.58: fixes for systems that stopped starting in 0.5.57.
+- **LineageOS on the Galaxy S23** starts again: on phones whose face hardware gives the other system no face
+  session, the new guest face unlock no longer stops the system at every start (face unlock is then off there).
+  ColorOS gets the same safeguard.
+- **One UI 9.5 Beta 2 on the S22s held on One UI 8** starts again: its One UI 8 files were still Beta 1's.
+- **HyperOS 4 and other systems** no longer stop about 50 s in on some starts (OneOS turned off the Google
+  voice wake-up before the system's voice service was up).
+- **Back to One UI** in the other system: once OneOS has the request, the app says the return is under way
+  (it can take a few minutes) instead of "OneOS has not answered yet".

@@ -145,6 +145,10 @@ IMAGE_SDK=37
 # runtime by name and signature (RUNTIME_CODES), and IGateKeeperService codes 1-6 are the same in AOSP Android 16
 # and One UI 9.5; its camera codes are One UI 9.0's, so guest_prepare.sh keeps the camera off there.
 ONEOS_A17_ON_A16=0
+# 0.5.57 testing APK only (owner 12-03: "post a test apk with EvoX in testing topic"): with -Poneos.aospOnA16=true the
+# Gradle build's copy says 1 here too, and a17_on_a16_set routes Evolution X on the S22s held on One UI 8 to its One UI 8
+# set (evox-a16), as Profiles.withAospOnA16 offers it. 0 in every other build: that pair is refused as before.
+ONEOS_AOSP_ON_A16=0
 # 0.4.66: the images of SDK 36 (Android 16, for One UI 8 phones); every other image is IMAGE_SDK.
 IMAGES_SDK36="oxygenos16-cph2745"
 # SHA-256 of the method lines of switcher/patches/host_installd.txt: the
@@ -907,6 +911,10 @@ a17_on_a16_set() { # <profile> <image>
     if [ "$ONEOS_A17_ON_A16" = 1 ] && [ "$2" = coloros17-findx9u-in-1105 ] && in_list "$1" "$COLOROS_A16_PROFILES"; then
         echo x9u-in-1105-a16; return 0
     fi
+    # 0.5.57 testing APK: Evolution X with its One UI 8 set on the same S22s (Experimental.AOSP_A16_SETS).
+    if [ "$ONEOS_A17_ON_A16" = 1 ] && [ "$ONEOS_AOSP_ON_A16" = 1 ] && [ "$2" = evox17-garnet ] && in_list "$1" "$COLOROS_A16_PROFILES"; then
+        echo evox-a16; return 0
+    fi
     [ "$ONEOS_A17_ON_A16" = 1 ] && [ "$2" = oneui95-s948b ] && in_list "$1" "$A17_ON_A16_PROFILES" || return 1
     # 0.5.57 (One UI 9.5 beta 2): only on a One UI 8 phone (SDK 36), as Profiles.withOneUi95OnA16 with the app's
     # Experimental.hostSdk. A One UI 9 phone keeps the plain oneui95 set: the One UI 8 set's jars are still beta 1
@@ -970,6 +978,9 @@ set_files() {
         lineage) echo "$SET_LINEAGE framework_patched_oneui95.jar libcamera_client_patched_oneui95.so" ;;
         pixelos) echo "$SET_PIXELOS framework_patched_oneui95.jar libcamera_client_patched_oneui95.so" ;;
         evox) echo "$SET_EVOX framework_patched_oneui95.jar libcamera_client_patched_oneui95.so" ;;
+        # 0.5.57 testing APK: Evolution X on One UI 8 (the S22s): the evox files without the One UI 9.5 camera, the image's
+        # Android 17 modules One UI 8 cannot lend, its connectivity_native, One UI 8 / 8.5 camera jars.
+        evox-a16) echo "$SET_EVOX os.statsd_payload.img media_payload.img media.swcodec_payload.img resolv_payload.img ipsec_payload.img uwb_payload.img devicelock_payload.img scheduling_payload.img neuralnetworks_payload.img tzdata_payload.img uprobestats_payload.img npumanager_payload.img webapp_payload.img tethering_connectivity_native_a17.so framework_patched_oneui8.jar framework_patched_oneui85.jar" ;;
         oxygen16) echo "$SET_OXYGENOS" ;;
         oxygen17pad) echo "$SET_OXYGENPAD" ;;
         originos) echo "$SET_ORIGINOS framework_patched_oneui95.jar libcamera_client_patched_oneui95.so" ;;
@@ -998,6 +1009,7 @@ set_image() {
         lineage) echo lineage24-infiniti ;;
         pixelos) echo pixelos17-onyx ;;
         evox) echo evox17-garnet ;;
+        evox-a16) echo evox17-garnet ;;
         oxygen16) echo oxygenos16-cph2745 ;;
         oxygen17pad) echo oxygenos17-opd2514 ;;
         originos) echo originos7-pd2609ma ;;
@@ -1313,6 +1325,8 @@ a17_on_a16() {
         oneui95-s948b) return 0 ;;
         # 0.5.51: ColorOS 17 on the S22s held on One UI 8 (a17_on_a16_set); its set reads the codes at runtime too.
         coloros17-findx9u-in-1105) in_list "${M_PROFILE:-${P_PROFILE:-}}" "$COLOROS_A16_PROFILES" ;;
+        # 0.5.57 testing APK (ONEOS_AOSP_ON_A16=1): Evolution X on the same S22s; its set reads the codes at runtime too.
+        evox17-garnet) [ "$ONEOS_AOSP_ON_A16" = 1 ] && in_list "${M_PROFILE:-${P_PROFILE:-}}" "$COLOROS_A16_PROFILES" ;;
         *) return 1 ;;
     esac
 }

@@ -89,6 +89,8 @@ def rclone(*args):
 def sets():
     text = open(GRADLE).read()
     found = re.findall(r'"([a-z0-9-]+)" to \(File\(repoRoot, "([^"]+)"\)', text)
+    # testing-only sets added under a flag: put("<id>", File(repoRoot, "<dir>") to ...) (0.5.58 evox-a16)
+    found += re.findall(r'put\("([a-z0-9-]+)", File\(repoRoot, "([^"]+)"\)', text)
     if not found:
         sys.exit("no packageSets in build.gradle.kts")
     return found

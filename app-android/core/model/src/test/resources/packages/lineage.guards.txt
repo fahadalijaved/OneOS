@@ -7,7 +7,7 @@
 # libcamera_client_patched.so, libcameracompatbilityinfo_patched.so: the native camera client with One UI's codes (patches/pixel_camera_native.py)
 # 0.5.07 r4: services_patched.jar with patches/guest_sp_migration_tolerant.py (a synthetic password Keystore refuses no longer stops system_server; S26 Ultra b5edb256)
 # 0.5.10 r5: services_patched.jar + patches/guest_local_lock.py (the guest's own screen lock; LineageOS keeps getCredentialType's answer in p0), scripts/patch-built-jar.sh on r4's jar
-e925afec5e680c06a62bfb77b3af112c9bee865f0d39f4eba170f26ff4a77747  services_patched.jar
+ed726dd9ff317761ff4ff0ed68b0cba47dbea058395ec46b2483baff283e8419  services_patched.jar
 edcf391437b107dc9a86a5c1435c7aba9a572373344aa62d9c972c7ab2d36dc2  vold_patched
 0235d2312e659dfb00b7bab3e6b8189e36ccd2b61d1c298f01347e8d4615bc5d  service.incremental_patched.so
 ba8a2d9e0bb930e84eb9e2a3d4fb8e97788f70e6e4fa317f7512d39a1de6fed0  telephony-common_patched.jar
@@ -26,3 +26,4 @@ a736ff42026ee1b6e5095349f21bfa5b01d5e765d8a2c87c05047e4798c95984  libcamera_clie
 # 0.5.56 r17: patches/guest_power_guards.py also rebootCustom, shutdownInner, beginShutdownSequence (the power menu's Restart via StatusBarManagerService.reboot -> rebootCustom ran the whole shutdown sequence on the phone: modem down, One UI failed after the return, kernel panic; A36 Evolution X 11-30)
 # 0.5.57 lineage r18: services_patched.jar + patches/guest_udfps_location.py, patches/guest_seh_touch.py, patches/guest_seh_arm.py, patches/guest_fp_own.py and patches/guest_fp_own_cleanup.py: the guest's own fingerprints under a throwaway secure user (uid 90, as Evolution X), One UI's never touched (owner 12-03: "bring fp in guest to pixelos n lineageos too")
 # 0.5.57 lineage r19: services_patched.jar + patches/guest_prox_hover.py (proximity from Samsung's hover sensor when the guest finds none), patches/guest_seh_touch_refresh.py (OneOSSehTouch: local HBM off sticks through panel power-on, arm state for the keeper) and patches/guest_face_own.py (the guest's own face in Samsung's face HAL, user 90); telephony-common_patched.jar + patches/guest_signal_gate.py (same-level signal strength updates skipped for 10 s / 60 s screen off). Tested live on the A36 12-03.
+# 0.5.58 r20: services_patched.jar + patches/guest_face_own.py null-session guard (a face HAL that gives no session for the throwaway user fails the start instead of killing system_server; S23 SM-S911U LineageOS r19 boot loop 12-04)

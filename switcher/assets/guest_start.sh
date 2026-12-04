@@ -1650,7 +1650,11 @@ if [ -f /data/guest_audio.flag ]; then
             # VoiceInteractionManager.clearReadScreenContextRequestDeniedCount() on a null manager, and system_server
             # died 70 s in (FATAL EXCEPTION IN SYSTEM PROCESS: RoleControllerService). The app op, the empty voice
             # interaction service and Bixby wake-up off still apply there.
+            # 0.5.58 (S23 HyperOS 4 683c420d): the same crash 9 s into system_server when the removal landed before
+            # VoiceInteractionManagerService was published; so only once that service is up (the 30 s re-check
+            # removes it later).
             [ -e /system/framework/oplus-services.jar ] ||
+                ! /system/bin/sh /data/oneos_genv.sh /system/bin/service check voiceinteraction 2>/dev/null | grep -q ': found' ||
                 /system/bin/sh /data/oneos_genv.sh /system/bin/cmd role remove-role-holder --user 0 android.app.role.ASSISTANT $g >/dev/null 2>&1
             /system/bin/sh /data/oneos_genv.sh /system/bin/settings put secure voice_interaction_service "" >/dev/null 2>&1
             /system/bin/sh /data/oneos_genv.sh /system/bin/pm disable-user --user 0 com.samsung.android.bixby.wakeup >/dev/null 2>&1
