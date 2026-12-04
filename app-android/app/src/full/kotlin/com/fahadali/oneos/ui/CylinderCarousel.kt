@@ -1,15 +1,18 @@
 package com.fahadali.oneos.ui
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.RenderEffect
 import android.graphics.Shader
 import android.graphics.drawable.GradientDrawable
 import android.view.Choreographer
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewTreeObserver
 import android.view.accessibility.AccessibilityManager
+import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -40,6 +43,8 @@ internal object CylinderCarousel {
     private const val LIFT = 0.34f
     /** Blur of the card at the very back, in dp. */
     private const val MAX_BLUR_DP = 7f
+    /** Space between two cards round the drum, as a share of a card's width. */
+    private const val GAP = 0.18f
 
     /** The drum's shape, set by the fragment from its catalog and screen. */
     class Ring {
@@ -48,6 +53,10 @@ internal object CylinderCarousel {
         /** The drum's radius as a share of the carousel's width: the cards are as wide as fits round it. */
         var radiusShare = 0.68f
         val step: Float get() = 360f / slots
+        /** The card chosen and grown to fill the carousel (adapter position), or NO_POSITION. */
+        var chosen = RecyclerView.NO_POSITION
+        /** How far the chosen card has grown: 0 on the drum, 1 filling the carousel. */
+        var grow = 0f
 
         fun catalog(count: Int) {
             val n = count.coerceAtLeast(1)
@@ -67,6 +76,9 @@ internal object CylinderCarousel {
             extraLayoutSpace[0] = extra
             extraLayoutSpace[1] = extra
         }
+
+        /** A chosen card holds the drum: no swiping it round under the grown card. */
+        override fun canScrollHorizontally(): Boolean = ring.chosen == RecyclerView.NO_POSITION && super.canScrollHorizontally()
 
         override fun onLayoutCompleted(state: RecyclerView.State?) {
             super.onLayoutCompleted(state)
@@ -118,15 +130,16 @@ internal object CylinderCarousel {
                 continue
             }
             child.visibility = View.VISIBLE
-            // The front card's size on screen: a share of the width, with room above it for the back of the drum.
+            // The front card's size on screen: as wide as fits round the drum with a gap to the next card, and low
+            // enough to leave room above it for the back of the drum.
             val chord = 2f * sin(Math.toRadians(ring.step / 2.0)).toFloat()
-            val base = minOf(ring.radiusShare * availableW * chord / w, 0.82f * availableH / h)
+            val base = minOf(ring.radiusShare * availableW * chord / (1f + GAP) / w, 0.82f * availableH / h)
             val front = base * w
             val frontH = base * h
             val degrees = d * ring.step
             val theta = Math.toRadians(degrees.toDouble())
-            // Cards meet edge to edge round the drum: a chord of one step is one card.
-            val radius = front / (2.0 * sin(Math.toRadians(ring.step / 2.0)))
+            // A chord of one step is one card and its gap.
+            val radius = front * (1f + GAP) / chord.toDouble()
             val viewer = VIEWER * radius
             val depth = radius * (1.0 - cos(theta))
             val perspective = ((viewer - radius) / (viewer - radius + depth)).toFloat()
@@ -134,19 +147,41 @@ internal object CylinderCarousel {
             child.pivotX = w / 2f
             child.pivotY = h / 2f
             child.cameraDistance = (viewer / base).toFloat() * 1.4f
-            child.translationX = (radius * sin(theta)).toFloat() * perspective - d * pitch(child)
+            var tx = (radius * sin(theta)).toFloat() * perspective - d * pitch(child)
             // Seen from a little above: the drum's far side rises; the whole drum sits a little low to make room.
-            child.translationY = frontH * (0.07f - LIFT * back)
-            child.scaleX = base * perspective
-            child.scaleY = base * perspective
+            var ty = frontH * (0.07f - LIFT * back)
+            var scale = base * perspective
             // Past the side the card's face turns inward, so the back of the drum shows faces, not mirror images.
-            child.rotationY = when {
+            var turn = when {
                 degrees > 90f -> degrees - 180f
                 degrees < -90f -> degrees + 180f
                 else -> degrees
             }
-            (child.foreground as? GradientDrawable)?.alpha = (255 * MAX_SHADE * back.pow(0.8f)).toInt()
-            val level = if (abs(degrees) <= 90f) 0 else ((back - 0.5f) * 8f).toInt().coerceIn(1, 4)
+            var shade = MAX_SHADE * back.pow(0.8f)
+            var level = if (abs(degrees) <= 90f) 0 else ((back - 0.5f) * 8f).toInt().coerceIn(1, 4)
+            var alpha = 1f
+            // A chosen card grows from its place on the drum to fill the carousel; the others fade away.
+            val g = ring.grow
+            if (ring.chosen != RecyclerView.NO_POSITION && g > 0f) {
+                if (rv.getChildAdapterPosition(child) == ring.chosen) {
+                    val fill = minOf(0.94f * availableW / w, 0.97f * availableH / h)
+                    tx += (-d * pitch(child) - tx) * g
+                    ty -= ty * g
+                    scale += (fill - scale) * g
+                    turn -= turn * g
+                    shade -= shade * g
+                    level = 0
+                } else {
+                    alpha = 1f - g
+                }
+            }
+            child.translationX = tx
+            child.translationY = ty
+            child.scaleX = scale
+            child.scaleY = scale
+            child.rotationY = turn
+            child.alpha = alpha
+            (child.foreground as? GradientDrawable)?.alpha = (255 * shade).toInt()
             if (blurLevels[child] != level) {
                 blurLevels[child] = level
                 val blur = MAX_BLUR_DP * density * level / 4f
@@ -160,15 +195,21 @@ internal object CylinderCarousel {
     fun drawOrder(rv: RecyclerView, ring: Ring): RecyclerView.ChildDrawingOrderCallback =
         RecyclerView.ChildDrawingOrderCallback { count, i ->
             if (count != rv.childCount) return@ChildDrawingOrderCallback i
-            val order = (0 until count).sortedBy { nearness(rv, rv.getChildAt(it), ring) }
+            val order = (0 until count).sortedBy {
+                val child = rv.getChildAt(it)
+                if (ring.chosen != RecyclerView.NO_POSITION && rv.getChildAdapterPosition(child) == ring.chosen) 2f
+                else nearness(rv, child, ring)
+            }
             order.getOrElse(i) { i }
         }
 
     /**
-     * A tap on a card turned away turns the drum to it instead of acting on it; the front card takes its taps
-     * as before. The tap is caught by where the card is drawn, nearest card first.
+     * Taps on the drum. A tap on the front card chooses it ([Chooser]: it grows to fill the carousel and its
+     * buttons take taps from then on); a tap on a card turned away turns the drum to it. While a card is chosen,
+     * taps on it reach it as usual and a tap anywhere else puts it back on the drum. Taps are caught by where the
+     * card is drawn, nearest card first.
      */
-    fun tapToTurn(rv: RecyclerView, ring: Ring): RecyclerView.OnItemTouchListener = object : RecyclerView.OnItemTouchListener {
+    fun taps(rv: RecyclerView, ring: Ring, chooser: Chooser, spin: AutoSpin?): RecyclerView.OnItemTouchListener = object : RecyclerView.OnItemTouchListener {
         private val slop = ViewConfiguration.get(rv.context).scaledTouchSlop
         private val tapTimeout = ViewConfiguration.getLongPressTimeout()
         private var downX = 0f
@@ -176,6 +217,13 @@ internal object CylinderCarousel {
         private var downAt = 0L
 
         override fun onInterceptTouchEvent(rv: RecyclerView, e: MotionEvent): Boolean {
+            if (chooser.open) {
+                if (e.actionMasked != MotionEvent.ACTION_DOWN) return false
+                chooser.touched()
+                val chosen = chooser.chosenView()
+                // Outside the chosen card: this touch is ours, and its lift puts the card back.
+                return chosen == null || !drawnContains(chosen, e.x, e.y)
+            }
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> { downX = e.x; downY = e.y; downAt = e.eventTime }
                 MotionEvent.ACTION_UP -> {
@@ -186,16 +234,111 @@ internal object CylinderCarousel {
                         .sortedByDescending { nearness(rv, it, ring) }
                         .firstOrNull { drawnContains(it, e.x, e.y) } ?: return false
                     val d = offset(rv, hit)
-                    if (abs(d) < 0.5f) return false
-                    rv.smoothScrollBy((d * pitch(hit)).toInt(), 0)
+                    if (abs(d) < 0.5f) chooser.choose(hit)
+                    else rv.smoothScrollBy((d * pitch(hit)).toInt(), 0)
                     return true
                 }
             }
             return false
         }
 
-        override fun onTouchEvent(rv: RecyclerView, e: MotionEvent) = Unit
+        override fun onTouchEvent(rv: RecyclerView, e: MotionEvent) {
+            when (e.actionMasked) {
+                // The spin's own listener never sees the lift of a touch taken here.
+                MotionEvent.ACTION_UP -> { spin?.release(); chooser.collapse() }
+                MotionEvent.ACTION_CANCEL -> spin?.release()
+            }
+        }
+
         override fun onRequestDisallowInterceptTouchEvent(disallowIntercept: Boolean) = Unit
+    }
+
+    /**
+     * The chosen card (0.5.58): a tap on the front card grows it to fill the carousel and stops the drum, so the
+     * person can go on with it (its button, or a tap on it). If they do not, it goes back onto the drum after
+     * [idleMs] without a touch, and the drum turns again. The wait stops while a dialog or menu is open or the
+     * screen is away, and starts over after each touch.
+     */
+    class Chooser(
+        private val rv: RecyclerView,
+        private val ring: Ring,
+        private val idleMs: Long = 10_000L,
+        private val changed: (open: Boolean) -> Unit = {},
+    ) {
+        private var animator: ValueAnimator? = null
+        private val putBack = Runnable { collapse() }
+        private var running = false
+        private val focusListener = ViewTreeObserver.OnWindowFocusChangeListener { has -> if (has) touched() else wait(false) }
+
+        val open: Boolean get() = ring.chosen != RecyclerView.NO_POSITION
+
+        fun chosenView(): View? = rv.layoutManager?.findViewByPosition(ring.chosen)
+
+        fun choose(card: View) {
+            val position = rv.getChildAdapterPosition(card)
+            if (position == RecyclerView.NO_POSITION) return
+            ring.chosen = position
+            rv.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+            card.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_FOCUSED)
+            animate(1f) {}
+            touched()
+            changed(true)
+        }
+
+        /** Puts the chosen card back on the drum, animated or at once. */
+        fun collapse(animated: Boolean = true) {
+            wait(false)
+            if (!open) return
+            if (!animated) {
+                animator?.cancel()
+                finishCollapse()
+                return
+            }
+            animate(0f) { finishCollapse() }
+        }
+
+        private fun finishCollapse() {
+            ring.grow = 0f
+            ring.chosen = RecyclerView.NO_POSITION
+            CylinderCarousel.apply(rv, ring)
+            changed(false)
+        }
+
+        /** The person did something: the [idleMs] wait starts over. */
+        fun touched() = wait(open && running)
+
+        /** Counts down while the screen is showing (call from onResume and onPause). */
+        fun start() {
+            running = true
+            rv.viewTreeObserver.addOnWindowFocusChangeListener(focusListener)
+            touched()
+        }
+
+        fun stop() {
+            running = false
+            if (rv.viewTreeObserver.isAlive) rv.viewTreeObserver.removeOnWindowFocusChangeListener(focusListener)
+            wait(false)
+        }
+
+        private fun wait(on: Boolean) {
+            rv.removeCallbacks(putBack)
+            if (on) rv.postDelayed(putBack, idleMs)
+        }
+
+        private fun animate(to: Float, end: () -> Unit) {
+            animator?.cancel()
+            animator = ValueAnimator.ofFloat(ring.grow, to).apply {
+                duration = 320L
+                interpolator = DecelerateInterpolator(1.6f)
+                addUpdateListener { ring.grow = it.animatedValue as Float; CylinderCarousel.apply(rv, ring) }
+                addListener(object : android.animation.AnimatorListenerAdapter() {
+                    private var cancelled = false
+                    override fun onAnimationCancel(animation: android.animation.Animator) { cancelled = true }
+                    override fun onAnimationEnd(animation: android.animation.Animator) { if (!cancelled) end() }
+                })
+                start()
+            }
+        }
     }
 
     /** Whether a point falls inside the card as drawn (turned cards are narrower by cos of their turn). */
@@ -214,6 +357,7 @@ internal object CylinderCarousel {
      */
     class AutoSpin(
         private val rv: RecyclerView,
+        private val ring: Ring,
         private val secondsPerCard: Float = 7f,
         /** How quickly a throw slows down to the slow turn (time constant, seconds). */
         private val easeSeconds: Float = 0.75f,
@@ -256,6 +400,9 @@ internal object CylinderCarousel {
             if (dx != 0) direction = sign(dx.toFloat())
         }
 
+        /** The finger is up (for a touch another listener took). */
+        fun release() { pressed = false }
+
         /** A finger on the drum holds it; lifting it lets it turn again at once. */
         val touch = object : RecyclerView.SimpleOnItemTouchListener() {
             override fun onInterceptTouchEvent(rv: RecyclerView, e: MotionEvent): Boolean {
@@ -297,6 +444,7 @@ internal object CylinderCarousel {
             val reason = when {
                 rv.scrollState == RecyclerView.SCROLL_STATE_DRAGGING && velocity == 0f -> "held: dragging"
                 rv.scrollState == RecyclerView.SCROLL_STATE_SETTLING -> "held: turning to a tapped card"
+                ring.chosen != RecyclerView.NO_POSITION -> "held: a card is chosen"
                 pressed -> "held: finger down"
                 !focused -> "held: a dialog or menu has the window"
                 !rv.isAttachedToWindow -> "waiting: not attached"

@@ -221,6 +221,11 @@ class SystemsFragment : Fragment() {
     private val ring = CylinderCarousel.Ring()
     /** The drum's slow turn while nobody touches it. */
     private var spin: CylinderCarousel.AutoSpin? = null
+    /** The card chosen and grown to fill the carousel; Back puts it back on the drum. */
+    private var chooser: CylinderCarousel.Chooser? = null
+    private val putBackOnBack = object : androidx.activity.OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() { chooser?.collapse() }
+    }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
         inflater.inflate(R.layout.systems_screen, container, false)
@@ -236,11 +241,15 @@ class SystemsFragment : Fragment() {
         carousel.setChildDrawingOrderCallback(CylinderCarousel.drawOrder(carousel, ring))
         // It turns slowly from the start, a swipe drags it and a fling throws it; it never snaps or stops.
         // Its touch listener goes first so it sees the lift of a tap that turns the drum to a side card.
-        spin = CylinderCarousel.AutoSpin(carousel).also {
+        spin = CylinderCarousel.AutoSpin(carousel, ring).also {
             carousel.addOnItemTouchListener(it.touch)
             carousel.onFlingListener = it.fling
         }
-        carousel.addOnItemTouchListener(CylinderCarousel.tapToTurn(carousel, ring))
+        // A tap on the front card chooses it: it grows to fill the screen; untouched for 10 s it goes back.
+        val chosen = CylinderCarousel.Chooser(carousel, ring) { open -> putBackOnBack.isEnabled = open }
+        chooser = chosen
+        carousel.addOnItemTouchListener(CylinderCarousel.taps(carousel, ring, chosen, spin))
+        requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, putBackOnBack)
         lastKey = null
         viewportKey = null
         carousel.viewTreeObserver.addOnGlobalLayoutListener {
@@ -303,7 +312,7 @@ class SystemsFragment : Fragment() {
     override fun onResume() {
         super.onResume()
         // After a shared return the drum is frozen for a moment; it turns again once it is redrawn.
-        if (!navigatingAway) spin?.start()
+        if (!navigatingAway) { spin?.start(); chooser?.start() }
         Readiness.onResume(requireContext())
         com.fahadali.oneos.session.AppUpdater.check(requireContext())
         if (navigatingAway) {
@@ -313,6 +322,9 @@ class SystemsFragment : Fragment() {
                     navigatingAway = false
                     view?.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.systems_carousel)?.suppressLayout(false)
                     redraw(force = true)
+                    // Back from going on with a chosen card: the drum turns again.
+                    chooser?.collapse(animated = false)
+                    chooser?.start()
                     spin?.start()
                 }
             }, 500)
@@ -337,11 +349,15 @@ class SystemsFragment : Fragment() {
 
     override fun onPause() {
         spin?.stop()
+        chooser?.stop()
         super.onPause()
     }
 
     override fun onDestroyView() {
         spin?.stop(); spin = null
+        chooser?.stop(); chooser = null
+        ring.chosen = androidx.recyclerview.widget.RecyclerView.NO_POSITION; ring.grow = 0f
+        putBackOnBack.isEnabled = false
         view?.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.systems_carousel)?.let { rv ->
             initialDraw?.let { rv.viewTreeObserver.removeOnPreDrawListener(it) }
             rv.animate().cancel()
@@ -544,7 +560,7 @@ class SystemsFragment : Fragment() {
 
         currentEntries = entries
         ring.catalog(entries.size)
-        ring.radiusShare = if (resources.getBoolean(R.bool.home_two_pane)) 0.40f else 0.68f
+        ring.radiusShare = if (resources.getBoolean(R.bool.home_two_pane)) 0.50f else 0.95f
         val state = if (revealed) carousel.layoutManager?.onSaveInstanceState() else null
         carousel.adapter = object : androidx.recyclerview.widget.RecyclerView.Adapter<CarouselHolder>() {
             override fun getItemCount() = Int.MAX_VALUE
