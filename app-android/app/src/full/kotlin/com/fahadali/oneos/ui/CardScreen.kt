@@ -132,7 +132,11 @@ internal object CardRows {
 
     /** Tints [row]'s icon by [level] (a check that runs, a copy in use). */
     fun tint(row: View, level: Level): View {
-        (row as dev.oneuiproject.oneui.widget.CardItemView).getIconImageView().imageTintList = ColorStateList.valueOf(Cards.levelColor(row.context, level))
+        val item = row as dev.oneuiproject.oneui.widget.CardItemView
+        // 0.5.58: a badged icon is drawn again in the level's colour (a tint would fill the whole badge).
+        val res = row.getTag(R.id.oneos_row_icon) as? Int
+        if (res != null && res != 0) item.icon = SystemPage.badge(row.context, res, Cards.levelColor(row.context, level))
+        else item.getIconImageView().imageTintList = ColorStateList.valueOf(Cards.levelColor(row.context, level))
         return row
     }
 
