@@ -2910,6 +2910,19 @@ while true; do
                         $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings put system min_refresh_rate 0
                         echo \"[UI Activator] refresh rate: default High set (oplus_customize_screen_refresh_rate=\${ORR:-unset} -> $GUEST_HIGH_ORR, peak $GUEST_REFRESH)\" ;;
                 esac
+            elif [ $GUEST_ONEUI = 1 ]; then
+                # One UI guests store Motion Smoothness in secure refresh_rate_mode (0=Standard 60 Hz, 1=Adaptive).
+                RRM=\$($BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings get secure refresh_rate_mode 2>/dev/null)
+                case \"\$RRM\" in
+                    0)
+                        $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings put system peak_refresh_rate 60.0
+                        $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings put system min_refresh_rate 0
+                        echo '[UI Activator] refresh rate: One UI guest keeping user Standard 60 Hz (refresh_rate_mode=0)' ;;
+                    *)
+                        $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings put system peak_refresh_rate $GUEST_REFRESH
+                        $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings put system min_refresh_rate 0
+                        echo \"[UI Activator] refresh rate: One UI guest adaptive (refresh_rate_mode=\${RRM:-unset}, peak $GUEST_REFRESH, min 0)\" ;;
+                esac
             elif [ -f $STAGE/data/oneos_dm_refresh ]; then
                 # 0.5.56: the panel is the guest DisplayManager's (oneos_dm_refresh): its Screen refresh rate settings
                 # are the user's. Set once for a new stage (peak at the panel's top, no minimum: 60 Hz on a still
@@ -3343,13 +3356,13 @@ while true; do
             # On by default since 0.4.65 (F8U InfinityX run: Dolby on the music
             # output, sound much better); ONEOS_GUEST_DOLBY=0: off. Phones
             # whose effect HAL has no Dolby: it gives up after a minute, logged.
-            # The Galaxy Tab S9 FE's One UI guests already run SoundAlive + Dolby_FX
-            # natively: no second output-mix effect there unless ONEOS_GUEST_DOLBY=1.
+            # One UI guests already run SoundAlive + Dolby_FX natively: no second
+            # output-mix effect there unless ONEOS_GUEST_DOLBY is set explicitly.
             # 0.5.57: one per guest system_server. A second activator run in the same session (A36 ColorOS 12-02: 12:07 and
             # 13:13, both for system_server 16836) started a second copy; the two kept re-creating the Dolby chain (~45
             # AudioEffect log lines a second, logd at 14% CPU). Exact argv match, never a pattern the activator itself holds.
             SFX_RUNNING=\$(ps -A -o ARGS 2>/dev/null | awk -v p=\"\$PID\" '\$1 == \"app_process\" && \$3 == \"OneOSSoundFx\" && \$4 == p { n++ } END { print n + 0 }')
-            if [ \"${ONEOS_GUEST_DOLBY:-1}\" = 1 ] && [ \"\$SFX_RUNNING\" = 0 ] && { [ $HOST_TAB_S9_FE = 0 ] || [ -n \"${ONEOS_GUEST_DOLBY:-}\" ] || [ $GUEST_ONEUI = 0 ]; } && [ -f $STAGE/OneOSEdmStub.dex ] && [ ! -L $STAGE/OneOSEdmStub.dex ]; then
+            if [ \"${ONEOS_GUEST_DOLBY:-1}\" = 1 ] && [ \"\$SFX_RUNNING\" = 0 ] && { [ $GUEST_ONEUI = 0 ] || [ -n \"${ONEOS_GUEST_DOLBY:-}\" ]; } && [ -f $STAGE/OneOSEdmStub.dex ] && [ ! -L $STAGE/OneOSEdmStub.dex ]; then
                 ($BB nohup $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/env CLASSPATH=/data/oneos_edm_stub.dex /system/bin/app_process /system/bin OneOSSoundFx \$PID > $STAGE/sound_fx.log 2>&1 </dev/null &)
                 sleep 3
                 echo \"[UI Activator] sound fx: \$(head -n 3 $STAGE/sound_fx.log 2>/dev/null | tr '\n' ' ' || true)\"
@@ -5059,14 +5072,17 @@ fi
 # override-status / reset; again after a guest system_server restart). The
 # kernel's thermal limits and the cap above stay. It runs without the cap too
 # (only the status then); ONEOS_GUEST_THERMAL_MAP=0 leaves the HAL's.
-rm -f "$STAGE/heat_cap.active"
+rm -f "$STAGE/heat_cap.active" "$STAGE/gpu_max_clock.capped"
 HEAT_CAP=0; [ "${ONEOS_HEAT_CAP:-1}" = 1 ] && HEAT_CAP=1
+HEAT_CAP_GPU=0; [ $HEAT_CAP = 1 ] && [ "${ONEOS_HEAT_CAP_GPU:-1}" = 1 ] && HEAT_CAP_GPU=1
 GUEST_THERMAL_MAP=0
 # 0.5.56: Evolution X (evox17-*) too, the same Pixel framework and JobScheduler (EvoX audit, 12-01).
 [ "${ONEOS_GUEST_THERMAL_MAP:-1}" = 1 ] && grep -q '^  "image": "\(pixel\|evox\)' "$STAGE/.oneos_stage" 2>/dev/null && GUEST_THERMAL_MAP=1
 # ColorOS too (0.5.20): Samsung's HAL says SEVERE from 45 C skin, and ColorOS throttles its frames and
 # animations at SEVERE (A36 11-17, charging at 43-45 C: "superrrr laggy"; status NONE live: smooth again).
 [ "${ONEOS_GUEST_THERMAL_MAP:-1}" = 1 ] && [ "$GUEST_OPLUS" = 1 ] && GUEST_THERMAL_MAP=1
+# One UI guests too: Samsung's HAL hits SEVERE at 45 C skin on SM8450, triggering aggressive throttling.
+[ "${ONEOS_GUEST_THERMAL_MAP:-1}" = 1 ] && [ "$GUEST_ONEUI" = 1 ] && GUEST_THERMAL_MAP=1
 if [ $HEAT_CAP = 1 ] || [ $GUEST_THERMAL_MAP = 1 ]; then
     [ $HEAT_CAP = 1 ] && : > "$STAGE/heat_cap.active"
     rm -f "$STAGE/cpufreq_max_limit.released"
@@ -5075,8 +5091,22 @@ if [ $HEAT_CAP = 1 ] || [ $GUEST_THERMAL_MAP = 1 ]; then
     echo \$\$ > /sys/fs/cgroup/cgroup.procs 2>/dev/null
     F=$STAGE/heat_cap.log
     CFL=/sys/devices/system/cpu/cpufreq_limit/cpufreq_max_limit
+    GMC=/sys/kernel/gpu/gpu_max_clock
+    GTMU=/sys/kernel/gpu/gpu_tmu
+    gpu_freqs() {
+        if [ -r /sys/class/kgsl/kgsl-3d0/gpu_available_frequencies ]; then
+            awk '{for(i=1;i<=NF;i++)if(\$i~/^[0-9]+\$/)printf \"%d \", int(\$i/1000000)}' /sys/class/kgsl/kgsl-3d0/gpu_available_frequencies
+        elif [ -r /sys/kernel/gpu/gpu_freq_table ]; then
+            awk '{for(i=1;i<=NF;i++)if(\$i~/^[0-9]+\$/)printf \"%d \", \$i}' /sys/kernel/gpu/gpu_freq_table
+        fi
+    }
+    gpu_top=0
+    if [ $HEAT_CAP_GPU = 1 ] && [ -w \$GMC ]; then
+        gpu_top=\$(gpu_freqs | awk '{for(i=1;i<=NF;i++)if(\$i>m)m=\$i}END{print m+0}')
+        case \"\$gpu_top\" in ''|0|*[!0-9]*) gpu_top=0 ;; esac
+    fi
     if [ $HEAT_CAP = 1 ]; then
-        echo \"# \$(date) OneOS heat cap: from 45, 47, 50 C skin every CPU policy at 80, 65, 50% of its top clock (2 C hysteresis); charging with the screen on, from 44, 48 C direct charger 80, 65%\" > \$F
+        echo \"# \$(date) OneOS heat cap: from 45, 47, 50 C skin (or 70, 75, 80 C GPU) CPU at 80, 65, 50%\$([ \"\$gpu_top\" -gt 0 ] && echo \" and GPU at 85, 70, 55% of \${gpu_top} MHz\") (2 C / 5 C hysteresis); charging with screen on, 44/48 C direct charger 80/65%\" > \$F
     else
         echo \"# \$(date) OneOS heat cap off (Cool down when hot): the guest thermal status only\" > \$F
     fi
@@ -5094,6 +5124,11 @@ if [ $HEAT_CAP = 1 ] || [ $GUEST_THERMAL_MAP = 1 ]; then
             echo \$hw > \$p/scaling_max_freq 2>/dev/null
             c=\"\$c \${p##*/}=\$(cat \$p/scaling_max_freq 2>/dev/null)/\$hw\"
         done
+        if [ \"\$gpu_top\" -gt 0 ] && [ -w \$GMC ]; then
+            echo \$gpu_top > \$GMC 2>/dev/null
+            rm -f $STAGE/gpu_max_clock.capped
+            c=\"\$c gpu=\$(cat \$GMC 2>/dev/null)/\$gpu_top\"
+        fi
         echo \"\$(date +%T) \$1: full clock:\$c\" >> \$F
     }
     lvl=0; chl=0; first=1; tl=-1; lp=''
@@ -5102,6 +5137,17 @@ if [ $HEAT_CAP = 1 ] || [ $GUEST_THERMAL_MAP = 1 ]; then
             [ \$lvl = 0 ] || full stopped
             echo \"# \$(date +%T) stopped (the return started, or no guest namespace record)\" >> \$F
             exit 0
+        fi
+        # Zero-fork kernel sysfs reads first: drive adaptive poll cadence and GPU temperature checks.
+        bt=\$(cat /sys/class/power_supply/battery/temp 2>/dev/null); case \"\$bt\" in ''|*[!0-9-]*) bt=0 ;; esac
+        gt=\$(cat \$GTMU 2>/dev/null); case \"\$gt\" in ''|*[!0-9]*) gt=0 ;; esac
+        bstat=\$(cat /sys/class/power_supply/battery/status 2>/dev/null)
+        scr_on=0
+        for b in /sys/class/backlight/*/brightness; do v=\$(cat \$b 2>/dev/null); case \"\$v\" in ''|0|*[!0-9]*) ;; *) scr_on=1 ;; esac; done
+        # When screen is off, not charging, cool, and unthrottled, avoid waking system_server every 10 s.
+        if [ \$first = 0 ] && [ \$lvl = 0 ] && [ \$tl -le 0 ] && [ \$scr_on = 0 ] && [ \"\$bstat\" != Charging ] && [ \"\$bt\" -lt 370 ] && [ \"\$gt\" -lt 60000 ]; then
+            sleep 30
+            continue
         fi
         P=\$(pidof system_server | awk '{print \$1}')
         sk=''
@@ -5118,17 +5164,15 @@ if [ $HEAT_CAP = 1 ] || [ $GUEST_THERMAL_MAP = 1 ]; then
             fi
         fi
         if [ -n \"\$sk\" ] && [ $HEAT_CAP = 1 ]; then
-            new=\$(awk -v s=\"\$sk\" -v l=\$lvl 'BEGIN { t[1] = 45; t[2] = 47; t[3] = 50; while (l < 3 && s >= t[l + 1]) l++; while (l > 0 && s < t[l] - 2) l--; print l }')
+            new=\$(awk -v s=\"\$sk\" -v g=\"\$gt\" -v l=\$lvl 'BEGIN { t[1] = 45; t[2] = 47; t[3] = 50; u[1] = 70000; u[2] = 75000; u[3] = 80000; while (l < 3 && (s >= t[l + 1] || (g > 0 && g >= u[l + 1]))) l++; while (l > 0 && s < t[l] - 2 && (g <= 0 || g < u[l] - 5000)) l--; print l }')
             # 0.5.31: charging with the screen on (owner's A36, HyperOS, 45 W: 0.6-1.6 A into the battery while in use,
             # the direct charger at 47-52 C; One UI charges much faster in use). One UI's SSRM holds the clocks back
             # while charging; here the direct charger's temperature (battery/dchg_temp, 0.1 C) sets a level too:
             # from 44 C 80%, from 48 C 65% (2 C hysteresis). The stricter of the two levels applies.
             ch=0; dt=0
-            if [ \"\$(cat /sys/class/power_supply/battery/status 2>/dev/null)\" = Charging ]; then
+            if [ \"\$bstat\" = Charging ]; then
                 dt=\$(cat /sys/class/power_supply/battery/dchg_temp 2>/dev/null)
                 case \"\$dt\" in ''|*[!0-9]*) dt=0 ;; esac
-                on=0
-                for b in /sys/class/backlight/*/brightness; do v=\$(cat \$b 2>/dev/null); case \"\$v\" in ''|0|*[!0-9]*) ;; *) on=1 ;; esac; done
                 # 0.5.57 (owner, A36 ColorOS on a car charger: 'make it smooth'): only once the phone is warm in the hand
                 # (skin 40 C, or already capped for charging): the direct charger at 44 C with the skin at 38 C held the
                 # clocks at 80% for minutes (Settings scroll: 27% of frames over budget capped, 7% at full clock).
@@ -5136,7 +5180,7 @@ if [ $HEAT_CAP = 1 ] || [ $GUEST_THERMAL_MAP = 1 ]; then
                 # 0.5.59 (S23 FE c6f30661: the guest's first boot compiled 420 apps at 65% of the clocks for minutes,
                 # skin 40.8 C, direct charger 48 C; very sluggish): not while dex2oat runs. The skin levels still apply.
                 pidof dex2oat64 >/dev/null 2>&1 && warm=0
-                [ \$on = 1 ] && [ \$dt -gt 0 ] && [ \$warm = 1 ] && ch=\$(awk -v d=\$dt -v l=\$chl 'BEGIN { t[1] = 440; t[2] = 480; while (l < 2 && d >= t[l + 1]) l++; while (l > 0 && d < t[l] - 20) l--; print l }')
+                [ \$scr_on = 1 ] && [ \$dt -gt 0 ] && [ \$warm = 1 ] && ch=\$(awk -v d=\$dt -v l=\$chl 'BEGIN { t[1] = 440; t[2] = 480; while (l < 2 && d >= t[l + 1]) l++; while (l > 0 && d < t[l] - 20) l--; print l }')
             fi
             chl=\$ch
             [ \$ch -gt \$new ] && new=\$ch && sk=\"\$sk (charging, direct charger \$((dt / 10)))\"
@@ -5145,12 +5189,16 @@ if [ $HEAT_CAP = 1 ] || [ $GUEST_THERMAL_MAP = 1 ]; then
                 for p in /sys/devices/system/cpu/cpufreq/policy*; do
                     [ \"\$(cat \$p/scaling_max_freq 2>/dev/null)\" = \"\$(cat \$p/cpuinfo_max_freq 2>/dev/null)\" ] || capped=1
                 done
+                if [ \"\$gpu_top\" -gt 0 ] && [ -r \$GMC ]; then
+                    gcur=\$(cat \$GMC 2>/dev/null)
+                    [ -n \"\$gcur\" ] && [ \"\$gcur\" != \"\$gpu_top\" ] && capped=1
+                fi
                 if [ -n \"\$capped\" ]; then full \"skin \$sk C, a cap from before the switch lifted\"
                 else echo \"\$(date +%T) skin \$sk C: no cap\" >> \$F; fi
             elif [ \"\$new\" = 0 ] && [ \$lvl != 0 ]; then
                 full \"skin \$sk C, level \$lvl to 0\"
             elif [ \"\$new\" != 0 ] && [ \"\$new\" != \$lvl ]; then
-                case \$new in 1) pct=80 ;; 2) pct=65 ;; *) pct=50 ;; esac
+                case \$new in 1) pct=80; gpct=85 ;; 2) pct=65; gpct=70 ;; *) pct=50; gpct=55 ;; esac
                 c=''
                 for p in /sys/devices/system/cpu/cpufreq/policy*; do
                     hw=\$(cat \$p/cpuinfo_max_freq 2>/dev/null)
@@ -5158,14 +5206,27 @@ if [ $HEAT_CAP = 1 ] || [ $GUEST_THERMAL_MAP = 1 ]; then
                     echo \$((hw / 100 * pct)) > \$p/scaling_max_freq 2>/dev/null
                     c=\"\$c \${p##*/}=\$(cat \$p/scaling_max_freq 2>/dev/null)/\$hw\"
                 done
-                echo \"\$(date +%T) skin \$sk C, level \$lvl to \$new: \$pct%:\$c\" >> \$F
+                if [ \"\$gpu_top\" -gt 0 ] && [ -w \$GMC ]; then
+                    gtgt=\$(gpu_freqs | awk -v top=\"\$gpu_top\" -v p=\"\$gpct\" 'BEGIN{max=top*p/100}{for(i=1;i<=NF;i++){v=\$i;if(v<=max&&v>m)m=v}}END{print m+0}')
+                    case \"\$gtgt\" in ''|0) gtgt=\$(gpu_freqs | awk '{for(i=1;i<=NF;i++)if(!m||\$i<m)m=\$i}END{print m+0}') ;; esac
+                    if [ \"\$gtgt\" -gt 0 ] 2>/dev/null && echo \$gtgt > \$GMC 2>/dev/null; then
+                        echo \"\$gpu_top\" > $STAGE/gpu_max_clock.capped
+                        c=\"\$c gpu=\$(cat \$GMC 2>/dev/null)/\$gpu_top\"
+                    fi
+                fi
+                echo \"\$(date +%T) skin \$sk C (gpu \$((gt / 1000)) C), level \$lvl to \$new: CPU \$pct% / GPU \$gpct%:\$c\" >> \$F
             fi
             lvl=\$new; first=0
         fi
-        sleep 10
+        # Poll every 20 s when cool & unthrottled to halve nsenter/dumpsys overhead; 10 s when warm/charging/throttled.
+        if [ \$lvl = 0 ] && [ \$tl -le 0 ] && [ \"\$bstat\" != Charging ] && [ \"\$bt\" -lt 370 ] && [ \"\$gt\" -lt 60000 ]; then
+            sleep 20
+        else
+            sleep 10
+        fi
     done
 " </dev/null >/dev/null 2>&1 &
-    [ $HEAT_CAP = 1 ] && echo "Heat cap: on (from 45 C skin; every 10 s to $STAGE/heat_cap.log)"
+    [ $HEAT_CAP = 1 ] && echo "Heat cap: on (from 45 C skin / 70 C GPU; CPU+GPU to $STAGE/heat_cap.log)"
     [ $HEAT_CAP = 1 ] || echo "Heat cap: off (ONEOS_HEAT_CAP=0, Cool down when hot off in Advanced)"
     [ $GUEST_THERMAL_MAP = 1 ] && echo "Guest thermal status: from the skin temperature, the HAL status from 56 C ($STAGE/heat_cap.log)"
 else
