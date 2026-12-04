@@ -3406,7 +3406,7 @@ while true; do
                 # AudioFlinger drops the keys, so the other side heard the mic without Voice focus (owner, S26 Ultra).
                 # The helper watches the audio mode and sends the key straight to the HAL; in an internet call it also
                 # holds a silent voice track, without which the HAL does not apply the mode. Voice focus unless the
-                # guest's settings say 0: settings put global oneos_voip_mic_mode / oneos_call_mic_mode. It ends by
+                # tile below was set to another mode. It ends by
                 # itself on a phone whose audio HAL has no such key. HyperOS guests (the only system it was run on)
                 # with the class in the dex; ONEOS_GUEST_MIC_MODE=0: off.
                 if [ $GUEST_MIUI = 1 ] && [ \"${ONEOS_GUEST_MIC_MODE:-1}\" = 1 ] && grep -q -F OneOSMicMode $STAGE/OneOSEdmStub.dex 2>/dev/null; then
@@ -3414,11 +3414,11 @@ while true; do
                     sleep 2
                     echo \"[UI Activator] call mic mode: \$(head -n 1 $STAGE/mic_mode.log 2>/dev/null | tr -d '\n' || true)\"
                     # Its switch, a control centre tile with a long-press panel (switcher/apps/mic_tile,
-                    # scripts/build-mic-tile.sh): the app only writes the two settings the helper reads. Installed
-                    # in the guest when it is not there or the staged one changed, and put among the tiles then;
-                    # WRITE_SECURE_SETTINGS is a development permission, so pm grant gives it. Until a published
-                    # set lists the file a stage made by hand holds it as mictile_apk.bin (the launch refuses an
-                    # .apk the set's list does not name).
+                    # scripts/build-mic-tile.sh): the app keeps the choice in its own file, which the helper reads
+                    # (a helper started by app_process is refused by the settings provider, so not Settings).
+                    # Installed in the guest when it is not there or the staged one changed, and put among the
+                    # tiles then. Until a published set lists the file a stage made by hand holds it as
+                    # mictile_apk.bin (the launch refuses an .apk the set's list does not name).
                     MTA=$STAGE/OneOSMicTile.apk; [ -f \$MTA ] || MTA=$STAGE/mictile_apk.bin
                     if [ -f \$MTA ] && [ ! -L \$MTA ]; then
                         MTS=\$(sha256sum \$MTA | cut -d' ' -f1)
@@ -3429,7 +3429,7 @@ while true; do
                                 $BB timeout 15 $BB nsenter -t \$PID -m /system/bin/cmd statusbar add-tile oneos.mictile/.MicTileService >/dev/null 2>&1
                             rm -f $STAGE/data/local/tmp/OneOSMicTile.apk
                         fi
-                        $BB timeout 15 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/pm grant oneos.mictile android.permission.WRITE_SECURE_SETTINGS >/dev/null 2>&1 &&
+                        $BB timeout 15 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/pm path oneos.mictile >/dev/null 2>&1 &&
                             echo \"[UI Activator] call mic mode: the control centre tile is ready\"
                     fi
                 fi

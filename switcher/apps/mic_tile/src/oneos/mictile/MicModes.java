@@ -2,17 +2,20 @@ package oneos.mictile;
 
 import android.content.Context;
 import android.media.AudioManager;
-import android.provider.Settings;
 
 /**
- * The guest's call mic mode settings, shared by the tile and the panel. The helper (patches/OneOSMicMode.java)
- * reads the two choices every second and reports what it did in {@link #STATE}.
+ * The guest's call mic mode choices, shared by the tile and the panel. They are kept in this app's own file
+ * ({@link #FILE}, two lines "voip=N" and "call=N"), which the helper (patches/OneOSMicMode.java, a root process)
+ * reads every second; it reports what it did in {@link #STATE}. Not in Settings: a process started by app_process
+ * is no app, and the settings provider serves it neither reads nor writes.
  */
 final class MicModes {
     /** Internet calls (audio mode 3): 0 Standard, 1 Voice focus, 2 Wide spectrum; unset is 1. */
-    static final String VOIP = "oneos_voip_mic_mode";
+    static final String VOIP = "voip";
     /** Cellular calls (audio mode 2): 0 Standard, 1 Voice focus (Samsung's HAL has no third there). */
-    static final String CALL = "oneos_call_mic_mode";
+    static final String CALL = "call";
+    /** In the app's files directory; the helper reads /data/user/0/oneos.mictile/files/mic_modes. */
+    static final String FILE = "mic_modes";
     /**
      * The helper's report, a system property (the helper is no app and cannot write settings):
      * "<epoch ms>|<audio mode>|<mode sent, -1 none>|<result>|<silent track 0/1>", rewritten at least every 5 s
@@ -28,12 +31,44 @@ final class MicModes {
     private MicModes() {
     }
 
-    static int get(Context c, String key) {
-        try {
-            return clamp(key, Settings.Global.getInt(c.getContentResolver(), key, FOCUS));
-        } catch (Throwable t) {
-            return FOCUS;
+    private static final java.util.ArrayList<Runnable> sListeners = new java.util.ArrayList<>();
+
+    /** Called on the main thread after a choice changed here (the tile and the panel share the process). */
+    static void listen(Runnable r, boolean on) {
+        synchronized (sListeners) {
+            sListeners.remove(r);
+            if (on) {
+                sListeners.add(r);
+            }
         }
+    }
+
+    private static int[] read(Context c) {
+        int[] v = {FOCUS, FOCUS};
+        try (java.io.BufferedReader r = new java.io.BufferedReader(
+                new java.io.FileReader(new java.io.File(c.getFilesDir(), FILE)))) {
+            String line;
+            while ((line = r.readLine()) != null) {
+                int eq = line.indexOf('=');
+                if (eq > 0) {
+                    String k = line.substring(0, eq).trim();
+                    int n = Integer.parseInt(line.substring(eq + 1).trim());
+                    if (VOIP.equals(k)) {
+                        v[0] = clamp(VOIP, n);
+                    } else if (CALL.equals(k)) {
+                        v[1] = clamp(CALL, n);
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            // no file yet, or unreadable: Voice focus for both
+        }
+        return v;
+    }
+
+    static int get(Context c, String key) {
+        int[] v = read(c);
+        return VOIP.equals(key) ? v[0] : v[1];
     }
 
     /** A value the kind of call has: 0..2 for internet calls, 0..1 for cellular; anything else is Voice focus. */
@@ -46,13 +81,34 @@ final class MicModes {
         return mode == STANDARD ? FOCUS : mode == FOCUS && VOIP.equals(key) ? WIDE : STANDARD;
     }
 
-    /** False when the app has not been granted WRITE_SECURE_SETTINGS (the UI activator does that). */
+    /** False when the file could not be written. */
     static boolean set(Context c, String key, int mode) {
+        int[] v = read(c);
+        if (VOIP.equals(key)) {
+            v[0] = clamp(VOIP, mode);
+        } else {
+            v[1] = clamp(CALL, mode);
+        }
         try {
-            return Settings.Global.putInt(c.getContentResolver(), key, clamp(key, mode));
+            java.io.File dir = c.getFilesDir();
+            java.io.File tmp = new java.io.File(dir, FILE + ".tmp");
+            try (java.io.FileWriter w = new java.io.FileWriter(tmp)) {
+                w.write(VOIP + "=" + v[0] + "\n" + CALL + "=" + v[1] + "\n");
+            }
+            if (!tmp.renameTo(new java.io.File(dir, FILE))) {
+                return false;
+            }
         } catch (Throwable t) {
             return false;
         }
+        Runnable[] ls;
+        synchronized (sListeners) {
+            ls = sListeners.toArray(new Runnable[0]);
+        }
+        for (Runnable r : ls) {
+            r.run();
+        }
+        return true;
     }
 
     /** MODE_IN_COMMUNICATION, MODE_IN_CALL, or anything else for "no call". */

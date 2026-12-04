@@ -663,10 +663,10 @@ Same phone and image as the section above; each item was staged by hand and run 
   only while both of its VoIP streams are active, and HyperOS plays a call through its fast output, so the
   helper holds a silent voice-communication track for the length of such a call. In an internet call the HAL
   logged `set voip_isolation_mode as 1`, `SetVoipMicModeEffect set mode as 1` and `SetECNSForVoip enable 1`.
-  The choice is the guest's `Settings.Global` `oneos_voip_mic_mode` / `oneos_call_mic_mode` (unset: Voice
-  focus). `switcher/apps/mic_tile` is its switch: a control centre tile (one tap steps through the modes of the
-  running call) and a long-press panel with one row per kind of call and the helper's report
-  (`debug.oneos.mic.state`). Not heard yet: the difference on the other side, cellular calls, the third mode.
+  `switcher/apps/mic_tile` is its switch: a control centre tile (one tap steps through the modes of the running
+  call) and a long-press panel with one row per kind of call and the helper's report
+  (`debug.oneos.mic.state`). The choice is kept in the tile app's own file, which the helper reads every second
+  (unset: Voice focus); the settings provider refuses a process started by `app_process`, so it is not in Settings. Not heard yet: the difference on the other side, cellular calls, the third mode.
 - **Echo on internet calls.** In an Instagram call on the speaker the far end heard himself (2026-11-29): the mic
   ran on `VOIP_TX` with echo cancel and noise suppression, but HyperOS played the far end on its FAST output, and
   Samsung's HAL takes the echo reference from the VoIP output only (One UI puts the same track on `VOIP_RX`).

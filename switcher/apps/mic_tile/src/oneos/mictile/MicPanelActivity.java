@@ -2,16 +2,13 @@ package oneos.mictile;
 
 import android.app.Activity;
 import android.content.res.ColorStateList;
-import android.database.ContentObserver;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.media.AudioManager;
-import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.provider.Settings;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -29,11 +26,7 @@ import android.widget.TextView;
  */
 public final class MicPanelActivity extends Activity {
     private final Handler mHandler = new Handler(Looper.getMainLooper());
-    private final ContentObserver mObserver = new ContentObserver(mHandler) {
-        @Override public void onChange(boolean self, Uri uri) {
-            refresh();
-        }
-    };
+    private final Runnable mChanged = this::refresh;
     private final Runnable mTick = new Runnable() {
         @Override public void run() {
             refresh();
@@ -96,15 +89,13 @@ public final class MicPanelActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
-        for (String key : new String[] {MicModes.VOIP, MicModes.CALL}) {
-            getContentResolver().registerContentObserver(Settings.Global.getUriFor(key), false, mObserver);
-        }
+        MicModes.listen(mChanged, true);
         mHandler.post(mTick);
     }
 
     @Override protected void onPause() {
         super.onPause();
-        getContentResolver().unregisterContentObserver(mObserver);
+        MicModes.listen(mChanged, false);
         mHandler.removeCallbacks(mTick);
     }
 
@@ -122,7 +113,7 @@ public final class MicPanelActivity extends Activity {
             b.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) {
                     if (!MicModes.set(MicPanelActivity.this, key, mode)) {
-                        mStatus.setText("No permission to change the mode (the session grants it at start)");
+                        mStatus.setText("Could not save the choice");
                     }
                     refresh();
                 }

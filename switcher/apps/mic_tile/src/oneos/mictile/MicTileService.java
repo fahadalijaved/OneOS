@@ -1,11 +1,6 @@
 package oneos.mictile;
 
-import android.database.ContentObserver;
 import android.media.AudioManager;
-import android.net.Uri;
-import android.os.Handler;
-import android.os.Looper;
-import android.provider.Settings;
 import android.service.quicksettings.Tile;
 import android.service.quicksettings.TileService;
 
@@ -16,21 +11,14 @@ import android.service.quicksettings.TileService;
  * kind of call and the helper's report.
  */
 public final class MicTileService extends TileService {
-    private final Handler mHandler = new Handler(Looper.getMainLooper());
-    private final ContentObserver mObserver = new ContentObserver(mHandler) {
-        @Override public void onChange(boolean self, Uri uri) {
-            refresh();
-        }
-    };
+    private final Runnable mChanged = this::refresh;
     private final AudioManager.OnModeChangedListener mModeListener = mode -> refresh();
     private boolean mListening;
 
     @Override public void onStartListening() {
         if (!mListening) {
             mListening = true;
-            for (String key : new String[] {MicModes.VOIP, MicModes.CALL}) {
-                getContentResolver().registerContentObserver(Settings.Global.getUriFor(key), false, mObserver);
-            }
+            MicModes.listen(mChanged, true);
             try {
                 getSystemService(AudioManager.class).addOnModeChangedListener(getMainExecutor(), mModeListener);
             } catch (Throwable t) {
@@ -43,7 +31,7 @@ public final class MicTileService extends TileService {
     @Override public void onStopListening() {
         if (mListening) {
             mListening = false;
-            getContentResolver().unregisterContentObserver(mObserver);
+            MicModes.listen(mChanged, false);
             try {
                 getSystemService(AudioManager.class).removeOnModeChangedListener(mModeListener);
             } catch (Throwable t) {
@@ -66,7 +54,7 @@ public final class MicTileService extends TileService {
             Tile t = getQsTile();
             if (t != null) {
                 t.setState(Tile.STATE_UNAVAILABLE);
-                t.setSubtitle("No permission to change it");
+                t.setSubtitle("Could not save the choice");
                 t.updateTile();
             }
             return;
