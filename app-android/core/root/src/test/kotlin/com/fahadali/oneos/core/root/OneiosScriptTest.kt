@@ -3197,7 +3197,7 @@ class OneiosScriptTest {
         assertTrue(r.text, r.text.indexOf("usb: before the restore: ") in r.text.indexOf("[4/5]") until r.text.indexOf("One UI's zygote started"))
     }
 
-    /** A return with nothing of USB that differs sets no USB property; one with no record of the switch says so. */
+    /** A return with nothing of USB that differs sets no USB property before One UI's zygote: the only two are adb's re-arm after One UI's start (theUsbIsRearmedAfterOneUiStart). */
     @Test
     fun aReturnLeavesAnUnchangedUsbGadgetAlone() = each { f ->
         f.phone()
@@ -3205,12 +3205,72 @@ class OneiosScriptTest {
         assertEquals(0, f.run("oneios_switch.sh", "--usb-save").exit)
         val r = f.returns()
         f.assertInPlace(r.text)
-        assertFalse(f.setprops.toString(), f.setprops.any { it.startsWith("sys.usb.") || it == "ctl.start adbd" })
+        val log = f.setprops
+        assertEquals(log.toString(), listOf("sys.usb.config none", "sys.usb.config mtp,adb"), log.filter { it.startsWith("sys.usb.") })
+        assertFalse(log.toString(), log.contains("ctl.start adbd"))
         assertTrue(r.text, r.text.contains("usb: after the restore: state mtp,adb, config mtp,adb, UDC $UDC configured"))
+        assertTrue(f.returnLog, f.returnLog.contains("usb: the gadget as it is: links '' (ffs.adb no),"))
         val g = Fake(f.sh).also { it.phone() }
         val r2 = g.returns()
         g.assertInPlace(r2.text)
         assertTrue(r2.text, r2.text.contains("usb: no record of the switch"))
+    }
+
+    /**
+     * After One UI's own start the return re-arms adb over USB (2026-12-04, the S24 Ultra: the framework's start rebuilds the
+     * gadget around the session's old adbd, whose pid does not change, and that adbd then serves nothing; a USB-debugging
+     * toggle, which goes through `sys.usb.config none` and so restarts adbd, is what made it work): `sys.usb.config none`,
+     * then One UI's own config again, each written once. Only with adb in that config and the cable in; unplugged, or without
+     * adb, nothing is written. It says what the gadget really is before and after (the active config's links, the configuration
+     * string, ffs.adb, the UDC, adbd's pid), where the properties alone look right. In a return it is the last USB write,
+     * after One UI's framework started, and before "One UI restored in place".
+     */
+    @Test
+    fun theUsbIsRearmedAfterOneUiStart() = each { f ->
+        f.phone()
+        usbOfOneUi(f)
+        assertEquals(0, f.run("oneios_switch.sh", "--usb-save").exit)
+        // The gadget as the framework's start left it: adb linked, adbd the process of before the session.
+        val b1 = f.file("config/usb_gadget/g1/configs/b.1"); b1.mkdirs()
+        for ((n, t) in listOf("f1" to "ffs.mtp", "f3" to "ffs.adb")) Files.createSymbolicLink(File(b1, n).toPath(), Paths.get("../../functions/$t"))
+        val cs = f.file("config/usb_gadget/g1/configs/b.1/strings/0x409/configuration"); cs.parentFile.mkdirs(); cs.writeText("sec_acm_adb\n")
+        f.file("props").appendText("init.svc_debug_pid.adbd=30076\nsys.boot_completed=1\n")
+        val r = f.run("oneios_return.sh", "--usb-rearm")
+        assertEquals(r.text, 0, r.exit)
+        val log = f.setprops
+        assertEquals("$r.text", listOf("sys.usb.config none", "sys.usb.config mtp,adb"), log)
+        assertTrue(
+            r.text,
+            r.text.contains("usb: before the re-arm: state mtp,adb, config mtp,adb, UDC $UDC configured; bound '$UDC', adbd running, ffs.ready 1, cable 1; links 'f1=ffs.mtp f3=ffs.adb' (ffs.adb yes), configuration 'sec_acm_adb', UDC '$UDC' configured, adbd running pid 30076"),
+        )
+        assertTrue(r.text, r.text.contains("usb: re-arm (boot completed yes): sys.usb.config none, then mtp,adb,"))
+        assertTrue(
+            r.text,
+            r.text.indexOf("usb: before the re-arm") < r.text.indexOf("usb: re-arm (") && r.text.indexOf("usb: re-arm (") < r.text.indexOf("usb: after the re-arm: state mtp,adb, config mtp,adb"),
+        )
+        // Unplugged: nothing is written.
+        f.file("sys/class/power_supply/usb/online").writeText("0\n")
+        val off = f.run("oneios_return.sh", "--usb-rearm")
+        assertEquals(off.text, listOf("sys.usb.config none", "sys.usb.config mtp,adb"), f.setprops)
+        assertTrue(off.text, off.text.contains("usb: re-arm: the cable is '0': not re-armed unplugged (state mtp,adb"))
+        // adb not in One UI's config: nothing is written.
+        f.file("sys/class/power_supply/usb/online").writeText("1\n")
+        f.file("props").appendText("sys.usb.config=mtp\n")
+        val no = f.run("oneios_return.sh", "--usb-rearm")
+        assertEquals(no.text, listOf("sys.usb.config none", "sys.usb.config mtp,adb"), f.setprops)
+        assertTrue(no.text, no.text.contains("usb: re-arm: adb is not in One UI's USB config now ('mtp'): nothing done"))
+        // A whole return: the re-arm is the last USB write, after the framework's zygote and before the restore line.
+        f.file("props").appendText("sys.usb.config=mtp,adb\n")
+        val full = f.returns()
+        f.assertInPlace(full.text)
+        val all = f.setprops
+        assertTrue(all.toString(), all.lastIndexOf("sys.usb.config mtp,adb") > all.indexOf("ctl.restart netd"))
+        assertTrue(all.toString(), all.lastIndexOf("sys.usb.config none") > all.indexOf("ctl.restart netd"))
+        // return.log keeps the standalone runs above: the whole return's lines are the last ones.
+        val restored = f.returnLog.lastIndexOf("One UI restored in place")
+        val at = f.returnLog.lastIndexOf("usb: after the re-arm")
+        assertTrue(f.returnLog, at > f.returnLog.lastIndexOf("One UI's system_server") && at < restored)
+        assertTrue(f.returnLog, f.returnLog.lastIndexOf("usb: before the re-arm") < f.returnLog.lastIndexOf("usb: re-arm (") && f.returnLog.lastIndexOf("usb: re-arm (") < at)
     }
 
     /**

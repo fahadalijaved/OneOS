@@ -20,7 +20,11 @@
 #      services One UI's framework waits for are registered; the USB gadget and
 #      adbd are One UI's again (control/base/usb); in the Android takeover each
 #      service it stopped (control/base/stopped) runs again; zygote starts.
-#   C  system_server keeps its pid until user 0 is unlocked and 20 s more.
+#   C  system_server keeps its pid until user 0 is unlocked and 20 s more;
+#      last, adb over USB is served again: the framework's own start rebuilt
+#      the gadget around the session's old adbd, so adbd and the gadget are
+#      re-armed through init (sys.usb.config none, then One UI's) once that
+#      start is over (usb_rearm). Logged only.
 # Never ":" with a redirection in this script or in oneios_switch.sh: ":" is a
 # special builtin, and Android's sh (mksh) ends the whole script, without a
 # word, when its redirection fails. "true" is not one.
@@ -277,6 +281,66 @@ usb_restore() {
     say "usb: after the restore: $(usb_now)"
     return 0
 }
+# The gadget as it really is, not only as its properties say: the active
+# config's function links and what each points at, the configuration string,
+# whether adb's function (ffs.adb) is linked, the UDC file and the UDC's
+# state, adbd and its pid. The properties alone look right when adb is dead
+# (2026-12-04: config and state sec_charging,adb, adbd running, ffs.ready 1,
+# and no adb over USB); this is what tells the two apart.
+usb_look() {
+    d="$T/config/usb_gadget/g1/configs/b.1"
+    links="" fadb=no l=""
+    for l in "$d"/f[0-9]*; do
+        [ -e "$l" ] || [ -L "$l" ] || continue
+        t=$(readlink "$l" 2>/dev/null); t="${t##*/}"
+        links="$links ${l##*/}=$t"
+        [ "$t" = ffs.adb ] && fadb=yes
+    done
+    _uc=$(usb_name "$(getprop sys.usb.controller)")
+    _us=""; [ -z "$_uc" ] || _us=$(usb_read "$T/sys/class/udc/$_uc/state")
+    echo "links '${links# }' (ffs.adb $fadb), configuration '$(usb_read "$d/strings/0x409/configuration")', UDC '${_uc:-?}' ${_us:-?}, adbd $(getprop init.svc.adbd) pid $(getprop init.svc_debug_pid.adbd)"
+}
+# adbd's USB endpoints fresh again, after One UI's framework is up (the last
+# thing that rebuilds the gadget). Why (S24 Ultra, One UI, 2026-12-04): when
+# the new system_server starts, UsbDeviceManager sets the gadget up twice: at
+# its start as sec_charging (init's trigger for it in init.qcom.usb.rc removes
+# the config's function links, adb's among them, and makes them again without
+# adb) and at boot completed as sec_charging,adb again. Along that path init
+# never ran its `stop adbd`: adbd's pid did not change across the return
+# (pid 30076 of the owner's 07:50 toggle was still adbd at 08:04, after the
+# 08:03 return). Its adb function was unlinked and linked again under it, and
+# from then on the adb interface is on the bus (the host's adb used interface
+# 3 at 08:04:01) but not served: no adb over USB until USB debugging is
+# toggled. The toggle goes through none (init: UDC none, adbd killed,
+# ffs.ready 0), then the config again (init: adbd started, the gadget bound),
+# and that works (the owner's 08:06:38 toggle, in the phone's kernel log).
+# The step-4 restore above runs before the zygote, so the framework's own
+# start comes after it; this runs after that start. Only One UI's own values
+# (its USB config as the framework left it, and none, which a config change
+# on this phone goes through); never while unplugged; logged only, never a
+# reason for the failsafe.
+usb_has_adb() { case ",$1," in *,adb,*) return 0 ;; esac; return 1; }
+usb_rearm() {
+    cur=$(getprop sys.usb.config)
+    usb_has_adb "$cur" || { say "usb: re-arm: adb is not in One UI's USB config now ('$cur'): nothing done"; return 0; }
+    cable=$(usb_read "$T/sys/class/power_supply/usb/online")
+    [ "$cable" = 1 ] || { say "usb: re-arm: the cable is '${cable:-unreadable}': not re-armed unplugged ($(usb_now))"; return 0; }
+    say "usb: before the re-arm: $(usb_now); $(usb_look)"
+    # The framework sets the gadget up again at boot completed: after that, never before it.
+    n=0
+    while [ $n -lt 50 ] && [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 0.2; n=$((n + 1)); done
+    bc=$(getprop sys.boot_completed); [ "$bc" != 1 ] || bc=yes
+    [ "$bc" = yes ] || bc="no ('${bc:-empty}')"
+    say "usb: re-arm (boot completed $bc): sys.usb.config none, then $cur, as a USB-debugging toggle does: init stops adbd and binds the gadget again"
+    setprop sys.usb.config none
+    n=0
+    while [ $n -lt 15 ] && [ "$(getprop sys.usb.state)" != none ]; do sleep 0.2; n=$((n + 1)); done
+    setprop sys.usb.config "$cur"
+    n=0
+    while [ $n -lt 30 ] && { [ "$(getprop sys.usb.state)" != "$cur" ] || [ "$(getprop sys.usb.ffs.ready)" != 1 ]; }; do sleep 0.2; n=$((n + 1)); done
+    say "usb: after the re-arm: $(usb_now); $(usb_look)"
+    return 0
+}
 # The key readers lead process groups of their own (setsid): the reader, its
 # getevent and its timers end together. A reader that is not a group leader
 # has no such group, and is ended alone.
@@ -378,6 +442,12 @@ fi
 if [ "$WHO" = --usb-restore ]; then
     [ -n "$T" ] || { echo "oneios_return.sh --usb-restore: for the tests only"; exit 2; }
     usb_restore
+    exit 0
+fi
+# The tests' way in (against a fake phone): the re-arm of adb after One UI's start alone.
+if [ "$WHO" = --usb-rearm ]; then
+    [ -n "$T" ] || { echo "oneios_return.sh --usb-rearm: for the tests only"; exit 2; }
+    usb_rearm
     exit 0
 fi
 
@@ -875,6 +945,8 @@ say "Gate B: display, audio and One UI's services up, SELinux $(getenforce 2>/de
 step "[4/5] Starting One UI in place" 45
 # The USB gadget and adbd as One UI left them, before its UsbDeviceManager starts.
 usb_restore
+# The properties above are not the gadget (usb_look): this is, before the framework's own start rebuilds it.
+say "usb: the gadget as it is: $(usb_look)"
 # zygote's onrestart by hand: abort the FUSE connections the old framework left.
 timeout 10 vdc volume abort_fuse >/dev/null 2>&1
 # One UI's zygote_next ran through the session with the old framework's
@@ -945,6 +1017,11 @@ while :; do
     [ $up -gt 0 ] && [ $t -ge $((up + 20)) ] && break
     [ $up = 0 ] && [ $t -ge 180 ] && failsafe "user 0 not unlocked within 180 s"
 done
+# One UI's framework is up and has set the USB gadget up its own way (twice:
+# at UsbDeviceManager's start and at boot completed). adb over USB is served
+# again only by a fresh adbd on a gadget bound after it (usb_rearm): last, so
+# that nothing of the framework's start comes after it; before the feeder ends.
+usb_rearm
 end_helper "$CTL/feeder.pid" --feed
 echo "inplace $(date +%s) $(cat "$P/sys/kernel/random/boot_id" 2>/dev/null)" > "$S/return.outcome"
 finished

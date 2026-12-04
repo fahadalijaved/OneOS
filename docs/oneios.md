@@ -1496,7 +1496,31 @@ What the scripts do:
    then up to 3 s for `sys.usb.state` to follow), adbd (`ctl.start` when it ran at the switch) and the UDC file (One
    UI's controller, when it was bound at the switch and is empty now). `return.log`: `usb: before the restore: ...`,
    what was put back, `usb: after the restore: ...`; with no record, `usb: no record of the switch`. Logged only,
-   never a reason for the failsafe.
+   never a reason for the failsafe. **That restore is not what brings adb back** (next point): One UI's framework sets
+   the gadget up its own way once the zygote starts, after it.
+4. **adbd is re-armed after One UI's own start** (2026-12-04; `usb_rearm`, always, not behind `usb-repair`; last in Gate C,
+   after user 0 is unlocked and its 20 s, before `One UI restored in place`). Found on the S24 Ultra: when the new
+   system_server starts, UsbDeviceManager sets the gadget up twice, at its start as `sec_charging` (init's trigger for
+   it removes the config's function links, `ffs.adb` among them, and makes them again without adb: the host sees the
+   phone go and come back without the adb interface) and at boot completed as `sec_charging,adb` again. init never ran
+   its `stop adbd` along that path (adbd's pid was the same before and after the return: 30076), so the adb function was
+   unlinked and linked again under the session's old adbd; from then on the adb interface is on the bus (the host's
+   adb used interface 3) but not served, and the properties say all is well (`config` and `state`
+   `sec_charging,adb`, `adbd running`, `ffs.ready 1`): `adb devices` has no USB transport until USB debugging is
+   toggled, whose `sys.usb.config=none` makes init stop adbd and start it again before the gadget is bound. So the
+   return does the same, by init's own triggers: `setprop sys.usb.config none` (up to 3 s for `sys.usb.state` `none`),
+   then One UI's config as its framework left it (up to 6 s for `sys.usb.state` and `sys.usb.ffs.ready` 1). Only
+   when that config has adb and the cable is in (`usb/online` 1): unplugged, or without adb, nothing is written and the
+   line says so. `return.log`: `usb: before the re-arm: ...; links ...`, `usb: re-arm (boot completed yes|no): sys.usb.config
+   none, then <config>, ...`, `usb: after the re-arm: ...; links ...`. Logged only; never a reason for the failsafe.
+   Not run on a phone yet (the owner's own toggle of USB debugging is the proof of the path).
+
+What the gadget really is (`usb_look`, where the properties alone look right; step 4's `usb: the gadget as it is: ...`
+and the re-arm's lines): the active config's links and what each points at (`links 'f1=ffs.mtp f2=ss_acm.0
+f3=ffs.adb f4=ss_mon.mtp' (ffs.adb yes)`), its configuration string (`configuration 'sec_acm_adb'`), the UDC and its
+state, `adbd running pid <n>` (`init.svc_debug_pid.adbd`: a pid unchanged from before the session is the old adbd).
+`ls /config/usb_gadget/g1/functions/ffs.adb` prints nothing on the S24 Ultra: its files are descriptors written through
+ep0 by adbd, not files; the function is in the gadget by its link in the config.
 
 Only properties and named files: the UDC is found by the name in `sys.usb.controller`, and `/sys/class/udc`, the
 gadget's folder and `/sys/class/power_supply` are never listed. Nothing persist is written, nothing under
