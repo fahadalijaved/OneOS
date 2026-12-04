@@ -161,11 +161,94 @@ the layer being written, looks at ALL the output's layers (`Output::getOutputLay
   GPU-composed private window (the launcher, the wallpaper) delivers the window's area. Nothing is sent
   otherwise, so regions stop by themselves.
 
+**While the notifications move** (2026-12-03, owner: with a card swiped aside, or the shade sliding to the
+control centre, the private area "stays on the original static position" and the text can be read until the
+move ends; he wants it to follow the card, not a wide still area). What was found, read-only:
+
+- The cave did send the moving area: the composer logged a new rect with every frame of the swipe
+  (`PrivacyRegionMgr::AreaModeCollapsing: Collapsed PrivacyRegions [index:1 ... rect:16 1998 1334 2239]`, the
+  right edge following the card from 1391 to 1246 and back, 331 frames in 4.4 s, each within a millisecond of
+  SystemUI's `MiuiNotificationSwipeHelper: onMoveUpdate`). So what is late is below the composer, or the
+  shield units reach SurfaceFlinger a frame apart from the picture; which, and by how many frames, could not
+  be measured without a test session (the kernel log holds under three minutes and has no line for a region
+  being applied; `msm_drm.ko` has one only as a DRM debug message).
+- One UI uses the same composer in the same mode (`vendor.display.enable_privacy_layers=2`, area mode); no
+  other path for its notification shade was found. Its SurfaceFlinger's regions have a fourth field
+  ("dimming") that this vendor's parcelable does not read.
+- The driver's "Privacy Smooth Dimming" (14 frames, `PRIVACY_DISPLAY_SMOOTH_CNT` in the panel data compiled
+  into `msm_drm.ko`) belongs to a change of the panel's mode or level (`[Privacy] mode=%d, level=%d ...
+  need_smooth=%d`); no property, sysfs node or XML key for it was found. `privacy_regions_offsets.xml` has the
+  offsets and the spatial `DimmingWidth` only.
+
+**What the cave does by default.** It sends the notifications' area a little ahead of and behind moving
+cards: the area of this frame, joined with those of the last `debug.oneos.pd.trail` frames (1 if unset) and
+with where its edges will be in `debug.oneos.pd.lead` frames (2 if unset) at the speed of the last frames; a
+still area is sent as it is, with the cards' corner radius, and a moving one keeps that radius. The
+properties are read again every quarter second, so `setprop debug.oneos.pd.lead 4` in the guest works at
+once; 0 and 0 give the exact area. Samsung's `privacy_regions_offsets.xml` is left alone (`DimmingWidth` 12),
+and the area stops 16 px from the panel's edges. The state (320 bytes reserved) is in memory the patch adds
+after `.bss` (the last PT_LOAD's size, 0x117a8 to 0x11900).
+
+This is the build the owner kept (S26 Ultra, 2026-12-03, lead 2 / trail 1: "the notification tracking is
+better now"). Its limits, as he saw them: the cover is still a little behind a fast swipe, a card that runs
+off the screen keeps a readable strip of about 16 px at that edge ("doesnt go till the edge like the notif"),
+and the area is round at a side where the card is cut straight ("it still curves at the end").
+
+**Optional, off by default.** Each of these was built for one of those limits. They ran on the phone only
+together, in builds the owner did not keep ("i dont like this tracking in notifs gng. so bad", "cover lags and
+cover shape is too instant looks off", then "leave the tracking, keep it as it was"), so none is judged on its
+own:
+
+- `debug.oneos.pd.lead` / `debug.oneos.pd.trail` above 2 / 1 (at most 12 and 8). 5 / 3 and 12 / 12 were set
+  live: "it doesnt follow properly. not instant follow". 4 / 2 was set live and not judged.
+- `debug.oneos.pd.steady=1`: the area of a move does not slide. From the frame the cards start to move it only
+  grows, over every place they were in and the place they are heading for (the lead), outwards in steps of 32
+  pixels; after two still frames it is the cards' exact area again. The panel gets a few changes of the area in
+  a move, not one per frame. It was the default of one build; the owner liked it less than the sliding area.
+- `debug.oneos.pd.corner=1`: radius 0 for an area whose cards the panel's edge, the edge inset or the view's
+  clip really cut on some side (`[index:1 radius:84.00 rect:16 459 1336 696]` went out for a card at x 0..1210,
+  so the text in the round corners at the cut side could be read), and for the coarse band below. An earlier
+  form also sent every moving area square, and the cover jumped from round to square at the first frame of a
+  swipe; that part is gone. The rule in its present form has not run on the phone.
+- `debug.oneos.pd.motion=1`: a coarse fallback. While the area moves, a band over the panel's width at the
+  cards' rows for a sideways move, the whole panel for any other. Never run on the phone.
+- `ONEOS_PD_EDGE=1` (session scripts): the edge strip, below.
+
+**The edge strip.** The cards' area stops `debug.oneos.pd_edge` pixels (16 if unset) from the panel's edges: the
+composer removes a rect nearer than 14 (the vendor's `privacy_regions_offsets.xml`: offsets -1 -1 +2 +2 and
+`DimmingWidth` 12), and the panel fades the area over those 12 pixels. So a card that runs off the screen keeps
+a readable strip of about 16 pixels at that edge. With `ONEOS_PD_EDGE=1` the session scripts close it, as the
+session of 2026-11-29 did by hand and with scripts that were never committed; without it, which is the
+default, nothing below happens:
+
+- `oneos_switch.sh` (preflight, before the composer is restarted for the guest, which is when it reads the
+  file): a copy of the vendor file with a smaller `DimmingWidth` (`ONEOS_PD_FADE`, 6 unless set, at most 12 and
+  never more than the vendor's; 0 is the hard border flush with the edge), `$STAGE/privacy_regions_offsets.xml`,
+  made from the phone's own file at every switch and bound over it in init's mount namespace. The flag
+  `$STAGE/pd_edge_bound` holds the width. Only for a HyperOS set whose `libsurfaceflinger_patched.so` carries
+  the regions patch (it holds the string `debug.oneos.pd_edge`), with `vendor.display.enable_privacy_layers` 1
+  or 2 and Samsung's panel node. A copy an earlier session left bound is unmounted at every switch, also with
+  the step off.
+- `guest_props.sh`: `debug.oneos.pd_edge` = that width + 2 for the guest while the flag is there (8 with width
+  6; the offsets, -1 -1 +2 +2, need 2 px beside the width), none otherwise.
+- `return_to_oneui.sh`: the copy is unmounted before One UI's composer is restarted, so One UI runs with
+  Samsung's `DimmingWidth`; a return that ends in a reboot loses the bind anyway.
+
+Checked on 2026-11-29 with the same steps: copy bound 19:11:18, composer started 19:12:49, property 2, no region
+removed by the composer. Run again on 2026-12-03 with width 0 (bound at the preflight, `debug.oneos.pd_edge=2`,
+"DimmingWidth 0 bound" and the property in the session's log): the area's border is then hard, not faded, which
+the owner did not like; asked, he preferred a soft border with a small gap, and then dropped the change before
+it ran. Width 6 with edge 8 follows the composer's own rule (offsets plus width) and has not run.
+
+`/sys/class/lcd/panel/screen_mode` is now read at most every quarter second (with the three properties): the
+display driver logs every read (`ss_privacy_display_show`), four lines a frame before.
+
 Limits: one area for all notifications (the gap between two shielded cards is private too) and one for
 all private windows (two chosen apps in a split: their bounding box); nothing within 16 px of the panel's
 edges; no region in a frame where every layer under the area is GPU-composed; units of a rotated or scaled
-layer use their bounding box. The cave reads the sysfs node once per layer write while private content is
-on the screen (SurfaceFlinger of the guest: `u:r:ksu:s0`, permissive).
+layer use their bounding box. The cave reads the sysfs node at most every quarter second while private
+content is on the screen (SurfaceFlinger of the guest: `u:r:ksu:s0`, permissive), so whole-screen privacy
+turning on or off reaches it up to a quarter second late.
 
 Checked live on the S26 Ultra, 2026-11-29 (logging builds, `scripts/build-sf-privacy-cave.sh -DOPD_LOG`, tag
 `OneOSPD`; composer lines from `SDM: PrivacyRegionMgr`):

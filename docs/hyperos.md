@@ -641,3 +641,53 @@ the same, and its faces the same way.
   The HAL interface's `AcquiredInfo.VENDOR` is 23; the framework's number for it, which `onAcquired` takes, is 22.
 - **Not seen yet**: whether `/data/vendor_de/90` outlives a reboot of the phone (One UI may remove the folders
   of users it does not know), and the lock screen's face unlock while the gaze alert holds the front camera.
+
+## Fingerprint animation, call mic modes, AOD brightness, Xiaomi's own apps (S26 Ultra, 2026-12-03)
+
+Same phone and image as the section above; each item was staged by hand and run there.
+
+- **Fingerprint animation and early wake.** HyperOS's fingerprint service takes Xiaomi's vendor acquired codes
+  22 and 23 for "finger down" and "finger up" (miui-services, `FingerprintServiceStubImpl.isFingerDownAcquireCode`):
+  it then sends the keyguard its own acquired 100 and 101, which start and stop the lock screen's animation
+  (SystemUI, `KeyguardUpdateMonitor`: `onFpsPointerDown`), and tells the power manager. Samsung's HAL says 10002
+  ("capture start") and 10004 ("finger leave"), which HyperOS logged as invalid. `hyperos_fp_finger_codes.py`
+  turns the two into Xiaomi's at the top of both `AidlResponseHandler.onAcquired` methods
+  (`OneOSGuestFp.fpVendor`); it runs after `guest_face_own.py`. In the log after it: `vendorCode:22`, then
+  `onAcquired: 100, 0` in SystemUI. The HAL itself took 480 ms from finger down to its match in the one unlock
+  measured (capture 248 ms, identify 199 ms).
+- **Call mic modes.** One UI's `MicModeManager` sets `l_mic_input_control_mode` (internet calls: 0 Standard,
+  1 Voice focus, 2 its third mode) and `l_mic_input_control_mode_call` (cellular: 0, 1) in Samsung's audio HAL.
+  HyperOS has no in-call mic switch in this build, and its AudioFlinger drops the keys. `OneOSMicMode` (in
+  `OneOSEdmStub.dex`, started by the UI activator) watches the audio mode and sends the key straight to
+  `IModule.setVendorParameters`. The HAL applies the internet-call mode in `AudioEffect::SetVoipMicModeEffect`
+  only while both of its VoIP streams are active, and HyperOS plays a call through its fast output, so the
+  helper holds a silent voice-communication track for the length of such a call. In an internet call the HAL
+  logged `set voip_isolation_mode as 1`, `SetVoipMicModeEffect set mode as 1` and `SetECNSForVoip enable 1`.
+  The choice is the guest's `Settings.Global` `oneos_voip_mic_mode` / `oneos_call_mic_mode` (unset: Voice
+  focus). `switcher/apps/mic_tile` is its switch: a control centre tile (one tap steps through the modes of the
+  running call) and a long-press panel with one row per kind of call and the helper's report
+  (`debug.oneos.mic.state`). Not heard yet: the difference on the other side, cellular calls, the third mode.
+- **AOD brightness.** HyperOS's AOD (`com.miui.aod`, `MiuiDozeScreenBrightnessController`) sets the doze
+  brightness from two Xiaomi sensors (types 33171029 and 33171027). A Galaxy has neither: every doze state ran
+  at the brightness the screen had when it went off (`reason=manual, lux=-1`). `switcher/overlays/hyperos_doze`
+  turns on the framework's own automatic brightness while dozing (`config_allowAutoBrightnessWhileDozing`,
+  scale factor 60 percent); `guest_prepare.sh` puts it in the guest's `/oem/overlay` for a HyperOS image.
+- **Signature permission allowlist.** Android refuses a platform-signed app outside `/system` every signature
+  permission that no `<signature-permissions>` file lists. Xiaomi keeps those lists for its data-apps in
+  `mi_ext`, which is empty in this image: 50 grants were refused at every boot, and the wallpaper carousel
+  (`com.miui.android.fashiongallery`) died at its first window ("permission denied for window type 2009").
+  `guest_prepare.sh` writes a list for the carousel, Clock, Screen Recorder and the media editor into the
+  private `/system` layer (`ONEOS_GUEST_MI_SIGPERMS=0`: off). The app store, the push service and the browser
+  are left out on purpose.
+- **Sound effects.** Settings' entry opens Mi Sound's page, which lists only the effects the phone has (Xiaomi's
+  Dolby, `ro.vendor.audio.dolby.dax.support`, or Mi Sound's own) and then reads the selected one: with none it
+  dies on a null string. Settings shows the entry only while that activity resolves
+  (`SettingsFeatures.isMisoundShowNeeded`), so the UI activator disables the activity. It disables Mi Cloud as
+  well (`ONEOS_GUEST_MI_PAGES=0`: both left alone).
+- **Status bar.** With `status_bar_padding_top` at 0 the icons sat at y 79.5 and the clock at 82, the camera
+  hole's centre being 70. With a value the row's centre is (bar height - 24) / 2 + value / 2 (measured for
+  -21, -8, -1 and 12 px), so the UI activator sets 2 x the hole's centre - the bar's height + 23.
+- **Contacts.** Xiaomi's dialer shows an empty contact page unless it is the default phone app: the call log
+  refuses it ("The caller must be the default or system dialer"). Global HyperOS makes Google's Phone the
+  default; the owner changed it in Settings. Nothing was changed for it.
+- **Not solved.** Google sign-in in X: the credential reaches the app, which then fails against its own server.

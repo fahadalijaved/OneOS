@@ -1242,6 +1242,18 @@ add)
         done
         echo "guest_props: rust.runtime_version=$RRV rust.runtime_active=1 for the session (HyperOS rust packages through hyos_spawner)"
     fi
+    # HyperOS's partial privacy regions nearer the panel's edge: the composer's DimmingWidth for the session + 2 px
+    # instead of 16 (with ONEOS_PD_EDGE=1 oneos_switch.sh binds a copy of Samsung's file with a smaller width and
+    # writes that width into $STAGE/pd_edge_bound; an empty flag is a copy with 0). Without the flag, which is the
+    # default, the guest's SurfaceFlinger keeps 16 px, which Samsung's own file needs (hyperos_sf_privacy_regions).
+    sed -i "/^debug\.oneos\.pd_edge=/d" "$NEW"
+    if [ -f "$STAGE/pd_edge_bound" ] && [ ! -L "$STAGE/pd_edge_bound" ]; then
+        PDW=$(head -c 8 "$STAGE/pd_edge_bound" | tr -cd '0-9')
+        case "$PDW" in '') PDW=0 ;; esac
+        [ "$PDW" -le 12 ] || PDW=12
+        echo "debug.oneos.pd_edge=$((PDW + 2))" >> "$NEW"
+        echo "guest_props: debug.oneos.pd_edge=$((PDW + 2)) (composer DimmingWidth $PDW for the session)"
+    fi
     # HyperOS's gaze alert (Privacy Display, "someone else is looking"): Xiaomi's AON service (com.xiaomi.aon)
     # picks its sensing backend from ro.miui.support.aon.{facev2,faceaoc,facemtkv3,facecpu}; with facev2=1 (the
     # backend that carries the gaze alert's events) it asks servicemanager for

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AOD brightness for a HyperOS guest. HyperOS's AOD (com.miui.aod,
+     MiuiDozeScreenBrightnessController) sets the doze brightness from two Xiaomi
+     sensors (types 33171029 and 33171027). A Galaxy has neither, so the AOD kept
+     the brightness the screen had when it went off, in the dark and in sunlight
+     alike (S26 Ultra, 2026-12-03: "reason=manual, lux=-1" for every doze state).
+     With this the framework's own automatic brightness, on the phone's light
+     sensor, also runs while dozing. Static, in the guest's /oem/overlay
+     (guest_prepare.sh), like the Pixel doze overlay;
+     scripts/build-hyperos-doze-rro.sh builds it. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="oneos.overlay.hyperos.doze">
+    <application android:hasCode="false"/>
+    <overlay android:targetPackage="android"
+        android:isStatic="true"
+        android:priority="2"/>
+</manifest>

@@ -29,6 +29,39 @@
  * Each layer written to the composer carries the private areas of ALL the output's layers, cut to its own
  * display frame, so a layer below a GPU-composed private window (the launcher, the wallpaper) delivers
  * that window's area.
+ *
+ * The notifications' area follows the cards frame by frame. A still area is the cards' own, with their
+ * corner radius. While it moves, the area sent is that of this frame joined with those of the last
+ * debug.oneos.pd.trail frames (1 if unset) and with where its edges will be in debug.oneos.pd.lead frames
+ * (2 if unset) at the speed of the last three frames: it grows and shrinks evenly with the move, and 0
+ * and 0 send the exact area. The composer got an exact rect with every frame of a swipe (SDM
+ * PrivacyRegionMgr, S26 Ultra, 2026-12-03) and the owner still read the card from the side while it
+ * moved; with lead 2 and trail 1 he called it better, and still a little behind a fast swipe (4 and 2
+ * were tried live, not judged). These defaults are the build he kept. Everything below is optional, off
+ * unless its property is set, and was either not liked or not judged on the phone.
+ * With debug.oneos.pd.steady=1 (0 if unset) the area of a move does not slide: from the frame the
+ * cards start to move it only grows, over every place they were in and the place they are heading for
+ * (the lead), in steps of 32 pixels, and it is the cards' exact area again once they held still for two
+ * frames. So the panel gets few changes of the area during a move, not one per frame, and the area is
+ * never behind the cards (owner, 2026-12-03, of the sliding area: "it doesnt follow properly. not
+ * instant follow"). It was the default for one build and the owner liked it less than the sliding area
+ * ("i dont like this tracking ... so bad"), which is the default again. debug.oneos.pd.motion=1 (0 if
+ * unset) is a coarse fallback instead:
+ * while the area moves, a band over the panel's width at the cards' rows (a sideways move) or the whole
+ * panel (any other).
+ * Corners: an area has one radius, the cards' (also while they move and while the area is wider than
+ * them). With debug.oneos.pd.corner=1 (0 if unset) the radius is 0 for an area whose cards the panel's
+ * edge, the edge inset or a clip of the view really cut on some side, and for the coarse fallback's band:
+ * with the cards' radius that area is round where a card half off the screen is cut straight, and the
+ * text there could be read (owner, 2026-12-03: "it still curves at the end"). The rule ran in two builds
+ * together with other changes the owner did not keep (a build that sent every moving area square: "cover
+ * shape is too instant looks off"); in this form it has not run on the phone.
+ * debug.oneos.pd_edge: the pixels kept free at the panel's edges (16 if unset, for the vendor's
+ * privacy_regions_offsets.xml with DimmingWidth 12). With ONEOS_PD_EDGE=1 the session scripts bind a copy
+ * with a smaller DimmingWidth and set this to that width + 2; off unless asked for.
+ * These properties are read again every quarter second, so they can be set while a session runs.
+ * The state for this is in OneOSState, in bytes the patch tool adds to the end of the library's .bss;
+ * SurfaceFlinger writes layers to the composer on its main thread only.
  */
 
 typedef struct { int l, t, r, b; } Rect;
@@ -46,6 +79,30 @@ typedef struct {
     void *outline[3];
 } Unit;
 
+/* What is kept between frames (zero at start: .bss). */
+#define HIST 8
+typedef struct {
+    void *output;  /* the Output this is about: the first one seen (the phone's own display) */
+    Rect last;     /* the notifications' area of the frame before */
+    Rect anchor;   /* that area when it last held still */
+    Rect send;     /* this frame: the area with its lead and trail */
+    Rect grow;     /* steady: everything the area covered since it began to move */
+    int valid;     /* last, anchor and send are set */
+    int mode;      /* this frame, for the fallback: 0 the area, 1 a band over the panel's width, 2 the panel */
+    int foreign;   /* frames of another Output since the last of output's */
+    int lead, trail, coarse, corner, edge; /* debug.oneos.pd.lead, .trail, .motion, .corner, debug.oneos.pd_edge */
+    int steady;    /* debug.oneos.pd.steady */
+    int growing;   /* grow is set: the area is moving, or stopped less than two frames ago */
+    int still;     /* frames the area has held still */
+    int whole;     /* the panel's whole-screen privacy is on (screen_mode) */
+    int read;      /* the properties and screen_mode were read once */
+    int moved;     /* this frame's area is not the one of the frame before */
+    int head, count; /* hist: where the next area goes, how many are in it */
+    long long at;  /* when they were read (systemTime, ns) */
+    Rect hist[HIST]; /* the areas of the frames before, a ring */
+} OneOSState;
+extern OneOSState oneos_pd_state; /* address from the build script */
+
 /* The library's own functions (addresses from the build script). */
 void writeCompositionTypeToHWC(void);                                  /* OutputLayer::, PLT */
 FloatRect transformFloatRect(const void *transform, const FloatRect *); /* ui::Transform::transform, PLT */
@@ -54,6 +111,7 @@ int __system_property_get(const char *name, char *value);
 int open(const char *path, int flags, ...);
 long read(int fd, void *buf, unsigned long count);
 int close(int fd);
+long long systemTime(int clock); /* libutils, PLT */
 int __android_log_print(int prio, const char *tag, const char *fmt, ...);
 
 #define FE_TRANSFORM 0x40    /* LayerFECompositionState::geomLayerTransform */
@@ -65,7 +123,7 @@ int __android_log_print(int prio, const char *tag, const char *fmt, ...);
 #define OL_HWC_LAYER 0x440
 #define OUT_CONTENT 0x18     /* OutputCompositionState: the layer stack space's content Rect */
 #define OUT_TRANSFORM 0x80   /* OutputCompositionState::transform */
-#define EDGE 16              /* pixels kept free at every edge of the panel */
+#define EDGE 16              /* pixels kept free at every edge of the panel, unless debug.oneos.pd_edge says */
 
 void oneos_pd(void *outputLayer, const char *st, const char *fe);
 
@@ -97,6 +155,120 @@ static void join(Rect *r, const Rect *with) {
     if (with->t < r->t) r->t = with->t;
     if (with->r > r->r) r->r = with->r;
     if (with->b > r->b) r->b = with->b;
+}
+
+static int near(int a, int b) { int d = a - b; return d >= -2 && d <= 2; }
+
+/* Where an edge at e will be in `lead` frames, when it was at `old` k frames ago. */
+static int ahead(int e, int old, int lead, int k) {
+    int d = (e - old) * lead / k;
+    if (d > 600) d = 600;
+    if (d < -600) d = -600;
+    return e + d;
+}
+
+/* Once per frame (for the first layer of the output that goes to the composer): what to send for the
+ * notifications' area `now` (0 = there is none in this frame). */
+static void guard(OneOSState *s, void *output, const Rect *now, const Rect *panel) {
+    if (!s->output) s->output = output;
+    if (s->output != output) {
+        /* Another display's frames (a screen recording) come between this one's; an Output that was
+         * replaced never comes again, and then the new one is taken. */
+        if (++s->foreign > 240) {
+            s->output = output;
+            s->foreign = 0;
+            s->valid = 0;
+            s->mode = 0;
+            s->count = 0;
+        }
+        return;
+    }
+    s->foreign = 0;
+    if (!now) {
+        s->valid = 0;
+        s->mode = 0;
+        s->moved = 0;
+        s->count = 0;
+        s->growing = 0;
+        return;
+    }
+    if (!s->valid) {
+        s->count = 0;
+        s->growing = 0;
+        s->still = 2;
+    }
+    s->send = *now;
+    int same = s->valid &&
+               now->l == s->last.l && now->t == s->last.t && now->r == s->last.r && now->b == s->last.b;
+    if (!s->valid || same) {
+        if (s->still < 2) s->still++;
+        if (!s->growing || s->still >= 2) {
+            s->anchor = *now; /* new, or it held still */
+            s->mode = 0;
+            s->moved = 0;
+            s->growing = 0;
+        } else {
+            s->send = s->grow; /* one still frame within a move: the grown area stays */
+            s->moved = 1;
+        }
+    } else {
+        s->still = 0;
+        s->moved = 1;
+        /* the frames to come: each edge at the speed of the last three frames, outwards only */
+        int k = s->count < 3 ? s->count : 3;
+        Rect to = *now;
+        if (k > 0 && s->lead > 0) {
+            const Rect *old = &s->hist[(s->head + HIST - k) % HIST];
+            to.l = ahead(now->l, old->l, s->lead, k);
+            to.t = ahead(now->t, old->t, s->lead, k);
+            to.r = ahead(now->r, old->r, s->lead, k);
+            to.b = ahead(now->b, old->b, s->lead, k);
+        }
+        if (s->steady) {
+            if (!s->growing) {
+                s->grow = s->last; /* where the cards stood */
+                s->growing = 1;
+            }
+            join(&s->grow, now);
+            join(&s->grow, &to);
+            /* outwards to a 32 pixel grid: the area changes at every 32nd pixel of the move only */
+            s->grow.l &= ~31;
+            s->grow.t &= ~31;
+            s->grow.r = (s->grow.r + 31) & ~31;
+            s->grow.b = (s->grow.b + 31) & ~31;
+            cut(&s->grow, panel);
+            s->send = s->grow;
+        } else {
+            /* the frames before: the area is still where the picture of those frames has the cards */
+            for (int i = 1; i <= s->trail && i <= s->count; i++) join(&s->send, &s->hist[(s->head + HIST - i) % HIST]);
+            join(&s->send, &to);
+            cut(&s->send, panel);
+        }
+        if (near(now->l, s->anchor.l) && near(now->t, s->anchor.t) && near(now->r, s->anchor.r) &&
+            near(now->b, s->anchor.b)) {
+            s->mode = 0;  /* within two pixels of where it stood */
+        } else {
+            s->mode = near(now->t, s->anchor.t) && near(now->b, s->anchor.b) ? 1 : 2;
+        }
+    }
+    s->hist[s->head] = *now;
+    s->head = (s->head + 1) % HIST;
+    if (s->count < HIST) s->count++;
+    s->last = *now;
+    s->valid = 1;
+}
+
+/* A small number from a system property; def if it is not set or not a number. */
+static int number(const char *name, int def, int max) {
+    char value[96];
+    int n = __system_property_get(name, value);
+    if (n < 1 || n > 2) return def;
+    int v = 0;
+    for (int i = 0; i < n; i++) {
+        if (value[i] < '0' || value[i] > '9') return def;
+        v = v * 10 + (value[i] - '0');
+    }
+    return v > max ? max : v;
 }
 
 /* The corner radius of a layer in display pixels: the smallest of its four corners (a region must not be
@@ -140,16 +312,24 @@ void oneos_pd(void *outputLayer, const char *st, const char *fe) {
     if (count > 256) return;
 
     Rect frame = { 0, 0, 0, 0 }; /* this layer's display frame without the panel's edges, once needed */
+    Rect panel = { 0, 0, 0, 0 }; /* the panel without its edges */
+    OneOSState *state = &oneos_pd_state;
+    int start = -1;              /* 1: this layer is the output's first that goes to the composer */
     const char *os = 0;
     Rect rect[2];
     float radius[2];
     unsigned index[2];
     int have[2] = { 0, 0 }; /* [0]: shield units (index 1), [1]: whole layers (index 2) */
+    int clipped = 0;        /* a shield unit is cut: by its view's clip, the panel's edge or the edge inset */
     float leash = 0.0f, window = 0.0f;
 
     for (unsigned long i = 0; i < count; i++) {
         void *other = ((void *(*)(void *, unsigned long))(*(void ***)output)[OUT_LAYER_AT / 8])(output, i);
         if (!other) continue;
+        if (start < 0) {
+            const char *ost = VCALL(other, OL_GET_STATE);
+            if (ost && *(void *const *)(ost + OL_HWC_LAYER)) start = ost == st;
+        }
         const char *ofe = VCALL(VCALL(other, OL_GET_LAYER_FE), FE_GET_STATE);
         if (!ofe) continue;
         int type = *(const int *)(ofe + FE_TYPE);
@@ -160,22 +340,43 @@ void oneos_pd(void *outputLayer, const char *st, const char *fe) {
             if (__system_property_get("vendor.display.enable_privacy_layers", value) != 1 || value[0] != '2') return;
             /* Not while the panel's whole-screen privacy is on (OneOSPrivacyPanel: HyperOS's global privacy,
              * a chosen app at full size): with a region the panel is private inside it only, and no region
-             * can reach the panel's edges, so the edges of a full-screen app stayed readable. */
-            int fd = open("/sys/class/lcd/panel/screen_mode", 0x80000 /* O_RDONLY | O_CLOEXEC */);
-            if (fd >= 0) {
-                char mode = 0;
-                long got = read(fd, &mode, 1);
-                close(fd);
-                if (got == 1 && mode == '1') return;
+             * can reach the panel's edges, so the edges of a full-screen app stayed readable. The node and
+             * the tuning properties are read at most every quarter second: the display driver logs every
+             * read of the node, four lines a frame before (S26 Ultra, 2026-12-03). */
+            long long t = systemTime(1 /* SYSTEM_TIME_MONOTONIC */);
+            if (!state->read || t - state->at > 250000000LL || t < state->at) {
+                int fd = open("/sys/class/lcd/panel/screen_mode", 0x80000 /* O_RDONLY | O_CLOEXEC */);
+                state->whole = 0;
+                if (fd >= 0) {
+                    char mode = 0;
+                    long got = read(fd, &mode, 1);
+                    close(fd);
+                    state->whole = got == 1 && mode == '1';
+                }
+                state->lead = number("debug.oneos.pd.lead", 2, 12);
+                state->trail = number("debug.oneos.pd.trail", 1, HIST);
+                state->coarse = number("debug.oneos.pd.motion", 0, 1);
+                state->corner = number("debug.oneos.pd.corner", 0, 1);
+                state->steady = number("debug.oneos.pd.steady", 0, 1);
+                state->edge = number("debug.oneos.pd_edge", EDGE, 64);
+                state->at = t;
+                state->read = 1;
+            }
+            if (state->whole) {
+                if (start == 1) guard(state, output, 0, &panel);
+                return;
             }
             os = VCALL(output, OUT_GET_STATE);
             const Rect *content = (const Rect *)(os + OUT_CONTENT);
             FloatRect c = { (float)content->l, (float)content->t, (float)content->r, (float)content->b };
             FloatRect p = transformFloatRect(os + OUT_TRANSFORM, &c);
             if (!usable(p.l) || !usable(p.t) || !usable(p.r) || !usable(p.b)) return;
-            Rect panel = { ceili(p.l) + EDGE, ceili(p.t) + EDGE, floori(p.r) - EDGE, floori(p.b) - EDGE };
+            panel.l = ceili(p.l) + state->edge;
+            panel.t = ceili(p.t) + state->edge;
+            panel.r = floori(p.r) - state->edge;
+            panel.b = floori(p.b) - state->edge;
             frame = *(const Rect *)(st + OL_DISPLAY_FRAME);
-            if (!cut(&frame, &panel)) return;
+            if (!cut(&frame, &panel)) frame.r = frame.l; /* nothing of this layer; the guard still runs */
         }
 
         /* A whole private layer counts only with a buffer: the task leash itself (type 1) and the shadow or
@@ -190,7 +391,7 @@ void oneos_pd(void *outputLayer, const char *st, const char *fe) {
         }
 
         Rect area = *(const Rect *)((const char *)VCALL(other, OL_GET_STATE) + OL_DISPLAY_FRAME);
-        if (!cut(&area, &frame)) continue;
+        if (!cut(&area, type == 3 ? &panel : &frame)) continue;
         int k = 1;
         float r0 = 0.0f;
         if (type == 3) {
@@ -202,6 +403,10 @@ void oneos_pd(void *outputLayer, const char *st, const char *fe) {
                 if (u->type != 1) continue;
                 FloatRect a = u->draw;
                 if (u->clip.r > u->clip.l && u->clip.b > u->clip.t) {
+                    /* half a pixel: the clip of a whole card is its own bounds, rounded */
+                    if (u->clip.l > a.l + 0.5f || u->clip.t > a.t + 0.5f || u->clip.r < a.r - 0.5f ||
+                        u->clip.b < a.b - 0.5f)
+                        clipped = 1;
                     if (u->clip.l > a.l) a.l = u->clip.l;
                     if (u->clip.t > a.t) a.t = u->clip.t;
                     if (u->clip.r < a.r) a.r = u->clip.r;
@@ -212,6 +417,7 @@ void oneos_pd(void *outputLayer, const char *st, const char *fe) {
                 FloatRect d = transformFloatRect(os + OUT_TRANSFORM, &s);  /* -> display */
                 if (!usable(d.l) || !usable(d.t) || !usable(d.r) || !usable(d.b)) continue;
                 Rect r = { floori(d.l), floori(d.t), ceili(d.r), ceili(d.b) };
+                if (r.l < area.l || r.t < area.t || r.r > area.r || r.b > area.b) clipped = 1;
                 if (!cut(&r, &area)) continue;
                 float ur = usable(u->radius) && u->radius > 0.0f ? u->radius : 0.0f;
                 if (!any) {
@@ -238,6 +444,29 @@ void oneos_pd(void *outputLayer, const char *st, const char *fe) {
             join(&rect[k], &area);
             if (r0 < radius[k]) radius[k] = r0;
         }
+    }
+    /* The notifications' area is the same in every layer's call of one frame (cut to the panel only). */
+    if (start == 1) guard(state, output, have[0] ? &rect[0] : 0, &panel);
+    if (have[0]) {
+        if (state->output == output && state->valid) {
+            if (state->coarse && state->mode) {
+                clipped = 1; /* a band or the whole panel, not the cards' shape */
+                rect[0].l = panel.l;
+                rect[0].r = panel.r;
+                if (state->mode == 2) {
+                    rect[0].t = panel.t;
+                    rect[0].b = panel.b;
+                } else {
+                    rect[0].t = state->anchor.t - 2;
+                    rect[0].b = state->anchor.b + 2;
+                    cut(&rect[0], &panel);
+                }
+            } else if (state->send.r > state->send.l && state->send.b > state->send.t) {
+                join(&rect[0], &state->send);
+            }
+        }
+        if (clipped && state->corner) radius[0] = 0.0f;
+        if (!cut(&rect[0], &frame)) have[0] = 0;
     }
     if (!have[0] && !have[1]) return;
     if (have[1]) radius[1] = window > 0.0f ? window : leash; /* one radius for the windows' area */

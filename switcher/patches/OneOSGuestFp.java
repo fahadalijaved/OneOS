@@ -229,6 +229,32 @@ public final class OneOSGuestFp {
         return user;
     }
 
+    /** Samsung's fingerprint HAL vendor codes: the capture of a finger begins, the finger left the sensor. */
+    private static final int SEC_FP_CAPTURE_START = 10002;
+    private static final int SEC_FP_FINGER_LEAVE = 10004;
+    /** Xiaomi's fingerprint HAL vendor codes for the same (FingerprintServiceStubImpl.isFingerDownAcquireCode). */
+    private static final int MI_FP_FINGER_DOWN = 22;
+    private static final int MI_FP_FINGER_UP = 23;
+
+    /**
+     * A fingerprint acquired message's vendor code from the phone's HAL (AidlResponseHandler.onAcquired), for a
+     * system whose fingerprint service is made for Xiaomi's HAL (HyperOS). That service takes vendor code 22 for
+     * "finger down" and 23 for "finger up": it sends the keyguard its own acquired 100 and 101, which start and
+     * stop the lock screen's fingerprint animation, and tells the power manager, which wakes the screen while
+     * the match still runs. Samsung's HAL says 10002 and 10004, which the service did not know: no animation,
+     * and the screen woke only after the match (S26 Ultra, 2026-12-03). Any other code is returned as it is;
+     * Samsung's codes are above 10000 and Xiaomi's below 100, so nothing else is touched.
+     */
+    public static int fpVendor(int vendorCode) {
+        if (vendorCode == SEC_FP_CAPTURE_START) {
+            return MI_FP_FINGER_DOWN;
+        }
+        if (vendorCode == SEC_FP_FINGER_LEAVE) {
+            return MI_FP_FINGER_UP;
+        }
+        return vendorCode;
+    }
+
     /** True when ONEOS_GUEST_FP_OWN is on for this guest (the flag file is present). */
     public static boolean on() {
         if (!sChecked) {

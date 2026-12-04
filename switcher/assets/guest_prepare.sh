@@ -1337,7 +1337,76 @@ guest_root_mountpoint() {
 # the set (see "Guest biometrics" below); the files go into the read-only /system layers made here.
 BIO_FEATURES=0
 [ "${ONEOS_GUEST_BIOMETRICS:-1}" = 1 ] && grep -q '^# biometric-remove guard' "$STAGE/guards.txt" 2>/dev/null && BIO_FEATURES=1
+# HyperOS: Xiaomi's signature permission allowlist for its own preinstalled apps outside /system (product/data-app).
+# Android refuses a platform-signed app that is not a system app every signature permission that no
+# <signature-permissions> file lists ("Signature permission ... not in signature permission allowlist"). Xiaomi keeps
+# those lists for its data-apps in mi_ext, which the image made for a Galaxy has empty, so HyperOS 4 Global refused
+# 50 grants at every boot (S26 Ultra, 2026-12-03): the wallpaper carousel closed at its first window ("permission
+# denied for window type 2009", INTERNAL_SYSTEM_WINDOW), and Clock, Screen Recorder and the media editor ran without
+# theirs. Only what those four ask for and were refused is listed; the apps must still carry the platform signature.
+# The file goes into the same read-only /system layer as the feature files below.
+hyperos_sigperms_into() { # <overlay top layer>
+    [ -f "$GUEST_SYSTEM_EXT/framework/miui-services.jar" ] || return 0
+    [ "${ONEOS_GUEST_MI_SIGPERMS:-1}" = 1 ] || return 0
+    mkdir -p "$1/etc/permissions" || return 1
+    {
+        echo '<?xml version="1.0" encoding="utf-8"?>'
+        echo '<permissions>'
+        sp_pkg=
+        while read -r sp_p sp_n; do
+            [ -n "$sp_n" ] || continue
+            if [ "$sp_p" != "$sp_pkg" ]; then
+                [ -z "$sp_pkg" ] || echo '    </signature-permissions>'
+                echo "    <signature-permissions package=\"$sp_p\">"
+                sp_pkg=$sp_p
+            fi
+            echo "        <permission name=\"android.permission.$sp_n\" />"
+        done <<'SIGPERMS'
+com.miui.android.fashiongallery INTERNAL_SYSTEM_WINDOW
+com.miui.android.fashiongallery MANAGE_ROLE_HOLDERS
+com.miui.android.fashiongallery WRITE_SETTINGS
+com.android.deskclock ACCESS_CACHE_FILESYSTEM
+com.android.deskclock BROADCAST_CLOSE_SYSTEM_DIALOGS
+com.android.deskclock DEVICE_POWER
+com.android.deskclock INTERACT_ACROSS_USERS
+com.android.deskclock INTERACT_ACROSS_USERS_FULL
+com.android.deskclock LAUNCH_MULTI_PANE_SETTINGS_DEEP_LINK
+com.android.deskclock MANAGE_NOTIFICATIONS
+com.android.deskclock MANAGE_USERS
+com.android.deskclock MOUNT_UNMOUNT_FILESYSTEMS
+com.android.deskclock READ_WALLPAPER_INTERNAL
+com.android.deskclock REQUEST_INSTALL_PACKAGES
+com.android.deskclock START_ACTIVITIES_FROM_BACKGROUND
+com.android.deskclock STATUS_BAR
+com.android.deskclock STATUS_BAR_SERVICE
+com.android.deskclock TURN_SCREEN_ON
+com.android.deskclock UPDATE_DEVICE_STATS
+com.android.deskclock WRITE_SECURE_SETTINGS
+com.android.deskclock WRITE_SETTINGS
+com.miui.screenrecorder SCHEDULE_EXACT_ALARM
+com.miui.screenrecorder SYSTEM_ALERT_WINDOW
+com.miui.screenrecorder WRITE_SETTINGS
+com.miui.mediaeditor ADD_TRUSTED_DISPLAY
+com.miui.mediaeditor CONTROL_DISPLAY_BRIGHTNESS
+com.miui.mediaeditor DEVICE_POWER
+com.miui.mediaeditor INTERACT_ACROSS_USERS
+com.miui.mediaeditor INTERNAL_SYSTEM_WINDOW
+com.miui.mediaeditor MANAGE_EXTERNAL_STORAGE
+com.miui.mediaeditor SYSTEM_ALERT_WINDOW
+com.miui.mediaeditor WRITE_MEDIA_STORAGE
+com.miui.mediaeditor WRITE_SECURE_SETTINGS
+com.miui.mediaeditor WRITE_SETTINGS
+SIGPERMS
+        [ -z "$sp_pkg" ] || echo '    </signature-permissions>'
+        echo '</permissions>'
+    } > "$1/etc/permissions/signature-permissions-oneos-mi-dataapps.xml" &&
+    chmod 755 "$1" "$1/etc" "$1/etc/permissions" &&
+    chmod 644 "$1/etc/permissions/signature-permissions-oneos-mi-dataapps.xml" &&
+    echo "HyperOS: signature permission allowlist for Xiaomi's data-apps (carousel, Clock, Screen Recorder, media editor; ONEOS_GUEST_MI_SIGPERMS=0: off)"
+    $BB chcon -R u:object_r:system_file:s0 "$1/etc" 2>/dev/null || true
+}
 bio_features_into() { # <overlay top layer>
+    hyperos_sigperms_into "$1" || return 1
     [ "$BIO_FEATURES" = 1 ] || return 0
     mkdir -p "$1/etc/permissions" || return 1
     printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' '<permissions>' '    <feature name="android.hardware.fingerprint" />' '</permissions>' \
@@ -4097,6 +4166,26 @@ if [ -f "$STAGE/OneOSPixelDoze.apk" ] && { [ -f "$GUEST_SYSTEM_EXT/priv-app/Syst
             OEM_FILES="$OEM_FILES overlay/OneOSPixelDoze.apk"
     else
         echo "Pixel AOD overlay left out (ONEOS_GUEST_DOZE=0)"
+    fi
+fi
+# AOD brightness for a HyperOS guest (switcher/overlays/hyperos_doze): HyperOS's AOD sets its brightness from two
+# Xiaomi sensors a Galaxy does not have, so the AOD kept whatever brightness the screen had when it went off
+# (S26 Ultra, 2026-12-03). The overlay lets the framework's automatic brightness, on the phone's light sensor, run
+# in the doze states. Static, read at boot like the Pixel one. ONEOS_GUEST_DOZE_AUTO=0 leaves it out.
+rm -f "$STAGE/oem/overlay/OneOSHyperDoze.apk"
+# Until a published set lists the file, a stage made by hand holds it as hyperdoze_rro.bin: the launch refuses an
+# .apk in the stage that the set's list does not name.
+HDZ="$STAGE/OneOSHyperDoze.apk"
+[ -f "$HDZ" ] || HDZ="$STAGE/hyperdoze_rro.bin"
+if [ -f "$HDZ" ] && [ ! -L "$HDZ" ] && [ -f "$GUEST_SYSTEM_EXT/framework/miui-services.jar" ]; then
+    if [ "${ONEOS_GUEST_DOZE_AUTO:-1}" = 1 ]; then
+        mkdir -p "$STAGE/oem/overlay" &&
+            cp "$HDZ" "$STAGE/oem/overlay/OneOSHyperDoze.apk" &&
+            chmod 755 "$STAGE/oem" "$STAGE/oem/overlay" && chmod 644 "$STAGE/oem/overlay/OneOSHyperDoze.apk" &&
+            OEM_FILES="$OEM_FILES overlay/OneOSHyperDoze.apk" &&
+            echo "HyperOS AOD: automatic brightness while dozing (OneOSHyperDoze.apk)"
+    else
+        echo "HyperOS AOD brightness overlay left out (ONEOS_GUEST_DOZE_AUTO=0)"
     fi
 fi
 # The framework's default refresh rate at 120 Hz (0.5.56, switcher/overlays/default_refresh) for AOSP-based images:

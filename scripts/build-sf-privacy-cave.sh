@@ -14,6 +14,9 @@ bin=$(ls -d "$ndk"/toolchains/llvm/prebuilt/*/bin | head -1)
 src=switcher/patches/hyperos_sf_privacy_regions.c
 out=switcher/patches/hyperos_sf_privacy_regions.hex
 CAVE=0xcd5000
+# The cave's state between frames: 320 bytes that hyperos_sf_privacy_regions.py adds to the end of .bss
+# (STATE there).
+STATE=0xd497c0
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 cat > "$tmp/cave.ld" <<EOF
@@ -33,13 +36,15 @@ EOF
     --defsym=__system_property_get=0xcd28b0 \
     --defsym=__android_log_print=0xcbf1a0 \
     --defsym=open=0xcd38e8 --defsym=read=0xcd3e58 --defsym=close=0xcbf2c0 \
+    --defsym=systemTime=0xcbf350 \
+    --defsym=oneos_pd_state=$STATE \
     -o "$tmp/cave.elf" "$tmp/cave.o"
 # Nothing but the one section: no data, no GOT, no relocation left for a loader.
 extra=$("$bin/llvm-readelf" -S "$tmp/cave.elf" | awk '$2 ~ /^\.(data|bss|got|rela|rel|init_array|tbss|tdata)/ { print $2 }')
 [ -z "$extra" ] || { echo "cave has sections it must not have: $extra" >&2; exit 1; }
 "$bin/llvm-objcopy" -O binary -j .text "$tmp/cave.elf" "$tmp/cave.bin"
 size=$(wc -c < "$tmp/cave.bin")
-[ "$size" -gt 0 ] && [ "$size" -le 4096 ] || { echo "cave is $size bytes" >&2; exit 1; }
+[ "$size" -gt 0 ] && [ "$size" -le 8192 ] || { echo "cave is $size bytes" >&2; exit 1; }
 entry=$("$bin/llvm-readelf" -h "$tmp/cave.elf" | awk '/Entry point/ { print $NF }')
 [ $((entry)) = $((CAVE)) ] || { echo "oneos_pd_tramp is at $entry, not $CAVE" >&2; exit 1; }
 {
