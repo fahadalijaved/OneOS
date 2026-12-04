@@ -208,10 +208,18 @@ echo "=== 1. $(date +%T) Ensuring Watchdog Feeder is Active ==="
 # /dev/softdog (a link to /dev/watchdog1), and its sysfs has no identity or
 # state to find it by. A /dev/softdog that exists is kicked too.
 pkill -f 'echo -n 1 > /dev/watchdog' 2>/dev/null
+if ! grep -q '^# oneos_wdog_v2$' "$STAGE/oneos_wdog_feeder.sh" 2>/dev/null ||
+   ps -ef 2>/dev/null | grep -v grep | grep "oneos_wdog_feeder.sh" | grep -q '/attic/'; then
+    pkill -f 'oneos_wdog_feeder.sh' 2>/dev/null || true
+fi
 if ! ps -ef | grep -v grep | grep -q "oneos_wdog_feeder.sh"; then
     echo "Starting watchdog feeder..."
     cat > "$STAGE/oneos_wdog_feeder.sh" <<'WDOG'
+# oneos_wdog_v2
 L=/data/local/tmp/oneos/watchdog_feeder.log
+if [ -f "$L" ] && [ "$(stat -c %s "$L" 2>/dev/null || echo 0)" -gt 262144 ]; then
+    tail -n 200 "$L" > "$L.tmp" 2>/dev/null && mv -f "$L.tmp" "$L" 2>/dev/null || true
+fi
 holders() {
     for p in /proc/[0-9]*; do
         ls -l "$p/fd" 2>/dev/null | grep -qE '/dev/(watchdog|softdog)' && printf ' %s:%s' "${p#/proc/}" "$(cat "$p/comm" 2>/dev/null)"
@@ -227,7 +235,8 @@ wdogs() {
 }
 { echo "$(date +%T) nodes: $(ls -ln /dev/watchdog* /dev/softdog* 2>/dev/null | awk '{printf "%s %s:%s %s; ", $NF, $3, $4, $1}')"
   echo "$(date +%T) persist.vendor.softdog=$(getprop persist.vendor.softdog) init.svc.watchdogd=$(getprop init.svc.watchdogd); kernel:$(wdogs)"; } >> "$L"
-was=''; n=0; seen=''
+was=''; n=0; seen=''; host_wds=''; sd_off=0
+[ "$(getprop persist.vendor.softdog 2>/dev/null)" = off ] && sd_off=1
 while true; do
     if e=$(printf V 2>&1 > /dev/watchdog); then now=written; else now="refused ($e)"; fi
     if [ -c /dev/softdog ]; then
@@ -239,16 +248,21 @@ while true; do
     # Its own variable: with n (the loop counter below) the shell left n=<node>
     # and the feeder exited on n=$((n + 1)) after its first kick (0.4.67 S25+
     # e92bad4f: three log lines, then softdog_fire).
-    for wd in $(cat /data/local/tmp/oneos/host_softdog_nodes 2>/dev/null); do
+    if [ -z "$host_wds" ] && [ -s /data/local/tmp/oneos/host_softdog_nodes ]; then
+        host_wds=$(cat /data/local/tmp/oneos/host_softdog_nodes 2>/dev/null)
+    fi
+    for wd in $host_wds; do
         case "$wd" in /dev/watchdog|/dev/softdog) continue ;; esac
         [ -c "$wd" ] || continue
         if e=$(printf V 2>&1 > "$wd"); then now="$now; $wd kicked"; else now="$now; $wd refused ($e)"; fi
     done
     # An active software watchdog other than /dev/watchdog: kicked ("V", the
     # magic close where the driver allows it), never started.
+    active_sw=0
     for w in /sys/class/watchdog/watchdog*; do
         [ "$(cat "$w/state" 2>/dev/null)" = active ] || continue
         case "$(cat "$w/identity" 2>/dev/null)" in *[Ss]oft*) ;; *) continue ;; esac
+        active_sw=1
         d=/dev/${w##*/}
         [ -c "$d" ] || continue
         if e=$(printf V 2>&1 > "$d"); then now="$now; $d kicked"; else now="$now; $d refused ($e)"; fi
@@ -258,13 +272,19 @@ while true; do
         was=$now
     fi
     n=$((n + 1))
-    if [ $((n % 5)) = 0 ]; then
+    if [ $((n % 6)) = 0 ]; then
+        sd_val=$(getprop persist.vendor.softdog 2>/dev/null)
+        [ "$sd_val" = off ] && sd_off=1 || sd_off=0
         k=$(wdogs)
-        [ "$(echo "$k" | sed 's/ left [0-9]*\]/]/g')" != "$seen" ] || [ $((n % 30)) = 0 ] &&
-            echo "$(date +%T) persist.vendor.softdog=$(getprop persist.vendor.softdog); kernel:$k" >> "$L"
+        [ "$(echo "$k" | sed 's/ left [0-9]*\]/]/g')" != "$seen" ] || [ $((n % 120)) = 0 ] &&
+            echo "$(date +%T) persist.vendor.softdog=$sd_val; kernel:$k" >> "$L"
         seen=$(echo "$k" | sed 's/ left [0-9]*\]/]/g')
     fi
-    sleep 2
+    if [ "$active_sw" = 0 ] && [ "$sd_off" = 1 ] && [ "$n" -ge 24 ]; then
+        sleep 15
+    else
+        sleep 5
+    fi
 done
 WDOG
     chmod 700 "$STAGE/oneos_wdog_feeder.sh"
@@ -443,8 +463,21 @@ if [ "${ONEOS_GUEST_ODM_AI:-1}" = 1 ] && [ -f "$ODM_AI_TAR" ] && [ ! -L "$ODM_AI
     if [ $ok = 1 ]; then
         find "$ODM_AI" -type d -exec chmod 755 {} + ; find "$ODM_AI" -type f -exec chmod 644 {} +
         $BB chcon -R u:object_r:vendor_file:s0 "$ODM_AI" 2>/dev/null || true
+        ODM_AI_OV="$STAGE/odm_ai_ov"
+        ODM_AI_SRC="$ODM_AI"
+        if [ ! -L "$ODM_AI_OV" ] && mkdir -p "$ODM_AI_OV" &&
+                { mount | grep -q " $ODM_AI_OV " || $BB mount -t tmpfs -o size=32m,mode=755 tmpfs "$ODM_AI_OV"; }; then
+            $BB mount --make-private "$ODM_AI_OV" 2>/dev/null || true
+            if rm -rf "$ODM_AI_OV/up" && mkdir -p "$ODM_AI_OV/up" && cp -R "$ODM_AI/lib64" "$ODM_AI_OV/up/" &&
+                    [ -f "$ODM_AI_OV/up/lib64/libaiboost.so" ]; then
+                chown -R 0:0 "$ODM_AI_OV/up" 2>/dev/null || true
+                find "$ODM_AI_OV/up" -type d -exec chmod 755 {} + ; find "$ODM_AI_OV/up" -type f -exec chmod 644 {} +
+                $BB chcon -R u:object_r:vendor_file:s0 "$ODM_AI_OV/up" 2>/dev/null || true
+                ODM_AI_SRC="$ODM_AI_OV/up"
+            fi
+        fi
         $BB umount -l "$ROOTFS/odm" 2>/dev/null || true
-        if $BB mount -t overlay overlay -o "ro,lowerdir=$ODM_AI:/odm" "$ROOTFS/odm"; then
+        if $BB mount -t overlay overlay -o "ro,lowerdir=$ODM_AI_SRC:/odm" "$ROOTFS/odm"; then
             $BB mount --make-rslave "$ROOTFS/odm" 2>/dev/null || true
             echo "OPPO AI engine: odm/lib64/libaiboost.so and its delegates over the guest's /odm (read-only overlay)"
         else
@@ -2203,8 +2236,48 @@ ddc_auto() {
 }
 PETC="$GUEST_PRODUCT/etc"
 if [ -e "$ROOTFS/system/framework/oplus-services.jar" ] || [ -L "$ROOTFS/system/framework/oplus-services.jar" ]; then
-    :
-elif [ "${ONEOS_GUEST_DISPLAY_CONFIG:-1}" != 1 ]; then
+    OPLUS_LUX_XML="$STAGE/data/system/multimedia_display_brightness_config.xml"
+    if [ "${ONEOS_GUEST_DISPLAY_CONFIG:-1}" != 1 ] || [ "${ONEOS_GUEST_OPLUS_LUX_CURVE:-1}" != 1 ]; then
+        rm -f "$OPLUS_LUX_XML"
+        echo "Display config: ColorOS/Oplus auto-brightness curve left as image default"
+    else
+        mkdir -p "$STAGE/data/system" &&
+        cat > "$OPLUS_LUX_XML" <<'OPLUSLUXEOF' &&
+<?xml version="1.0" encoding="utf-8"?>
+<filter-conf>
+    <version>2099123101</version>
+    <lux_table manufacture="unknown">
+        <lux>0, 7.5</lux>
+        <lux>1, 14.0</lux>
+        <lux>2, 22.0</lux>
+        <lux>4, 34.0</lux>
+        <lux>8, 52.0</lux>
+        <lux>15, 76.0</lux>
+        <lux>30, 105.0</lux>
+        <lux>60, 132.0</lux>
+        <lux>120, 160.0</lux>
+        <lux>250, 200.0</lux>
+        <lux>500, 260.0</lux>
+        <lux>1000, 365.0</lux>
+        <lux>2000, 495.0</lux>
+        <lux>3500, 520.0</lux>
+    </lux_table>
+    <hbm_lux_table manufacture="unknown">
+        <lux enter="3500" exit="2500">3500, 750.0</lux>
+        <lux enter="5000" exit="3800">5000, 1000.0</lux>
+        <lux enter="8000" exit="6000">8000, 1300.0</lux>
+        <lux enter="12000" exit="9000">12000, 1600.0</lux>
+        <lux enter="20000" exit="15000">20000, 1950.0</lux>
+    </hbm_lux_table>
+</filter-conf>
+OPLUSLUXEOF
+        chown 1000:1000 "$OPLUS_LUX_XML" 2>/dev/null || true
+        chmod 644 "$OPLUS_LUX_XML" &&
+        $BB chcon u:object_r:system_data_file:s0 "$OPLUS_LUX_XML" 2>/dev/null || true
+        echo "Display config: ColorOS/Oplus One UI lux & HBM curve written ($OPLUS_LUX_XML)"
+    fi
+fi
+if [ "${ONEOS_GUEST_DISPLAY_CONFIG:-1}" != 1 ]; then
     echo "Display config: the image's own (ONEOS_GUEST_DISPLAY_CONFIG=0)"
 elif [ ! -d "$PETC" ] || [ -L "$PETC" ]; then
     echo "Display config: no product/etc folder in the image, left out"
@@ -2562,6 +2635,139 @@ case "$($BB sha256sum "$guarded_services" 2>/dev/null | cut -d' ' -f1)" in
         [ "$ONEUI95_FOLD8" = 1 ] && [ -s "$fold8_services" ] && guarded_services="$fold8_services" ;;
     *) [ "$ONEUI95_FOLD8" = 1 ] && echo "!!! Fold8 services.jar: services_patched.jar is not one the Fold8 jar was built on; the plain one" ;;
 esac
+# ColorOS services.jar runtime binary patches (scripts/coloros-services-fod-wake-patch.py):
+# 1) Optical-UDFPS dark-screen first-touch unlock & scan reliability (classes2.dex OneOSFpTouch):
+#    wake the STATE_OFF panel via oplusTouch(true) and wait up to 360 ms for backlight > 0 before
+#    writing local_hbm=2 and calling onPointerDown(), drop duplicate oplusTouch(true) in pointer(),
+#    actively poll scanning() up to 200 ms for stationary fingers, and clean up via release() without
+#    sticking mIgnored if pointer(true) transiently returns false.
+# 2) AOSP cgroup v2 background freezer enablement on non-HANS kernels (classes.dex CachedAppOptimizer):
+#    ColorOS's CachedAppOptimizerExtImpl.checkFreezeProc() unconditionally aborts AOSP app freezing
+#    because ColorOS expects OPPO's HANS kernel module (/dev/hans, absent on Samsung kernels) to
+#    freeze apps instead, leaving Apps frozen = 0 forever. NOPing the two checkFreezeProc() guard
+#    blocks restores standard AOSP CachedAppOptimizer cgroup v2 freezing when HANS is absent.
+coloros_services_fod_wake_expected() {
+    case "$1:${2:-1:0}" in
+        091bb1664c3057e0b60ae656a2160e74528f1443c1e288fa19b23cdbeba1e5d9:1:0)
+            echo 6fee4640e0721af72761b94d28bbd308d87e4143b5b644dcba382ffd38ef5d3a ;;
+        091bb1664c3057e0b60ae656a2160e74528f1443c1e288fa19b23cdbeba1e5d9:0:1)
+            echo ac39e3758a8d2c3fd43b0db096cd6448e2ef03ce0a8fed6164a8361ea5448877 ;;
+        091bb1664c3057e0b60ae656a2160e74528f1443c1e288fa19b23cdbeba1e5d9:1:1)
+            echo 8b8f1462337da7e92ec84d2e7767fb2dbc696c5dd31e7feabc1297624daac3df ;;
+        f025a06d1c99809129ea56643825e3a002d159e7cc149843563b03908ee594ae:1:0)
+            echo f6a83fb6a94e2f58f7bec6b3a64572f5a198325b178259d2315c2329813acd57 ;;
+        f025a06d1c99809129ea56643825e3a002d159e7cc149843563b03908ee594ae:0:1)
+            echo 7c360b2ee3fc83e86a0be06b7acff41d911059258d95026ef4c3699e9d64343e ;;
+        f025a06d1c99809129ea56643825e3a002d159e7cc149843563b03908ee594ae:1:1)
+            echo be2d70b2dfcbc075a5f01fa249ed23b2844e02446202951d6b6153d6654618ca ;;
+        *) return 1 ;;
+    esac
+}
+coloros_services_fod_wake_patch() ( # <pinned services_patched.jar> <temporary JAR> [skip_verify]
+    case "$($BB sha256sum "$1" | cut -d' ' -f1)" in
+        091bb1664c3057e0b60ae656a2160e74528f1443c1e288fa19b23cdbeba1e5d9)
+            { [ "$1" = "$2" ] || cp "$1" "$2"; } &&
+            printf '\147\346\110\300' | $BB dd of="$2" bs=1 seek=12172935 conv=notrunc 2>/dev/null &&
+            printf '\017\333\176\224\210\237\357\030\067\272\327\076\361\173\050\134\030\202\356\242\104\264\302\326' | $BB dd of="$2" bs=1 seek=12172971 conv=notrunc 2>/dev/null &&
+            printf '\070\013\012\000\125\240\135\005\070\000\003\000\016\000\023\013\030\000\050\004\016\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=17926767 conv=notrunc 2>/dev/null &&
+            printf '\075\002\004\000\016\000\000\000\330\013\013\377\075\013\003\000\050\002\016\000\026\000\017\000\161\040\233\347\020\000\022\002\050\337\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=17926961 conv=notrunc 2>/dev/null &&
+            printf '\071\003\062\000\122\003\152\005\063\023\007\000\131\001\137\005\131\002\152\005\016\000\131\001\152\005\023\006\012\000\026\004\024\000\161\040\355\027\124\000\160\020\001\045\000\000\012\003\071\003\032\000\330\006\006\377\074\006\363\377\131\001\137\005\131\002\152\005\016\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=17927499 conv=notrunc 2>/dev/null &&
+            printf '\160\020\376\044\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=17927671 conv=notrunc 2>/dev/null &&
+            printf '\160\040\373\044\103\000\160\040\365\044\103\000\032\000\230\044\161\020\003\045\000\000\000\000' | $BB dd of="$2" bs=1 seek=17927743 conv=notrunc 2>/dev/null &&
+            printf '\000\000\000\000\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=17929031 conv=notrunc 2>/dev/null &&
+            printf '\147\346\110\300' | $BB dd of="$2" bs=1 seek=44779124 conv=notrunc 2>/dev/null || return 1
+            expected=6fee4640e0721af72761b94d28bbd308d87e4143b5b644dcba382ffd38ef5d3a
+            ;;
+        f025a06d1c99809129ea56643825e3a002d159e7cc149843563b03908ee594ae)
+            { [ "$1" = "$2" ] || cp "$1" "$2"; } &&
+            printf '\036\001\252\077' | $BB dd of="$2" bs=1 seek=12173375 conv=notrunc 2>/dev/null &&
+            printf '\231\116\102\202\070\013\327\064\172\277\065\145\245\073\021\004\201\335\111\101\203\134\001\231' | $BB dd of="$2" bs=1 seek=12173437 conv=notrunc 2>/dev/null &&
+            printf '\070\013\041\000\075\002\004\000\016\000\000\000\125\240\132\005\071\000\374\377\022\020\063\013\004\000\023\013\032\000\330\013\013\377\066\013\003\000\050\361\026\000\017\000\161\040\256\347\020\000\022\002\050\325\000\000\000\000\000\000\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=17928457 conv=notrunc 2>/dev/null &&
+            printf '\160\020\377\044\011\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=17929019 conv=notrunc 2>/dev/null &&
+            printf '\160\040\375\044\103\000\160\040\367\044\103\000\032\000\232\044\161\020\004\045\000\000\000\000' | $BB dd of="$2" bs=1 seek=17929061 conv=notrunc 2>/dev/null &&
+            printf '\026\020\302\001\234\013\013\020\161\020\003\045\000\000\013\020\061\003\020\013\134\024\145\005\072\003\004\000\134\026\145\005' | $BB dd of="$2" bs=1 seek=17930393 conv=notrunc 2>/dev/null &&
+            printf '\036\001\252\077' | $BB dd of="$2" bs=1 seek=44782952 conv=notrunc 2>/dev/null || return 1
+            expected=f6a83fb6a94e2f58f7bec6b3a64572f5a198325b178259d2315c2329813acd57
+            ;;
+        *) return 1 ;;
+    esac
+    [ "${3:-0}" = 1 ] || [ "$($BB sha256sum "$2" | cut -d' ' -f1)" = "$expected" ]
+)
+coloros_services_freezer_patch() ( # <source services_patched.jar> <temporary JAR>
+    case "$1" in
+        091bb1664c3057e0b60ae656a2160e74528f1443c1e288fa19b23cdbeba1e5d9)
+            printf '\333\120\117\310' | $BB dd of="$2" bs=1 seek=4406 conv=notrunc 2>/dev/null &&
+            printf '\103\232\170\275\075\104\127\077\215\041\135\327\037\031\331\125\243\333\127\350\150\061\072\334' | $BB dd of="$2" bs=1 seek=4441 conv=notrunc 2>/dev/null &&
+            printf '\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=9644227 conv=notrunc 2>/dev/null &&
+            printf '\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=9644451 conv=notrunc 2>/dev/null &&
+            printf '\333\120\117\310' | $BB dd of="$2" bs=1 seek=44779067 conv=notrunc 2>/dev/null || return 1
+            ;;
+        f025a06d1c99809129ea56643825e3a002d159e7cc149843563b03908ee594ae)
+            printf '\363\126\257\255' | $BB dd of="$2" bs=1 seek=4438 conv=notrunc 2>/dev/null &&
+            printf '\257\041\366\106\012\024\320\336\372\256\025\053\124\051\133\260\267\162\346\037\241\354\145\171' | $BB dd of="$2" bs=1 seek=4501 conv=notrunc 2>/dev/null &&
+            printf '\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=9644443 conv=notrunc 2>/dev/null &&
+            printf '\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=9644667 conv=notrunc 2>/dev/null &&
+            printf '\363\126\257\255' | $BB dd of="$2" bs=1 seek=44782871 conv=notrunc 2>/dev/null || return 1
+            ;;
+        *) return 1 ;;
+    esac
+)
+SRV_DO_FOD=0
+[ "${ONEOS_GUEST_FOD_WAKE:-1}" = 1 ] && [ -f /sys/class/lcd/panel/local_hbm ] && SRV_DO_FOD=1
+SRV_DO_FRZ=0
+[ "${ONEOS_GUEST_AOSP_FREEZER:-1}" = 1 ] && [ "$(getprop sys.hans.enable)" != true ] && [ ! -e /dev/hans ] && SRV_DO_FRZ=1
+if { [ "$SRV_DO_FOD" = 1 ] || [ "$SRV_DO_FRZ" = 1 ]; } && [ -f "$guarded_services" ] && [ ! -L "$guarded_services" ]; then
+    SRV_SRC_SHA=$($BB sha256sum "$guarded_services" 2>/dev/null | cut -d' ' -f1)
+    SRV_EXP_SHA=$(coloros_services_fod_wake_expected "$SRV_SRC_SHA" "$SRV_DO_FOD:$SRV_DO_FRZ" 2>/dev/null || true)
+    if [ -z "$SRV_EXP_SHA" ] && [ "$SRV_DO_FOD" = 1 ] && [ "$SRV_DO_FRZ" = 1 ]; then
+        # Upstream r21+ services_patched.jar already carries OneOSFpTouch/OneOSSehTouch 12-02;
+        # apply the AOSP cgroup v2 freezer bypass alone.
+        SRV_EXP_SHA=$(coloros_services_fod_wake_expected "$SRV_SRC_SHA" "0:1" 2>/dev/null || true)
+        [ -n "$SRV_EXP_SHA" ] && SRV_DO_FOD=0
+    fi
+    if [ -n "$SRV_EXP_SHA" ]; then
+        SRV_OUT="$STAGE/oneos_services_patched.jar"
+        SRV_FRESH=0
+        if [ ! -f "$SRV_OUT" ] || [ -L "$SRV_OUT" ] ||
+           [ "$($BB sha256sum "$SRV_OUT" 2>/dev/null | cut -d' ' -f1)" != "$SRV_EXP_SHA" ]; then
+            rm -f "$SRV_OUT"
+            SRV_TMP=$($BB mktemp "$STAGE/.oneos-srv-fod.XXXXXX")
+            SRV_OK=0
+            if [ -n "$SRV_TMP" ]; then
+                SRV_OK=1
+                if [ "$SRV_DO_FOD" = 1 ]; then
+                    coloros_services_fod_wake_patch "$guarded_services" "$SRV_TMP" "$SRV_DO_FRZ" || SRV_OK=0
+                else
+                    cp "$guarded_services" "$SRV_TMP" || SRV_OK=0
+                fi
+                if [ "$SRV_OK" = 1 ] && [ "$SRV_DO_FRZ" = 1 ]; then
+                    coloros_services_freezer_patch "$SRV_SRC_SHA" "$SRV_TMP" || SRV_OK=0
+                fi
+                if [ "$SRV_OK" = 1 ] && [ "$($BB sha256sum "$SRV_TMP" 2>/dev/null | cut -d' ' -f1)" != "$SRV_EXP_SHA" ]; then
+                    SRV_OK=0
+                fi
+            fi
+            if [ "$SRV_OK" = 1 ]; then
+                mv -f "$SRV_TMP" "$SRV_OUT" && SRV_FRESH=1
+            else
+                [ -z "$SRV_TMP" ] || rm -f "$SRV_TMP"
+            fi
+        fi
+        if [ -f "$SRV_OUT" ] && [ ! -L "$SRV_OUT" ]; then
+            chmod 644 "$SRV_OUT"
+            $BB chcon u:object_r:system_file:s0 "$SRV_OUT" 2>/dev/null || true
+            if [ "$SRV_FRESH" = 1 ]; then
+                rm -f "$STAGE"/data/dalvik-cache/*/*services* \
+                      "$STAGE"/data/misc/apexdata/com.android.art/dalvik-cache/*/*services* 2>/dev/null || true
+            fi
+            guarded_services="$SRV_OUT"
+            SRV_DESC=""
+            [ "$SRV_DO_FOD" = 1 ] && SRV_DESC="OneOSFpTouch dark-screen panel wake wait"
+            [ "$SRV_DO_FRZ" = 1 ] && SRV_DESC="${SRV_DESC:+$SRV_DESC + }CachedAppOptimizer AOSP freezer bypass (no HANS)"
+            echo "ColorOS services.jar: $SRV_DESC patch bound"
+        fi
+    fi
+fi
 if [ -f "$guarded_services" ]; then
     $BB umount -l "$ROOTFS/system/framework/services.jar" 2>/dev/null || true
     $BB mount --bind "$guarded_services" "$ROOTFS/system/framework/services.jar"
@@ -3474,7 +3680,7 @@ fi
 # ONEOS_GUEST_APM_A2DP=0 and ONEOS_GUEST_APM_USB=0 together leave the vendor's
 # file; each alone leaves out its own outputs.
 GAPM=/vendor/etc/audio_policy_configuration.xml
-rm -f "$STAGE/guest_bt_sw"
+rm -f "$STAGE/guest_bt_sw" "$STAGE/guest_bt_mod" "$STAGE/oneos_primary_a2dp_sw.xml" "$STAGE/exynos_a2dp_sw_xml"
 if [ ! -e "$MIUI_FW/miui-services.jar" ] && [ ! -L "$MIUI_FW/miui-services.jar" ] \
    && { [ "${ONEOS_GUEST_APM_A2DP:-1}" = 1 ] || [ "${ONEOS_GUEST_APM_USB:-1}" = 1 ] || [ "${ONEOS_GUEST_APM_DEEP_BUFFER:-1}" = 1 ]; } \
    && [ -f "$GAPM" ] && [ -f "$ROOTFS$GAPM" ] && [ ! -L "$ROOTFS$GAPM" ] \
@@ -3521,7 +3727,10 @@ if [ ! -e "$MIUI_FW/miui-services.jar" ] && [ ! -L "$MIUI_FW/miui-services.jar" 
                     apm_variants "$GAPM_OV/audio_policy_configuration.xml"
                     case "$APM_NOTE" in
                         *"vendor's Bluetooth module"*)
-                            # Software A2DP for the module's stream on Qualcomm (see apm_a2dp).
+                            # Software A2DP for the module's stream on Qualcomm (see apm_a2dp),
+                            # and record guest_bt_mod on any SoC so guest_props.sh never overrides
+                            # HIDL Exynos (e.g. S24 FE) into AIDL A2DP hardware offload mode.
+                            echo module > "$STAGE/guest_bt_mod"
                             [ "$(getprop ro.soc.manufacturer)" = QTI ] && echo module > "$STAGE/guest_bt_sw"
                             # ColorOS and OxygenOS (libaudiopolicycomponents) read
                             # /vendor/etc/audio/sku_<sku>_qssi/ before this file: every
@@ -3552,6 +3761,142 @@ if [ ! -e "$MIUI_FW/miui-services.jar" ] && [ ! -L "$MIUI_FW/miui-services.jar" 
             fi
         else
             echo "!!! WARNING: guest audio policy: no copy of $GAPM could be made; the guest keeps the vendor's file"
+        fi
+    fi
+fi
+
+# Exynos AIDL hosts (e.g. Galaxy A56 SM-A566B / s5e8855 with SCSC BT controller,
+# Android 17): vendor.audio-hal-aidl loads /vendor/etc/audio_policy_configuration_sec_on_gsi.xml,
+# which <xi:include>s both primary_audio_policy_configuration_sec_on_gsi.xml (with
+# encodedFormats="AUDIO_FORMAT_AAC AUDIO_FORMAT_SBC" BT A2DP ports) and
+# bluetooth_audio_policy_configuration_7_0.xml (PCM BT A2DP ports on IModule/bluetooth).
+# ColorOS's QCOM BT stack sends proprietary HCI VSC 0xfc0a on offload start, which Samsung
+# SCSC rejects with UNKNOWN_HCI_COMMAND(0x01), stalling waitControlResult for 4 s.
+# Staging a primary GSI XML with BT A2DP ports/routes removed lets guest AudioPolicyManager
+# route A2DP cleanly through Samsung's native IModule/bluetooth (A2DP_SOFTWARE_ENCODING_DATAPATH),
+# matching One UI without offload HCI commands. Host /vendor untouched here; oneos_switch.sh
+# bind-mounts during HAL restart and return_to_oneui.sh restores before One UI restarts.
+# ONEOS_GUEST_BT_OFFLOAD=1 skips this and keeps hardware offload.
+case "$(getprop ro.soc.manufacturer)" in Samsung|S.LSI) _ex_sam=1 ;; *) _ex_sam=0 ;; esac
+if [ "${ONEOS_GUEST_BT_OFFLOAD:-0}" = 0 ] && [ "$_ex_sam" = 1 ] && [ ! -f "$STAGE/guest_bt_sw" ]; then
+    EX_GSI_XML=/vendor/etc/audio_policy_configuration_sec_on_gsi.xml
+    EX_PRI_XML=/vendor/etc/primary_audio_policy_configuration_sec_on_gsi.xml
+    EX_SW_XML="$STAGE/oneos_primary_a2dp_sw.xml"
+    EX_SW_TMP="$STAGE/oneos_primary_a2dp_sw.xml.tmp"
+    rm -f "$EX_SW_TMP"
+    if [ -f "$EX_GSI_XML" ] && [ -f "$EX_PRI_XML" ] && [ ! -L "$EX_PRI_XML" ]; then
+        if $BB awk -v m="$EX_PRI_XML" '$5 == m { f = 1 } END { exit !f }' /proc/self/mountinfo 2>/dev/null; then
+            $BB umount -l "$EX_PRI_XML" 2>/dev/null || true
+        fi
+        _ex_bt_href=""
+        _ex_bt_xml=""
+        if $BB grep -qs 'primary_audio_policy_configuration_sec_on_gsi\.xml' "$EX_GSI_XML"; then
+            _ex_bt_href=$($BB grep -v '<!--' "$EX_GSI_XML" 2>/dev/null | $BB sed -n 's/.*href[ \t]*=[ \t]*"\([^"]*bluetooth_audio_policy_configuration[^"]*\)".*/\1/p' | head -n 1)
+            case "$_ex_bt_href" in
+                "") _ex_bt_xml="" ;;
+                /*) _ex_bt_xml="$_ex_bt_href" ;;
+                *) _ex_bt_xml="/vendor/etc/$_ex_bt_href" ;;
+            esac
+        fi
+        if [ -n "$_ex_bt_xml" ] && [ -f "$_ex_bt_xml" ] &&
+           $BB grep -qs 'AUDIO_DEVICE_OUT_BLUETOOTH_A2DP' "$_ex_bt_xml" &&
+           $BB grep -qs 'AUDIO_DEVICE_OUT_BLUETOOTH_A2DP' "$EX_PRI_XML" &&
+           $BB timeout 3 service check android.hardware.audio.core.IModule/bluetooth 2>/dev/null | $BB grep -q ": found"; then
+            if $BB awk '
+                BEGIN { state = 0; blk = "" }
+                function flush_dp(  tn) {
+                    if (blk ~ /AUDIO_DEVICE_OUT_BLUETOOTH_A2DP/) {
+                        if (match(blk, /tagName="[^"]*"/)) {
+                            tn = substr(blk, RSTART + 9, RLENGTH - 10)
+                            drop_sink[tn] = 1
+                        }
+                    } else {
+                        printf "%s", blk
+                    }
+                    blk = ""; state = 0
+                }
+                function flush_rt(  sn) {
+                    sn = ""
+                    if (match(blk, /sink="[^"]*"/)) {
+                        sn = substr(blk, RSTART + 6, RLENGTH - 7)
+                    }
+                    if ((sn != "" && (sn in drop_sink)) || sn ~ /^BT A2DP/) {
+                        # Drop BT A2DP route on primary so AudioPolicyManager binds A2DP to IModule/bluetooth.
+                    } else {
+                        printf "%s", blk
+                    }
+                    blk = ""; state = 0
+                }
+                {
+                    line = $0 "\n"
+                    if (state == 0) {
+                        if ($0 ~ /<devicePort([ \t>]|$)/) {
+                            blk = line
+                            if ($0 ~ /<\/devicePort>/) {
+                                flush_dp()
+                            } else if ($0 ~ /\/>[ \t\r]*$/ && $0 !~ /<profile/) {
+                                flush_dp()
+                            } else if ($0 ~ />[ \t\r]*$/) {
+                                state = 2
+                            } else {
+                                state = 1
+                            }
+                            next
+                        }
+                        if ($0 ~ /<route([ \t>]|$)/) {
+                            blk = line
+                            if ($0 ~ /\/>[ \t\r]*$/ || $0 ~ /<\/route>/) {
+                                flush_rt()
+                            } else {
+                                state = 3
+                            }
+                            next
+                        }
+                        printf "%s", line
+                    } else if (state == 1) {
+                        blk = blk line
+                        if ($0 ~ /<\/devicePort>/) {
+                            flush_dp()
+                        } else if ($0 ~ /\/>[ \t\r]*$/ && $0 !~ /<profile/) {
+                            flush_dp()
+                        } else if ($0 ~ />[ \t\r]*$/) {
+                            state = 2
+                        }
+                    } else if (state == 2) {
+                        blk = blk line
+                        if ($0 ~ /<\/devicePort>/) {
+                            flush_dp()
+                        }
+                    } else if (state == 3) {
+                        blk = blk line
+                        if ($0 ~ /\/>[ \t\r]*$/ || $0 ~ /<\/route>/) {
+                            flush_rt()
+                        }
+                    }
+                }
+                END {
+                    if (blk != "") {
+                        if (state == 1 || state == 2) flush_dp()
+                        else if (state == 3) flush_rt()
+                        else printf "%s", blk
+                    }
+                }
+            ' "$EX_PRI_XML" > "$EX_SW_TMP" &&
+               [ -s "$EX_SW_TMP" ] &&
+               $BB grep -qs '</module>' "$EX_SW_TMP" &&
+               $BB grep -qs 'AUDIO_DEVICE_OUT_SPEAKER' "$EX_SW_TMP" &&
+               { ! $BB grep -qs 'AUDIO_DEVICE_OUT_BLUETOOTH_SCO' "$EX_PRI_XML" || $BB grep -qs 'AUDIO_DEVICE_OUT_BLUETOOTH_SCO' "$EX_SW_TMP"; } &&
+               ! $BB grep -qs 'AUDIO_DEVICE_OUT_BLUETOOTH_A2DP' "$EX_SW_TMP" &&
+               ! $BB grep -qs 'sink="BT A2DP' "$EX_SW_TMP" &&
+               mv -f "$EX_SW_TMP" "$EX_SW_XML" &&
+               chmod 644 "$EX_SW_XML"; then
+                echo exynos_aidl > "$STAGE/guest_bt_sw"
+                echo exynos_aidl > "$STAGE/guest_bt_mod"
+                echo "Guest audio policy: staged Exynos AIDL primary A2DP strip -> software A2DP via IModule/bluetooth"
+            else
+                rm -f "$EX_SW_TMP" "$EX_SW_XML"
+                echo "!!! WARNING: guest audio policy: failed to stage A2DP-free copy of $EX_PRI_XML"
+            fi
         fi
     fi
 fi
@@ -3759,11 +4104,84 @@ fi
 # Samsung's RIL sent the guest no signal strength indication after boot, so both
 # SIMs kept the all-invalid value read right after RADIO_POWER on (no bars).
 # ONEOS_GUEST_SIGNAL_POLL=0 keeps ColorOS's jar. Other images: INJ above.
+coloros_oplus_telephony_5g_expected() (
+    case "$1" in
+        1b70a352bbcf2c014c43267be0ec251f7ea9fa64d6c37f25b76939bc8b0af976) echo 039341fa1299f6defeb586d0d255a7530a85c2c2ea7874eedeb50868a02776fb ;;
+        *) return 1 ;;
+    esac
+)
+coloros_oplus_telephony_5g_patch() ( # <pinned jar> <temporary JAR>
+    case "$($BB sha256sum "$1" | cut -d' ' -f1)" in
+        1b70a352bbcf2c014c43267be0ec251f7ea9fa64d6c37f25b76939bc8b0af976)
+            { [ "$1" = "$2" ] || cp "$1" "$2"; } &&
+            printf '\241\132\017\067' | $BB dd of="$2" bs=1 seek=14 conv=notrunc 2>/dev/null &&
+            printf '\313\226\204\320\015\346\143\130\243\332\340\163\326\224\335\314\106\114\236\253\233\112\034\261' | $BB dd of="$2" bs=1 seek=77 conv=notrunc 2>/dev/null &&
+            printf '\022\020\017\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=2474343 conv=notrunc 2>/dev/null &&
+            printf '\022\000\017\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=2479001 conv=notrunc 2>/dev/null &&
+            printf '\241\132\017\067' | $BB dd of="$2" bs=1 seek=3004608 conv=notrunc 2>/dev/null || return 1
+            expected=039341fa1299f6defeb586d0d255a7530a85c2c2ea7874eedeb50868a02776fb
+            ;;
+        *) return 1 ;;
+    esac
+    [ "$($BB sha256sum "$2" | cut -d' ' -f1)" = "$expected" ]
+)
+# 5G NR capability & carrier gate on 5G Samsung hosts (scripts/coloros-telephony-nr-patch.py):
+# Samsung Exynos rild omits NR from GET_RADIO_CAPABILITY even when ril.5g_rf=1;
+# ColorOS FiveGDemand/OplusPhoneUtils also ignore oplus_customize_5g_test_version
+# and default some SIMs to 4G. ONEOS_GUEST_5G=0 keeps stock behavior.
+HOST_5G=0
+if [ "${ONEOS_GUEST_5G:-1}" = 1 ]; then
+    if [ "$(getprop ril.5g_rf 2>/dev/null)" = 1 ] || [ "$(getprop ril.enabled_5g_rf 2>/dev/null)" = 1 ]; then
+        HOST_5G=1
+    fi
+fi
 GUEST_OTC="$GUEST_SYSTEM_EXT/framework/oplus-telephony-common.jar"
+OTC_OUT="$STAGE/oneos_oplus_telephony_common_patched.jar"
 if [ "${ONEOS_GUEST_SIGNAL_POLL:-1}" = 1 ] && [ -f "$STAGE/oplus-telephony-common_patched.jar" ] && [ -f "$GUEST_OTC" ]; then
+    OTC_SRC="$STAGE/oplus-telephony-common_patched.jar"
+    OTC_BIND="$OTC_SRC"
+    if [ "$HOST_5G" = 1 ] && [ ! -L "$OTC_SRC" ]; then
+        OTC_SRC_SHA=$($BB sha256sum "$OTC_SRC" 2>/dev/null | cut -d' ' -f1)
+        OTC_EXP_SHA=$(coloros_oplus_telephony_5g_expected "$OTC_SRC_SHA" 2>/dev/null || true)
+        if [ -n "$OTC_EXP_SHA" ]; then
+            OTC_FRESH=0
+            if [ ! -f "$OTC_OUT" ] || [ -L "$OTC_OUT" ] ||
+               [ "$($BB sha256sum "$OTC_OUT" 2>/dev/null | cut -d' ' -f1)" != "$OTC_EXP_SHA" ]; then
+                rm -f "$OTC_OUT"
+                OTC_TMP=$($BB mktemp "$STAGE/.oneos-otc-5g.XXXXXX")
+                OTC_OK=0
+                if [ -n "$OTC_TMP" ] && coloros_oplus_telephony_5g_patch "$OTC_SRC" "$OTC_TMP"; then
+                    OTC_OK=1
+                fi
+                if [ "$OTC_OK" = 1 ]; then
+                    mv -f "$OTC_TMP" "$OTC_OUT" && OTC_FRESH=1
+                else
+                    [ -z "$OTC_TMP" ] || rm -f "$OTC_TMP"
+                fi
+            fi
+            if [ -f "$OTC_OUT" ] && [ ! -L "$OTC_OUT" ] &&
+               [ "$($BB sha256sum "$OTC_OUT" 2>/dev/null | cut -d' ' -f1)" = "$OTC_EXP_SHA" ]; then
+                chmod 644 "$OTC_OUT"
+                $BB chcon u:object_r:system_file:s0 "$OTC_OUT" 2>/dev/null || true
+                if [ "$OTC_FRESH" = 1 ]; then
+                    rm -f "$STAGE"/data/dalvik-cache/*/*oplus-telephony-common* \
+                          "$STAGE"/data/misc/apexdata/com.android.art/dalvik-cache/*/*oplus-telephony-common* 2>/dev/null || true
+                fi
+                OTC_BIND="$OTC_OUT"
+            fi
+        fi
+    else
+        rm -f "$OTC_OUT"
+    fi
     $BB umount -l "$GUEST_OTC" 2>/dev/null || true
-    $BB mount --bind "$STAGE/oplus-telephony-common_patched.jar" "$GUEST_OTC"
-    echo "Bound oplus-telephony-common_patched.jar -> $GUEST_OTC"
+    $BB mount --bind "$OTC_BIND" "$GUEST_OTC"
+    if [ "$OTC_BIND" = "$OTC_OUT" ]; then
+        echo "Bound oneos_oplus_telephony_common_patched.jar -> $GUEST_OTC (5G carrier gate + 4G default bypass)"
+    else
+        echo "Bound oplus-telephony-common_patched.jar -> $GUEST_OTC"
+    fi
+else
+    rm -f "$OTC_OUT"
 fi
 # Play services and the Play Store from One UI's copy (oneos_switch.sh took it
 # before One UI stopped), bound over the image's my_product slots, for every
@@ -3881,16 +4299,24 @@ if [ -f "$FEAT" ]; then
     # Ultra builds list the first five. Its other entries (memory, swap, binder,
     # preload and boot tuning) expect OPPO's kernel and stay out.
     # ONEOS_GUEST_STOCK_FEATURES=0 leaves them out.
-    STOCKF="$ROOTFS/my_stock/etc/extension/com.oplus.oplus-feature.xml"
-    if [ "${ONEOS_GUEST_STOCK_FEATURES:-1}" = 1 ] && [ -f "$STOCKF" ] && [ ! -L "$STOCKF" ]; then
+    if [ "${ONEOS_GUEST_STOCK_FEATURES:-1}" = 1 ]; then
         SF=""
-        for x in oplus.software.support_fluid_entry oplus.software.fluid_replace_ntf oplus.software.adaptive_smooth_animation \
-                 oplus.software.flexible_exchange_animation oplus.software.flexible_freeform.support oplus.software.pocketstudio.support \
-                 oplus.software.wallpaper.separate_wallpaper_for_multi_display; do
-            grep -q "name=\"$x\"" "$STOCKF" || continue
-            case " $ADDED " in *" $x "*) ;; *) ADDED="$ADDED $x"; SF="$SF ${x#oplus.software.}" ;; esac
+        SF_SEEN=0
+        for STOCKF in "$ROOTFS/my_stock/etc/extension/com.oplus.oplus-feature.xml" \
+                      "$ROOTFS/my_product/etc/extension/com.oplus.oplus-feature.xml"; do
+            [ -f "$STOCKF" ] && [ ! -L "$STOCKF" ] || continue
+            SF_SEEN=1
+            for x in oplus.software.support_fluid_entry oplus.software.fluid_replace_ntf oplus.software.adaptive_smooth_animation \
+                     oplus.software.flexible_exchange_animation oplus.software.flexible_freeform.support oplus.software.pocketstudio.support \
+                     oplus.software.wallpaper.separate_wallpaper_for_multi_display \
+                     oplus.software.starting_window_app_snapshot_support oplus.software.enable_touch_preload \
+                     oplus.software.parallel_preload oplus.software.vip_preload oplus.software.next_preload \
+                     oplus.velocitytracker.strategy.support oplus.software.binder.thread_pool_expand; do
+                grep -qF "name=\"$x\"" "$STOCKF" || continue
+                case " $ADDED " in *" $x "*) ;; *) ADDED="$ADDED $x"; SF="$SF ${x#oplus.software.}" ;; esac
+            done
         done
-        echo "ColorOS features from the image's stock catalogue:${SF:- none new}"
+        [ "$SF_SEEN" = 1 ] && echo "ColorOS features from the image's stock/product catalogues:${SF:- none new}"
     fi
     # Circle to Search (0.4.38): the global builds switch OPPO's long press on the
     # gesture handle to Google's contextual search with my_product's
@@ -3964,37 +4390,157 @@ if [ -f "$FEAT" ]; then
                 PSUI="$STAGE/ColorPanoramicSystemUI.apk"
                 PAPK="$GUEST_SYSTEM_EXT/priv-app/SystemUI/SystemUI.apk"
                 rm -f "$STAGE/data/oneos_panoramic_aod.sh"
+                coloros_systemui_fod_move_expected() {
+                    case "$1" in
+                        1e687ff8046235ab08fed2d74c26827c42e5ea43386c506c42dd9a363da785f6)
+                            echo 3815c3c03467499d1aeca909f4769c6c1728c29e362864459e83f2e6a0c6f91c ;;
+                        1ac8d5cbce34666ca67fc5ec669fe4fdfe527718c4a25ac8345cab52f4082e8d)
+                            echo 063d53b8c71fbb155478f97d437449d9ea9a1026fa784e94a0bed7d0054c9b33 ;;
+                        *) return 1 ;;
+                    esac
+                }
+                coloros_systemui_fod_move_patch() ( # <pinned ColorPanoramicSystemUI.apk> <temporary APK>
+                    case "$($BB sha256sum "$1" | cut -d' ' -f1)" in
+                        1e687ff8046235ab08fed2d74c26827c42e5ea43386c506c42dd9a363da785f6)
+                            cp "$1" "$2" &&
+                            printf '\256\176\314\215' | $BB dd of="$2" bs=1 seek=2417352 conv=notrunc 2>/dev/null &&
+                            printf '\170\270\170\242\115\201\315\055\136\053\221\200\174\230\020\162\055\110\323\367\052\236\264\315' | $BB dd of="$2" bs=1 seek=2417388 conv=notrunc 2>/dev/null &&
+                            printf '\025\000\370\075\157\040\227\012\002\000\022\063' | $BB dd of="$2" bs=1 seek=9350308 conv=notrunc 2>/dev/null &&
+                            printf '\121\125\273\224' | $BB dd of="$2" bs=1 seek=10317426 conv=notrunc 2>/dev/null &&
+                            printf '\156\052\357\153\061\306\115\077\040\313\335\270\223\225\032\370\110\174\053\374\341\010\032\355' | $BB dd of="$2" bs=1 seek=10317468 conv=notrunc 2>/dev/null &&
+                            printf '\000\000\000\000' | $BB dd of="$2" bs=1 seek=14590516 conv=notrunc 2>/dev/null &&
+                            printf '\000\000\000\000' | $BB dd of="$2" bs=1 seek=14590940 conv=notrunc 2>/dev/null &&
+                            printf '\140\333\050\077' | $BB dd of="$2" bs=1 seek=18528974 conv=notrunc 2>/dev/null &&
+                            printf '\000\173\126\161\226\041\063\335\254\355\304\112\325\205\310\274\051\262\306\114\360\357\251\236' | $BB dd of="$2" bs=1 seek=18529012 conv=notrunc 2>/dev/null &&
+                            printf '\124\210\061\145\134\205\113\145\022\040\156\040\220\306\010\000\156\020\227\306\010\000\016\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=26891512 conv=notrunc 2>/dev/null &&
+                            printf '\156\020\227\306\004\000\124\100\124\145\024\001\066\000\001\000\022\022\156\060\065\005\020\002\014\000\050\067\000\000' | $BB dd of="$2" bs=1 seek=26892316 conv=notrunc 2>/dev/null &&
+                            printf '\023\004\026\000\017\004\070\000\375\377\017\001\000\000\000\000' | $BB dd of="$2" bs=1 seek=26892446 conv=notrunc 2>/dev/null &&
+                            printf '\050\072\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=26894242 conv=notrunc 2>/dev/null &&
+                            printf '\050\026\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=26895254 conv=notrunc 2>/dev/null &&
+                            printf '\000\000\000\000' | $BB dd of="$2" bs=1 seek=27035980 conv=notrunc 2>/dev/null &&
+                            printf '\001\044' | $BB dd of="$2" bs=1 seek=27063148 conv=notrunc 2>/dev/null &&
+                            printf '\145\025\367\204' | $BB dd of="$2" bs=1 seek=48350978 conv=notrunc 2>/dev/null &&
+                            printf '\207\230\067\322\106\135\066\045\264\272\012\337\270\030\170\372\243\341\343\115\145\112\062\130' | $BB dd of="$2" bs=1 seek=48351020 conv=notrunc 2>/dev/null &&
+                            printf '\022\360\017\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=50465316 conv=notrunc 2>/dev/null &&
+                            printf '\256\176\314\215' | $BB dd of="$2" bs=1 seek=116204852 conv=notrunc 2>/dev/null &&
+                            printf '\121\125\273\224' | $BB dd of="$2" bs=1 seek=116204909 conv=notrunc 2>/dev/null &&
+                            printf '\140\333\050\077' | $BB dd of="$2" bs=1 seek=116204973 conv=notrunc 2>/dev/null &&
+                            printf '\145\025\367\204' | $BB dd of="$2" bs=1 seek=116205217 conv=notrunc 2>/dev/null || return 1
+                            expected=3815c3c03467499d1aeca909f4769c6c1728c29e362864459e83f2e6a0c6f91c
+                            ;;
+                        1ac8d5cbce34666ca67fc5ec669fe4fdfe527718c4a25ac8345cab52f4082e8d)
+                            cp "$1" "$2" &&
+                            printf '\314\147\375\335' | $BB dd of="$2" bs=1 seek=2417352 conv=notrunc 2>/dev/null &&
+                            printf '\173\217\006\177\314\306\057\377\217\261\257\026\114\130\275\212\154\055\332\241\164\114\102\037' | $BB dd of="$2" bs=1 seek=2417388 conv=notrunc 2>/dev/null &&
+                            printf '\025\000\370\075\157\040\227\012\002\000\022\063' | $BB dd of="$2" bs=1 seek=9350324 conv=notrunc 2>/dev/null &&
+                            printf '\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=9350336 conv=notrunc 2>/dev/null &&
+                            printf '\121\125\273\224' | $BB dd of="$2" bs=1 seek=10317466 conv=notrunc 2>/dev/null &&
+                            printf '\156\052\357\153\061\306\115\077\040\313\335\270\223\225\032\370\110\174\053\374\341\010\032\355' | $BB dd of="$2" bs=1 seek=10317508 conv=notrunc 2>/dev/null &&
+                            printf '\000\000\000\000' | $BB dd of="$2" bs=1 seek=14590556 conv=notrunc 2>/dev/null &&
+                            printf '\000\000\000\000' | $BB dd of="$2" bs=1 seek=14590980 conv=notrunc 2>/dev/null &&
+                            printf '\170\315\063\157' | $BB dd of="$2" bs=1 seek=18529014 conv=notrunc 2>/dev/null &&
+                            printf '\103\141\330\176\352\357\163\341\012\206\061\276\304\223\123\200\141\327\250\331\236\353\024\111' | $BB dd of="$2" bs=1 seek=18529052 conv=notrunc 2>/dev/null &&
+                            printf '\124\210\061\145\134\205\113\145\022\040\156\040\220\306\010\000\156\020\227\306\010\000\016\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=26891552 conv=notrunc 2>/dev/null &&
+                            printf '\156\020\227\306\004\000\124\100\124\145\024\001\066\000\001\000\022\022\156\060\065\005\020\002\014\000\050\067\000\000' | $BB dd of="$2" bs=1 seek=26892356 conv=notrunc 2>/dev/null &&
+                            printf '\023\004\026\000\017\004\070\000\375\377\017\001\000\000\000\000' | $BB dd of="$2" bs=1 seek=26892486 conv=notrunc 2>/dev/null &&
+                            printf '\050\072\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=26894282 conv=notrunc 2>/dev/null &&
+                            printf '\050\026\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=26895294 conv=notrunc 2>/dev/null &&
+                            printf '\000\000\000\000' | $BB dd of="$2" bs=1 seek=27036032 conv=notrunc 2>/dev/null &&
+                            printf '\001\044' | $BB dd of="$2" bs=1 seek=27063200 conv=notrunc 2>/dev/null &&
+                            printf '\145\025\367\204' | $BB dd of="$2" bs=1 seek=48351030 conv=notrunc 2>/dev/null &&
+                            printf '\207\230\067\322\106\135\066\045\264\272\012\337\270\030\170\372\243\341\343\115\145\112\062\130' | $BB dd of="$2" bs=1 seek=48351072 conv=notrunc 2>/dev/null &&
+                            printf '\022\360\017\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=50465368 conv=notrunc 2>/dev/null &&
+                            printf '\314\147\375\335' | $BB dd of="$2" bs=1 seek=116155700 conv=notrunc 2>/dev/null &&
+                            printf '\121\125\273\224' | $BB dd of="$2" bs=1 seek=116155757 conv=notrunc 2>/dev/null &&
+                            printf '\170\315\063\157' | $BB dd of="$2" bs=1 seek=116155821 conv=notrunc 2>/dev/null &&
+                            printf '\145\025\367\204' | $BB dd of="$2" bs=1 seek=116156065 conv=notrunc 2>/dev/null || return 1
+                            expected=063d53b8c71fbb155478f97d437449d9ea9a1026fa784e94a0bed7d0054c9b33
+                            ;;
+                        *) return 1 ;;
+                    esac
+                    [ "$($BB sha256sum "$2" | cut -d' ' -f1)" = "$expected" ]
+                )
                 if [ "${ONEOS_GUEST_PANORAMIC_AOD:-1}" != 1 ]; then
                     echo "ColorOS wallpaper AOD: left out (ONEOS_GUEST_PANORAMIC_AOD=${ONEOS_GUEST_PANORAMIC_AOD:-})"
                 elif [ ! -f "$PSUI" ] || [ -L "$PSUI" ] || [ ! -f "$PAPK" ] || [ -L "$PAPK" ]; then
                     echo "ColorOS wallpaper AOD: not in this set"
                 else
-                    chmod 644 "$PSUI"
-                    $BB chcon u:object_r:system_file:s0 "$PSUI" 2>/dev/null || true
+                    PSUI_BIND="$PSUI"
+                    if [ "${ONEOS_GUEST_FOD_MOVE:-1}" = 1 ] && [ "$(getprop ro.soc.manufacturer)" != QTI ]; then
+                        PSUI_SRC_SHA=$($BB sha256sum "$PSUI" | cut -d' ' -f1)
+                        PSUI_EXP_SHA=$(coloros_systemui_fod_move_expected "$PSUI_SRC_SHA" 2>/dev/null || true)
+                        if [ -n "$PSUI_EXP_SHA" ]; then
+                            PSUI_OUT="$STAGE/oneos_ColorPanoramicSystemUI_patched.apk"
+                            PSUI_FRESH=0
+                            if [ ! -f "$PSUI_OUT" ] || [ -L "$PSUI_OUT" ] ||
+                               [ "$($BB sha256sum "$PSUI_OUT" 2>/dev/null | cut -d' ' -f1)" != "$PSUI_EXP_SHA" ]; then
+                                rm -f "$PSUI_OUT"
+                                PSUI_TMP=$($BB mktemp "$STAGE/.oneos-psui-fod.XXXXXX")
+                                if [ -n "$PSUI_TMP" ] && coloros_systemui_fod_move_patch "$PSUI" "$PSUI_TMP"; then
+                                    mv -f "$PSUI_TMP" "$PSUI_OUT" && PSUI_FRESH=1
+                                else
+                                    [ -z "$PSUI_TMP" ] || rm -f "$PSUI_TMP"
+                                fi
+                            fi
+                            if [ -f "$PSUI_OUT" ] && [ ! -L "$PSUI_OUT" ]; then
+                                PSUI_BIND="$PSUI_OUT"
+                                if [ "$PSUI_FRESH" = 1 ]; then
+                                    rm -f "$STAGE"/data/dalvik-cache/*/*SystemUI* \
+                                          "$STAGE"/data/misc/apexdata/com.android.art/dalvik-cache/*/*SystemUI* 2>/dev/null || true
+                                fi
+                                echo "ColorOS SystemUI: off-screen FOD Wake Up Motion (65590/22) & BiometricPrompt icon patch bound"
+                            fi
+                        fi
+                    fi
+                    chmod 644 "$PSUI_BIND"
+                    $BB chcon u:object_r:system_file:s0 "$PSUI_BIND" 2>/dev/null || true
                     $BB umount -l "$PAPK" 2>/dev/null || true
-                    $BB mount --bind "$PSUI" "$PAPK" &&
-                        $BB mount -o remount,bind,ro "$PSUI" "$PAPK" 2>/dev/null
-                    if [ "$(stat -c %d:%i "$PAPK" 2>/dev/null)" = "$(stat -c %d:%i "$PSUI")" ]; then
+                    $BB mount --bind "$PSUI_BIND" "$PAPK" &&
+                        $BB mount -o remount,bind,ro "$PSUI_BIND" "$PAPK" 2>/dev/null
+                    if [ "$(stat -c %d:%i "$PAPK" 2>/dev/null)" = "$(stat -c %d:%i "$PSUI_BIND")" ]; then
                         cat > "$STAGE/data/oneos_panoramic_aod.sh" <<'PANO'
 uri=content://com.oplus.customize.coreapp.configmanager.configprovider.AppFeatureProvider/app_feature
 f=com.oplus.systemui.panoramic_aod.enable
-if ! content query --uri "$uri" --where "featurename=\"$f\"" 2>/dev/null | grep -q 'parameters=boolean:true'; then
-    content delete --uri "$uri" --where "featurename=\"$f\"" 2>/dev/null
-    content insert --uri "$uri" --bind "featurename:s:$f" --bind 'parameters:s:boolean\:true' || exit 1
-    # SystemUI reads the feature at start. Restarted once the screen is off, never
-    # under the user (0.5.11: S23 6d70cb6b took the restart 2 min in, with Settings
-    # open, for a SystemUI crash, and went back to One UI).
-    echo "wallpaper AOD feature added; SystemUI restarts at the next screen off"
-    (n=0
-     while [ $n -lt 1440 ]; do
-         dumpsys power 2>/dev/null | grep -q 'mWakefulness=Awake' || break
-         n=$((n + 1)); sleep 5
-     done
-     if [ $n -lt 1440 ]; then
-         p=$(pidof com.android.systemui)
-         [ -z "$p" ] || kill -TERM $p
-         echo "$(date +%T) screen off: SystemUI restarted for the wallpaper AOD feature"
-     fi) &
+# Wait briefly for AppFeatureProvider to become queryable at boot.
+j=0
+while [ $j -lt 15 ]; do
+    timeout 5 content query --uri "$uri" --where "featurename='$f'" >/dev/null 2>&1 && break
+    j=$((j + 1)); sleep 1
+done
+if ! timeout 10 content query --uri "$uri" --where "featurename='$f'" 2>/dev/null | grep -q 'parameters=boolean:true'; then
+    timeout 10 content delete --uri "$uri" --where "featurename='$f'" >/dev/null 2>&1
+    timeout 10 content insert --uri "$uri" --bind "featurename:s:$f" --bind 'parameters:s:boolean\:true' || exit 1
+    # SystemUI reads the feature at start. NEVER kill SystemUI while the screen is off:
+    # booting SystemUI while screen is off triggers OnScreenFingerprintUiMech's
+    # "SystemUI reboot while screen off !!!", latching onDreamingStart=true and racing
+    # showUdfpsOverlay into authWhileOff=true so the FP icon stays hidden on every wake.
+    if timeout 5 dumpsys power 2>/dev/null | grep -q 'mWakefulness=Awake'; then
+        old_p=$(pidof com.android.systemui)
+        if [ -n "$old_p" ]; then
+            kill -TERM $old_p 2>/dev/null
+            w=0; new_p=""
+            while [ $w -lt 10 ]; do
+                sleep 1; w=$((w + 1))
+                new_p=$(pidof com.android.systemui)
+                [ -n "$new_p" ] && [ "$new_p" != "$old_p" ] && break
+            done
+            if [ $w -ge 10 ] && { [ -z "$new_p" ] || [ "$new_p" = "$old_p" ]; }; then
+                :
+            else
+                sleep 2
+                s=0
+                while [ $s -lt 8 ]; do
+                    timeout 5 dumpsys window 2>/dev/null | grep -q 'mStatusBar' && break
+                    s=$((s + 1)); sleep 1
+                done
+            fi
+            echo "$(date +%T) screen on: SystemUI restarted for the wallpaper AOD feature ($old_p -> ${new_p:-pending})"
+        else
+            echo "$(date +%T) wallpaper AOD feature added; SystemUI not running yet"
+        fi
+    else
+        echo "$(date +%T) wallpaper AOD feature added; screen off so SystemUI restart skipped (preserves FP icon)"
+    fi
 else
     echo "wallpaper AOD feature present"
 fi
@@ -4014,27 +4560,45 @@ PANO
     # container does not load). Declare it only when One UI exposes >=2 distinct
     # refresh rates on this panel and the guest image itself declares the feature.
     # ONEOS_GUEST_REFRESH_MENU=0 leaves it out.
+    find_oplus_feature_decl() {
+        for _fd_f in "$ROOTFS"/my_*/etc/extension/*.xml "$ROOTFS"/my_*/etc/permissions/*.xml; do
+            [ -f "$_fd_f" ] && [ ! -L "$_fd_f" ] && grep -Fq "name=\"$1\"" "$_fd_f" || continue
+            printf '%s\n' "${_fd_f#"$ROOTFS"}"
+            return 0
+        done
+        return 1
+    }
     RRF=oplus.software.display.dynamic_fps_switch
     case " $ADDED " in *" $RRF "*) ;; *)
         if [ "${ONEOS_GUEST_REFRESH_MENU:-1}" != 1 ]; then
             echo "ColorOS refresh-rate menu: left off (ONEOS_GUEST_REFRESH_MENU=${ONEOS_GUEST_REFRESH_MENU:-})"
-        # An optical in-display sensor needs a steady rate (A36, test 10; oneos_switch.sh GUEST_ORR_DYN): no
-        # variable-rate menu there, except on the Galaxy S24 FE it was tested on (pull request #355).
-        elif grep -q '<SEC_FLOATING_FEATURE_BIOAUTH_CONFIG_FINGERPRINT_FEATURES>[^<]*optical' /system/etc/floating_feature.xml 2>/dev/null &&
-             case "$(getprop ro.product.model)" in SM-S721*) false ;; *) true ;; esac; then
-            echo "ColorOS refresh-rate menu: left off (optical in-display fingerprint: the rate stays pinned)"
         elif grep -q "name=\"$RRF\"" "$FEAT" 2>/dev/null; then
             echo "ColorOS refresh-rate menu: already declared in $FEAT"
         else
             RR_CNT=$(awk -F'fps=' '{ for (i = 2; i <= NF; i++) { v = int($i + 0.5); if (v >= 30 && v <= 120) r[v] = 1 } } END { c = 0; for (k in r) c++; print c }' "$STAGE/display_host.txt" 2>/dev/null)
-            RR_DECL=""
-            for f in "$ROOTFS"/my_*/etc/extension/*.xml "$ROOTFS"/my_*/etc/permissions/*.xml; do
-                [ -f "$f" ] && [ ! -L "$f" ] && grep -q "name=\"$RRF\"" "$f" || continue
-                RR_DECL="${f#"$ROOTFS"}"; break
-            done
+            RR_DECL=$(find_oplus_feature_decl "$RRF")
             if [ "${RR_CNT:-0}" -ge 2 ] && [ -n "$RR_DECL" ]; then
                 ADDED="$ADDED $RRF"
                 echo "ColorOS refresh-rate menu: on (${RR_CNT} panel refresh rates in One UI; declared in $RR_DECL)"
+                _rr_extras=""
+                [ "${ONEOS_GUEST_REFRESH_AUTO:-1}" = 1 ] &&
+                    _rr_extras="$_rr_extras oplus.software.display.refreshrate_default_smart:auto-select"
+                [ "${ONEOS_GUEST_SCREENREC_60HZ:-1}" = 1 ] && [ "$(getprop ro.soc.manufacturer)" != QTI ] &&
+                    _rr_extras="$_rr_extras oplus.software.display.multi_device_decrease_refresh_rate:multi-device-60hz"
+                for _rr_entry in $_rr_extras; do
+                    _rr_feat=${_rr_entry%%:*}
+                    _rr_kind=${_rr_entry#*:}
+                    case " $ADDED " in *" $_rr_feat "*) continue ;; esac
+                    grep -Fq "name=\"$_rr_feat\"" "$FEAT" 2>/dev/null && continue
+                    _rr_src=$(find_oplus_feature_decl "$_rr_feat")
+                    [ -n "$_rr_src" ] || continue
+                    ADDED="$ADDED $_rr_feat"
+                    if [ "$_rr_kind" = auto-select ]; then
+                        echo "ColorOS refresh-rate auto-select: on (declared in $_rr_src)"
+                    else
+                        echo "ColorOS multi-device refresh cap: on (non-QTI GPU VirtualDisplay; declared in $_rr_src)"
+                    fi
+                done
             else
                 echo "ColorOS refresh-rate menu: left off (panel rates=${RR_CNT:-0}, image decl=${RR_DECL:-none})"
             fi
@@ -4053,6 +4617,33 @@ PANO
                 done
                 echo "ColorOS hardware RCD corners: on (S24 FE 128x128 OneOSRcdCorners.apk + Exynos DISPLAY_DECORATION)" ;;
         esac
+    fi
+    if [ "${ONEOS_GUEST_OHAPTICS:-1}" = 1 ] && [ "$FORM" != tablet ] &&
+        [ -f "$ROOTFS/my_product/etc/vibrator/effect_waveform.xml" ] &&
+        grep -q '^#.*OneOSLinearHaptics' "$STAGE/guards.txt" 2>/dev/null &&
+        { grep -qE 'COMPOSE_EFFECTS|AMPLITUDE_CONTROL' "$STAGE/vibrator_host.txt" 2>/dev/null ||
+            { [ ! -s "$STAGE/vibrator_host.txt" ] && service list 2>/dev/null | grep -q 'android\.hardware\.vibrator\.IVibrator/'; }; }; then
+        for ohf in \
+            oplus.software.vibrator_lmvibrator \
+            oplus.hardware.vibrator_xlinear_type \
+            oplus.hardware.vibrator_style_switch \
+            oplus.software.vibrator_luxunvibrator \
+            oplus.software.vibration_keyboard_convert \
+            oplus.software.vibrator_richctap; do
+            case " $ADDED " in *" $ohf "*) ;; *)
+                grep -q "name=\"$ohf\"" "$FEAT" 2>/dev/null || ADDED="$ADDED $ohf" ;;
+            esac
+        done
+        for wf in \
+            oplus.software.vibrator.long_press_home_wave_support \
+            oplus.software.vibrator.kill_program_wave_support; do
+            if grep -q "name=\"$wf\"" "$ROOTFS"/my_product/etc/extension/*.xml 2>/dev/null; then
+                case " $ADDED " in *" $wf "*) ;; *)
+                    grep -q "name=\"$wf\"" "$FEAT" 2>/dev/null || ADDED="$ADDED $wf" ;;
+                esac
+            fi
+        done
+        echo "ColorOS O-Haptics: on (OneOSLinearHaptics + RichTap AIDL bridge)"
     fi
     case "$FORM" in
         fold) ADDED="$ADDED oplus.hardware.type.fold"
@@ -4075,6 +4666,54 @@ PANO
         ADDED="$ADDED oplus.software.connectivity.region_CN"
     else
         echo "Wi-Fi region_CN switch left out (image region ${GUEST_REGION:-unknown})"
+    fi
+    # OplusClipboardNotifyManager.shouldShowAccessNotification() suppresses the "pasted from clipboard"
+    # toast for system apps (com.oplus.appplatform, com.oplus.metis, SystemUI) and defaults
+    # clipboard_show_access_notifications to 0 ONLY when oplus.software.clipboard_notify_enabled is set.
+    if [ "${ONEOS_GUEST_CLIPBOARD_NOTIFY:-1}" = 1 ]; then
+        case " $ADDED " in
+            *" oplus.software.clipboard_notify_enabled "*) ;;
+            *) ADDED="$ADDED oplus.software.clipboard_notify_enabled" ;;
+        esac
+    fi
+    # Purge stale India-region Metis clipboard URL-token rule cache downloaded when /my_region
+    # previously exposed Pantanal/SmartAnalysis IN endpoints (maps tiktok.com to com.ss.android.ugc.trill,
+    # triggering bogus "Install TikTok" Fluid Cloud popups even when Global TikTok is installed).
+    METIS_DIR="$STAGE/data/user/0/com.oplus.metis/files"
+    if [ -f "$METIS_DIR/ointent_token.json" ] && [ ! -L "$METIS_DIR/ointent_token.json" ] &&
+       grep -q 'com\.ss\.android\.ugc\.trill' "$METIS_DIR/ointent_token.json" 2>/dev/null; then
+        rm -f "$METIS_DIR/ointent_token.json" "$METIS_DIR/text_intent_config_snapshot.json" 2>/dev/null || true
+        echo "ColorOS Metis: cleared stale regional ointent_token.json (trill TikTok Fluid Cloud popup)"
+    fi
+    # Find X9 Ultra (16 GB RAM) declares aggressive app-preload features (enable_touch_preload,
+    # parallel_preload, vip_preload, next_preload). On <=8 GB RAM phones (MemTotal < 11000000 kB,
+    # e.g. Galaxy S24 FE at 7.4 GB), PreloadManager spawns background apps on every touch, pinning
+    # free RAM under 250 MB and thrashing 3 GB of zram via [kswapd0] at >80% CPU. Keep preload on
+    # >=12 GB RAM hosts unless ONEOS_GUEST_PRELOAD=1 forces it on or =0 forces it off.
+    HOST_MEM_KB=$(awk '/^MemTotal:/ { print $2; exit }' /proc/meminfo 2>/dev/null)
+    DROP_PRELOAD=0
+    case "${ONEOS_GUEST_PRELOAD:-auto}" in
+        0|false|off) DROP_PRELOAD=1 ;;
+        1|true|on) DROP_PRELOAD=0 ;;
+        *)
+            case "$HOST_MEM_KB" in
+                ''|*[!0-9]*) ;;
+                *) [ "$HOST_MEM_KB" -lt 11000000 ] && DROP_PRELOAD=1 ;;
+            esac ;;
+    esac
+    if [ "$DROP_PRELOAD" = 1 ]; then
+        KEPT_ADDED=""
+        DROPPED_PL=""
+        for af in $ADDED; do
+            case "$af" in
+                oplus.software.enable_touch_preload|oplus.software.parallel_preload|oplus.software.vip_preload|oplus.software.next_preload)
+                    DROPPED_PL="$DROPPED_PL ${af#oplus.software.}" ;;
+                *)
+                    KEPT_ADDED="$KEPT_ADDED $af" ;;
+            esac
+        done
+        ADDED="$KEPT_ADDED"
+        [ -z "$DROPPED_PL" ] || echo "ColorOS preload features skipped for ${HOST_MEM_KB:-?} kB RAM (prevents kswapd0 zram thrashing):$DROPPED_PL"
     fi
     { grep -v '</oplus-config>' "$FEAT"
       for f in $ADDED; do echo "    <oplus-feature name=\"$f\"/>"; done
@@ -4178,6 +4817,231 @@ EXCPU
                 echo "ColorOS About device processor config: Exynos entries bound -> ${PCFG#"$ROOTFS"}"
         fi
     fi
+    # ColorOS ScreenRecorder 30/60 FPS on non-Qualcomm GPUs (S24 FE Exynos Xclipse 940):
+    # Dynamic FPS (0) feeds VirtualDisplay directly into MediaCodec.createInputSurface() and works,
+    # whereas fixed 30/60 FPS uses FixedVideoRecorder (Lh6/l;), which gates GPU RenderGLTask (Li6/i;)
+    # on Build.MODEL == "PKB110" (h.l()Z) and otherwise uses CPU FixedRenderTask (Lh6/g;: ImageReader
+    # -> ByteBuffer.put -> ImageWriter maxImages=1). On Exynos GPU VirtualDisplay (debug.sf.enable_hwc_vds=0),
+    # the RGBA_8888 HW_RENDER row stride exceeds ImageWriter's buffer capacity, throwing
+    # BufferOverflowException ("fillUpInputImage Error: null") on frame 1, leaking the single
+    # ImageWriter slot, and freezing recording at 00:00. Switch h.l()Z to true and fix OPPO's
+    # 0x03e8 -> 0x8d65 (GL_TEXTURE_EXTERNAL_OES) typo in Li6/{a,b}. Offsets/CRCs generated by
+    # scripts/coloros-screenrecorder-gl-patch.py. ONEOS_GUEST_SR_GL=0 leaves the APK untouched.
+    coloros_screenrecorder_gl_patch() ( # <pinned OplusScreenRecorder.apk> <temporary APK>
+        case "$($BB sha256sum "$1" | cut -d' ' -f1)" in
+            051c3fa2604939f708c33a25330e655dd3f87cdba094c4b7e216c53d5050f6b2)
+                cp "$1" "$2" &&
+                printf '\345\163\127\035' | $BB dd of="$2" bs=1 seek=6939218 conv=notrunc 2>/dev/null &&
+                printf '\031\212\353\230\373\126\155\246\117\154\103\167\002\227\123\326\023\200\325\123\254\274\161\102' | $BB dd of="$2" bs=1 seek=6939260 conv=notrunc 2>/dev/null &&
+                printf '\022\020\017\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=7619528 conv=notrunc 2>/dev/null &&
+                printf '\024\005\145\215\000\000\161\040\174\001\105\000\022\124\022\106\161\060\203\001\044\006\000\000\000\000' | $BB dd of="$2" bs=1 seek=7735310 conv=notrunc 2>/dev/null &&
+                printf '\022\020\043\001\311\003\161\020\172\001\003\000\022\003\161\060\206\001\020\003\104\000\001\003\022\023\024\002\145\215\000\000\161\040\174\001\002\000\023\001\000\050\161\060\220\001\022\005\260\061\161\060\220\001\022\004\260\061\161\060\220\001\022\006\260\061\161\060\220\001\022\006\000\000\017\000' | $BB dd of="$2" bs=1 seek=7735980 conv=notrunc 2>/dev/null &&
+                printf '\345\163\127\035' | $BB dd of="$2" bs=1 seek=17322230 conv=notrunc 2>/dev/null || return 1
+                expected=862815ea7d735e8d339e0fbe9a2170e80164a0e07714bbfd58a61071b1ad61e8
+                ;;
+            *) return 1 ;;
+        esac
+        [ "$($BB sha256sum "$2" | cut -d' ' -f1)" = "$expected" ]
+    )
+    for SR_APK in "$ROOTFS/my_stock/priv-app/OplusScreenRecorder/OplusScreenRecorder.apk" \
+                  "$ROOTFS/my_stock/app/OplusScreenRecorder/OplusScreenRecorder.apk" \
+                  "$ROOTFS/my_product/priv-app/OplusScreenRecorder/OplusScreenRecorder.apk" \
+                  "$ROOTFS/product/priv-app/OplusScreenRecorder/OplusScreenRecorder.apk" \
+                  "$ROOTFS/system_ext/priv-app/OplusScreenRecorder/OplusScreenRecorder.apk"; do
+        [ -f "$SR_APK" ] && [ ! -L "$SR_APK" ] || continue
+        $BB umount -l "$SR_APK" 2>/dev/null || true
+        if [ "${ONEOS_GUEST_SR_GL:-1}" = 1 ] && [ "$(getprop ro.soc.manufacturer)" != QTI ]; then
+            SR_OUT="$STAGE/oneos_OplusScreenRecorder_patched.apk"
+            SR_TMP=$($BB mktemp "$STAGE/.oneos-sr-gl.XXXXXX")
+            if [ -n "$SR_TMP" ] && coloros_screenrecorder_gl_patch "$SR_APK" "$SR_TMP"; then
+                mv -f "$SR_TMP" "$SR_OUT" &&
+                    chmod 644 "$SR_OUT" &&
+                    { $BB chcon u:object_r:system_file:s0 "$SR_OUT" 2>/dev/null || true; } &&
+                    $BB mount --bind "$SR_OUT" "$SR_APK" &&
+                    { $BB mount -o remount,bind,ro "$SR_OUT" "$SR_APK" 2>/dev/null || true; }
+                rm -f "$STAGE"/data/dalvik-cache/*/*OplusScreenRecorder* \
+                      "$STAGE"/data/misc/apexdata/com.android.art/dalvik-cache/*/*OplusScreenRecorder* 2>/dev/null || true
+                if [ "$(stat -c %d:%i "$SR_APK" 2>/dev/null)" = "$(stat -c %d:%i "$SR_OUT" 2>/dev/null)" ]; then
+                    echo "ColorOS ScreenRecorder: RenderGLTask bound for 30/60 FPS on non-QTI GPU -> ${SR_APK#"$ROOTFS"}"
+                else
+                    echo "!!! WARNING: ColorOS ScreenRecorder: patched APK failed to bind over ${SR_APK#"$ROOTFS"}"
+                fi
+            else
+                [ -z "$SR_TMP" ] || rm -f "$SR_TMP"
+                echo "ColorOS ScreenRecorder: ${SR_APK#"$ROOTFS"} is an unrecognized build; keeping stock APK"
+            fi
+        fi
+        break
+    done
+    # ColorOS Wallpapers online & Mountain ("Sublime Grandeur") Flux themes on Samsung hosts:
+    # 1) GetThemeContract.c() & GetWallpaperContract.newRequestHeader() send HTTP `brand` from
+    #    DeviceInfoUtilsKt.c() -> Build.BRAND ("SAMSUNG", kept globally for Samsung VoLTE), which
+    #    OPPO's CDN (module-dist-*.allawnos.com) rejects (`cats=[]`). Route DeviceInfoUtilsKt.c()
+    #    through DeviceInfoUtilsKt.y() (`ro.oplus.image.system_ext.brand` = "oppo"/"oneplus").
+    # 2) AppFeatureUtil$isWeatherWallpaperFeature$2 & DeviceInfoUtilsKt.C() gate Mountain Flux
+    #    themes locally on `ro.product.first_api_level >= 35` / `>= 36` (34 on S24 FE). Return
+    #    Build.VERSION.SDK_INT inside Wallpapers's classes6.dex without touching global
+    #    `ro.product.first_api_level`.
+    # 3) "Red \"1\" clock style" (`OPlusRedOneActivity` / `oneplus_red_one_enable`): bundled in
+    #    Wallpapers (`classes4.dex`, `classes5.dex`, `classes6.dex`), but gated on
+    #    `DeviceInfoUtilsKt.T()` (`ro.oplus.image.system_ext.brand == "oneplus"`). Unlock
+    #    MoreNewPersonalViewModel.t() (`classes5.dex`) and both SearchIndexProviders (`classes4.dex`
+    #    & `classes5.dex`) so Settings -> Wallpapers & style -> More & search show it natively.
+    #    Offsets/CRCs generated by scripts/coloros-wallpapers-flux-patch.py.
+    #    ONEOS_GUEST_WALLPAPERS_FLUX=0 leaves stock Wallpapers.apk untouched.
+    coloros_wallpapers_flux_expected() {
+        case "$1" in
+            be2c955007dea75d31db5ecac94e6b4d9895b172240b2aa3ff329a6f9aa534d9)
+                echo 6a9203d909b94581e762a335fb2f507a46714fcee6c8ff8858d09730c12f5ee5 ;;
+            *) return 1 ;;
+        esac
+    }
+    coloros_wallpapers_flux_patch() ( # <pinned Wallpapers.apk> <temporary APK>
+        src_sha=$($BB sha256sum "$1" | cut -d' ' -f1)
+        case "$src_sha" in
+            be2c955007dea75d31db5ecac94e6b4d9895b172240b2aa3ff329a6f9aa534d9)
+                cp "$1" "$2" &&
+                printf '\364\372\063\163' | $BB dd of="$2" bs=1 seek=25381858 conv=notrunc 2>/dev/null &&
+                printf '\134\126\107\163\317\112\005\242\156\341\062\056\233\306\136\263\054\144\175\155\162\301\310\063' | $BB dd of="$2" bs=1 seek=25381900 conv=notrunc 2>/dev/null &&
+                printf '\000\000\000\000' | $BB dd of="$2" bs=1 seek=29455890 conv=notrunc 2>/dev/null &&
+                printf '\000\026\313\346' | $BB dd of="$2" bs=1 seek=31985446 conv=notrunc 2>/dev/null &&
+                printf '\231\034\017\257\257\220\067\253\351\224\340\150\344\255\172\073\222\260\206\054\046\024\122\333' | $BB dd of="$2" bs=1 seek=31985488 conv=notrunc 2>/dev/null &&
+                printf '\000\000\000\000' | $BB dd of="$2" bs=1 seek=33505254 conv=notrunc 2>/dev/null &&
+                printf '\050\020\000\000' | $BB dd of="$2" bs=1 seek=33697208 conv=notrunc 2>/dev/null &&
+                printf '\260\061\336\017' | $BB dd of="$2" bs=1 seek=38891658 conv=notrunc 2>/dev/null &&
+                printf '\214\115\136\246\121\175\152\106\365\005\222\345\063\160\131\063\013\275\263\021\122\043\226\336' | $BB dd of="$2" bs=1 seek=38891700 conv=notrunc 2>/dev/null &&
+                printf '\032\001\024\366\140\000\161\000\001\001\000\000\000\000\000\000\161\020\033\216\001\000\014\001\021\001' | $BB dd of="$2" bs=1 seek=42554076 conv=notrunc 2>/dev/null &&
+                printf '\161\000\303\145\000\000\014\000\070\000\010\000\161\020\073\351\000\000\012\001\070\001\007\000\007\060\071\000\004\000\032\000\132\351\142\001\100\305\156\040\313\216\020\000\014\000\000\000\000\000\021\000' | $BB dd of="$2" bs=1 seek=42556964 conv=notrunc 2>/dev/null &&
+                printf '\142\000\243\175\071\000\020\000\032\000\024\366\140\001\161\000\001\020\000\000\000\000\000\000\161\020\033\216\000\000\014\000\151\000\243\175\142\000\243\175\156\020\015\216\000\000\012\000\017\000' | $BB dd of="$2" bs=1 seek=42578692 conv=notrunc 2>/dev/null &&
+                printf '\364\372\063\163' | $BB dd of="$2" bs=1 seek=102334134 conv=notrunc 2>/dev/null &&
+                printf '\000\026\313\346' | $BB dd of="$2" bs=1 seek=102334198 conv=notrunc 2>/dev/null &&
+                printf '\260\061\336\017' | $BB dd of="$2" bs=1 seek=102334262 conv=notrunc 2>/dev/null || return 1
+                expected=6a9203d909b94581e762a335fb2f507a46714fcee6c8ff8858d09730c12f5ee5
+                ;;
+            *) return 1 ;;
+        esac
+        [ "$($BB sha256sum "$2" | cut -d' ' -f1)" = "$expected" ]
+    )
+    for WP_APK in "$ROOTFS/my_stock/priv-app/Wallpapers/Wallpapers.apk" \
+                  "$ROOTFS/my_product/priv-app/Wallpapers/Wallpapers.apk" \
+                  "$ROOTFS/system_ext/priv-app/Wallpapers/Wallpapers.apk"; do
+        [ -f "$WP_APK" ] && [ ! -L "$WP_APK" ] || continue
+        $BB umount -l "$WP_APK" 2>/dev/null || true
+        if [ "${ONEOS_GUEST_WALLPAPERS_FLUX:-1}" = 1 ]; then
+            WP_OUT="$STAGE/oneos_Wallpapers_patched.apk"
+            WP_SRC_SHA=$($BB sha256sum "$WP_APK" | cut -d' ' -f1)
+            WP_EXP_SHA=$(coloros_wallpapers_flux_expected "$WP_SRC_SHA" 2>/dev/null || true)
+            WP_FRESH=0
+            if [ -z "$WP_EXP_SHA" ]; then
+                echo "ColorOS Wallpapers: ${WP_APK#"$ROOTFS"} is an unrecognized build; keeping stock APK"
+                break
+            fi
+            if [ ! -f "$WP_OUT" ] || [ -L "$WP_OUT" ] ||
+               [ "$($BB sha256sum "$WP_OUT" 2>/dev/null | cut -d' ' -f1)" != "$WP_EXP_SHA" ]; then
+                rm -f "$WP_OUT"
+                WP_TMP=$($BB mktemp "$STAGE/.oneos-wp-flux.XXXXXX")
+                if [ -n "$WP_TMP" ] && coloros_wallpapers_flux_patch "$WP_APK" "$WP_TMP"; then
+                    mv -f "$WP_TMP" "$WP_OUT" && WP_FRESH=1
+                else
+                    [ -z "$WP_TMP" ] || rm -f "$WP_TMP"
+                    echo "ColorOS Wallpapers: failed to patch ${WP_APK#"$ROOTFS"}; keeping stock APK"
+                    break
+                fi
+            fi
+            chmod 644 "$WP_OUT" &&
+                { $BB chcon u:object_r:system_file:s0 "$WP_OUT" 2>/dev/null || true; } &&
+                $BB mount --bind "$WP_OUT" "$WP_APK" &&
+                { $BB mount -o remount,bind,ro "$WP_OUT" "$WP_APK" 2>/dev/null || true; }
+            if [ "$WP_FRESH" = 1 ]; then
+                rm -f "$STAGE"/data/dalvik-cache/*/*Wallpapers* \
+                      "$STAGE"/data/misc/apexdata/com.android.art/dalvik-cache/*/*Wallpapers* \
+                      "$STAGE"/data/app/*/com.oplus.wallpapers*/oat/*/* 2>/dev/null || true
+            fi
+            if [ "$(stat -c %d:%i "$WP_APK" 2>/dev/null)" = "$(stat -c %d:%i "$WP_OUT" 2>/dev/null)" ]; then
+                echo "ColorOS Wallpapers: online & Mountain Flux themes unlocked (+ Red \"1\" clock) -> ${WP_APK#"$ROOTFS"}"
+            else
+                echo "!!! WARNING: ColorOS Wallpapers: patched APK failed to bind over ${WP_APK#"$ROOTFS"}"
+            fi
+        fi
+        break
+    done
+    # ColorOS KeyguardPersonalityClocks Red "1" clock style:
+    # OnePlusRedOneSwitchObserver already watches `Settings.System.oneplus_red_one_enable` directly,
+    # and DigitalClockColorCoordinator renders the red "1" glass/mask layer natively, but 4 sites
+    # in classes.dex / classes2.dex gate them on `Ls5/a;.a:Z` (`system_ext.brand == "oneplus"`).
+    # Patch ONLY those 4 sites (keeping OPPO Find X9U clock layouts/fonts/weather intact).
+    # Offsets/CRCs generated by scripts/coloros-keyguard-redone-patch.py.
+    # ONEOS_GUEST_RED_ONE=0 leaves stock KeyguardPersonalityClocks.apk untouched.
+    coloros_keyguard_redone_expected() {
+        case "$1" in
+            6c2866c3c665ebc227ce6a58fc2dc0ffbe5e5bb6b7b99a3bed3467d61f7804ed)
+                echo f1c6f39e446889f611090afc86a95a05316c72efef88604313c15fd1d8fa1a69 ;;
+            *) return 1 ;;
+        esac
+    }
+    coloros_keyguard_redone_patch() ( # <pinned KeyguardPersonalityClocks.apk> <temporary APK>
+        src_sha=$($BB sha256sum "$1" | cut -d' ' -f1)
+        case "$src_sha" in
+            6c2866c3c665ebc227ce6a58fc2dc0ffbe5e5bb6b7b99a3bed3467d61f7804ed)
+                cp "$1" "$2" &&
+                printf '\017\362\364\266' | $BB dd of="$2" bs=1 seek=2317 conv=notrunc 2>/dev/null &&
+                printf '\246\135\024\177\144\107\315\270\120\222\054\371\036\202\017\227\212\076\275\356\245\041\003\325' | $BB dd of="$2" bs=1 seek=2360 conv=notrunc 2>/dev/null &&
+                printf '\000\000\000\000' | $BB dd of="$2" bs=1 seek=339882 conv=notrunc 2>/dev/null &&
+                printf '\003\176\065\340' | $BB dd of="$2" bs=1 seek=1062750 conv=notrunc 2>/dev/null &&
+                printf '\250\112\167\130\341\003\202\116\027\170\175\374\213\162\201\242\315\364\305\114\307\125\114\164' | $BB dd of="$2" bs=1 seek=1062792 conv=notrunc 2>/dev/null &&
+                printf '\000\000\000\000' | $BB dd of="$2" bs=1 seek=5327852 conv=notrunc 2>/dev/null &&
+                printf '\000\000\000\000' | $BB dd of="$2" bs=1 seek=5476850 conv=notrunc 2>/dev/null &&
+                printf '\000\000\000\000' | $BB dd of="$2" bs=1 seek=5477256 conv=notrunc 2>/dev/null &&
+                printf '\017\362\364\266' | $BB dd of="$2" bs=1 seek=16875701 conv=notrunc 2>/dev/null &&
+                printf '\003\176\065\340' | $BB dd of="$2" bs=1 seek=16875766 conv=notrunc 2>/dev/null || return 1
+                expected=f1c6f39e446889f611090afc86a95a05316c72efef88604313c15fd1d8fa1a69
+                ;;
+            *) return 1 ;;
+        esac
+        [ "$($BB sha256sum "$2" | cut -d' ' -f1)" = "$expected" ]
+    )
+    for KPC_APK in "$GUEST_SYSTEM_EXT/app/KeyguardPersonalityClocks/KeyguardPersonalityClocks.apk" \
+                   "$ROOTFS/my_stock/app/KeyguardPersonalityClocks/KeyguardPersonalityClocks.apk"; do
+        [ -f "$KPC_APK" ] && [ ! -L "$KPC_APK" ] || continue
+        $BB umount -l "$KPC_APK" 2>/dev/null || true
+        if [ "${ONEOS_GUEST_RED_ONE:-1}" = 1 ]; then
+            KPC_OUT="$STAGE/oneos_KeyguardPersonalityClocks_patched.apk"
+            KPC_SRC_SHA=$($BB sha256sum "$KPC_APK" | cut -d' ' -f1)
+            KPC_EXP_SHA=$(coloros_keyguard_redone_expected "$KPC_SRC_SHA" 2>/dev/null || true)
+            KPC_FRESH=0
+            if [ -z "$KPC_EXP_SHA" ]; then
+                echo "ColorOS KeyguardPersonalityClocks: ${KPC_APK#"$ROOTFS"} is an unrecognized build; keeping stock APK"
+                break
+            fi
+            if [ ! -f "$KPC_OUT" ] || [ -L "$KPC_OUT" ] ||
+               [ "$($BB sha256sum "$KPC_OUT" 2>/dev/null | cut -d' ' -f1)" != "$KPC_EXP_SHA" ]; then
+                rm -f "$KPC_OUT"
+                KPC_TMP=$($BB mktemp "$STAGE/.oneos-kpc-redone.XXXXXX")
+                if [ -n "$KPC_TMP" ] && coloros_keyguard_redone_patch "$KPC_APK" "$KPC_TMP"; then
+                    mv -f "$KPC_TMP" "$KPC_OUT" && KPC_FRESH=1
+                else
+                    [ -z "$KPC_TMP" ] || rm -f "$KPC_TMP"
+                    echo "ColorOS KeyguardPersonalityClocks: failed to patch ${KPC_APK#"$ROOTFS"}; keeping stock APK"
+                    break
+                fi
+            fi
+            chmod 644 "$KPC_OUT" &&
+                { $BB chcon u:object_r:system_file:s0 "$KPC_OUT" 2>/dev/null || true; } &&
+                $BB mount --bind "$KPC_OUT" "$KPC_APK" &&
+                { $BB mount -o remount,bind,ro "$KPC_OUT" "$KPC_APK" 2>/dev/null || true; }
+            if [ "$KPC_FRESH" = 1 ]; then
+                rm -f "$STAGE"/data/dalvik-cache/*/*KeyguardPersonalityClocks* \
+                      "$STAGE"/data/misc/apexdata/com.android.art/dalvik-cache/*/*KeyguardPersonalityClocks* \
+                      "$STAGE"/data/app/*/*KeyguardPersonalityClocks*/oat/*/* 2>/dev/null || true
+            fi
+            if [ "$(stat -c %d:%i "$KPC_APK" 2>/dev/null)" = "$(stat -c %d:%i "$KPC_OUT" 2>/dev/null)" ]; then
+                echo "ColorOS KeyguardPersonalityClocks: Red \"1\" clock style unlocked -> ${KPC_APK#"$ROOTFS"}"
+            else
+                echo "!!! WARNING: ColorOS KeyguardPersonalityClocks: patched APK failed to bind over ${KPC_APK#"$ROOTFS"}"
+            fi
+        fi
+        break
+    done
 fi
 # The guest's /oem, built in $STAGE/oem and bound over the image's. /oem is
 # empty in the images (ColorOS and Pixel) and scanned by the guest's
@@ -4624,10 +5488,84 @@ fi
 # the modem's AT form). Only built for sets that already bind a patched
 # framework.jar, so the boot image is not given up for it alone. Listed in
 # guards.txt and checked above.
+coloros_telephony_nr_expected() (
+    case "$1" in
+        48f1c98d6bdd26249419047cc58aaa6683d270c65c30de83dd4e01dbbeed5bd1) echo 4bae1b1adab4f748b3efbd6cf8ccdad44a0c17886d871b2ba2d5a8525cd4fe5b ;;
+        *) return 1 ;;
+    esac
+)
+coloros_telephony_nr_patch() ( # <pinned jar> <temporary JAR>
+    case "$($BB sha256sum "$1" | cut -d' ' -f1)" in
+        48f1c98d6bdd26249419047cc58aaa6683d270c65c30de83dd4e01dbbeed5bd1)
+            { [ "$1" = "$2" ] || cp "$1" "$2"; } &&
+            printf '\341\051\000\173' | $BB dd of="$2" bs=1 seek=111 conv=notrunc 2>/dev/null &&
+            printf '\325\376\101\352\357\214\156\201\074\260\245\325\240\177\007\221\170\223\351\205\147\314\056\102' | $BB dd of="$2" bs=1 seek=174 conv=notrunc 2>/dev/null &&
+            printf '\070\004\005\000\025\000\010\000\266\004\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=3360214 conv=notrunc 2>/dev/null &&
+            printf '\070\004\005\000\025\000\010\000\266\004\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=3360402 conv=notrunc 2>/dev/null &&
+            printf '\341\051\000\173' | $BB dd of="$2" bs=1 seek=5973814 conv=notrunc 2>/dev/null || return 1
+            expected=4bae1b1adab4f748b3efbd6cf8ccdad44a0c17886d871b2ba2d5a8525cd4fe5b
+            ;;
+        *) return 1 ;;
+    esac
+    [ "$($BB sha256sum "$2" | cut -d' ' -f1)" = "$expected" ]
+)
+[ -n "${HOST_5G:-}" ] || {
+    HOST_5G=0
+    if [ "${ONEOS_GUEST_5G:-1}" = 1 ]; then
+        if [ "$(getprop ril.5g_rf 2>/dev/null)" = 1 ] || [ "$(getprop ril.enabled_5g_rf 2>/dev/null)" = 1 ]; then
+            HOST_5G=1
+        fi
+    fi
+}
+TC_OUT="$STAGE/oneos_telephony_common_patched.jar"
 if [ -f "$STAGE/telephony-common_patched.jar" ] && [ -f "$ROOTFS/system/framework/telephony-common.jar" ]; then
+    TC_SRC="$STAGE/telephony-common_patched.jar"
+    TC_BIND="$TC_SRC"
+    if [ "$HOST_5G" = 1 ] && [ ! -L "$TC_SRC" ]; then
+        TC_SRC_SHA=$($BB sha256sum "$TC_SRC" 2>/dev/null | cut -d' ' -f1)
+        TC_EXP_SHA=$(coloros_telephony_nr_expected "$TC_SRC_SHA" 2>/dev/null || true)
+        if [ -n "$TC_EXP_SHA" ]; then
+            TC_FRESH=0
+            if [ ! -f "$TC_OUT" ] || [ -L "$TC_OUT" ] ||
+               [ "$($BB sha256sum "$TC_OUT" 2>/dev/null | cut -d' ' -f1)" != "$TC_EXP_SHA" ]; then
+                rm -f "$TC_OUT"
+                TC_TMP=$($BB mktemp "$STAGE/.oneos-tc-nr.XXXXXX")
+                TC_OK=0
+                if [ -n "$TC_TMP" ] && coloros_telephony_nr_patch "$TC_SRC" "$TC_TMP"; then
+                    TC_OK=1
+                fi
+                if [ "$TC_OK" = 1 ]; then
+                    mv -f "$TC_TMP" "$TC_OUT" && TC_FRESH=1
+                else
+                    [ -z "$TC_TMP" ] || rm -f "$TC_TMP"
+                fi
+            fi
+            if [ -f "$TC_OUT" ] && [ ! -L "$TC_OUT" ] &&
+               [ "$($BB sha256sum "$TC_OUT" 2>/dev/null | cut -d' ' -f1)" = "$TC_EXP_SHA" ]; then
+                chmod 644 "$TC_OUT"
+                $BB chcon u:object_r:system_file:s0 "$TC_OUT" 2>/dev/null || true
+                if [ "$TC_FRESH" = 1 ]; then
+                    rm -f "$STAGE"/data/dalvik-cache/*/*telephony-common* \
+                          "$STAGE"/data/misc/apexdata/com.android.art/dalvik-cache/*/*telephony-common* \
+                          "$STAGE"/data/misc/apexdata/com.android.art/dalvik-cache/*/boot.* \
+                          "$STAGE"/data/misc/apexdata/com.android.art/cache-info.xml \
+                          "$STAGE"/data/misc/apexdata/com.android.art/oneos_jars 2>/dev/null || true
+                fi
+                TC_BIND="$TC_OUT"
+            fi
+        fi
+    else
+        rm -f "$TC_OUT"
+    fi
     $BB umount -l "$ROOTFS/system/framework/telephony-common.jar" 2>/dev/null || true
-    $BB mount --bind "$STAGE/telephony-common_patched.jar" "$ROOTFS/system/framework/telephony-common.jar"
-    echo "Bound telephony-common_patched.jar -> $ROOTFS/system/framework/telephony-common.jar"
+    $BB mount --bind "$TC_BIND" "$ROOTFS/system/framework/telephony-common.jar"
+    if [ "$TC_BIND" = "$TC_OUT" ]; then
+        echo "Bound oneos_telephony_common_patched.jar -> $ROOTFS/system/framework/telephony-common.jar (RILUtils NR capability)"
+    else
+        echo "Bound telephony-common_patched.jar -> $ROOTFS/system/framework/telephony-common.jar"
+    fi
+else
+    rm -f "$TC_OUT"
 fi
 # libcamera_client_patched.so, libcameracompatbilityinfo_patched.so: the guest's
 # native camera client (legacy camera API, NDK camera2) with One UI's codes
@@ -4935,6 +5873,150 @@ if [ "${ONEOS_GUEST_BT_BQR_PATCH:-1}" = 1 ] && [ -f "$BTJ" ] && [ ! -L "$BTJ" ] 
         $BB mount --bind "$BTP" "$BTJ" && echo "Bound libbluetooth_jni_patched.so -> $BTJ (no BQR vendor-event callback)"
     fi
 fi
+# Short-circuit uncached blocking binder lookups for absent QTI Perf/IOP and OPPO URCC HALs
+# on Samsung hosts (30+ synchronous servicemanager/hwservicemanager IPCs per app launch/swipe).
+# PAC/BTI-safe (BTI C replaces PACIASP before RET), hash-pinned before and after; guest-only
+# bind mounts, host /vendor untouched. ONEOS_GUEST_HAL_STUB_PATCH=0: off.
+if [ "${ONEOS_GUEST_HAL_STUB_PATCH:-1}" = 1 ]; then
+    vintf_has() {
+        for mf in /vendor/etc/vintf/manifest.xml /vendor/etc/vintf/manifest/*.xml \
+                  /odm/etc/vintf/manifest.xml /odm/etc/vintf/manifest/*.xml; do
+            [ -f "$mf" ] && grep -qF "$1" "$mf" 2>/dev/null && return 0
+        done
+        return 1
+    }
+    hal_stub_bind() {
+        hs_src=$1; hs_dst=$2; hs_old=$3; hs_new=$4; hs_label=$5; shift 5
+        [ -f "$hs_src" ] && [ ! -L "$hs_src" ] || return 0
+        [ "$($BB sha256sum "$hs_src" 2>/dev/null | cut -c1-64)" = "$hs_old" ] || return 0
+        if [ "$($BB sha256sum "$hs_dst" 2>/dev/null | cut -c1-64)" != "$hs_new" ]; then
+            rm -f "$hs_dst.tmp"
+            if cp -f "$hs_src" "$hs_dst.tmp"; then
+                hs_ok=1
+                for spec in "$@"; do
+                    hs_off=${spec%%:*}; hs_kind=${spec#*:}
+                    case "$hs_kind" in
+                        ret0)  $BB printf '\137\044\003\325\000\000\200\122\300\003\137\326' | $BB dd of="$hs_dst.tmp" bs=1 seek="$hs_off" count=12 conv=notrunc 2>/dev/null || hs_ok=0 ;;
+                        retm1) $BB printf '\137\044\003\325\000\000\200\022\300\003\137\326' | $BB dd of="$hs_dst.tmp" bs=1 seek="$hs_off" count=12 conv=notrunc 2>/dev/null || hs_ok=0 ;;
+                        void)  $BB printf '\137\044\003\325\300\003\137\326' | $BB dd of="$hs_dst.tmp" bs=1 seek="$hs_off" count=8 conv=notrunc 2>/dev/null || hs_ok=0 ;;
+                        *) hs_ok=0 ;;
+                    esac
+                done
+                if [ "$hs_ok" = 1 ] && [ "$($BB sha256sum "$hs_dst.tmp" 2>/dev/null | cut -c1-64)" = "$hs_new" ]; then
+                    mv -f "$hs_dst.tmp" "$hs_dst"
+                else
+                    rm -f "$hs_dst.tmp"
+                    echo "HAL stub patch ($hs_label): hash mismatch after patch; image library kept"
+                    return 0
+                fi
+            else
+                rm -f "$hs_dst.tmp"
+                return 0
+            fi
+        fi
+        if [ "$($BB sha256sum "$hs_dst" 2>/dev/null | cut -c1-64)" = "$hs_new" ]; then
+            chmod 644 "$hs_dst"
+            $BB chcon u:object_r:system_lib_file:s0 "$hs_dst" 2>/dev/null || true
+            $BB umount -l "$hs_src" 2>/dev/null || true
+            $BB mount --bind "$hs_dst" "$hs_src" && echo "Bound ${hs_dst##*/} -> $hs_src ($hs_label)"
+        fi
+    }
+    if [ "$(getprop ro.soc.manufacturer)" != QTI ] && ! vintf_has "vendor.qti.hardware.perf"; then
+        hal_stub_bind \
+            "$ROOTFS/system/system_ext/lib64/libqti-perfd-client_system.so" \
+            "$STAGE/libqti-perfd-client_system_patched.so" \
+            1d2e604555fdc7d002bd21df3dbdb9a13a5b3e46ba02bd3ca275f8ede7db623d \
+            67de236f12d1668e88551923a3df1d0664cc032a626cbe61ef0bcfc3f0f01128 \
+            "no absent QTI IPerf binder storm" \
+            52560:ret0 52964:ret0 57148:ret0 76052:ret0
+        hal_stub_bind \
+            "$ROOTFS/system/system_ext/lib64/libqti_performance.so" \
+            "$STAGE/libqti_performance_patched.so" \
+            a7f01d33e898857ffb78b074c68983371dd5c1c6f7466500f6b40fc97e3cb802 \
+            21114a68c7c8321aa203b85eca4633b9b31b4787a32136efd14345b19cac87c5 \
+            "no absent QTI IIop binder storm" \
+            23612:void
+    fi
+    if ! vintf_has "vendor.oplus.hardware.urcc"; then
+        if [ "${ONEOS_GUEST_URCC_BRIDGE:-1}" = 1 ] && [ -f "$STAGE/OneOSEdmStub.dex" ] && [ ! -L "$STAGE/OneOSEdmStub.dex" ] && vintf_has "vendor.samsung.hardware.hyper"; then
+            $BB umount -l "$ROOTFS/system/system_ext/lib64/liboplus-uah-client.so" 2>/dev/null || true
+        else
+            hal_stub_bind \
+                "$ROOTFS/system/system_ext/lib64/liboplus-uah-client.so" \
+                "$STAGE/liboplus-uah-client_patched.so" \
+                acd28809b6fd813e887f0f4e9e5b42ed477ee72dca1b904956359f989b185073 \
+                315588d55554fa28e6f2378d28d0210dee26b2df82333d9542586b607c7c8085 \
+                "no absent OPPO URCC/UAH binder storm" \
+                69156:void 119892:retm1
+        fi
+    fi
+    if ! vintf_has "vendor.oplus.hardware.performance"; then
+        hal_stub_bind \
+            "$ROOTFS/system/lib64/oplus_performance_shared.so" \
+            "$STAGE/oplus_performance_shared_patched.so" \
+            7651c2b8eac89fe8fa55302304a7b79f5a706b4322eccb55042a15379207e28a \
+            384a0033f81d074d490f71f65c455a0a861d9cd52f334e8c12362a74898812b8 \
+            "no absent OPPO IPerformance binder stall (shared)" \
+            67264:ret0
+        hal_stub_bind \
+            "$ROOTFS/system/system_ext/lib64/libaudioclientextimpl.so" \
+            "$STAGE/libaudioclientextimpl_patched.so" \
+            cef9607a1d9677bbc03610db7924af90345096adbbab39998a6cad491dc73c00 \
+            77523feba81ef3a6cdb767001f37e36d9731bf64243c3602ef886d08f733ba9e \
+            "no absent OPPO IPerformance binder stall (audioclient)" \
+            117892:ret0
+        hal_stub_bind \
+            "$ROOTFS/system/lib64/liboplusvideoboostservice.so" \
+            "$STAGE/liboplusvideoboostservice_patched.so" \
+            53d5546ccba7564a90032fe1e7b0ebd37d7346a63e9f38436424f5b2070d3634 \
+            8723cc19df01e775866603c68ef86df6a5e92ab818598d8a5c33feadcc95c919 \
+            "no absent OPPO IPerformance binder stall (videoboost)" \
+            131908:ret0
+    fi
+fi
+# Qualcomm guest image on a non-QTI host that already runs its own standalone
+# IHalAdapterVendorExtension/default (e.g. Samsung Exynos AIDL Galaxy A56 with
+# audio_parameter_parser_service / Audio_ParameterParser_exynos): ColorOS 17's
+# audioserver dlopens /system_ext/lib64/libaudiohalvendorextn.so (which carries
+# C++-mangled 3qti5audio4core7VString / qti-audio-types-aidl rather than literal
+# dotted qti.audio.core.VString) and registers it as IHalAdapterVendorExtension/default,
+# hijacking the service name from Samsung's Exynos parser. Exynos HAL rejects every
+# qti.audio.core.VString parcel with UnsupportedOperationException (breaking stereo
+# earpiece amp, Dolby KVPs, and amp temp). Mask the QTI extension library when it is
+# dlopen'd (not DT_NEEDED) so guest audioserver binds directly to the host's parser.
+# ONEOS_GUEST_KEEP_QTI_AUDIO_EXT=1 leaves it unmasked.
+if [ "${ONEOS_GUEST_KEEP_QTI_AUDIO_EXT:-0}" != 1 ] && [ "$(getprop ro.soc.manufacturer)" != QTI ]; then
+    QVE_SEEN=" "
+    QVE_LIST="$GUEST_SYSTEM_EXT/lib64/libaudiohalvendorextn.so $ROOTFS/system/lib64/libaudiohalvendorextn.so"
+    [ ! -L "$ROOTFS/system/system_ext" ] && QVE_LIST="$QVE_LIST $ROOTFS/system/system_ext/lib64/libaudiohalvendorextn.so"
+    for QVE in $QVE_LIST; do
+        [ -f "$QVE" ] && [ ! -L "$QVE" ] || continue
+        case "$QVE_SEEN" in *" $QVE "*) continue ;; esac
+        QVE_SEEN="$QVE_SEEN$QVE "
+        $BB umount -l "$QVE" 2>/dev/null || true
+        $BB tr '\000' '\012' < "$QVE" 2>/dev/null | $BB grep -qE 'qti\.audio\.core|qti[0-9]+audio[0-9]+core|qti-audio-types-aidl' || continue
+        if [ -n "$(getprop init.svc.audio_parameter_parser_service)" ] ||
+           $BB timeout 3 service check android.media.audio.IHalAdapterVendorExtension/default 2>/dev/null | $BB grep -q ": found"; then
+            qve_needed=0
+            if command -v readelf >/dev/null 2>&1 &&
+               readelf -d "$ROOTFS/system/bin/audioserver" "$ROOTFS"/system/lib64/libaudio*.so "$GUEST_SYSTEM_EXT"/lib64/libaudio*.so 2>/dev/null |
+               $BB grep -q 'NEEDED.*libaudiohalvendorextn\.so'; then
+                qve_needed=1
+            fi
+            if [ "$qve_needed" = 0 ]; then
+                QVE_EMPTY="$STAGE/libaudiohalvendorextn_disabled.so"
+                : > "$QVE_EMPTY"
+                chmod 644 "$QVE_EMPTY"
+                $BB chcon u:object_r:system_lib_file:s0 "$QVE_EMPTY" 2>/dev/null || true
+                if $BB mount --bind "$QVE_EMPTY" "$QVE"; then
+                    echo "Audio vendor extension: masked guest QTI $QVE on non-QTI host (preserves host IHalAdapterVendorExtension/default)"
+                fi
+            else
+                echo "Audio vendor extension: guest $QVE is DT_NEEDED, left unmasked"
+            fi
+        fi
+    done
+fi
 # Video thumbnail black-frame fix on non-Qualcomm ANGLE GPUs (e.g. Exynos Xclipse 940):
 # ColorOS/AOSP renderfright (statically linked into libstagefright_framecapture_utils.so)
 # emits "precision mediump sampler3D;" inside a GLSL ES 1.00 fragment shader (no #version
@@ -5171,6 +6253,47 @@ if [ -f "$AHL" ] && [ ! -L "$AHL" ] && [ "${ONEOS_GUEST_AUDIO_BUFFER_SCALING:-0}
 elif [ -f "$AHL" ] && grep -q '^ro.build.version.oneui=' "$ROOTFS/system/build.prop" 2>/dev/null; then
     echo "Audio buffers: the image's libaudiohal@aidl.so left as it is (One UI ${HOST_ONEUI}; ONEOS_GUEST_AUDIO_BUFFER_SCALING=${ONEOS_GUEST_AUDIO_BUFFER_SCALING:-0}; no AIDL audio HAL found)"
 fi
+# ColorOS 17 (coloros17-findx9u-in-1105) extends AudioHalVolumeCurve::DeviceCategory with A2DP (5)
+# and USB_HEADSET (6). Samsung's AIDL audio HAL (IConfig::getEngineConfig) only returns AOSP
+# categories 0..4 (HEADSET..HEARING_AID), so every A2DP/USB_HEADSET lookup logs
+# "E APM::VolumeCurve: Invalid device category 5/6 for Volume Curve" and falls back to 0.0 dB
+# (100% maximum volume even at slider step 1 on non-AVRCP-AbsVol speakers and for ring/notif/system).
+# Hook DevicesFactoryHalAidl::getEngineConfig (0x13eea4 -> 0x170010, PHDR[2] filesz/memsz 0x128010 ->
+# 0x128300) to append deep-copied HEADSET (0) curves for missing categories 5 and 6 before
+# ndk2cpp_AudioHalEngineConfig. Guest libaudiohal@aidl.so only; host /vendor untouched. Hash-pinned
+# before and after. ONEOS_GUEST_AIDL_VOL_CURVE_PATCH=0 leaves it alone.
+AHC_OLD=b056128f615cfea0e5b124b9038fe5871baf18230bd0119d0c1c2c07c3f5220d
+AHC_NEW=31604333cc8a25db683471fe96e8115ca3bd74434090cf0e4f56ceff9c8e0df6
+AHC="$STAGE/libaudiohal_aidl_volcurve.so"
+if [ "${ONEOS_GUEST_AIDL_VOL_CURVE_PATCH:-1}" = 1 ] && [ -f "$AHL" ] && [ ! -L "$AHL" ] &&
+   { $BB grep -rqs 'android.hardware.audio.core' /vendor/etc/vintf/ /odm/etc/vintf/ /apex/*/etc/vintf/ 2>/dev/null ||
+     $BB timeout 5 service check android.hardware.audio.core.IModule/default 2>/dev/null | grep -q ': found'; }; then
+    if $BB awk -v m="$AHL" '$5 == m { f = 1 } END { exit !f }' /proc/self/mountinfo 2>/dev/null; then
+        $BB umount -l "$AHL" 2>/dev/null || true
+    fi
+    if [ "$($BB sha256sum "$AHL" 2>/dev/null | $BB cut -c1-64)" = "$AHC_OLD" ]; then
+        if [ "$($BB sha256sum "$AHC" 2>/dev/null | $BB cut -c1-64)" != "$AHC_NEW" ]; then
+            cp "$AHL" "$AHC.tmp" &&
+                $BB printf '\000\203\022\000\000\000\000\000\000\203\022\000\000\000\000\000' | $BB dd of="$AHC.tmp" bs=1 seek=208 count=16 conv=notrunc 2>/dev/null &&
+                $BB printf '\133\304\000\224' | $BB dd of="$AHC.tmp" bs=1 seek=1306276 count=4 conv=notrunc 2>/dev/null &&
+                {
+                    $BB printf '\077\043\003\325\375\173\271\251\375\003\000\221\363\123\001\251\365\133\002\251\367\143\003\251\371\153\004\251\373\163\005\251\340\043\006\251\200\011\000\264\023\120\102\251\123\011\000\264\177\002\024\353\002\011\000\124\165\132\102\251\165\010\000\264'
+                    $BB printf '\277\002\026\353\042\010\000\124\367\003\025\252\170\000\200\122\351\003\025\252\052\001\100\071\152\000\000\065\367\003\011\252\010\000\000\024\137\025\000\161\141\000\000\124\030\003\037\022\004\000\000\024\137\031\000\161\101\000\000\124\030\003\000\022'
+                    $BB printf '\051\201\000\221\077\001\026\353\143\376\377\124\370\005\000\064\331\002\025\313\037\017\000\161\011\004\200\322\012\010\200\322\111\001\211\232\072\003\011\213\340\003\032\252\245\371\377\227\300\004\000\264\373\003\000\252\341\003\025\252\342\003\031\252'
+                    $BB printf '\270\377\377\227\174\003\031\213\351\252\100\251\026\000\200\322\211\000\000\264\137\001\011\353\111\000\000\124\126\001\011\313\271\000\200\122\370\001\000\066\231\003\000\371\237\377\000\251\237\017\000\371\126\001\000\264\340\003\026\252\221\371\377\227'
+                    $BB printf '\340\000\000\264\200\007\000\371\011\000\026\213\211\047\001\251\341\006\100\371\342\003\026\252\242\377\377\227\234\203\000\221\030\177\001\123\071\007\000\021\370\375\377\065\141\032\100\371\340\003\025\252\041\000\000\313\216\371\377\227\151\003\032\213'
+                    $BB printf '\173\022\000\371\151\246\002\251\163\342\000\221\177\002\024\353\103\367\377\124\340\043\106\251\373\163\105\251\371\153\104\251\367\143\103\251\365\133\102\251\363\123\101\251\375\173\307\250\277\043\003\325\101\376\377\027'
+                } | $BB dd of="$AHC.tmp" bs=1 seek=1507344 count=376 conv=notrunc 2>/dev/null &&
+                [ "$($BB sha256sum "$AHC.tmp" 2>/dev/null | $BB cut -c1-64)" = "$AHC_NEW" ] && mv -f "$AHC.tmp" "$AHC" ||
+                { rm -f "$AHC.tmp"; echo "Audio volume curves: ColorOS 17 libaudiohal@aidl.so patch not made (hash after the change did not match); the image's own library stays"; }
+        fi
+        if [ "$($BB sha256sum "$AHC" 2>/dev/null | $BB cut -c1-64)" = "$AHC_NEW" ]; then
+            chmod 644 "$AHC" && { chown 0:0 "$AHC" 2>/dev/null || true; }
+            $BB chcon u:object_r:system_lib_file:s0 "$AHC" 2>/dev/null || true
+            $BB mount --bind "$AHC" "$AHL" && echo "Bound libaudiohal_aidl_volcurve.so -> $AHL (ColorOS 17 AIDL A2DP/USB_HEADSET volume curves)"
+        fi
+    fi
+fi
 # libcomposer_ext_patched.so (vivo OriginOS, MediaTek): its ComposerExt client
 # asked 21 times, 100 ms apart, for MediaTek's IComposerExt (no such service on
 # a Samsung vendor) on every display power-mode change, stalling SurfaceFlinger
@@ -5346,6 +6469,10 @@ if [ "$GMS_WANT" = 1 ]; then
 fi
 seed_settings "$GSET" settings_global $ADB_SEED auto_time=0 auto_time_zone=0 $PROV_GLOBAL launcher_support_card_no_padding=1
 [ -z "$PROV_SECURE" ] || seed_settings "$STAGE/data/system/users/0/settings_secure.xml" settings_secure $PROV_SECURE
+if [ "${HOST_5G:-0}" = 1 ] && [ -n "${GUEST_SYSTEM_EXT:-}" ] && [ -f "$GUEST_SYSTEM_EXT/framework/oplus-telephony-common.jar" ]; then
+    seed_settings "$GSET" settings_global oplus_customize_5g_test_version=1
+    echo "Guest 5G UI: seeded oplus_customize_5g_test_version=1"
+fi
 # 0.5.56: One UI's Separate app sound left on in the guest (global multisound_state=1) is sent to the audio policy
 # at every audioserver start; at boot its Bluetooth output is not there yet and audioserver dies in
 # AudioPolicyManager::setMultiSoundEnabled (SIGSEGV), restarts, gets it again: black screen until a forced reset
@@ -5650,12 +6777,212 @@ if [ -n "$OUI" ] && printf '%s\n' "$OUI" > "$NHOST"; then
     echo "IOemNetd: One UI $OUI for the guest (data/system/oneos_oemnetd_host)"
 fi
 rm -f "$VRRDATA"
-if [ "${ONEOS_GUEST_OTI:-0}" = 0 ] && [ -f "$VRRCFG" ]; then
-    sed -e 's/"touch_idle": *true/"touch_idle": false/' -e 's/"version": *[0-9]*/"version": 20991231/' "$VRRCFG" > "$VRRDATA"
-    if grep -q '"touch_idle": false' "$VRRDATA" && grep -q '"version": 20991231' "$VRRDATA"; then
-        echo "Guest VRR config: touch idle (OTI) off"
+if [ -n "${STAGE:-}" ]; then rm -f "$STAGE/data/oneos_oti_enabled"; fi
+VRR_OTI_OFF=1
+VRR_OTI_AUTO=0
+if [ "${ONEOS_GUEST_OTI:-auto}" = 1 ]; then
+    VRR_OTI_OFF=0
+elif [ "${ONEOS_GUEST_OTI:-auto}" = auto ] &&
+     [ -n "${STAGE:-}" ] &&
+     [ "$(cat "$STAGE/adaptive_panel" 2>/dev/null)" = 1 ] &&
+     grep -qF 'name="oplus.software.display.dynamic_fps_switch"' "$STAGE/oplus_features_config.xml" 2>/dev/null &&
+     { ! grep -q '<SEC_FLOATING_FEATURE_BIOAUTH_CONFIG_FINGERPRINT_FEATURES>[^<]*optical' /system/etc/floating_feature.xml 2>/dev/null ||
+       case "$(getprop ro.product.model)" in SM-S721*|SM-A566*) true ;; *) false ;; esac; }; then
+    # Keep Auto-OTI off on untested optical-FOD phones (e.g. A36, where Pixel's backdoor pin
+    # broke back-to-back optical captures in test 10). S24 FE (SM-S721*), A56 (SM-A566*), and
+    # non-optical discrete <=120 Hz panels enable Auto-OTI safely: ColorOS keepHighRefreshRate(1)
+    # -> setStatus(1) natively calls setMiscExclusiveMode(120) + setTouchIdleKeepHight(true)
+    # during optical FOD capture, and OTI-HW keeps physical activeMode at 120 Hz VSync.
+    VRR_OTI_OFF=0
+    VRR_OTI_AUTO=1
+fi
+if [ "$VRR_OTI_OFF" = 0 ] && [ -n "${STAGE:-}" ] && [ -d "$STAGE/data" ] && [ ! -L "$STAGE/data" ]; then
+    : > "$STAGE/data/oneos_oti_enabled" 2>/dev/null || true
+fi
+VRR_SR_CAP=0; [ "${ONEOS_GUEST_SCREENREC_60HZ:-1}" = 1 ] && [ "$(getprop ro.soc.manufacturer)" != QTI ] && VRR_SR_CAP=1
+if [ -f "$VRRCFG" ] && { [ "$VRR_OTI_OFF" = 1 ] || [ "$VRR_OTI_AUTO" = 1 ] || [ "$VRR_SR_CAP" = 1 ]; }; then
+    {
+        if [ "$VRR_OTI_OFF" = 1 ]; then
+            sed -e 's/"touch_idle": *true/"touch_idle": false/' -e 's/"version": *[0-9]*/"version": 20991231/' "$VRRCFG"
+        elif [ "$VRR_OTI_AUTO" = 1 ]; then
+            # On discrete <=120 Hz non-LTPO panels (no 240 Hz VSync mode), keep OTI enabled,
+            # allow Dark Mode (stock config omits darkmode_enable -> defaults false; no LTPO
+            # gamma flicker on discrete 60/120 Hz panels), ignore OPPO-only nit limits
+            # (TouchIdleBean.IGNORE_VALUE=-1; Samsung reports mDiscreteNits=0.0 which failed
+            # hw_nit_limit=30), disable OPPO display histogram polling (absent on Samsung),
+            # and clear hw_nit_lower_limit* arrays (OPlusOnlineConfigManager.parseHistData
+            # populates mOtiDarkKpMap even when histogram_enable=false, which made
+            # isSupportHwWithHistogram return false and required >2000 nits in Dark Mode).
+            awk '
+                NR == FNR { if ($0 ~ /"darkmode_enable"[ \t]*:/) has_dm = 1; next }
+                skip_arr {
+                    if ($0 ~ /\]/) {
+                        sub(/^[^]]*\]/, "")
+                        skip_arr = 0
+                        print "[]" $0
+                    }
+                    next
+                }
+                {
+                    sub(/"version"[ \t]*:[ \t]*[0-9]+/, "\"version\": 20991231")
+                    sub(/"darkmode_enable"[ \t]*:[ \t]*false/, "\"darkmode_enable\": true")
+                    sub(/"hw_nit_limit"[ \t]*:[ \t]*[-0-9]+/, "\"hw_nit_limit\": -1")
+                    sub(/"hw_nit_limit_pwm"[ \t]*:[ \t]*[-0-9]+/, "\"hw_nit_limit_pwm\": -1")
+                    sub(/"histogram_enable"[ \t]*:[ \t]*true/, "\"histogram_enable\": false")
+                    sub(/"hw_nit_lower_limit_dark"[ \t]*:[ \t]*\[[^]]*\]/, "\"hw_nit_lower_limit_dark\": []")
+                    sub(/"hw_nit_lower_limit_light"[ \t]*:[ \t]*\[[^]]*\]/, "\"hw_nit_lower_limit_light\": []")
+                    sub(/"hw_nit_lower_limit"[ \t]*:[ \t]*\[[^]]*\]/, "\"hw_nit_lower_limit\": []")
+                    if ($0 ~ /"hw_nit_lower_limit_dark"[ \t]*:[ \t]*\[[^]]*$/ ||
+                        $0 ~ /"hw_nit_lower_limit_light"[ \t]*:[ \t]*\[[^]]*$/ ||
+                        $0 ~ /"hw_nit_lower_limit"[ \t]*:[ \t]*\[[^]]*$/) {
+                        sub(/\[[^]]*$/, "")
+                        printf "%s", $0
+                        skip_arr = 1
+                        next
+                    }
+                    if (!has_dm && !ins_dm && $0 ~ /"touch_idle"[ \t]*:[ \t]*true/) {
+                        sub(/"touch_idle"[ \t]*:[ \t]*true/, "\"touch_idle\": true, \"darkmode_enable\": true")
+                        ins_dm = 1
+                    }
+                    print
+                }
+            ' "$VRRCFG" "$VRRCFG"
+        else
+            sed -e 's/"version": *[0-9]*/"version": 20991231/' "$VRRCFG"
+        fi
+    } | {
+        if [ "$VRR_SR_CAP" = 1 ]; then
+            sed 's/"virtual:com\.oplus\.screenrecorder": *[0-9]*/"virtual:com.oplus.screenrecorder": 2/'
+        else
+            cat
+        fi
+    } > "$VRRDATA"
+    if grep -q '"version": 20991231' "$VRRDATA" && { [ "$VRR_OTI_OFF" = 0 ] || grep -q '"touch_idle": false' "$VRRDATA"; }; then
+        chown 1000:1000 "$VRRDATA" 2>/dev/null || true
+        chmod 644 "$VRRDATA" 2>/dev/null || true
+        ${BB:-busybox} chcon u:object_r:system_data_file:s0 "$VRRDATA" 2>/dev/null || true
+        if [ "$VRR_OTI_OFF" = 1 ]; then
+            echo "Guest VRR config: touch idle (OTI) off"
+        elif [ "$VRR_OTI_AUTO" = 1 ]; then
+            echo "Guest VRR config: touch idle (OTI) on (discrete <=120 Hz panel, 120->60 Hz on idle, dark mode allowed)"
+        fi
+        if [ "$VRR_SR_CAP" = 1 ] && grep -q '"virtual:com\.oplus\.screenrecorder": 2' "$VRRDATA"; then
+            echo "Guest VRR config: screen recorder dynamic FPS capped to 60 Hz (non-QTI GPU VirtualDisplay)"
+        fi
     else
         rm -f "$VRRDATA"; echo "WARNING: guest VRR config not staged (unexpected oplus_vrr_config.json)"
+    fi
+fi
+# Discrete 60/120 Hz panel Auto-select fix (e.g. Samsung S24 FE: 60 and 120 Hz only, no 90 Hz):
+# ColorOS /my_product/etc/refresh_rate_config.xml defaults Auto-select (mode_auto, pos 0)
+# to rateId=1 (90 Hz) in defaultRateId="1-1-2-3" and ~1,220 app entries, plus 49 entries
+# at 144 Hz (rateId=4). On panels without 90 Hz, OplusRefreshRateCore.getDisplayModeId(90)
+# returns modeId=0 so Auto-select never switches cleanly between 60 and 120 Hz.
+# OplusRefreshRateConfigs loads /data/system/refresh_rate_config.xml when version > image.
+# ONEOS_GUEST_REFRESH_CONFIG_REMAP=0 keeps the image table.
+RRDATA="$STAGE/data/system/refresh_rate_config.xml"
+rm -f "$RRDATA"
+RRCFG="$ROOTFS/my_product/etc/refresh_rate_config.xml"
+if [ "${ONEOS_GUEST_REFRESH_CONFIG_REMAP:-1}" = 1 ] &&
+   [ -f "$RRCFG" ] && [ ! -L "$RRCFG" ] &&
+   [ -f "$STAGE/display_host.txt" ] && [ ! -L "$STAGE/display_host.txt" ]; then
+    RR_RATES=$(awk '
+        function scan_fps(seg,    num) {
+            while (match(seg, /fps=[0-9]+(\.[0-9]+)?/)) {
+                num = substr(seg, RSTART + 4, RLENGTH - 4) + 0
+                if (num >= 59 && num <= 61) has60 = 1
+                else if (num >= 89 && num <= 91) has90 = 1
+                else if (num >= 119 && num <= 121) has120 = 1
+                else if (num > 121) hasgt120 = 1
+                seg = substr(seg, RSTART + RLENGTH)
+            }
+        }
+        {
+            if ($0 ~ /DisplayModeRecord/) scan_fps($0)
+            line = $0
+            while (length(line) > 0) {
+                if (!in_sm) {
+                    if (!match(line, /supportedModes[ \t=]*\[/)) break
+                    in_sm = 1
+                    depth = 0
+                    seg = ""
+                    line = substr(line, RSTART + RLENGTH - 1)
+                }
+                i = 1
+                n = length(line)
+                while (i <= n) {
+                    c = substr(line, i, 1)
+                    seg = seg c
+                    if (c == "[") depth++
+                    else if (c == "]") {
+                        depth--
+                        if (depth == 0) {
+                            scan_fps(seg)
+                            in_sm = 0
+                            seg = ""
+                            line = substr(line, i + 1)
+                            break
+                        }
+                    }
+                    i++
+                }
+                if (i > n) line = ""
+            }
+        }
+        END {
+            if (in_sm && length(seg) > 0) scan_fps(seg)
+            printf "%d %d %d %d\n", has60 + 0, has90 + 0, has120 + 0, hasgt120 + 0
+        }
+    ' "$STAGE/display_host.txt" 2>/dev/null || true)
+    set -- $RR_RATES
+    RR_HAS60=${1:-0}; RR_HAS90=${2:-0}; RR_HAS120=${3:-0}; RR_HASGT120=${4:-0}
+    if [ "$RR_HAS60" = 1 ] && [ "$RR_HAS120" = 1 ] && [ "$RR_HAS90" = 0 ]; then
+        RR_CAP144=1
+        [ "$RR_HASGT120" = 1 ] && RR_CAP144=0
+        awk -v cap144="$RR_CAP144" '
+            function map_id(v) {
+                if (v == "1") return "3"
+                if (cap144 == 1 && v == "4") return "3"
+                return v
+            }
+            function remap_quad(q,    n, p) {
+                n = split(q, p, "-")
+                if (n != 4) return q
+                return map_id(p[1]) "-" p[2] "-" p[3] "-" map_id(p[4])
+            }
+            function remap_attr(line, attr, is_quad,    pat, pre, hit, rest, q1, val) {
+                pat = "(^|[ \t])" attr "=\"[^\"]*\""
+                if (!match(line, pat)) return line
+                pre = substr(line, 1, RSTART - 1)
+                hit = substr(line, RSTART, RLENGTH)
+                rest = substr(line, RSTART + RLENGTH)
+                q1 = index(hit, "\"")
+                pre = pre substr(hit, 1, q1)
+                val = substr(hit, q1 + 1, length(hit) - q1 - 1)
+                if (is_quad) val = remap_quad(val)
+                else val = map_id(val)
+                return pre val "\"" rest
+            }
+            {
+                line = $0
+                if (line ~ /<refresh_rate_config/) {
+                    sub(/version="[0-9]+"/, "version=\"20991231\"", line)
+                }
+                line = remap_attr(line, "defaultRateId", 1)
+                line = remap_attr(line, "rateId", 1)
+                line = remap_attr(line, "floatWinRateId", 0)
+                print line
+            }
+        ' "$RRCFG" > "$RRDATA" 2>/dev/null || rm -f "$RRDATA"
+        if grep -q 'version="20991231"' "$RRDATA" 2>/dev/null && grep -q 'defaultRateId=' "$RRDATA" 2>/dev/null; then
+            chown 1000:1000 "$RRDATA" 2>/dev/null || true
+            chmod 644 "$RRDATA" 2>/dev/null || true
+            ${BB:-busybox} chcon u:object_r:system_data_file:s0 "$RRDATA" 2>/dev/null || true
+            echo "Guest refresh rate config: remapped 90Hz->120Hz for Auto-select on discrete 60/120 Hz panel (cap144=$RR_CAP144)"
+        else
+            rm -f "$RRDATA"
+            echo "WARNING: guest refresh_rate_config.xml not staged (unexpected format)"
+        fi
     fi
 fi
 

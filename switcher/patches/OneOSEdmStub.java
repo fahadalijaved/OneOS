@@ -29,6 +29,17 @@ public final class OneOSEdmStub {
  private static final String DESCRIPTOR = "mdm.edmnativehelperservice";
 
  public static void main(String[] args) throws Exception {
+  if (args.length >= 2 && "--set-process-limit".equals(args[0])) {
+   int limit = Integer.parseInt(args[1]);
+   IBinder am = (IBinder) Class.forName("android.os.ServiceManager")
+     .getMethod("getService", String.class).invoke(null, "activity");
+   if (am == null) throw new IllegalStateException("activity service unavailable");
+   Object iam = Class.forName("android.app.IActivityManager$Stub")
+     .getMethod("asInterface", IBinder.class).invoke(null, am);
+   iam.getClass().getMethod("setProcessLimit", int.class).invoke(iam, Integer.valueOf(limit));
+   System.out.println("SET_PROCESS_LIMIT " + limit);
+   return;
+  }
   final int guest = Integer.parseInt(args[0]);
   // args[1] overrides the name, so the mechanism can be proved under a harmless
   // one instead of registering over One UI's live Knox service.
