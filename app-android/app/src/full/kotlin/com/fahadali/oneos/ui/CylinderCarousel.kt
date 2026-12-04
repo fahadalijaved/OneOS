@@ -117,6 +117,16 @@ internal object CylinderCarousel {
         val availableW = (rv.width - rv.paddingLeft - rv.paddingRight).toFloat()
         val availableH = (rv.height - rv.paddingTop - rv.paddingBottom).toFloat()
         if (availableW <= 0f || availableH <= 0f) return
+        // Where a grown card fits whole (0.5.58, owner: its top looked cut off): the carousel's own bounds, less
+        // any part under the navigation bar, with a margin all round so its rounded corners show.
+        val margin = 12f * rv.resources.displayMetrics.density
+        val location = IntArray(2).also { rv.getLocationInWindow(it) }
+        val navigation = rv.rootWindowInsets?.getInsets(android.view.WindowInsets.Type.navigationBars())?.bottom ?: 0
+        val hidden = (location[1] + rv.height - (rv.rootView.height - navigation)).coerceAtLeast(0)
+        val fitTop = margin
+        val fitBottom = rv.height - hidden - margin
+        val fitH = (fitBottom - fitTop).coerceAtLeast(1f)
+        val fitCentre = (fitTop + fitBottom) / 2f
         val density = rv.resources.displayMetrics.density
         for (index in 0 until rv.childCount) {
             val child = rv.getChildAt(index)
@@ -164,9 +174,10 @@ internal object CylinderCarousel {
             val g = ring.grow
             if (ring.chosen != RecyclerView.NO_POSITION && g > 0f) {
                 if (rv.getChildAdapterPosition(child) == ring.chosen) {
-                    val fill = minOf(0.94f * availableW / w, 0.97f * availableH / h)
+                    val fill = minOf((availableW - 2f * margin) / w, fitH / h)
+                    val lift = fitCentre - (child.top + child.bottom) / 2f
                     tx += (-d * pitch(child) - tx) * g
-                    ty -= ty * g
+                    ty += (lift - ty) * g
                     scale += (fill - scale) * g
                     turn -= turn * g
                     shade -= shade * g
