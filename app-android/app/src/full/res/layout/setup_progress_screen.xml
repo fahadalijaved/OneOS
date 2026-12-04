@@ -1,51 +1,46 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Setting up (0.5.57, owner: like the Make iOS screen): the title with the whole setup's percent, a card for the
-     step that runs now (spinner, name, bar, live numbers, space), then every step in one list. -->
+<!-- Setting up (0.5.57; 0.5.58 owner: everything on one screen, no scrolling). The title, then one card for the
+     step running now with the whole setup's ring in it (percent and time so far), the step's bar and live numbers
+     and the space it needs, then the steps: a scaffold of finished ones, the running one, and those to come.
+     The scroll view stays only for very small screens and large font sizes. -->
 <androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/setup_scroll" android:layout_width="match_parent" android:layout_height="match_parent" android:fillViewport="true">
-    <LinearLayout android:id="@+id/setup_column" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingHorizontal="12dp" android:paddingBottom="16dp">
+    <LinearLayout android:id="@+id/setup_column" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingHorizontal="12dp" android:paddingBottom="12dp" android:clipChildren="false">
         <!-- The shared element of the return to Home (ArtworkTransitions); never shown here. -->
         <com.fahadali.oneos.ui.OsArtworkView android:id="@+id/setup_artwork" android:layout_width="1dp" android:layout_height="1dp" android:visibility="invisible" android:importantForAccessibility="no" />
-        <androidx.appcompat.widget.AppCompatTextView android:id="@+id/setup_title" style="@style/OneOS.Setup.Title" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:textSize="30sp" android:accessibilityHeading="true" android:accessibilityLiveRegion="polite" />
-        <!-- 0.5.58: the whole setup's percent inside a ring that glides to each value, and the time so far. -->
-        <FrameLayout android:id="@+id/setup_ring_box" android:layout_width="148dp" android:layout_height="148dp" android:layout_gravity="center_horizontal" android:layout_marginTop="18dp">
-            <com.fahadali.oneos.ui.OverallRingView android:id="@+id/setup_ring" android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no" />
-            <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center" android:gravity="center_horizontal" android:orientation="vertical">
-                <androidx.appcompat.widget.AppCompatTextView android:id="@+id/setup_percent" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="?android:attr/textColorPrimary" android:textSize="36sp" android:textStyle="bold" android:fontFeatureSettings="tnum" android:includeFontPadding="false" />
-                <androidx.appcompat.widget.AppCompatTextView style="@style/OneOS.Text.Caption" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="@string/setup_percent_caption" android:importantForAccessibility="no" />
-            </LinearLayout>
-        </FrameLayout>
-        <androidx.appcompat.widget.AppCompatTextView android:id="@+id/setup_elapsed" style="@style/OneOS.Text.Caption" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:layout_marginBottom="18dp" android:gravity="center" android:fontFeatureSettings="tnum" />
-        <androidx.appcompat.widget.AppCompatTextView android:id="@+id/setup_subtitle" style="@style/OneOS.Text.Caption" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="12dp" android:gravity="center" android:visibility="gone" />
+        <androidx.appcompat.widget.AppCompatTextView android:id="@+id/setup_title" style="@style/OneOS.Setup.Title" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:textSize="24sp" android:maxLines="2" android:accessibilityHeading="true" android:accessibilityLiveRegion="polite" />
+        <androidx.appcompat.widget.AppCompatTextView android:id="@+id/setup_subtitle" style="@style/OneOS.Text.Caption" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:gravity="center" android:visibility="gone" />
 
-        <!-- The step running now: its name and "Step 3 of 9", the system, a bar with this step's percent, its live
-             numbers as small labels, and the space the setup takes out of what is free. -->
-        <dev.oneuiproject.oneui.widget.RoundedLinearLayout android:id="@+id/setup_now_card" style="@style/OneOS.Card" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingHorizontal="20dp" android:paddingVertical="18dp" android:animateLayoutChanges="true">
+        <dev.oneuiproject.oneui.widget.RoundedLinearLayout android:id="@+id/setup_now_card" style="@style/OneOS.Card" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:orientation="vertical" android:paddingHorizontal="16dp" android:paddingVertical="14dp" android:animateLayoutChanges="true">
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
-                <FrameLayout android:layout_width="28dp" android:layout_height="28dp">
-                    <com.fahadali.oneos.ui.LoadingSpinner android:id="@+id/setup_now_spinner" android:layout_width="28dp" android:layout_height="28dp" android:indeterminate="true" android:importantForAccessibility="no" />
-                    <ImageView android:id="@+id/setup_now_icon" android:layout_width="28dp" android:layout_height="28dp" android:importantForAccessibility="no" android:visibility="gone" />
+                <!-- The whole setup: percent and the time so far inside a ring that glides to each value. -->
+                <FrameLayout android:id="@+id/setup_ring_box" android:layout_width="92dp" android:layout_height="92dp">
+                    <com.fahadali.oneos.ui.OverallRingView android:id="@+id/setup_ring" android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no" />
+                    <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center" android:gravity="center_horizontal" android:orientation="vertical">
+                        <androidx.appcompat.widget.AppCompatTextView android:id="@+id/setup_percent" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="?android:attr/textColorPrimary" android:textSize="24sp" android:textStyle="bold" android:fontFeatureSettings="tnum" android:includeFontPadding="false" />
+                        <androidx.appcompat.widget.AppCompatTextView android:id="@+id/setup_elapsed" style="@style/OneOS.Text.Caption" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:textSize="11sp" android:fontFeatureSettings="tnum" android:importantForAccessibility="no" />
+                    </LinearLayout>
                 </FrameLayout>
-                <androidx.appcompat.widget.AppCompatTextView android:id="@+id/setup_now_title" style="@style/OneOS.Text.Body" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="14dp" android:layout_weight="1" android:textSize="18sp" android:textStyle="bold" />
-                <androidx.appcompat.widget.AppCompatTextView android:id="@+id/setup_now_step" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="10dp" android:background="@drawable/setup_pill" android:paddingHorizontal="10dp" android:paddingVertical="4dp" android:textColor="@color/oneos_primary_text" android:textSize="12sp" android:textStyle="bold" android:fontFeatureSettings="tnum" />
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="14dp" android:orientation="vertical">
+                    <androidx.appcompat.widget.AppCompatTextView android:id="@+id/setup_now_step" android:layout_width="wrap_content" android:layout_height="wrap_content" android:background="@drawable/setup_pill" android:paddingHorizontal="10dp" android:paddingVertical="3dp" android:textColor="@color/oneos_primary_text" android:textSize="12sp" android:textStyle="bold" android:fontFeatureSettings="tnum" />
+                    <androidx.appcompat.widget.AppCompatTextView android:id="@+id/setup_now_title" style="@style/OneOS.Text.Body" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:maxLines="2" android:textSize="19sp" android:textStyle="bold" />
+                    <androidx.appcompat.widget.AppCompatTextView android:id="@+id/setup_now_sub" style="@style/OneOS.Text.Caption" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:maxLines="1" android:ellipsize="end" />
+                </LinearLayout>
             </LinearLayout>
-            <androidx.appcompat.widget.AppCompatTextView android:id="@+id/setup_now_sub" style="@style/OneOS.Text.Caption" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginStart="42dp" android:layout_marginTop="2dp" />
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:gravity="center_vertical" android:orientation="horizontal">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:gravity="center_vertical" android:orientation="horizontal">
                 <androidx.appcompat.widget.SeslProgressBar android:id="@+id/setup_now_bar" style="@style/Widget.AppCompat.ProgressBar.Horizontal" android:layout_width="0dp" android:layout_height="8dp" android:layout_weight="1" android:max="1000" android:progressDrawable="@drawable/setup_bar" />
                 <androidx.appcompat.widget.AppCompatTextView android:id="@+id/setup_now_step_percent" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="12dp" android:minWidth="40dp" android:gravity="end" android:textColor="?android:attr/textColorPrimary" android:textSize="14sp" android:textStyle="bold" android:fontFeatureSettings="tnum" />
             </LinearLayout>
-            <com.fahadali.oneos.ui.ChipFlowLayout android:id="@+id/setup_now_stats" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:accessibilityLiveRegion="none" android:screenReaderFocusable="true" />
-            <LinearLayout android:id="@+id/setup_space_block" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone">
-                <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginVertical="14dp" android:background="?android:attr/listDivider" />
+            <com.fahadali.oneos.ui.ChipFlowLayout android:id="@+id/setup_now_stats" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:screenReaderFocusable="true" />
+            <LinearLayout android:id="@+id/setup_space_block" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:orientation="vertical" android:visibility="gone">
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
-                    <androidx.appcompat.widget.AppCompatTextView style="@style/OneOS.Text.Body" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/setup_space_needed" android:textStyle="bold" />
+                    <androidx.appcompat.widget.AppCompatTextView style="@style/OneOS.Text.Caption" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/setup_space_needed" android:textStyle="bold" />
                     <androidx.appcompat.widget.AppCompatTextView android:id="@+id/setup_space_value" style="@style/OneOS.Text.Caption" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="12dp" android:fontFeatureSettings="tnum" />
                 </LinearLayout>
-                <ProgressBar android:id="@+id/setup_space_bar" style="@style/Widget.AppCompat.ProgressBar.Horizontal" android:layout_width="match_parent" android:layout_height="4dp" android:layout_marginTop="8dp" android:max="1000" android:progressDrawable="@drawable/setup_space_bar" android:importantForAccessibility="no" />
+                <ProgressBar android:id="@+id/setup_space_bar" style="@style/Widget.AppCompat.ProgressBar.Horizontal" android:layout_width="match_parent" android:layout_height="4dp" android:layout_marginTop="6dp" android:max="1000" android:progressDrawable="@drawable/setup_space_bar" android:importantForAccessibility="no" />
             </LinearLayout>
         </dev.oneuiproject.oneui.widget.RoundedLinearLayout>
 
-        <androidx.appcompat.widget.AppCompatTextView style="@style/OneOS.Text.Caption" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginStart="12dp" android:layout_marginTop="20dp" android:layout_marginBottom="8dp" android:text="@string/setup_steps_header" android:textStyle="bold" android:accessibilityHeading="true" />
-        <dev.oneuiproject.oneui.widget.RoundedLinearLayout android:id="@+id/setup_steps" style="@style/OneOS.Card.List" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingVertical="0dp" />
+        <dev.oneuiproject.oneui.widget.RoundedLinearLayout android:id="@+id/setup_steps" style="@style/OneOS.Card.List" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:paddingVertical="0dp" />
         <LinearLayout android:id="@+id/setup_details_slot" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone" />
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

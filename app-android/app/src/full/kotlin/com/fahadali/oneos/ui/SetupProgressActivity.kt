@@ -453,28 +453,21 @@ class SetupProgressFragment : Fragment() {
                 addUpdateListener { if (isAdded) percentView.text = getString(R.string.setup_percent, it.animatedValue as Int) }
                 start()
             }
-            root.findViewById<View>(R.id.setup_ring_box).contentDescription = getString(R.string.setup_percent, percent)
         }
         root.findViewById<TextView>(R.id.setup_elapsed).apply {
             val total = if (runStartedMs > 0L) OverallProgress.elapsedText((now - runStartedMs) / 1000) else null
-            text = when {
-                total == null -> ""
+            // Inside the ring (0.5.58): just the time, short enough to fit under the percent.
+            text = if (total != null && (running || s.phase == PrepareJob.Phase.DONE)) total else ""
+            contentDescription = when {
+                total == null -> null
                 running -> getString(R.string.setup_elapsed_total, total)
                 s.phase == PrepareJob.Phase.DONE -> getString(R.string.setup_finished_in, total)
-                else -> ""
+                else -> null
             }
-            visibility = if (text.isNullOrEmpty()) View.INVISIBLE else View.VISIBLE
+            visibility = if (text.isNullOrEmpty()) View.GONE else View.VISIBLE
         }
-
-        val spinner = root.findViewById<View>(R.id.setup_now_spinner)
-        val icon = root.findViewById<android.widget.ImageView>(R.id.setup_now_icon)
-        spinner.visibility = if (running) View.VISIBLE else View.GONE
-        icon.visibility = if (running) View.GONE else View.VISIBLE
-        icon.setImageResource(when (s.phase) {
-            PrepareJob.Phase.DONE -> R.drawable.ic_setup_complete
-            PrepareJob.Phase.IDLE -> R.drawable.ic_oneos_step_pending
-            else -> R.drawable.oneos_badge_warn
-        })
+        root.findViewById<View>(R.id.setup_ring_box).contentDescription =
+            listOfNotNull(getString(R.string.setup_percent, percent), root.findViewById<TextView>(R.id.setup_elapsed).contentDescription).joinToString(", ")
         val titleView = root.findViewById<TextView>(R.id.setup_now_title)
         val title = if (s.phase == PrepareJob.Phase.DONE) getString(R.string.setup_ring_done) else label
         if (titleView.text.toString() != title) {

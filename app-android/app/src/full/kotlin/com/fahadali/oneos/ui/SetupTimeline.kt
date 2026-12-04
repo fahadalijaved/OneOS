@@ -10,25 +10,29 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
-import android.transition.AutoTransition
+import android.transition.ChangeBounds
+import android.transition.Fade
 import android.transition.TransitionManager
+import android.transition.TransitionSet
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.LinearInterpolator
-import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.fahadali.oneos.R
 
 /**
- * The setup's steps as a timeline (0.5.58). Finished steps fold into a stacked deck at the top ("3 steps done"),
- * which opens with a tap to list each one and how long it took; the running step is a highlighted card with its
- * ring, state and a thin bar; the steps still to come hang below it from a dashed rail. When a step finishes it
- * slides up into the deck and the next one opens out, animated.
+ * The setup's steps (0.5.58). Finished steps stack into a scaffold at the top: overlapping cards, newest in
+ * front, each older one peeking out above it with its name still readable, so what was done stays in sight in
+ * little room; a tap fans the stack out into full rows with each step's time, and folds it back. Below it the
+ * running step is a highlighted row with its ring and bar, then the steps still to come on a dashed rail. When
+ * a step finishes it slides onto the stack and the next one lights up, animated. Everything is compact so the
+ * whole setup fits on one screen.
  */
 internal class SetupTimeline(private val host: LinearLayout) {
     enum class State { DONE, CURRENT, PENDING, FAILED }
@@ -37,7 +41,7 @@ internal class SetupTimeline(private val host: LinearLayout) {
         val title: String,
         val state: State,
         val visible: Boolean = true,
-        /** The line under the running or failed step (its state, or the reason it stopped). */
+        /** The line under a failed step (the reason it stopped). */
         val detail: String? = null,
         /** The running step's own progress, when it measures one. */
         val fraction: Float? = null,
@@ -53,88 +57,80 @@ internal class SetupTimeline(private val host: LinearLayout) {
     private val accent = ctx.getColor(R.color.oneos_primary_text)
     private val ok = ctx.getColor(R.color.oneos_ok)
     private val warn = ctx.getColor(R.color.oneos_warn)
-    private val track = ctx.getColor(R.color.oneos_ring_track)
     private val tile = ctx.getColor(R.color.oneos_tile_bg)
+    private val card = ctx.getColor(R.color.oneos_check_surface)
     private val secondary = ctx.getColor(R.color.oneos_text_secondary)
     private val primary: ColorStateList? = ctx.obtainStyledAttributes(intArrayOf(android.R.attr.textColorPrimary)).let {
         val c = it.getColorStateList(0); it.recycle(); c
     }
 
-    private val deck = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-    private val deckStack = FrameLayout(ctx)
-    private val deckLayers = listOf(View(ctx), View(ctx))
-    private val deckHeader = LinearLayout(ctx)
-    private val deckTitle = TextView(ctx)
-    private val deckSub = TextView(ctx)
-    private val deckTime = TextView(ctx)
-    private val deckChevron = ChevronView(ctx)
-    private val deckList = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+    /** The scaffold of finished steps. */
+    private val stack = LinearLayout(ctx).apply {
+        orientation = LinearLayout.VERTICAL
+        clipChildren = false
+        clipToPadding = false
+        isClickable = true
+        isFocusable = true
+        setOnClickListener { toggle() }
+    }
     private val main = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
 
-    private val doneRows = mutableListOf<DoneRow>()
-    private val mainRows = mutableListOf<MainRow>()
+    private val strips = mutableListOf<Strip>()
+    private val rows = mutableListOf<Row>()
     private var open = false
     private var lastShape: List<Any>? = null
     private var lastItems: List<Item> = emptyList()
 
     init {
         host.removeAllViews()
-        host.setPadding(dp(14f), dp(14f), dp(14f), dp(14f))
-        buildDeck()
-        host.addView(deck, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        host.clipChildren = false
+        host.setPadding(dp(12f), dp(12f), dp(12f), dp(10f))
+        host.addView(stack, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         host.addView(main, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
 
-    /** The row a step shows in now (for keeping the running step in view). */
+    /** The view a step shows in now (for keeping the running step in view). */
     fun rowView(index: Int): View? {
         val item = lastItems.getOrNull(index) ?: return null
-        return if (item.state == State.DONE) (if (open) doneRows.getOrNull(index)?.view else deckStack) else mainRows.getOrNull(index)?.view
+        return if (item.state == State.DONE) strips.getOrNull(index)?.view else rows.getOrNull(index)?.view
     }
 
     fun update(items: List<Item>) {
-        while (doneRows.size < items.size) doneRows += DoneRow().also { deckList.addView(it.view) }
-        while (mainRows.size < items.size) mainRows += MainRow().also { main.addView(it.view) }
-        // Animate only when steps move between groups, not on every new number.
+        while (strips.size < items.size) strips += Strip().also { stack.addView(it.view) }
+        while (rows.size < items.size) rows += Row().also { main.addView(it.view) }
+        // Animate only when steps move between groups or the stack opens, not on every new number.
         val shape = items.map { it.state to it.visible } + open
         if (lastShape != null && shape != lastShape && host.isLaidOut) {
-            TransitionManager.beginDelayedTransition(host, AutoTransition().setDuration(340L))
+            TransitionManager.beginDelayedTransition(host, TransitionSet().apply {
+                addTransition(ChangeBounds())
+                addTransition(Fade())
+                ordering = TransitionSet.ORDERING_TOGETHER
+                duration = 360L
+            })
         }
         lastShape = shape
         lastItems = items
 
         val done = items.withIndex().filter { it.value.visible && it.value.state == State.DONE }
-        val shownMain = items.withIndex().filter { it.value.visible && it.value.state != State.DONE }
+        val rest = items.withIndex().filter { it.value.visible && it.value.state != State.DONE }
         items.forEachIndexed { i, item ->
-            val d = doneRows[i]
-            val isDone = item.visible && item.state == State.DONE
-            d.view.visibility = if (isDone) View.VISIBLE else View.GONE
-            if (isDone) {
-                val pos = done.indexOfFirst { it.index == i }
-                d.bind(item, first = pos == 0, last = pos == done.lastIndex)
-            }
-            val m = mainRows[i]
-            val inMain = item.visible && item.state != State.DONE
-            m.view.visibility = if (inMain) View.VISIBLE else View.GONE
-            if (inMain) {
-                val pos = shownMain.indexOfFirst { it.index == i }
-                val next = shownMain.getOrNull(pos + 1)?.value
-                m.bind(item, first = pos == 0, hasNext = next != null)
-            }
+            val strip = strips[i]
+            val depth = done.indexOfFirst { it.index == i }
+            strip.view.visibility = if (depth >= 0) View.VISIBLE else View.GONE
+            if (depth >= 0) strip.bind(item, fromNewest = done.lastIndex - depth, first = depth == 0)
+            val row = rows[i]
+            val pos = rest.indexOfFirst { it.index == i }
+            row.view.visibility = if (pos >= 0) View.VISIBLE else View.GONE
+            if (pos >= 0) row.bind(item, first = pos == 0, hasNext = pos < rest.lastIndex)
         }
-
-        deck.visibility = if (done.isEmpty()) View.GONE else View.VISIBLE
-        if (done.isNotEmpty()) {
-            val n = done.size
-            deckTitle.text = ctx.resources.getQuantityString(R.plurals.setup_deck_title, n, n)
-            deckSub.text = ctx.getString(R.string.setup_deck_last, done.last().value.title)
-            val total = done.mapNotNull { it.value.tookMs }.takeIf { it.isNotEmpty() }?.sum()
-            deckTime.text = total?.let { com.fahadali.oneos.core.model.OverallProgress.elapsedText(it / 1000) }.orEmpty()
-            deckHeader.contentDescription = deckTitle.text.toString() + ". " + deckSub.text + ". " +
-                ctx.getString(if (open) R.string.setup_deck_hide else R.string.setup_deck_show)
+        stack.visibility = if (done.isEmpty()) View.GONE else View.VISIBLE
+        (stack.layoutParams as? ViewGroup.MarginLayoutParams)?.let {
+            it.bottomMargin = if (done.isNotEmpty() && rest.isNotEmpty()) dp(8f) else 0
+            stack.layoutParams = it
         }
-        deckList.visibility = if (open) View.VISIBLE else View.GONE
-        deckLayers.forEachIndexed { i, layer -> layer.visibility = if (!open && done.size > i + 1) View.VISIBLE else View.GONE }
-        deckChevron.setOpen(open, animate = host.isLaidOut)
+        val n = done.size
+        stack.contentDescription = ctx.resources.getQuantityString(R.plurals.setup_deck_title, n.coerceAtLeast(1), n) + ". " +
+            ctx.getString(if (open) R.string.setup_deck_hide else R.string.setup_deck_show)
     }
 
     private fun toggle() {
@@ -142,188 +138,188 @@ internal class SetupTimeline(private val host: LinearLayout) {
         update(lastItems)
     }
 
-    private fun rounded(color: Int, radius: Float, stroke: Int = 0, strokeColor: Int = 0) = GradientDrawable().apply {
-        cornerRadius = radius * density
-        setColor(color)
-        if (stroke > 0) setStroke(stroke, strokeColor)
-    }
-
+    private fun mix(a: Int, b: Int, t: Float) = androidx.core.graphics.ColorUtils.blendARGB(a, b, t)
     private fun withAlpha(color: Int, alpha: Float) = (color and 0x00FFFFFF) or ((alpha * 255).toInt() shl 24)
 
-    private fun text(size: Float, bold: Boolean = false, color: ColorStateList? = primary) = TextView(ctx).apply {
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, size)
-        if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
-        color?.let { setTextColor(it) }
-        fontFeatureSettings = "tnum"
-    }
-
-    /** The deck of finished steps: a card with two edges peeking out below it while it is closed. */
-    private fun buildDeck() {
-        deckLayers.forEachIndexed { i, layer ->
-            layer.background = rounded(withAlpha(tile, if (i == 0) 0.75f else 0.45f), 16f)
-            deckStack.addView(layer, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(60f)).apply {
-                topMargin = dp(6f + 5f * i); leftMargin = dp(10f + 10f * i); rightMargin = dp(10f + 10f * i)
-            })
+    /**
+     * One finished step in the scaffold. Folded, it is a card whose top edge (with its name) peeks out above the
+     * next one, narrower and dimmer the further back it sits; open, it is a full row with its time.
+     */
+    private inner class Strip {
+        val check = RailView(ctx).apply { node = RailView.Node.DONE; nodeRadius = 8f }
+        val title = TextView(ctx).apply {
+            maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+            primary?.let { setTextColor(it) }
         }
-        deckLayers.reversed().forEach { it.bringToFront() }
-        deckHeader.apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = rounded(tile, 16f)
-            setPadding(dp(14f), dp(12f), dp(14f), dp(12f))
-            isClickable = true
-            isFocusable = true
-            foreground = ctx.obtainStyledAttributes(intArrayOf(android.R.attr.selectableItemBackground)).let { a ->
-                val d = a.getDrawable(0); a.recycle(); d
-            }
-            setOnClickListener { toggle() }
-            val badge = RailView(ctx).apply { node = RailView.Node.DONE; nodeRadius = 12f }
-            addView(badge, LinearLayout.LayoutParams(dp(28f), dp(28f)))
-            val texts = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-            deckTitle.apply { setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f); setTypeface(typeface, android.graphics.Typeface.BOLD); primary?.let { setTextColor(it) } }
-            deckSub.apply { setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f); setTextColor(secondary); maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
-            texts.addView(deckTitle)
-            texts.addView(deckSub)
-            addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(12f) })
-            deckTime.apply { setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f); setTextColor(ok); fontFeatureSettings = "tnum" }
-            addView(deckTime, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(8f) })
-            addView(deckChevron, LinearLayout.LayoutParams(dp(24f), dp(24f)).apply { marginStart = dp(6f) })
+        val took = TextView(ctx).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f); setTextColor(ok); fontFeatureSettings = "tnum"
         }
-        deckStack.addView(deckHeader, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            bottomMargin = dp(10f)
-        })
-        deck.addView(deckStack, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        deckList.setPadding(dp(4f), 0, 0, dp(8f))
-        deck.addView(deckList, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-    }
-
-    /** A finished step inside the open deck: small check, its name, and how long it took. */
-    private inner class DoneRow {
-        val rail = RailView(ctx).apply { nodeRadius = 8f; nodeCenterDp = 20f }
-        val title = text(14f)
-        val took = text(12f, color = ColorStateList.valueOf(secondary))
         val view = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
-            minimumHeight = dp(40f)
-            isScreenReaderFocusable = true
-            addView(rail, LinearLayout.LayoutParams(dp(36f), ViewGroup.LayoutParams.MATCH_PARENT))
-            addView(title, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(8f); topMargin = dp(10f) })
-            addView(took, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(11f); marginEnd = dp(4f) })
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            addView(check, LinearLayout.LayoutParams(dp(22f), dp(22f)))
+            addView(title, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(10f) })
+            addView(took, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(8f) })
         }
 
-        fun bind(item: Item, first: Boolean, last: Boolean) {
-            rail.node = RailView.Node.DONE
-            rail.lineIn = if (first) RailView.Line.NONE else RailView.Line.SOLID
-            rail.lineOut = if (last) RailView.Line.NONE else RailView.Line.SOLID
+        /** [fromNewest]: 0 for the last step finished (in front), 1 for the one behind it, and so on. */
+        fun bind(item: Item, fromNewest: Int, first: Boolean) {
             title.text = item.title
-            title.alpha = 0.85f
             took.text = item.took.orEmpty()
+            val front = fromNewest == 0
+            val lp = (view.layoutParams as? LinearLayout.LayoutParams)
+                ?: LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(STRIP_DP))
+            lp.width = ViewGroup.LayoutParams.MATCH_PARENT
+            lp.height = dp(STRIP_DP)
+            if (open) {
+                lp.topMargin = if (first) 0 else dp(4f)
+                lp.marginStart = 0; lp.marginEnd = 0
+                view.gravity = Gravity.CENTER_VERTICAL
+                view.setPadding(dp(12f), 0, dp(14f), 0)
+                view.background = GradientDrawable().apply { cornerRadius = dp(14f).toFloat(); setColor(card) }
+                view.alpha = 1f
+                title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                took.visibility = View.VISIBLE
+            } else {
+                // Each card sits on the one before it, showing only its top edge; the older, the narrower.
+                lp.topMargin = if (first) 0 else -dp(STRIP_DP - PEEK_DP)
+                val inset = dp((fromNewest * 7f).coerceAtMost(28f))
+                lp.marginStart = inset; lp.marginEnd = inset
+                view.gravity = if (front) Gravity.CENTER_VERTICAL else Gravity.TOP
+                view.setPadding(dp(12f), if (front) 0 else dp(2f), dp(14f), 0)
+                val shade = (fromNewest * 0.14f).coerceAtMost(0.5f)
+                view.background = GradientDrawable().apply {
+                    cornerRadius = dp(14f).toFloat()
+                    setColor(mix(card, tile, shade))
+                    setStroke(dp(1f), withAlpha(ok, if (front) 0.45f else 0.18f))
+                }
+                view.alpha = 1f - (fromNewest * 0.12f).coerceAtMost(0.45f)
+                title.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (front) 14f else 12f)
+                took.visibility = if (front) View.VISIBLE else View.GONE
+                (check.layoutParams as LinearLayout.LayoutParams).apply {
+                    width = dp(if (front) 22f else 16f); height = dp(if (front) 22f else 16f)
+                    topMargin = if (front) 0 else dp(1f)
+                }
+            }
+            if (open) (check.layoutParams as LinearLayout.LayoutParams).apply { width = dp(22f); height = dp(22f); topMargin = 0 }
+            check.nodeRadius = if (open || front) 8f else 6f
+            // Later cards are drawn over earlier ones, so the newest is in front.
+            view.translationZ = 0f
+            view.layoutParams = lp
             view.contentDescription = item.description
-            rail.invalidate()
+            check.invalidate()
         }
     }
 
-    /** The running step (a highlighted card), a failed one, or one still to come (on the dashed rail). */
-    private inner class MainRow {
+    /** The running step (highlighted, with its ring and bar), a failed one, or one still to come. */
+    private inner class Row {
         val rail = RailView(ctx)
-        val title = text(16f)
-        val detail = text(13f, color = ColorStateList.valueOf(secondary))
+        val title = TextView(ctx).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }
+        val percent = TextView(ctx).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f); setTypeface(typeface, Typeface.BOLD); fontFeatureSettings = "tnum"
+        }
+        val detail = TextView(ctx).apply { setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f) }
         val bar = android.widget.ProgressBar(ctx, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 1000
             progressDrawable = androidx.appcompat.content.res.AppCompatResources.getDrawable(ctx, R.drawable.setup_bar)
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
+        private val head = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(title, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(percent, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(8f) })
+        }
         private val column = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            addView(title)
+            addView(head)
             addView(detail, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(2f) })
-            addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(4f)).apply { topMargin = dp(10f) })
+            addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(4f)).apply { topMargin = dp(6f) })
         }
         val view = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
             isScreenReaderFocusable = true
-            addView(rail, LinearLayout.LayoutParams(dp(36f), ViewGroup.LayoutParams.MATCH_PARENT))
-            addView(column, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(8f) })
+            // The node is centred in a rail wide enough for its glow: nothing is cut off (0.5.58 report).
+            addView(rail, LinearLayout.LayoutParams(dp(RAIL_DP), ViewGroup.LayoutParams.MATCH_PARENT))
+            addView(column, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(6f) })
         }
 
         fun bind(item: Item, first: Boolean, hasNext: Boolean) {
             title.text = item.title
             view.contentDescription = item.description
-            val lp = view.layoutParams as? ViewGroup.MarginLayoutParams
+            val lp = (view.layoutParams as? LinearLayout.LayoutParams)
+                ?: LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            rail.nodeCenterDp = null
             when (item.state) {
                 State.CURRENT, State.FAILED -> {
                     val failed = item.state == State.FAILED
                     val tint = if (failed) warn else accent
-                    view.background = rounded(withAlpha(tint, 0.10f), 18f, dp(1f), withAlpha(tint, 0.38f))
-                    view.setPadding(dp(8f), dp(14f), dp(14f), dp(14f))
-                    lp?.topMargin = if (first) 0 else dp(4f)
-                    lp?.bottomMargin = if (hasNext) dp(6f) else 0
+                    view.background = GradientDrawable().apply {
+                        cornerRadius = dp(16f).toFloat(); setColor(withAlpha(tint, 0.10f)); setStroke(dp(1f), withAlpha(tint, 0.40f))
+                    }
+                    view.minimumHeight = dp(54f)
+                    view.setPadding(dp(4f), dp(10f), dp(14f), dp(10f))
+                    lp.topMargin = if (first) 0 else dp(4f)
+                    lp.bottomMargin = if (hasNext) dp(4f) else 0
                     rail.node = if (failed) RailView.Node.FAILED else RailView.Node.CURRENT
-                    rail.nodeRadius = 13f
-                    rail.nodeCenterDp = 14f
+                    rail.nodeRadius = 10f
                     rail.fraction = item.fraction
                     rail.lineIn = RailView.Line.NONE
                     rail.lineOut = RailView.Line.NONE
-                    title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
-                    title.setTypeface(null, android.graphics.Typeface.BOLD)
-                    title.setTextColor(if (failed) ColorStateList.valueOf(warn) else primary ?: ColorStateList.valueOf(accent))
+                    title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                    title.setTypeface(null, Typeface.BOLD)
+                    if (failed) title.setTextColor(warn) else primary?.let { title.setTextColor(it) }
                     title.alpha = 1f
+                    percent.visibility = if (!failed && item.fraction != null) View.VISIBLE else View.GONE
+                    percent.setTextColor(tint)
+                    item.fraction?.let { percent.text = ctx.getString(R.string.setup_percent, (it * 100).toInt()) }
                     detail.text = item.detail.orEmpty()
-                    detail.visibility = if (item.detail.isNullOrBlank()) View.GONE else View.VISIBLE
-                    detail.setTextColor(if (failed) warn else accent)
+                    detail.setTextColor(warn)
+                    detail.visibility = if (failed && !item.detail.isNullOrBlank()) View.VISIBLE else View.GONE
                     bar.visibility = if (!failed && item.fraction != null) View.VISIBLE else View.GONE
                     item.fraction?.let { bar.progress = (it * 1000).toInt().coerceIn(0, 1000) }
                 }
                 State.PENDING, State.DONE -> {
                     view.background = null
-                    view.setPadding(dp(8f), dp(10f), dp(14f), dp(10f))
-                    lp?.topMargin = 0
-                    lp?.bottomMargin = 0
+                    view.minimumHeight = dp(34f)
+                    view.setPadding(dp(4f), dp(4f), dp(14f), dp(4f))
+                    lp.topMargin = 0
+                    lp.bottomMargin = 0
                     rail.node = RailView.Node.PENDING
-                    rail.nodeRadius = 7f
-                    rail.nodeCenterDp = 12f
+                    rail.nodeRadius = 6f
                     rail.fraction = null
                     rail.lineIn = if (first) RailView.Line.NONE else RailView.Line.DASHED
                     rail.lineOut = if (hasNext) RailView.Line.DASHED else RailView.Line.NONE
-                    title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-                    title.setTypeface(null, android.graphics.Typeface.NORMAL)
+                    title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                    title.setTypeface(null, Typeface.NORMAL)
                     primary?.let { title.setTextColor(it) }
                     title.alpha = 0.55f
+                    percent.visibility = View.GONE
                     detail.visibility = View.GONE
                     bar.visibility = View.GONE
                 }
             }
-            lp?.let { view.layoutParams = it }
+            view.layoutParams = lp
             rail.invalidate()
         }
     }
 
-    /** The open/close arrow of the deck. */
-    private inner class ChevronView(context: Context) : View(context) {
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE; strokeWidth = 2f * density; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
-            color = secondary
-        }
-        private val path = Path()
-        fun setOpen(open: Boolean, animate: Boolean) {
-            val to = if (open) 180f else 0f
-            if (animate) animate().rotation(to).setDuration(260L).start() else rotation = to
-        }
-        override fun onDraw(canvas: Canvas) {
-            val w = width.toFloat(); val h = height.toFloat()
-            path.reset()
-            path.moveTo(w * 0.28f, h * 0.40f); path.lineTo(w * 0.5f, h * 0.62f); path.lineTo(w * 0.72f, h * 0.40f)
-            canvas.drawPath(path, paint)
-        }
+    private companion object {
+        const val STRIP_DP = 40f
+        /** How much of each older card shows above the next one in the folded stack. */
+        const val PEEK_DP = 20f
+        const val RAIL_DP = 40f
     }
 }
 
 /**
  * The left rail of a timeline row: a line in from above, the step's node, and a line on down. Done nodes are
  * filled with a check, the running one is a ring that fills with the step's progress (or turns while it measures
- * nothing) inside a soft glow, steps still to come are hollow, and a failed one is orange with a bar.
+ * nothing) inside a soft glow, steps still to come are hollow, and a failed one is orange with a bar. The node
+ * and its glow always fit inside the view.
  */
-internal class RailView(context: Context) : View(context) {
+internal class RailView(context: Context) : android.view.View(context) {
     enum class Node { DONE, CURRENT, PENDING, FAILED, NONE }
     enum class Line { NONE, SOLID, DASHED }
 
@@ -334,7 +330,7 @@ internal class RailView(context: Context) : View(context) {
     var lineOut = Line.NONE
     var fraction: Float? = null
         set(value) { field = value; updateSpin() }
-    /** The node's radius, in dp. */
+    /** The node's radius, in dp (shrunk if the view is too small for it and its glow). */
     var nodeRadius = 10f
     /** How far down the node's centre sits, in dp; null centres it. */
     var nodeCenterDp: Float? = null
@@ -374,8 +370,10 @@ internal class RailView(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         val cx = width / 2f
-        val cy = nodeCenterDp?.let { it * density } ?: (height / 2f)
-        val r = nodeRadius * density
+        val glow = if (node == Node.CURRENT) 4f * density else 0f
+        // Never larger than the view allows, glow included.
+        val r = minOf(nodeRadius * density, width / 2f - glow - density, height / 2f - glow - density).coerceAtLeast(2f * density)
+        val cy = (nodeCenterDp?.let { it * density } ?: (height / 2f)).coerceIn(r + glow, height - r - glow)
         val gap = 4f * density
         drawLine(canvas, lineIn, cx, 0f, cy - r - gap)
         drawLine(canvas, lineOut, cx, cy + r + gap, height.toFloat())
@@ -384,7 +382,7 @@ internal class RailView(context: Context) : View(context) {
                 fill.shader = LinearGradient(cx - r, cy - r, cx + r, cy + r, accent, purple, Shader.TileMode.CLAMP)
                 canvas.drawCircle(cx, cy, r, fill)
                 fill.shader = null
-                mark.strokeWidth = maxOf(1.6f * density, r * 0.22f)
+                mark.strokeWidth = maxOf(1.4f * density, r * 0.22f)
                 path.reset()
                 path.moveTo(cx - r * 0.42f, cy + r * 0.02f)
                 path.lineTo(cx - r * 0.1f, cy + r * 0.34f)
@@ -393,11 +391,12 @@ internal class RailView(context: Context) : View(context) {
             }
             Node.CURRENT -> {
                 fill.color = (accent and 0x00FFFFFF) or (0x2E shl 24)
-                canvas.drawCircle(cx, cy, r + 5f * density, fill)
-                stroke.strokeWidth = 3f * density
+                canvas.drawCircle(cx, cy, r + glow, fill)
+                stroke.strokeWidth = 2.5f * density
                 stroke.color = trackColor
                 stroke.shader = null
-                oval.set(cx - r + 1.5f * density, cy - r + 1.5f * density, cx + r - 1.5f * density, cy + r - 1.5f * density)
+                val inset = 1.25f * density
+                oval.set(cx - r + inset, cy - r + inset, cx + r - inset, cy + r - inset)
                 canvas.drawArc(oval, 0f, 360f, false, stroke)
                 stroke.shader = LinearGradient(cx - r, cy - r, cx + r, cy + r, accent, purple, Shader.TileMode.CLAMP)
                 val f = fraction
@@ -405,7 +404,7 @@ internal class RailView(context: Context) : View(context) {
                 else canvas.drawArc(oval, spin - 90f, 100f, false, stroke)
                 stroke.shader = null
                 fill.color = accent
-                canvas.drawCircle(cx, cy, r * 0.28f, fill)
+                canvas.drawCircle(cx, cy, r * 0.3f, fill)
             }
             Node.PENDING -> {
                 stroke.strokeWidth = 2f * density
@@ -416,7 +415,7 @@ internal class RailView(context: Context) : View(context) {
             Node.FAILED -> {
                 fill.color = warn
                 canvas.drawCircle(cx, cy, r, fill)
-                mark.strokeWidth = 2.4f * density
+                mark.strokeWidth = 2.2f * density
                 canvas.drawLine(cx, cy - r * 0.45f, cx, cy + r * 0.12f, mark)
                 canvas.drawPoint(cx, cy + r * 0.42f, mark)
             }
