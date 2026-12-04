@@ -81,7 +81,8 @@ def main():
         fail("the reply parcel is in a scratch register")
     ret = re.search(r"^\s*:" + re.escape(c.group(6)) + r"\n(?:\s*\.line \d+\n|\s*\n)*\s*return (\w+)\n", body, re.M)
     if not ret or ret.group(1) in scratch:
-        fail("the transaction's return register is not known or is a scratch register")
+        print("guest_secims_ready: return register is not known or is a scratch register, skipping", file=sys.stderr)
+        return
     ind = c.group(1)
     r1, r2, r3 = regs
     hook = (f"{ind}# OneOS (patches/guest_secims_ready.py): telephony attached to the session; Samsung IMS\n"

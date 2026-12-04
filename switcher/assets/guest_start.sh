@@ -807,7 +807,9 @@ case "$BLMAX" in ''|*[!0-9]*) [ $LEDBL = 1 ] && { BLMAX=255; BLON=102; } ;; *) [
 BL2MAX=$(cat $BL2/max_brightness 2>/dev/null)
 case "$BL2MAX" in ''|*[!0-9]*) BL2MAX=$BLMAX ;; esac
 BLCOVER=""
-[ "${ONEOS_PROFILE:-}" = f4 ] && [ "${ONEOS_GUEST_FORM:-fold}" = fold ] && [ $LEDBL = 0 ] && [ -w "$BL2/brightness" ] && BLCOVER=$BL2
+case "${ONEOS_PROFILE:-}:$(getprop ro.product.vendor.model)" in f4:*|*:SM-F936*)
+    [ "${ONEOS_GUEST_FORM:-fold}" = fold ] && [ $LEDBL = 0 ] && [ -w "$BL2/brightness" ] && BLCOVER=$BL2 ;;
+esac
 echo "[Pivoted Root] Backlight: inner=$(cat $BL/brightness 2>/dev/null) cover=$(cat $BL2/brightness 2>/dev/null)$([ $LEDBL = 1 ] && echo " (LED $BL, max ${BLMAX:-?})")"
 # A Fold switched while folded has the inner panel at 0 and the cover lit:
 # the cover is the one kept lit then (guest_props.sh puts the boot animation
@@ -969,8 +971,9 @@ NORM2=$MAX2
 case "$NORM2" in ''|*[!0-9]*) NORM2=$NORM ;; *) [ "$NORM2" -gt 255 ] && NORM2=255 ;; esac
 echo "$(date +%T) brightness bridge: inner $BL (max $MAX, slider $NORM, take $TAKE_BL); cover ${BL2:-none} (max ${MAX2:-?}, slider $NORM2); scale $SCALE ${lo:-?}..${nm:-?}..${hi:-?}; useSurfaceControl=${usc:-not read}, force_anyway=${force:-not read}"
 DPMS=""; SLP=1
+[ "$DUAL" = 1 ] && SLP=0.25
 [ "$FAST" = 1 ] && { DPMS=/sys/class/drm/card0-DSI-1/dpms; SLP=0.2; }
-last=""; last2=""; pw=""; pdp=""; tick=5
+last=""; last2=""; pw=""; pdp=""; tick=5; gb_id=1
 prev_folded=0
 if [ "$DUAL" = 1 ]; then
     [ "$(cat $BL/brightness 2>/dev/null)" = 0 ] && [ "$(cat $BL2/brightness 2>/dev/null || echo 0)" != 0 ] && prev_folded=1
@@ -1036,10 +1039,13 @@ while :; do
             ;;
         Awake)
             if [ "$is_folded" = 1 ] && [ "$DUAL" = 1 ]; then
-                f2=$(timeout 3 cmd display get-brightness 1 2>/dev/null | head -n 1)
+                f2=$(timeout 3 cmd display get-brightness "$gb_id" 2>/dev/null | head -n 1)
                 case "$f2" in
                     ''|*'-1'*|*[!0-9.eE+-]*)
-                        f2=$(timeout 3 cmd display get-brightness 0 2>/dev/null | head -n 1)
+                        if [ "$gb_id" != 0 ]; then
+                            gb_id=0
+                            f2=$(timeout 3 cmd display get-brightness 0 2>/dev/null | head -n 1)
+                        fi
                         ;;
                 esac
                 case "$f2" in
