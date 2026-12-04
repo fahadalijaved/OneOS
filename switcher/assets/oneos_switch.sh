@@ -1660,7 +1660,9 @@ rm -f "$STAGE/data/guest_audio.flag"
 # (zygote_secondary)". Checked once a second while "running" only, it was missed between crashes
 # (init's state is "restarting" there). Now every 0.2 s, "restarting" too, on phones that have it.
 ZS2=0; [ -n "$(getprop init.svc.zygote_secondary)" ] && ZS2=1
-nohup $BB sh -c "n=0; while true; do [ \"\$(getprop init.svc.zygote)\" = \"running\" ] && setprop ctl.stop zygote; if [ $ZS2 = 1 ]; then case \"\$(getprop init.svc.zygote_secondary)\" in running|restarting) setprop ctl.stop zygote_secondary ;; esac; fi; [ ! -f $STAGE/data/oneos_host_sf_frozen ] && [ \"\$(getprop init.svc.surfaceflinger)\" = \"running\" ] && setprop ctl.stop surfaceflinger; n=\$((n + 1)); if [ \$n -ge 5 ]; then n=0; [ \"\$(getprop init.svc.bootanim)\" = \"running\" ] && setprop ctl.stop bootanim; [ -f $STAGE/data/guest_audio.flag ] && [ \"\$(getprop init.svc.audioserver)\" = \"running\" ] && setprop ctl.stop audioserver; for s in dumpstate dumpstatez bugreport bugreportd; do [ \"\$(getprop init.svc.\$s)\" = \"running\" ] && setprop ctl.stop \$s; done; fi; sleep 0.2; done" </dev/null >/dev/null 2>&1 &
+# 0.5.61 (PixelOS no deep sleep, denis0001_dev): every 0.2 s for the first 2 minutes (One UI's init brings its zygote
+# back fast while the switch runs), then every second: the loop forked a few getprops 5 times a second all session.
+nohup $BB sh -c "n=0; t=0; while true; do [ \"\$(getprop init.svc.zygote)\" = \"running\" ] && setprop ctl.stop zygote; if [ $ZS2 = 1 ]; then case \"\$(getprop init.svc.zygote_secondary)\" in running|restarting) setprop ctl.stop zygote_secondary ;; esac; fi; [ ! -f $STAGE/data/oneos_host_sf_frozen ] && [ \"\$(getprop init.svc.surfaceflinger)\" = \"running\" ] && setprop ctl.stop surfaceflinger; n=\$((n + 1)); if [ \$n -ge 5 ]; then n=0; [ \"\$(getprop init.svc.bootanim)\" = \"running\" ] && setprop ctl.stop bootanim; [ -f $STAGE/data/guest_audio.flag ] && [ \"\$(getprop init.svc.audioserver)\" = \"running\" ] && setprop ctl.stop audioserver; for s in dumpstate dumpstatez bugreport bugreportd; do [ \"\$(getprop init.svc.\$s)\" = \"running\" ] && setprop ctl.stop \$s; done; fi; if [ \$t -lt 600 ]; then t=\$((t + 1)); sleep 0.2; else sleep 1; fi; done" </dev/null >/dev/null 2>&1 &
 sleep 1
 # The session's own copy of One UI's property store, now that One UI's
 # framework is down (guest_props.sh store-on): the guest's persist settings
@@ -3218,7 +3220,10 @@ while true; do
             # Pixel's setup wizard runs (HOME is the wizard while the stage is not
             # provisioned), sets both keys and turns itself off when it finishes
             # (it can be skipped without an account), and the stage keeps that.
-            if [ -f $STAGE/data/oneos_gms_present ]; then
+            # 0.5.61 (S22 Ultra Evolution X e9860f77, evoxtest4): on a One UI 8 phone (data/oneos_a17_on_a16) Pixel's
+            # setup wizard died on its first page (requires Theme.MaterialComponents), then a black screen: there
+            # the keys are set and the wizards turned off as without Google services; the account goes in Settings.
+            if [ -f $STAGE/data/oneos_gms_present ] && [ ! -f $STAGE/data/oneos_a17_on_a16 ]; then
                 echo \"[UI Activator] Google services presented: setup left to the setup wizard (device_provisioned=\$($BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings get global device_provisioned 2>/dev/null) user_setup_complete=\$($BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings get secure user_setup_complete 2>/dev/null))\"
             else
             for kv in 'global device_provisioned' 'secure user_setup_complete'; do
@@ -5896,7 +5901,7 @@ if [ "$RETURN_MAX" -gt 0 ]; then
                     echo \"\$(date) guest zygote/system_server gone for \${dead}s after \${t}s, returning to One UI\"
                     # 0.5.59: the guest's last log lines for the report even with Full session logs off (S23 FE
                     # 1880ac66: the system died 110 s in and the report had nothing to show why).
-                    mkdir -p $STAGE/logs && timeout 15 logcat -b main,system,crash -d -t 6000 > $STAGE/logs/guest_death_logcat.log 2>/dev/null
+                    timeout 15 logcat -b main,system,crash -d -t 6000 > $STAGE/guest_death_logcat.log 2>/dev/null
                     exec /system/bin/sh $STAGE/return_to_oneui.sh
                 fi
             fi
