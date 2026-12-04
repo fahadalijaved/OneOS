@@ -1224,3 +1224,12 @@ app, and fixes from the device board.
 - **Back to One UI**: the screen is woken at the start of the return, so the OneOS screen shows even after a screen
   timeout.
 - **About**: everyone who helped is on the Contributors card (LineageOS added); the separate Credits list is gone.
+
+New in 0.5.61: **Dolby pumping fixed**, Evolution X's setup on One UI 8 phones, and better reports.
+- **Dolby** in the other system: Auto (the profile that kept raising and lowering the volume in short videos and
+  some apps) is replaced by Music, and One UI's off stays off. 0.5.60's change did not hold: OneOS's sound helper in
+  the other system set Auto again after the switch. A choice on the OneOS app's Sound page still wins.
+- **One UI 8 phones** (S22 series): Google's setup wizard is skipped in Evolution X and the other Pixel-based
+  systems (it crashed on its first page); add your Google account in Settings.
+- **Reports**: when the other system stops, its last log lines are in the report even with Full session logs off.
+- **Battery**: a OneOS helper checks less often after the first 2 minutes of a session.

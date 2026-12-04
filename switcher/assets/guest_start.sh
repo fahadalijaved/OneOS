@@ -2626,10 +2626,22 @@ if [ "${ONEOS_GUEST_SAMSUNG_AUDIO:-1}" = 1 ] && [ -d /sys/devices/virtual/audio/
             # 0.5.59: One UI s own Dolby choice (host_dolby, read by the switch): off stays off.
             he=$(sed -n "s/.*dolby_enable=\([0-9]*\).*/\1/p" /data/oneos_host_dolby 2>/dev/null | head -n 1)
             hp=$(sed -n "s/.*dolby_profile=\([0-9]*\).*/\1/p" /data/oneos_host_dolby 2>/dev/null | head -n 1)
+            # 0.5.61 (S25 EvoX davide R1860: volume swells and dips with Dolby Auto, fine with Music; S24U short videos):
+            # Auto becomes Music. And the same choice goes to OneOSSoundFx, which applies its own config after this
+            # (default Auto): /data/oneos_dolby.conf, unless the user set Dolby on the OneOS app s Sound page (its own
+            # file wins there) or wrote that file by hand (no OneOS mark in it).
+            [ -z "$hp" ] || [ "$hp" = 0 ] && hp=2
             if [ "$he" = 0 ]; then
                 for kv in g_effect_dolby_enable=0 g_effect_dolby_profile=5; do log "$(param $kv) (One UI has Dolby off)"; done
             else
-                for kv in g_effect_dolby_enable=1 g_effect_dolby_profile=${hp:-0} g_effect_dolby_volume_leveler=7; do log "$(param $kv)"; done
+                he=1
+                for kv in g_effect_dolby_enable=1 g_effect_dolby_profile=$hp g_effect_dolby_volume_leveler=7; do log "$(param $kv)"; done
+            fi
+            uc=/data/user/0/com.fahadali.oneos.guest/files/oneos_sound.conf
+            if [ ! -f "$uc" ] && { [ ! -f /data/oneos_dolby.conf ] || grep -q "^# OneOS: One UI" /data/oneos_dolby.conf; }; then
+                printf "# OneOS: One UI s Dolby (Auto as Music)\nenable=%s\nprofile=%s\n" "$he" "$hp" > /data/oneos_dolby.conf
+                chmod 644 /data/oneos_dolby.conf
+                log "OneOSSoundFx config: enable=$he profile=$hp (from One UI)"
             fi
         fi
         last=""
