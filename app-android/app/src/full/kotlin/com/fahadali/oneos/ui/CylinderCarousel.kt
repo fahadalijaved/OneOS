@@ -3,7 +3,6 @@ package com.fahadali.oneos.ui
 import android.content.Context
 import android.graphics.drawable.GradientDrawable
 import android.os.SystemClock
-import android.provider.Settings
 import android.view.Choreographer
 import android.view.MotionEvent
 import android.view.View
@@ -158,7 +157,8 @@ internal object CylinderCarousel {
     /**
      * The drum turns slowly on its own while nobody touches it (0.5.58). A touch stops it at once, swiping and
      * tapping work as before, and it starts again [resumeAfterMs] after the drum has settled. It stays still
-     * while a dialog or menu has the window, while animations are off (Remove animations) and with TalkBack on.
+     * while a dialog or menu has the window and with TalkBack on. It turns with animations off too: the owner
+     * asked for it, and on a phone set up for testing the animation scale is often 0.
      */
     class AutoSpin(
         private val rv: RecyclerView,
@@ -169,17 +169,27 @@ internal object CylinderCarousel {
         private var heldUntil = 0L
         private var lastFrame = 0L
         private var carry = 0f
+        /** Lost when a dialog or menu takes the window; a window that never reported counts as focused. */
+        private var focused = true
+        private var lastReason = ""
+        private val focusListener = android.view.ViewTreeObserver.OnWindowFocusChangeListener { has ->
+            focused = has
+            if (has) hold()
+        }
 
         fun start() {
             stop()
             if (!allowed()) return
             running = true
             lastFrame = 0L
+            focused = true
+            rv.viewTreeObserver.addOnWindowFocusChangeListener(focusListener)
             Choreographer.getInstance().postFrameCallback(this)
         }
 
         fun stop() {
             running = false
+            if (rv.viewTreeObserver.isAlive) rv.viewTreeObserver.removeOnWindowFocusChangeListener(focusListener)
             Choreographer.getInstance().removeFrameCallback(this)
         }
 
@@ -198,24 +208,39 @@ internal object CylinderCarousel {
         }
 
         private fun allowed(): Boolean {
-            val ctx = rv.context
-            val scale = Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
-            val a11y = ctx.getSystemService(AccessibilityManager::class.java)
-            return scale > 0f && a11y?.isTouchExplorationEnabled != true
+            val a11y = rv.context.getSystemService(AccessibilityManager::class.java)
+            val ok = a11y?.isTouchExplorationEnabled != true
+            if (!ok) log("not turning: TalkBack is on")
+            return ok
+        }
+
+        private fun log(reason: String) {
+            if (reason != lastReason && com.fahadali.oneos.BuildConfig.DEBUG) android.util.Log.d("OneOSCarousel", "spin: $reason")
+            lastReason = reason
         }
 
         override fun doFrame(frameTimeNanos: Long) {
             if (!running) return
             // The person is swiping or the drum is settling, or a dialog or menu is open: wait until it rests.
-            if (rv.scrollState != RecyclerView.SCROLL_STATE_IDLE || !rv.hasWindowFocus()) hold()
+            if (rv.scrollState != RecyclerView.SCROLL_STATE_IDLE || !focused) hold()
             val first = rv.getChildAt(0)
-            val still = SystemClock.uptimeMillis() < heldUntil || !rv.isAttachedToWindow || rv.alpha < 1f || first == null || first.width == 0
-            if (still) {
+            val reason = when {
+                rv.scrollState != RecyclerView.SCROLL_STATE_IDLE -> "held: scrolling"
+                !focused -> "held: a dialog or menu has the window"
+                SystemClock.uptimeMillis() < heldUntil -> "held: touched"
+                !rv.isAttachedToWindow -> "waiting: not attached"
+                rv.alpha < 0.99f -> "waiting: carousel not shown yet"
+                first == null || first.width == 0 -> "waiting: no cards laid out"
+                else -> "turning"
+            }
+            log(reason)
+            if (reason != "turning") {
                 lastFrame = 0L
             } else {
                 if (lastFrame != 0L) {
-                    val params = first.layoutParams as RecyclerView.LayoutParams
-                    val pitch = first.width + params.leftMargin + params.rightMargin
+                    val card = first!!
+                    val params = card.layoutParams as RecyclerView.LayoutParams
+                    val pitch = card.width + params.leftMargin + params.rightMargin
                     val seconds = ((frameTimeNanos - lastFrame) / 1e9f).coerceIn(0f, 0.1f)
                     carry += pitch * seconds / secondsPerCard
                     val px = carry.toInt()
