@@ -159,10 +159,17 @@ internal object SystemsNav {
         )
         val last = prefs.getString("last", "sourceforge")
         val items = browser.sortedBy { if (it.first == last) 0 else 1 }
-        val labels = listOf(a.getString(R.string.systems_download_in_app)) + items.map { it.second }
+        // 0.5.58 (owner): last, the file already downloaded, picked from this phone's storage.
+        val labels = listOf(a.getString(R.string.systems_download_in_app)) + items.map { it.second } +
+            a.getString(R.string.systems_pick_on_phone)
         AlertDialog.Builder(a).setTitle(a.getString(R.string.systems_mirror_title, image.name))
             .setItems(labels.toTypedArray()) { _, which ->
                 if (which == 0) { inApp(a, image); return@setItems }
+                if (which == labels.lastIndex) {
+                    // The systems page picks it for this card; elsewhere the OS image page does the picking.
+                    if (a is SystemsActivity) a.choose(image.id) else a.startActivity(Intent(a, ImageActivity::class.java))
+                    return@setItems
+                }
                 prefs.edit().putString("last", items[which - 1].first).apply()
                 open(a, items[which - 1].third)
             }
