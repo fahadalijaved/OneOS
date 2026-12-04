@@ -54,14 +54,18 @@ internal object SystemPage {
     }
 
     /** A row icon in a round badge tinted with [color]. */
-    fun badge(ctx: Context, @DrawableRes icon: Int, color: Int): Drawable {
+    fun badge(ctx: Context, @DrawableRes icon: Int, color: Int): Drawable =
+        badge(ctx, androidx.appcompat.content.res.AppCompatResources.getDrawable(ctx, icon)!!, color)
+
+    /** A drawable in a round badge tinted with [color]. */
+    fun badge(ctx: Context, icon: Drawable, color: Int): Drawable {
         val size = dp(ctx, 38f)
         val circle = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             setColor(withAlpha(color, 0.16f))
             setSize(size, size)
         }
-        val glyph = androidx.appcompat.content.res.AppCompatResources.getDrawable(ctx, icon)!!.mutate().apply { setTint(color) }
+        val glyph = icon.mutate().apply { setTint(color) }
         return LayerDrawable(arrayOf(circle, glyph)).apply {
             val inset = dp(ctx, 9f)
             setLayerInset(1, inset, inset, inset, inset)
