@@ -217,6 +217,8 @@ class SystemsFragment : Fragment() {
     private var navigatingAway = false
     private var swiping = false
     private var swipeStart = androidx.recyclerview.widget.RecyclerView.NO_POSITION
+    /** Degrees between two cards round the systems drum (CylinderCarousel.step of the catalog's size). */
+    private var cylinderStep = CylinderCarousel.step(8)
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
         inflater.inflate(R.layout.systems_screen, container, false)
@@ -228,6 +230,9 @@ class SystemsFragment : Fragment() {
         carousel.alpha = 0f
         carousel.translationY = dp(6).toFloat()
         carousel.itemAnimator = null
+        // 0.5.58: the systems turn on a cylinder; the front card is drawn last and a tap on a side card turns to it.
+        carousel.setChildDrawingOrderCallback(CylinderCarousel.drawOrder(carousel))
+        carousel.addOnItemTouchListener(CylinderCarousel.tapToTurn(carousel))
         lastKey = null
         viewportKey = null
         carousel.viewTreeObserver.addOnGlobalLayoutListener {
@@ -526,11 +531,12 @@ class SystemsFragment : Fragment() {
 
 
         currentEntries = entries
+        cylinderStep = CylinderCarousel.step(entries.size)
         val state = if (revealed) carousel.layoutManager?.onSaveInstanceState() else null
         carousel.adapter = object : androidx.recyclerview.widget.RecyclerView.Adapter<CarouselHolder>() {
             override fun getItemCount() = Int.MAX_VALUE
             override fun onCreateViewHolder(parent: ViewGroup, type: Int): CarouselHolder =
-                CarouselHolder(android.widget.FrameLayout(parent.context))
+                CarouselHolder(android.widget.FrameLayout(parent.context).also { CylinderCarousel.shade(it, dp(28).toFloat()) })
             override fun onBindViewHolder(holder: CarouselHolder, position: Int) {
                 val entry = entries[position % entries.size]
                 val image = entry.image
@@ -546,7 +552,7 @@ class SystemsFragment : Fragment() {
             }
         }
         if (carousel.layoutManager == null) {
-            carousel.layoutManager = androidx.recyclerview.widget.LinearLayoutManager(ctx, androidx.recyclerview.widget.LinearLayoutManager.HORIZONTAL, false)
+            carousel.layoutManager = CylinderCarousel.LayoutManager(ctx) { scaleCards(carousel) }
             snapHelper = androidx.recyclerview.widget.PagerSnapHelper().also { it.attachToRecyclerView(carousel) }
         }
         if (state != null) carousel.layoutManager?.onRestoreInstanceState(state)
@@ -584,23 +590,8 @@ class SystemsFragment : Fragment() {
         }
     }
 
-    /** Continuous, layout-independent emphasis; snapping still uses the unscaled card bounds. */
-    private fun scaleCards(carousel: androidx.recyclerview.widget.RecyclerView) {
-        val centre = carousel.paddingLeft + (carousel.width - carousel.paddingLeft - carousel.paddingRight) / 2f
-        for (index in 0 until carousel.childCount) {
-            val child = carousel.getChildAt(index)
-            if (child.width == 0) continue
-            val params = child.layoutParams as androidx.recyclerview.widget.RecyclerView.LayoutParams
-            val step = child.width + params.leftMargin + params.rightMargin
-            val distance = (kotlin.math.abs((child.left + child.right) / 2f - centre) / step).coerceIn(0f, 1f)
-            val eased = distance * distance * (3f - 2f * distance)
-            val scale = 1f - .08f * eased
-            child.pivotX = child.width / 2f
-            child.pivotY = child.height / 2f
-            child.scaleX = scale
-            child.scaleY = scale
-        }
-    }
+    /** Places the cards on the drum (CylinderCarousel); snapping still uses the flat card bounds. */
+    private fun scaleCards(carousel: androidx.recyclerview.widget.RecyclerView) = CylinderCarousel.apply(carousel, cylinderStep)
 
     private data class CatalogEntry(val name: String, val image: ImageRef?, val art: Int, val supported: Boolean)
 
@@ -861,7 +852,9 @@ class SystemsFragment : Fragment() {
         val height = visibleCardHeight(carousel)
         val aspect = cardAspect()
         val viewport = carousel.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
-        val widthLimit = if (resources.getBoolean(R.bool.home_two_pane)) Int.MAX_VALUE else (viewport * .78f).toInt()
+        // Narrower than the screen (0.5.58) so the cards turned round the drum show at each side.
+        val widthLimit = if (resources.getBoolean(R.bool.home_two_pane)) (viewport * .40f).toInt()
+            else maxOf((viewport * .64f).toInt(), minOf(dp(216), (viewport * .86f).toInt()))
         val width = minOf((height * aspect).toInt(), widthLimit).coerceAtLeast(1)
         return width to (width / aspect).toInt().coerceIn(1, height)
     }
