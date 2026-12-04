@@ -2,9 +2,13 @@ package com.fahadali.oneos.ui
 
 import android.content.Context
 import android.graphics.drawable.GradientDrawable
+import android.os.SystemClock
+import android.provider.Settings
+import android.view.Choreographer
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.accessibility.AccessibilityManager
 import android.widget.FrameLayout
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -149,5 +153,80 @@ internal object CylinderCarousel {
         val halfW = v.width / 2f * v.scaleX * cos(Math.toRadians(v.rotationY.toDouble())).toFloat()
         val halfH = v.height / 2f * v.scaleY
         return abs(x - cx) <= halfW && abs(y - cy) <= halfH
+    }
+
+    /**
+     * The drum turns slowly on its own while nobody touches it (0.5.58). A touch stops it at once, swiping and
+     * tapping work as before, and it starts again [resumeAfterMs] after the drum has settled. It stays still
+     * while a dialog or menu has the window, while animations are off (Remove animations) and with TalkBack on.
+     */
+    class AutoSpin(
+        private val rv: RecyclerView,
+        private val secondsPerCard: Float = 7f,
+        private val resumeAfterMs: Long = 4000L,
+    ) : Choreographer.FrameCallback {
+        private var running = false
+        private var heldUntil = 0L
+        private var lastFrame = 0L
+        private var carry = 0f
+
+        fun start() {
+            stop()
+            if (!allowed()) return
+            running = true
+            lastFrame = 0L
+            Choreographer.getInstance().postFrameCallback(this)
+        }
+
+        fun stop() {
+            running = false
+            Choreographer.getInstance().removeFrameCallback(this)
+        }
+
+        /** Stop turning for now; turn again [resumeAfterMs] from now. */
+        fun hold() {
+            heldUntil = SystemClock.uptimeMillis() + resumeAfterMs
+            lastFrame = 0L
+        }
+
+        /** A touch on the drum holds the spin (added as an item touch listener; it never takes the touch). */
+        val touch = object : RecyclerView.SimpleOnItemTouchListener() {
+            override fun onInterceptTouchEvent(rv: RecyclerView, e: MotionEvent): Boolean {
+                hold()
+                return false
+            }
+        }
+
+        private fun allowed(): Boolean {
+            val ctx = rv.context
+            val scale = Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+            val a11y = ctx.getSystemService(AccessibilityManager::class.java)
+            return scale > 0f && a11y?.isTouchExplorationEnabled != true
+        }
+
+        override fun doFrame(frameTimeNanos: Long) {
+            if (!running) return
+            // The person is swiping or the drum is settling, or a dialog or menu is open: wait until it rests.
+            if (rv.scrollState != RecyclerView.SCROLL_STATE_IDLE || !rv.hasWindowFocus()) hold()
+            val first = rv.getChildAt(0)
+            val still = SystemClock.uptimeMillis() < heldUntil || !rv.isAttachedToWindow || rv.alpha < 1f || first == null || first.width == 0
+            if (still) {
+                lastFrame = 0L
+            } else {
+                if (lastFrame != 0L) {
+                    val params = first.layoutParams as RecyclerView.LayoutParams
+                    val pitch = first.width + params.leftMargin + params.rightMargin
+                    val seconds = ((frameTimeNanos - lastFrame) / 1e9f).coerceIn(0f, 0.1f)
+                    carry += pitch * seconds / secondsPerCard
+                    val px = carry.toInt()
+                    if (px != 0) {
+                        carry -= px
+                        rv.scrollBy(px, 0)
+                    }
+                }
+                lastFrame = frameTimeNanos
+            }
+            Choreographer.getInstance().postFrameCallback(this)
+        }
     }
 }

@@ -219,6 +219,8 @@ class SystemsFragment : Fragment() {
     private var swipeStart = androidx.recyclerview.widget.RecyclerView.NO_POSITION
     /** Degrees between two cards round the systems drum (CylinderCarousel.step of the catalog's size). */
     private var cylinderStep = CylinderCarousel.step(8)
+    /** The drum's slow turn while nobody touches it. */
+    private var spin: CylinderCarousel.AutoSpin? = null
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
         inflater.inflate(R.layout.systems_screen, container, false)
@@ -233,6 +235,7 @@ class SystemsFragment : Fragment() {
         // 0.5.58: the systems turn on a cylinder; the front card is drawn last and a tap on a side card turns to it.
         carousel.setChildDrawingOrderCallback(CylinderCarousel.drawOrder(carousel))
         carousel.addOnItemTouchListener(CylinderCarousel.tapToTurn(carousel))
+        spin = CylinderCarousel.AutoSpin(carousel).also { carousel.addOnItemTouchListener(it.touch) }
         lastKey = null
         viewportKey = null
         carousel.viewTreeObserver.addOnGlobalLayoutListener {
@@ -299,6 +302,8 @@ class SystemsFragment : Fragment() {
 
     override fun onResume() {
         super.onResume()
+        // After a shared return the drum is frozen for a moment; it turns again once it is redrawn.
+        if (!navigatingAway) spin?.start()
         Readiness.onResume(requireContext())
         com.fahadali.oneos.session.AppUpdater.check(requireContext())
         if (navigatingAway) {
@@ -308,6 +313,7 @@ class SystemsFragment : Fragment() {
                     navigatingAway = false
                     view?.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.systems_carousel)?.suppressLayout(false)
                     redraw(force = true)
+                    spin?.start()
                 }
             }, 500)
         } else redraw(force = true)
@@ -329,7 +335,13 @@ class SystemsFragment : Fragment() {
         super.onStop()
     }
 
+    override fun onPause() {
+        spin?.stop()
+        super.onPause()
+    }
+
     override fun onDestroyView() {
+        spin?.stop(); spin = null
         view?.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.systems_carousel)?.let { rv ->
             initialDraw?.let { rv.viewTreeObserver.removeOnPreDrawListener(it) }
             rv.animate().cancel()
@@ -755,6 +767,7 @@ class SystemsFragment : Fragment() {
     private fun startArtwork(a: Activity, intent: Intent, artwork: OsArtworkView) {
         if (navigatingAway) return
         navigatingAway = true
+        spin?.stop()
         view?.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.systems_carousel)?.suppressLayout(true)
         ArtworkTransitions.start(a, intent, artwork)
     }
