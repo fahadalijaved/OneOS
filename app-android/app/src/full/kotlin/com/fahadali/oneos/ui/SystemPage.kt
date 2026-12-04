@@ -198,8 +198,8 @@ internal object SystemPage {
      * The page's settings as a grid of tiles, three to a row (0.5.58: rows of a long list needed scrolling).
      * Each tile: a round badge in its group's colour, a bold name, and a short line. [finish] fills the last row.
      */
-    class Grid(private val parent: LinearLayout, private val columns: Int = 3) {
-        private val ctx = parent.context
+    class Grid(private val host: LinearLayout, private val columns: Int = 3) {
+        private val ctx = host.context
         private var row: LinearLayout? = null
         private var inRow = 0
 
@@ -208,7 +208,7 @@ internal object SystemPage {
             val current = row?.takeIf { inRow < columns } ?: LinearLayout(ctx).apply {
                 orientation = LinearLayout.HORIZONTAL
                 isBaselineAligned = false
-                parent.addView(this, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                host.addView(this, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                     topMargin = dp(ctx, 8f)
                 })
                 row = this; inRow = 0
