@@ -242,15 +242,94 @@ def finalize_dex_edits(
     return out
 
 
+FACE_NULL_MSG = "OneOS: the face HAL gave no session; face unlock is off"
+LHBM_PATH = "/sys/class/lcd/panel/local_hbm"
+
+
+def patch_classes1_face_sleep(dex: bytearray) -> list[tuple[int, bytes]]:
+    """Sleep 5 s when Samsung's face HAL returns a null session in 0.5.58 FaceStartUserClient.
+
+    r21 services_patched.jar ships 0.5.58's null-session guard without the 5 s backoff: when
+    the host HAL returns null (e.g. missing /data/vendor_de/90/facedata), BiometricScheduler
+    reschedules FaceStartUserClient ~1,600 times/s, pegging logd/system_server/face-service and
+    overheating the device. Replacing the Slog.w block inside u=0x20..0x2f with SystemClock.sleep(5000)
+    while keeping v0 as String across the entire try block prevents busy-spinning and passes verification.
+    """
+    sid_tag = find_string_id(dex, "FaceStartUserClient")
+    sid_msg = find_string_id(dex, FACE_NULL_MSG)
+    mid_sleep = find_method_id(dex, "Landroid/os/SystemClock;", "sleep")
+    if sid_tag > 0xFFFF or sid_msg > 0xFFFF:
+        raise ValueError("FaceStartUserClient string index exceeds 16-bit const-string range")
+
+    anchor = (
+        insn_if_nez(3, 0x12)
+        + insn_const_string(3, sid_tag)
+        + insn_const_string(0, sid_msg)
+    )
+    pos = dex.find(anchor)
+    if pos < 0 or dex.find(anchor, pos + 1) >= 0:
+        raise ValueError("Expected exactly one 0.5.58 FaceStartUserClient null-session guard in classes.dex")
+
+    pos_base = pos - 0x1E * 2
+    regs, ins, outs, tries = struct.unpack_from("<HHHH", dex, pos_base - 16)
+    insns = struct.unpack_from("<I", dex, pos_base - 4)[0]
+    if (regs, ins, tries, insns) != (7, 1, 1, 97) or outs < 4:
+        raise ValueError("Unexpected FaceStartUserClient.startHalOperation code_item header")
+
+    # Verify u=0x24..0x2f instructions: Slog.w(v3, v0), getCallback(v6), move-result-object v3, const/4 v0,0, invoke-interface {v3,v6,v0}, return-void
+    u24_op, _, u24_regs = struct.unpack_from("<HHH", dex, pos_base + 0x24 * 2)
+    u27_op, mid_getcb, u27_reg = struct.unpack_from("<HHH", dex, pos_base + 0x27 * 2)
+    u2a_mro = struct.unpack_from("<H", dex, pos_base + 0x2A * 2)[0]
+    u2b_c0 = struct.unpack_from("<H", dex, pos_base + 0x2B * 2)[0]
+    u2c_op, mid_ocf, u2c_regs = struct.unpack_from("<HHH", dex, pos_base + 0x2C * 2)
+    u2f_ret = struct.unpack_from("<H", dex, pos_base + 0x2F * 2)[0]
+    if (
+        u24_op != 0x2071 or u24_regs != 0x0003
+        or u27_op != 0x106E or u27_reg != 0x0006
+        or u2a_mro != 0x030C
+        or u2b_c0 != 0x0012
+        or u2c_op != 0x3072 or u2c_regs != 0x0063
+        or u2f_ret != 0x000E
+    ):
+        raise ValueError("Unexpected instruction sequence in FaceStartUserClient null-session guard")
+
+    repl = (
+        pack_units(0x0416, 5000)                  # u=0x20..0x21 (2u): const-wide/16 v4, 5000
+        + insn_invoke_static_2(mid_sleep, 4, 5)   # u=0x22..0x24 (3u): SystemClock.sleep(5000L)
+        + insn_nop(2)                             # u=0x25..0x26 (2u)
+        + pack_units(0x106E, mid_getcb, 0x0006)   # u=0x27..0x29 (3u): v6.getCallback()
+        + pack_units(0x030C)                      # u=0x2a       (1u): move-result-object v3
+        + insn_const4(4, 0)                       # u=0x2b       (1u): v4 = false (keeps v0=String)
+        + pack_units(0x3072, mid_ocf, 0x0463)     # u=0x2c..0x2e (3u): v3.onClientFinished(v6, v4)
+        + insn_return_void()                      # u=0x2f       (1u): return-void
+    )
+    if len(repl) != 16 * 2:
+        raise AssertionError("FaceStartUserClient replacement size mismatch")
+    return [(pos_base + 0x20 * 2, repl)]
+
+
 def _patch_classes2_fptouch_r21(dex: bytearray, mid_hold: int, mid_backlight: int, mid_spot: int,
                                mid_oplus: int, mid_repaint: int, mid_off: int,
                                mid_release: int, mid_sleep: int) -> list[tuple[int, bytes]]:
-    cls = "Lcom/android/server/biometrics/sensors/fingerprint/aidl/OneOSFpTouch;"
+    seh_cls = "Lcom/android/server/biometrics/sensors/fingerprint/aidl/OneOSSehTouch;"
+    sid_0 = find_string_id(dex, "0")
+    sid_1 = find_string_id(dex, "1")
     sid_2 = find_string_id(dex, "2")
-    mid_sehat = find_method_id(dex, cls, "sehAt")
+    sid_lhbm = find_string_id(dex, LHBM_PATH)
     sid_bl_dir = find_string_id(dex, "/sys/class/backlight")
+    if max(sid_0, sid_1, sid_2, sid_lhbm) > 0xFFFF:
+        raise ValueError("OneOSFpTouch/OneOSSehTouch string index exceeds 16-bit range")
+
+    mid_seh_on = find_method_id(dex, seh_cls, "on")
+    mid_seh_read = find_method_id(dex, seh_cls, "read")
+    mid_seh_write = find_method_id(dex, seh_cls, "write")
+    mid_seh_brightness = find_method_id(dex, seh_cls, "brightness")
+    mid_seh_seh = find_method_id(dex, seh_cls, "seh")
+    mid_str_equals = find_method_id(dex, "Ljava/lang/String;", "equals")
 
     # 1. hold(Z)V: exact prologue u=0x00..0x0d (14 units)
+    # Replace u=0x02..0x0d: backlight(true) FIRST (wakes dark panel via oplusTouch(true) if needed),
+    # then spot("2"), then repaint(), then nop.
     hold_prolog = (
         insn_if_eqz(4, 0x25)
         + insn_const_string(4, sid_2)
@@ -270,12 +349,14 @@ def _patch_classes2_fptouch_r21(dex: bytearray, mid_hold: int, mid_backlight: in
     if op_mhold != 0x345C:
         raise ValueError("Expected iput-boolean v4, v3, mHold at u=0x0e of OneOSFpTouch.hold (r21)")
     repl_hold = (
-        insn_invoke_direct_2(mid_oplus, 3, 4)
-        + insn_invoke_direct_2(mid_backlight, 3, 4)
-        + insn_const_string(0, sid_2)
-        + insn_invoke_static_1(mid_spot, 0)
-        + insn_nop(1)
+        insn_invoke_direct_2(mid_backlight, 3, 4)  # u=0x02..0x04 (3u): backlight(true)
+        + insn_const_string(0, sid_2)              # u=0x05..0x06 (2u): v0 = "2"
+        + insn_invoke_static_1(mid_spot, 0)        # u=0x07..0x09 (3u): spot("2")
+        + pack_units(0x0071, mid_repaint, 0x0000)  # u=0x0a..0x0c (3u): repaint()
+        + insn_nop(1)                              # u=0x0d       (1u): v4 stays 1
     )
+    if len(repl_hold) != 12 * 2:
+        raise AssertionError("repl_hold (r21) size mismatch")
 
     # 2. backlight(Z)V: locate via "/sys/class/backlight" string load at u=0x02..0x03 (152 units)
     if sid_bl_dir > 0xFFFF:
@@ -296,7 +377,8 @@ def _patch_classes2_fptouch_r21(dex: bytearray, mid_hold: int, mid_backlight: in
         raise ValueError("Expected return-void at u=0x75 of OneOSFpTouch.backlight (r21)")
 
     # Replace u=0x54..0x74 (33 units = 66 bytes; TRY[0] ends 0x58, TRY[1] 0x5e..0x75):
-    # Skip 60% flash when already lit (>0) or mHold==true; on dark screen poll up to 24 x 15 ms = 360 ms.
+    # Skip 60% flash when already lit (>0) or mHold==true; on dark screen call oplusTouch(true)
+    # on iteration 1 and poll brightness every 15 ms up to 24 x 15 ms = 360 ms.
     repl_bl_tail = (
         insn_if_eqz(11, 0x21)                      # u=0x54..0x55 (2u): if (!high) goto 0x75 (return-void)
         + insn_if_lez(2, 4)                        # u=0x56..0x57 (2u): if (v2 <= 0) goto 0x5a
@@ -305,48 +387,22 @@ def _patch_classes2_fptouch_r21(dex: bytearray, mid_hold: int, mid_backlight: in
         + insn_iget_bool(0, 10, fid_mhold)         # u=0x5a..0x5b (2u): v0 = this.mHold
         + insn_if_nez(0, -4)                       # u=0x5c..0x5d (2u): if (v0 != 0) goto 0x58 (return-void)
         + insn_const4(0, 1)                        # u=0x5e       (1u): TRY[1] starts; v0 = 1
-        + insn_if_ne(11, 0, 4)                     # u=0x5f..0x60 (2u): if (v11 != 1) goto 0x63
-        + insn_const16(11, 26)                     # u=0x61..0x62 (2u): v11 = 26 -> 24 sleeps (25..2)
-        + insn_add_int_lit8(11, 11, -1)            # u=0x63..0x64 (2u): v11--
-        + pack_units(0x0B36, 3)                    # u=0x65..0x66 (2u): if-gt v11, v0 -> +3 (0x68)
-        + insn_goto8(0x58 - 0x67)                  # u=0x67       (1u): timeout -> goto 0x58 (return-void)
-        + insn_const_wide16(0, 15)                 # u=0x68..0x69 (2u): v0:v1 = 15L ms
-        + insn_invoke_static_2(mid_sleep, 0, 1)    # u=0x6a..0x6c (3u): Thread.sleep(15L)
-        + insn_const4(2, 0)                        # u=0x6d       (1u): reset v2 = 0 for aget-object at 0x4e
-        + insn_goto8(0x43 - 0x6E)                  # u=0x6e       (1u): goto 0x43 (-43)
-        + insn_nop(6)                              # u=0x6f..0x74 (6u) -> 33 units total
+        + insn_if_ne(11, 0, 7)                     # u=0x5f..0x60 (2u): if (v11 != 1) goto 0x66
+        + insn_invoke_direct_2(mid_oplus, 10, 11)  # u=0x61..0x63 (3u): oplusTouch(true) on first dark pass
+        + insn_const16(11, 26)                     # u=0x64..0x65 (2u): v11 = 26 -> 24 sleeps (25..2)
+        + insn_add_int_lit8(11, 11, -1)            # u=0x66..0x67 (2u): v11--
+        + pack_units(0x0B36, 3)                    # u=0x68..0x69 (2u): if-gt v11, v0 -> +3 (0x6b)
+        + insn_goto8(0x58 - 0x6A)                  # u=0x6a       (1u): timeout -> goto 0x58 (return-void)
+        + insn_const_wide16(0, 15)                 # u=0x6b..0x6c (2u): v0:v1 = 15L ms
+        + insn_invoke_static_2(mid_sleep, 0, 1)    # u=0x6d..0x6f (3u): Thread.sleep(15L)
+        + insn_const4(2, 0)                        # u=0x70       (1u): reset v2 = 0 for aget-object at 0x4e
+        + insn_goto8(0x43 - 0x71)                  # u=0x71       (1u): goto 0x43 (-46)
+        + insn_nop(3)                              # u=0x72..0x74 (3u) -> 33 units total
     )
     if len(repl_bl_tail) != 33 * 2:
         raise AssertionError("repl_bl_tail (r21) size mismatch")
 
-    # 3. pointer(ZFF)Z: replace duplicate oplusTouch(true) at u=0x122..0x131 (16 units = 32 bytes)
-    # and check sehAt("sDownAt") >= t0 - 450 (hold(true) already dispatched oplusTouch(true) before backlight wait).
-    ptr_anchor = (
-        pack_units(0x1438, 0x0058)
-        + insn_invoke_direct_2(mid_oplus, 1, 6)
-        + insn_invoke_static_1(mid_sehat, 0)
-        + pack_units(0x100B, 0x0331, 0x0B10, 0x033A, 0x0004, 0x6301, 0x0228, 0x4301)
-    )
-    pos_ptr = dex.find(ptr_anchor)
-    if pos_ptr < 0 or dex.find(ptr_anchor, pos_ptr + 1) >= 0:
-        raise ValueError("Expected exactly one OneOSFpTouch.pointer oplusTouch/sehAt block (r21) in classes2.dex")
-    op_mvia, fid_mvia = struct.unpack_from("<HH", dex, pos_ptr + len(ptr_anchor))
-    if op_mvia != 0x135C:
-        raise ValueError("Expected iput-boolean v3, v1, mViaOppo after pointer anchor (r21)")
-    repl_ptr = (
-        pack_units(0x1016, 450)                    # u=0x122..0x123 (2u): const-wide/16 v16, 450
-        + pack_units(0x0B9C, 0x100B)               # u=0x124..0x125 (2u): sub-long v11, v11, v16
-        + insn_invoke_static_1(mid_sehat, 0)       # u=0x126..0x128 (3u): sehAt("sDownAt")
-        + pack_units(0x100B)                       # u=0x129       (1u): move-result-wide v16
-        + pack_units(0x0331, 0x0B10)               # u=0x12a..0x12b (2u): cmp-long v3, v16, v11
-        + pack_units(0x145C, fid_mvia)             # u=0x12c..0x12d (2u): mViaOppo = false
-        + pack_units(0x033A, 4)                    # u=0x12e..0x12f (2u): if (v3 < 0) goto +4 (0x132)
-        + pack_units(0x165C, fid_mvia)             # u=0x130..0x131 (2u): mViaOppo = true
-    )
-    if len(repl_ptr) != 16 * 2:
-        raise AssertionError("repl_ptr (r21) size mismatch")
-
-    # 4. event(III)V: locate !mDown cleanup at u=0xbe..0xc8 (insns=205) and replace off(); mIgnored=i with release(); nop; nop.
+    # 3. event(III)V: locate !mDown cleanup at u=0xbe..0xc8 (insns=205) and replace off(); mIgnored=i with release(); nop; nop.
     ev_fail_prefix = (
         insn_if_nez(11, 0x0E)
         + insn_invoke_direct_2(mid_hold, 9, 2)
@@ -369,11 +425,112 @@ def _patch_classes2_fptouch_r21(dex: bytearray, mid_hold: int, mid_backlight: in
         + insn_nop(2)
     )
 
+    # 4. OneOSFpTouch.armLoop()V: disable 300 ms background local_hbm polling & phantom arming ("1").
+    arm_loop_prolog = (
+        insn_const_string(0, sid_lhbm)
+        + insn_const_wide16(1, 300)
+        + insn_invoke_static_2(mid_sleep, 1, 2)
+    )
+    pos_armloop = dex.find(arm_loop_prolog)
+    if pos_armloop < 0 or dex.find(arm_loop_prolog, pos_armloop + 1) >= 0:
+        raise ValueError("Expected exactly one OneOSFpTouch.armLoop prologue (r21) in classes2.dex")
+    regs_al, ins_al, outs_al, tries_al = struct.unpack_from("<HHHH", dex, pos_armloop - 16)
+    insns_al = struct.unpack_from("<I", dex, pos_armloop - 4)[0]
+    if (regs_al, ins_al, tries_al, insns_al) != (8, 1, 2, 61):
+        raise ValueError("Unexpected OneOSFpTouch.armLoop code_item header (r21)")
+    repl_armloop = insn_return_void() + insn_nop(1)
+
+    # 5. OneOSSehTouch.arm()V: prevent phantom local_hbm="1" arming on overlay show.
+    seh_arm_exact = (
+        pack_units(0x0071, mid_seh_on, 0x0000)
+        + insn_move_result(0)
+        + insn_if_nez(0, 3)
+        + insn_return_void()
+        + insn_const_string(0, sid_lhbm)
+        + insn_const_string(1, sid_1)
+        + insn_invoke_static_2(mid_seh_write, 0, 1)
+        + insn_return_void()
+    )
+    pos_seharm = dex.find(seh_arm_exact)
+    if pos_seharm < 0 or dex.find(seh_arm_exact, pos_seharm + 1) >= 0:
+        raise ValueError("Expected exactly one OneOSSehTouch.arm body (r21) in classes2.dex")
+    regs_sa, ins_sa, outs_sa, tries_sa = struct.unpack_from("<HHHH", dex, pos_seharm - 16)
+    insns_sa = struct.unpack_from("<I", dex, pos_seharm - 4)[0]
+    if (regs_sa, ins_sa, tries_sa, insns_sa) != (2, 0, 0, 15):
+        raise ValueError("Unexpected OneOSSehTouch.arm code_item header (r21)")
+    repl_seharm = insn_return_void() + insn_nop(14)
+
+    # 6. OneOSSehTouch.down()V: skip 1.0f screen brightness flash & avoid 40-80 ms sleep when spot already "2".
+    seh_down_mid = (
+        pack_units(0x0015, 0x3F80)                  # const/high16 v0, 1.0f
+        + insn_invoke_static_1(mid_seh_brightness, 0)
+        + insn_const_string(0, sid_0)
+        + insn_const_string(1, sid_lhbm)
+        + insn_invoke_static_1(mid_seh_read, 1)
+        + pack_units(0x020C)                        # move-result-object v2
+        + pack_units(0x206E, mid_str_equals, 0x0020)
+        + insn_move_result(0)
+        + insn_const_wide16(2, 40)
+        + insn_if_eqz(0, 0x12)
+    )
+    pos_sehdown_mid = dex.find(seh_down_mid)
+    if pos_sehdown_mid < 0 or dex.find(seh_down_mid, pos_sehdown_mid + 1) >= 0:
+        raise ValueError("Expected exactly one OneOSSehTouch.down body (r21) in classes2.dex")
+    pos_sehdown = pos_sehdown_mid - 0x0D * 2
+    regs_sd, ins_sd, outs_sd, tries_sd = struct.unpack_from("<HHHH", dex, pos_sehdown - 16)
+    insns_sd = struct.unpack_from("<I", dex, pos_sehdown - 4)[0]
+    if (regs_sd, ins_sd, tries_sd, insns_sd) != (4, 0, 2, 71):
+        raise ValueError("Unexpected OneOSSehTouch.down code_item header (r21)")
+    if bytes(dex[pos_sehdown + 0x22 * 2:pos_sehdown + 0x24 * 2]) != insn_const_string(0, sid_1):
+        raise ValueError("Expected const-string v0, '1' at u=0x22 of OneOSSehTouch.down (r21)")
+    if bytes(dex[pos_sehdown + 0x42 * 2:pos_sehdown + 0x46 * 2]) != (insn_const4(0, 2) + insn_invoke_static_1(mid_seh_seh, 0)):
+        raise ValueError("Expected seh(2) at u=0x42 of OneOSSehTouch.down (r21)")
+    repl_sehdown = (
+        insn_const_string(1, sid_lhbm)                # u=0x0d..0x0e (2u): v1 = LHBM
+        + insn_invoke_static_1(mid_seh_read, 1)       # u=0x0f..0x11 (3u): read(LHBM)
+        + pack_units(0x020C)                          # u=0x12       (1u): move-result-object v2
+        + insn_const_string(0, sid_2)                 # u=0x13..0x14 (2u): v0 = "2"
+        + pack_units(0x206E, mid_str_equals, 0x0020)  # u=0x15..0x17 (3u): "2".equals(v2)
+        + insn_move_result(0)                         # u=0x18       (1u)
+        + insn_if_nez(0, 0x42 - 0x19)                 # u=0x19..0x1a (2u): if already "2", goto seh(2) (+0x29)
+        + insn_const_wide16(2, 24)                    # u=0x1b..0x1c (2u): fallback sleep 24 ms per step
+        + insn_nop(5)                                 # u=0x1d..0x21 (5u)
+    )
+    if len(repl_sehdown) != 21 * 2:
+        raise AssertionError("repl_sehdown (r21) size mismatch")
+
+    # 7. OneOSSehTouch.up()V: turn local_hbm off ("1" -> "0") on lift and drop brightness(NaN) IPC.
+    seh_up_tail = (
+        insn_const_string(0, sid_lhbm)
+        + insn_const_string(1, sid_1)
+        + insn_invoke_static_2(mid_seh_write, 0, 1)
+        + pack_units(0x0015, 0x7FC0)                  # const/high16 v0, NaN
+        + insn_invoke_static_1(mid_seh_brightness, 0)
+        + insn_return_void()
+    )
+    pos_sehup_tail = dex.find(seh_up_tail)
+    if pos_sehup_tail < 0 or dex.find(seh_up_tail, pos_sehup_tail + 1) >= 0:
+        raise ValueError("Expected exactly one OneOSSehTouch.up tail (r21) in classes2.dex")
+    pos_sehup = pos_sehup_tail - 0x11 * 2
+    regs_su, ins_su, outs_su, tries_su = struct.unpack_from("<HHHH", dex, pos_sehup - 16)
+    insns_su = struct.unpack_from("<I", dex, pos_sehup - 4)[0]
+    if (regs_su, ins_su, tries_su, insns_su) != (2, 0, 0, 30):
+        raise ValueError("Unexpected OneOSSehTouch.up code_item header (r21)")
+    repl_sehup = (
+        insn_const_string(1, sid_0)                   # u=0x18..0x19 (2u): v1 = "0" (v0=LHBM)
+        + insn_invoke_static_2(mid_seh_write, 0, 1)   # u=0x1a..0x1c (3u): write(LHBM, "0")
+    )
+    if len(repl_sehup) != 5 * 2:
+        raise AssertionError("repl_sehup (r21) size mismatch")
+
     return [
         (pos_bl + 0x54 * 2, repl_bl_tail),
         (pos_ev_fail + 5 * 2, repl_ev_fail),
+        (pos_armloop, repl_armloop),
         (pos_hold + 0x02 * 2, repl_hold),
-        (pos_ptr + 2 * 2, repl_ptr),
+        (pos_seharm, repl_seharm),
+        (pos_sehdown_mid, repl_sehdown),
+        (pos_sehup + 0x18 * 2, repl_sehup),
     ]
 
 
@@ -634,12 +791,18 @@ def patch(jar: bytes, mode: str = "fod") -> tuple[bytes, list[tuple[int, bytes]]
     edits: list[tuple[int, bytes]] = []
     with zipfile.ZipFile(BytesIO(jar)) as archive:
         names = set(archive.namelist())
-        if mode in ("freezer", "both"):
-            if "classes.dex" not in names:
-                raise ValueError("JAR does not contain classes.dex")
+        if "classes.dex" in names:
             e1 = archive.getinfo("classes.dex")
             d1 = bytearray(archive.read(e1))
-            edits.extend(finalize_dex_edits(jar, e1, d1, patch_classes1_freezer(d1)))
+            c1_edits: list[tuple[int, bytes]] = []
+            if mode in ("freezer", "both"):
+                c1_edits.extend(patch_classes1_freezer(d1))
+            if FACE_NULL_MSG.encode("utf-8") in d1:
+                c1_edits.extend(patch_classes1_face_sleep(d1))
+            if c1_edits:
+                edits.extend(finalize_dex_edits(jar, e1, d1, c1_edits))
+        elif mode in ("freezer", "both"):
+            raise ValueError("JAR does not contain classes.dex")
         if mode in ("fod", "both"):
             if "classes2.dex" not in names:
                 raise ValueError("JAR does not contain classes2.dex")

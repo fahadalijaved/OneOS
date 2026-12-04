@@ -282,29 +282,42 @@ class ColorOSServicesFodWakePatchTest(unittest.TestCase):
         self.assertIn("ac39e3758a8d2c3fd43b0db096cd6448e2ef03ce0a8fed6164a8361ea5448877", sh)
         self.assertIn("8b8f1462337da7e92ec84d2e7767fb2dbc696c5dd31e7feabc1297624daac3df", sh)
         self.assertIn("f025a06d1c99809129ea56643825e3a002d159e7cc149843563b03908ee594ae", sh)
-        self.assertIn("f6a83fb6a94e2f58f7bec6b3a64572f5a198325b178259d2315c2329813acd57", sh)
-        self.assertIn("7c360b2ee3fc83e86a0be06b7acff41d911059258d95026ef4c3699e9d64343e", sh)
-        self.assertIn("be2d70b2dfcbc075a5f01fa249ed23b2844e02446202951d6b6153d6654618ca", sh)
+        self.assertIn("26132857dfab871519d490fdc96216b2255756c93be7b929d290609eda192cd0", sh)
+        self.assertIn("9a9773d50dff21135d1654b8045ef0d27d29e18e2740a2568e8e37353db52305", sh)
+        self.assertIn("edd8ec3ecfcebafd586fb8a622c4367207f2f54535e7ce7176df958ab18b1005", sh)
+        self.assertIn("mkdir -p /data/vendor_de/90/facedata /data/vendor_de/90/fpdata", sh)
+        self.assertIn("face_vendor_data_file", sh)
 
     def test_synthetic_jar_patch_r21_variant_and_combined_mode(self):
-        # Synthetic r21 classes2.dex (no persist.oneos.fp_backlight_boost string, uses sehAt + "/sys/class/backlight")
+        # Synthetic r21 classes2.dex (uses "/sys/class/backlight", armLoop, OneOSSehTouch)
         strings = [
-            "/sys/class/backlight",
-            "2",
-            "Lcom/android/server/biometrics/sensors/fingerprint/aidl/OneOSFpTouch;",
-            "Ljava/lang/Thread;",
-            "backlight",
-            "hold",
-            "off",
-            "oplusTouch",
-            "release",
-            "repaint",
-            "scanning",
-            "sehAt",
-            "sleep",
-            "spot",
+            "/sys/class/backlight",                                                  # 0
+            "/sys/class/lcd/panel/local_hbm",                                        # 1
+            "0",                                                                     # 2
+            "1",                                                                     # 3
+            "2",                                                                     # 4
+            "Lcom/android/server/biometrics/sensors/fingerprint/aidl/OneOSFpTouch;", # 5
+            "Lcom/android/server/biometrics/sensors/fingerprint/aidl/OneOSSehTouch;",# 6
+            "Ljava/lang/String;",                                                    # 7
+            "Ljava/lang/Thread;",                                                    # 8
+            "arm",                                                                   # 9
+            "backlight",                                                             # 10
+            "brightness",                                                            # 11
+            "equals",                                                                # 12
+            "hold",                                                                  # 13
+            "off",                                                                   # 14
+            "on",                                                                    # 15
+            "oplusTouch",                                                            # 16
+            "read",                                                                  # 17
+            "release",                                                               # 18
+            "repaint",                                                               # 19
+            "scanning",                                                              # 20
+            "seh",                                                                   # 21
+            "sleep",                                                                 # 22
+            "spot",                                                                  # 23
+            "write",                                                                 # 24
         ]
-        dex2 = bytearray(8192)
+        dex2 = bytearray(16384)
         dex2[:8] = b"dex\n039\x00"
         s_offs = []
         cur = 256
@@ -314,39 +327,47 @@ class ColorOSServicesFodWakePatchTest(unittest.TestCase):
             s_offs.append(cur)
             dex2[cur:cur + len(uleb) + len(raw) + 1] = uleb + raw + b"\x00"
             cur += len(uleb) + len(raw) + 1
-        string_ids_off = 640
+        string_ids_off = 1200
         for i, soff in enumerate(s_offs):
             struct.pack_into("<I", dex2, string_ids_off + i * 4, soff)
-        type_ids_off = 760
-        struct.pack_into("<I", dex2, type_ids_off + 0, 2)  # OneOSFpTouch
-        struct.pack_into("<I", dex2, type_ids_off + 4, 3)  # Thread
-        method_ids_off = 800
+        type_ids_off = 1400
+        struct.pack_into("<I", dex2, type_ids_off + 0, 5)   # 0: OneOSFpTouch
+        struct.pack_into("<I", dex2, type_ids_off + 4, 6)   # 1: OneOSSehTouch
+        struct.pack_into("<I", dex2, type_ids_off + 8, 7)   # 2: String
+        struct.pack_into("<I", dex2, type_ids_off + 12, 8)  # 3: Thread
+        method_ids_off = 1500
         methods = [
-            (0, 4),   # 0: backlight
-            (0, 5),   # 1: hold
-            (0, 6),   # 2: off
-            (0, 7),   # 3: oplusTouch
-            (0, 8),   # 4: release
-            (0, 9),   # 5: repaint
-            (0, 10),  # 6: scanning
-            (0, 11),  # 7: sehAt
-            (0, 13),  # 8: spot
-            (1, 12),  # 9: Thread.sleep
+            (0, 10),  # 0: OneOSFpTouch.backlight
+            (0, 13),  # 1: OneOSFpTouch.hold
+            (0, 14),  # 2: OneOSFpTouch.off
+            (0, 16),  # 3: OneOSFpTouch.oplusTouch
+            (0, 18),  # 4: OneOSFpTouch.release
+            (0, 19),  # 5: OneOSFpTouch.repaint
+            (0, 20),  # 6: OneOSFpTouch.scanning
+            (0, 23),  # 7: OneOSFpTouch.spot
+            (3, 22),  # 8: Thread.sleep
+            (1, 9),   # 9: OneOSSehTouch.arm
+            (1, 15),  # 10: OneOSSehTouch.on
+            (1, 17),  # 11: OneOSSehTouch.read
+            (1, 24),  # 12: OneOSSehTouch.write
+            (1, 11),  # 13: OneOSSehTouch.brightness
+            (1, 21),  # 14: OneOSSehTouch.seh
+            (2, 12),  # 15: String.equals
         ]
         for idx, (tid, sid) in enumerate(methods):
             struct.pack_into("<HHI", dex2, method_ids_off + idx * 8, tid, 0, sid)
         struct.pack_into("<I", dex2, 32, len(dex2))
         struct.pack_into("<II", dex2, 56, len(strings), string_ids_off)
-        struct.pack_into("<II", dex2, 64, 2, type_ids_off)
+        struct.pack_into("<II", dex2, 64, 4, type_ids_off)
         struct.pack_into("<II", dex2, 88, len(methods), method_ids_off)
 
-        # hold at 1200 (59 units)
-        c_h = 1200
+        # hold at 2000 (59 units)
+        c_h = 2000
         struct.pack_into("<HHHHII", dex2, c_h - 16, 5, 2, 3, 1, 0, 59)
         hold_prolog = (
             mod.insn_if_eqz(4, 0x25)
-            + mod.insn_const_string(4, 1)  # "2"
-            + mod.insn_invoke_static_1(8, 4)
+            + mod.insn_const_string(4, 4)  # "2"
+            + mod.insn_invoke_static_1(7, 4)
             + mod.insn_const4(4, 1)
             + mod.insn_invoke_direct_2(0, 3, 4)
             + mod.pack_units(0x0071, 5, 0x0000)
@@ -354,26 +375,15 @@ class ColorOSServicesFodWakePatchTest(unittest.TestCase):
         )
         dex2[c_h:c_h + len(hold_prolog)] = hold_prolog
 
-        # backlight at 1500 (152 units)
-        c_bl = 1500
+        # backlight at 2400 (152 units)
+        c_bl = 2400
         struct.pack_into("<HHHHII", dex2, c_bl - 16, 12, 2, 3, 2, 0, 152)
         dex2[c_bl + 2 * 2:c_bl + 4 * 2] = mod.insn_const_string(1, 0)  # "/sys/class/backlight"
         struct.pack_into("<HHH", dex2, c_bl + 0x54 * 2, 0x06DA, 0x0606, 0x06DB)
         struct.pack_into("<H", dex2, c_bl + 0x75 * 2, 0x000E)
 
-        # pointer anchor at 2200
-        c_ptr = 2200
-        ptr_blk = (
-            mod.pack_units(0x1438, 0x0058)
-            + mod.insn_invoke_direct_2(3, 1, 6)
-            + mod.insn_invoke_static_1(7, 0)
-            + mod.pack_units(0x100B, 0x0331, 0x0B10, 0x033A, 0x0004, 0x6301, 0x0228, 0x4301)
-            + mod.pack_units(0x135C, 0x0565)
-        )
-        dex2[c_ptr:c_ptr + len(ptr_blk)] = ptr_blk
-
-        # event at 2600 (205 units)
-        c_ev = 2600
+        # event at 3000 (205 units)
+        c_ev = 3000
         struct.pack_into("<HHHHII", dex2, c_ev - 16, 13, 4, 4, 0, 0, 205)
         ev_fail = (
             mod.insn_if_nez(11, 0x0E)
@@ -382,28 +392,153 @@ class ColorOSServicesFodWakePatchTest(unittest.TestCase):
             + mod.pack_units(0x9A59, 0x055C, 0x000E)
         )
         dex2[c_ev + 0xBE * 2:c_ev + 0xBE * 2 + len(ev_fail)] = ev_fail
+
+        # armLoop at 3600 (61 units)
+        c_al = 3600
+        struct.pack_into("<HHHHII", dex2, c_al - 16, 8, 1, 2, 2, 0, 61)
+        dex2[c_al:c_al + 14] = (
+            mod.insn_const_string(0, 1)
+            + mod.insn_const_wide16(1, 300)
+            + mod.insn_invoke_static_2(8, 1, 2)
+        )
+
+        # OneOSSehTouch.arm at 4000 (15 units)
+        c_sa = 4000
+        struct.pack_into("<HHHHII", dex2, c_sa - 16, 2, 0, 2, 0, 0, 15)
+        dex2[c_sa:c_sa + 30] = (
+            mod.pack_units(0x0071, 10, 0x0000)
+            + mod.insn_move_result(0)
+            + mod.insn_if_nez(0, 3)
+            + mod.insn_return_void()
+            + mod.insn_const_string(0, 1)
+            + mod.insn_const_string(1, 3)
+            + mod.insn_invoke_static_2(12, 0, 1)
+            + mod.insn_return_void()
+        )
+
+        # OneOSSehTouch.down at 4400 (71 units)
+        c_sd = 4400
+        struct.pack_into("<HHHHII", dex2, c_sd - 16, 4, 0, 2, 2, 0, 71)
+        dex2[c_sd + 0x0D * 2:c_sd + 0x0D * 2 + 42] = (
+            mod.pack_units(0x0015, 0x3F80)
+            + mod.insn_invoke_static_1(13, 0)
+            + mod.insn_const_string(0, 2)
+            + mod.insn_const_string(1, 1)
+            + mod.insn_invoke_static_1(11, 1)
+            + mod.pack_units(0x020C)
+            + mod.pack_units(0x206E, 15, 0x0020)
+            + mod.insn_move_result(0)
+            + mod.insn_const_wide16(2, 40)
+            + mod.insn_if_eqz(0, 0x12)
+        )
+        dex2[c_sd + 0x22 * 2:c_sd + 0x24 * 2] = mod.insn_const_string(0, 3)
+        dex2[c_sd + 0x42 * 2:c_sd + 0x46 * 2] = mod.insn_const4(0, 2) + mod.insn_invoke_static_1(14, 0)
+
+        # OneOSSehTouch.up at 4800 (30 units)
+        c_su = 4800
+        struct.pack_into("<HHHHII", dex2, c_su - 16, 2, 0, 2, 0, 0, 30)
+        dex2[c_su + 0x11 * 2:c_su + 0x1E * 2] = (
+            mod.insn_const_string(0, 1)
+            + mod.insn_const_string(1, 3)
+            + mod.insn_invoke_static_2(12, 0, 1)
+            + mod.pack_units(0x0015, 0x7FC0)
+            + mod.insn_invoke_static_1(13, 0)
+            + mod.insn_return_void()
+        )
         dex2[12:32] = hashlib.sha1(dex2[32:]).digest()
         struct.pack_into("<I", dex2, 8, zlib.adler32(dex2[12:]))
 
-        # Build ZIP with r13 classes.dex + r21 classes2.dex
-        r13_jar = build_synthetic_services_jar()
-        with zipfile.ZipFile(BytesIO(r13_jar)) as zf:
-            d1 = zf.read("classes.dex")
+        # Synthetic r21 classes.dex with BOTH checkFreezeProc guards AND 0.5.58 FaceStartUserClient null-session guard
+        dex1 = bytearray(6144)
+        dex1[:8] = b"dex\n039\x00"
+        s1 = [
+            "FaceStartUserClient",                                     # 0
+            "Landroid/os/SystemClock;",                                # 1
+            "Lcom/android/server/am/ICachedAppOptimizerExt;",          # 2
+            "OneOS: the face HAL gave no session; face unlock is off", # 3
+            "checkFreezeProc",                                         # 4
+            "sleep",                                                   # 5
+        ]
+        cur1 = 256
+        s1_offs = []
+        for s in s1:
+            raw = s.encode("utf-8")
+            uleb = encode_uleb128(len(s))
+            s1_offs.append(cur1)
+            dex1[cur1:cur1 + len(uleb) + len(raw) + 1] = uleb + raw + b"\x00"
+            cur1 += len(uleb) + len(raw) + 1
+        s1_ids_off = 640
+        for i, soff in enumerate(s1_offs):
+            struct.pack_into("<I", dex1, s1_ids_off + i * 4, soff)
+        t1_ids_off = 704
+        struct.pack_into("<I", dex1, t1_ids_off + 0, 2)  # 0: ICachedAppOptimizerExt
+        struct.pack_into("<I", dex1, t1_ids_off + 4, 1)  # 1: SystemClock
+        m1_ids_off = 736
+        struct.pack_into("<HHI", dex1, m1_ids_off + 0, 0, 0, 4)  # 0: checkFreezeProc
+        struct.pack_into("<HHI", dex1, m1_ids_off + 8, 1, 0, 5)  # 1: SystemClock.sleep
+        struct.pack_into("<I", dex1, 32, len(dex1))
+        struct.pack_into("<II", dex1, 56, len(s1), s1_ids_off)
+        struct.pack_into("<II", dex1, 64, 2, t1_ids_off)
+        struct.pack_into("<II", dex1, 88, 2, m1_ids_off)
+
+        guard_block = (
+            mod.pack_units(0x8154, 0x1234)
+            + mod.insn_if_eqz(1, 0x0B)
+            + mod.pack_units(0x8154, 0x1234)
+            + mod.pack_units(0x2072, 0, 0x0091)
+            + mod.insn_move_result(1)
+            + mod.insn_if_nez(1, 3)
+            + mod.insn_return_void()
+        )
+        dex1[1000:1026] = guard_block
+        dex1[1000 + 0x70 * 2:1000 + 0x70 * 2 + 26] = guard_block
+
+        c_face = 2000
+        struct.pack_into("<HHHHII", dex1, c_face - 16, 7, 1, 4, 1, 0, 97)
+        face_blk = (
+            mod.insn_if_nez(3, 0x12)
+            + mod.insn_const_string(3, 0)
+            + mod.insn_const_string(0, 3)
+            + mod.pack_units(0x2071, 0x0099, 0x0003)   # Slog.w
+            + mod.pack_units(0x106E, 0x0088, 0x0006)   # getCallback()
+            + mod.pack_units(0x030C)
+            + mod.pack_units(0x0012)
+            + mod.pack_units(0x3072, 0x0077, 0x0063)   # onClientFinished
+            + mod.insn_return_void()
+        )
+        dex1[c_face + 0x1E * 2:c_face + 0x1E * 2 + len(face_blk)] = face_blk
+        dex1[12:32] = hashlib.sha1(dex1[32:]).digest()
+        struct.pack_into("<I", dex1, 8, zlib.adler32(dex1[12:]))
+
         bio = BytesIO()
         with zipfile.ZipFile(bio, "w", compression=zipfile.ZIP_STORED) as zf:
-            zf.writestr("classes.dex", d1)
+            zf.writestr("classes.dex", bytes(dex1))
             zf.writestr("classes2.dex", bytes(dex2))
         jar = bio.getvalue()
 
-        patched, edits = mod.patch(jar, mode="both")
-        self.assertEqual(len(patched), len(jar))
-        self.assertEqual(len(edits), 12)
+        for mode_name in ("fod", "freezer", "both"):
+            patched_m, _ = mod.patch(jar, mode=mode_name)
+            with zipfile.ZipFile(BytesIO(patched_m)) as zf:
+                self.assertIsNone(zf.testzip())
+                md1 = zf.read("classes.dex")
+                # Face 5 s sleep applied in every mode (fod, freezer, both)
+                self.assertEqual(struct.unpack_from("<5H", md1, c_face + 0x20 * 2), (0x0416, 5000, 0x2071, 1, 0x0054))
+                self.assertEqual(struct.unpack_from("<4H", md1, c_face + 0x2B * 2), (0x0412, 0x3072, 0x0077, 0x0463))
+
+        patched, _ = mod.patch(jar, mode="both")
         with zipfile.ZipFile(BytesIO(patched)) as zf:
             self.assertIsNone(zf.testzip())
+            pd1 = zf.read("classes.dex")
             pd2 = zf.read("classes2.dex")
-        self.assertEqual(struct.unpack_from("<2H", pd2, c_bl + 0x65 * 2), (0x0B36, 3))
+        self.assertEqual(pd1[1000:1026], b"\x00" * 26)
+        self.assertEqual(struct.unpack_from("<3H", pd2, c_h + 2 * 2), (0x2070, 0, 0x0043))       # hold: backlight first
+        self.assertEqual(struct.unpack_from("<3H", pd2, c_bl + 0x61 * 2), (0x2070, 3, 0x00BA))   # backlight: oplusTouch(true) on dark screen
+        self.assertEqual(struct.unpack_from("<2H", pd2, c_bl + 0x68 * 2), (0x0B36, 3))           # backlight loop: if-gt v11, v0
+        self.assertEqual(struct.unpack_from("<2H", pd2, c_al), (0x000E, 0x0000))                  # armLoop disabled
+        self.assertEqual(struct.unpack_from("<2H", pd2, c_sa), (0x000E, 0x0000))                  # OneOSSehTouch.arm disabled
+        self.assertEqual(struct.unpack_from("<2H", pd2, c_sd + 0x19 * 2), (0x0039, 0x0029))      # OneOSSehTouch.down fast path
+        self.assertEqual(struct.unpack_from("<5H", pd2, c_su + 0x18 * 2), (0x011A, 2, 0x2071, 12, 0x0010))  # OneOSSehTouch.up -> "0"
         self.assertEqual(struct.unpack_from("<5H", pd2, c_ev + (0xBE + 5) * 2), (0x1070, 4, 0x0009, 0x0000, 0x0000))
-        self.assertEqual(struct.unpack_from("<2H", pd2, c_ptr + 2 * 2), (0x1016, 450))
 
 
 if __name__ == "__main__":

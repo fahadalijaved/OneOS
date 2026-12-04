@@ -2655,11 +2655,11 @@ coloros_services_fod_wake_expected() {
         091bb1664c3057e0b60ae656a2160e74528f1443c1e288fa19b23cdbeba1e5d9:1:1)
             echo 8b8f1462337da7e92ec84d2e7767fb2dbc696c5dd31e7feabc1297624daac3df ;;
         f025a06d1c99809129ea56643825e3a002d159e7cc149843563b03908ee594ae:1:0)
-            echo f6a83fb6a94e2f58f7bec6b3a64572f5a198325b178259d2315c2329813acd57 ;;
+            echo 26132857dfab871519d490fdc96216b2255756c93be7b929d290609eda192cd0 ;;
         f025a06d1c99809129ea56643825e3a002d159e7cc149843563b03908ee594ae:0:1)
-            echo 7c360b2ee3fc83e86a0be06b7acff41d911059258d95026ef4c3699e9d64343e ;;
+            echo 9a9773d50dff21135d1654b8045ef0d27d29e18e2740a2568e8e37353db52305 ;;
         f025a06d1c99809129ea56643825e3a002d159e7cc149843563b03908ee594ae:1:1)
-            echo be2d70b2dfcbc075a5f01fa249ed23b2844e02446202951d6b6153d6654618ca ;;
+            echo edd8ec3ecfcebafd586fb8a622c4367207f2f54535e7ce7176df958ab18b1005 ;;
         *) return 1 ;;
     esac
 }
@@ -2680,14 +2680,21 @@ coloros_services_fod_wake_patch() ( # <pinned services_patched.jar> <temporary J
             ;;
         f025a06d1c99809129ea56643825e3a002d159e7cc149843563b03908ee594ae)
             { [ "$1" = "$2" ] || cp "$1" "$2"; } &&
-            printf '\036\001\252\077' | $BB dd of="$2" bs=1 seek=12173375 conv=notrunc 2>/dev/null &&
-            printf '\231\116\102\202\070\013\327\064\172\277\065\145\245\073\021\004\201\335\111\101\203\134\001\231' | $BB dd of="$2" bs=1 seek=12173437 conv=notrunc 2>/dev/null &&
-            printf '\070\013\041\000\075\002\004\000\016\000\000\000\125\240\132\005\071\000\374\377\022\020\063\013\004\000\023\013\032\000\330\013\013\377\066\013\003\000\050\361\026\000\017\000\161\040\256\347\020\000\022\002\050\325\000\000\000\000\000\000\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=17928457 conv=notrunc 2>/dev/null &&
+            printf '\237\331\372\261' | $BB dd of="$2" bs=1 seek=4438 conv=notrunc 2>/dev/null &&
+            printf '\134\057\007\215\076\275\047\255\330\363\005\343\027\146\223\114\230\265\166\362\123\071\165\056' | $BB dd of="$2" bs=1 seek=4501 conv=notrunc 2>/dev/null &&
+            printf '\026\004\210\023\161\040\221\107\124\000\000\000\000\000\156\020\110\340\006\000\014\003\022\004\162\060\064\341\143\004\016\000' | $BB dd of="$2" bs=1 seek=11446701 conv=notrunc 2>/dev/null &&
+            printf '\123\334\320\077' | $BB dd of="$2" bs=1 seek=12173375 conv=notrunc 2>/dev/null &&
+            printf '\041\115\344\304\122\063\306\365\304\356\136\346\355\001\021\072\317\202\264\152\362\036\106\116' | $BB dd of="$2" bs=1 seek=12173437 conv=notrunc 2>/dev/null &&
+            printf '\016\000\000\000' | $BB dd of="$2" bs=1 seek=17928125 conv=notrunc 2>/dev/null &&
+            printf '\070\013\041\000\075\002\004\000\016\000\000\000\125\240\132\005\071\000\374\377\022\020\063\013\007\000\160\040\375\044\272\000\023\013\032\000\330\013\013\377\066\013\003\000\050\356\026\000\017\000\161\040\256\347\020\000\022\002\050\322\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=17928457 conv=notrunc 2>/dev/null &&
             printf '\160\020\377\044\011\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=17929019 conv=notrunc 2>/dev/null &&
-            printf '\160\040\375\044\103\000\160\040\367\044\103\000\032\000\232\044\161\020\004\045\000\000\000\000' | $BB dd of="$2" bs=1 seek=17929061 conv=notrunc 2>/dev/null &&
-            printf '\026\020\302\001\234\013\013\020\161\020\003\045\000\000\013\020\061\003\020\013\134\024\145\005\072\003\004\000\134\026\145\005' | $BB dd of="$2" bs=1 seek=17930393 conv=notrunc 2>/dev/null &&
-            printf '\036\001\252\077' | $BB dd of="$2" bs=1 seek=44782952 conv=notrunc 2>/dev/null || return 1
-            expected=f6a83fb6a94e2f58f7bec6b3a64572f5a198325b178259d2315c2329813acd57
+            printf '\160\040\367\044\103\000\032\000\232\044\161\020\004\045\000\000\161\000\000\045\000\000\000\000' | $BB dd of="$2" bs=1 seek=17929061 conv=notrunc 2>/dev/null &&
+            printf '\016\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=17932881 conv=notrunc 2>/dev/null &&
+            printf '\032\001\204\044\161\020\017\045\001\000\014\002\032\000\232\044\156\040\135\347\040\000\012\000\071\000\051\000\026\002\030\000\000\000\000\000\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=17933287 conv=notrunc 2>/dev/null &&
+            printf '\032\001\211\044\161\040\022\045\020\000' | $BB dd of="$2" bs=1 seek=17934193 conv=notrunc 2>/dev/null &&
+            printf '\237\331\372\261' | $BB dd of="$2" bs=1 seek=44782871 conv=notrunc 2>/dev/null &&
+            printf '\123\334\320\077' | $BB dd of="$2" bs=1 seek=44782952 conv=notrunc 2>/dev/null || return 1
+            expected=26132857dfab871519d490fdc96216b2255756c93be7b929d290609eda192cd0
             ;;
         *) return 1 ;;
     esac
@@ -2703,11 +2710,12 @@ coloros_services_freezer_patch() ( # <source services_patched.jar> <temporary JA
             printf '\333\120\117\310' | $BB dd of="$2" bs=1 seek=44779067 conv=notrunc 2>/dev/null || return 1
             ;;
         f025a06d1c99809129ea56643825e3a002d159e7cc149843563b03908ee594ae)
-            printf '\363\126\257\255' | $BB dd of="$2" bs=1 seek=4438 conv=notrunc 2>/dev/null &&
-            printf '\257\041\366\106\012\024\320\336\372\256\025\053\124\051\133\260\267\162\346\037\241\354\145\171' | $BB dd of="$2" bs=1 seek=4501 conv=notrunc 2>/dev/null &&
+            printf '\204\270\100\314' | $BB dd of="$2" bs=1 seek=4438 conv=notrunc 2>/dev/null &&
+            printf '\337\042\020\023\047\315\105\154\330\247\011\053\357\274\274\217\265\327\340\327\231\303\167\121' | $BB dd of="$2" bs=1 seek=4501 conv=notrunc 2>/dev/null &&
             printf '\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=9644443 conv=notrunc 2>/dev/null &&
             printf '\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=9644667 conv=notrunc 2>/dev/null &&
-            printf '\363\126\257\255' | $BB dd of="$2" bs=1 seek=44782871 conv=notrunc 2>/dev/null || return 1
+            printf '\026\004\210\023\161\040\221\107\124\000\000\000\000\000\156\020\110\340\006\000\014\003\022\004\162\060\064\341\143\004\016\000' | $BB dd of="$2" bs=1 seek=11446701 conv=notrunc 2>/dev/null &&
+            printf '\204\270\100\314' | $BB dd of="$2" bs=1 seek=44782871 conv=notrunc 2>/dev/null || return 1
             ;;
         *) return 1 ;;
     esac
@@ -5644,6 +5652,20 @@ if [ $FPO_JAR = 1 ] && [ "${ONEOS_GUEST_FP_OWN:-$FPO_DEF}" = 1 ]; then
             [ "$fpo_old" -gt 0 ] && echo "Guest biometrics: One UI's borrowed fingerprint list removed ($fpo_old file(s)); add fingerprints in the guest"
         fi
     fi
+    # Host Samsung biometric HALs (vendor.samsung.hardware.biometrics.face-service / fingerprint)
+    # run in the host mount namespace and expect /data/vendor_de/90/{facedata,fpdata} to exist
+    # when OneOSGuestFp maps user 0 -> 90; without /data/vendor_de/90/facedata, face-service fails
+    # setStorePath with ENOENT and FaceStartUserClient spins BiometricScheduler at ~1600/s.
+    if [ -d /data/vendor_de/0 ]; then
+        mkdir -p /data/vendor_de/90/facedata /data/vendor_de/90/fpdata 2>/dev/null || true
+        chown 0:0 /data/vendor_de/90 2>/dev/null || true
+        chmod 771 /data/vendor_de/90 2>/dev/null || true
+        $BB chcon u:object_r:vendor_data_file:s0 /data/vendor_de/90 2>/dev/null || true
+        chown 1000:1000 /data/vendor_de/90/facedata /data/vendor_de/90/fpdata 2>/dev/null || true
+        chmod 700 /data/vendor_de/90/facedata /data/vendor_de/90/fpdata 2>/dev/null || true
+        $BB chcon u:object_r:face_vendor_data_file:s0 /data/vendor_de/90/facedata 2>/dev/null || true
+        $BB chcon u:object_r:fingerprint_vendor_data_file:s0 /data/vendor_de/90/fpdata 2>/dev/null || true
+    fi
     echo "Guest biometrics: the guest enrols its own fingerprints (throwaway secure user; ONEOS_GUEST_FP_OWN=0: One UI's)"
 elif [ ! -L "$FPO_FLAG" ]; then
     rm -f "$FPO_FLAG"
@@ -5749,6 +5771,16 @@ if [ "${ONEOS_GUEST_BIOMETRICS:-1}" = 1 ] && grep -q '^# biometric-remove guard'
     if [ $FACE_OWN = 0 ] && [ -f "$FPO_FLAG" ] && grep -q 'patches/guest_face_own.py' "$STAGE/guards.txt" 2>/dev/null; then
         FACE_OWN=1
         echo "Guest biometrics: the guest enrols its own face (throwaway secure user) and keeps its face list"
+    fi
+    _fd_has=0
+    for _fd in /data/vendor_de/90/facedata/*.dat; do
+        [ -f "$_fd" ] && { _fd_has=1; break; }
+    done
+    if [ $FACE_OWN = 1 ] && grep -q 'patches/guest_face_own.py' "$STAGE/guards.txt" 2>/dev/null &&
+       [ -d /data/vendor_de/90/facedata ] && [ $_fd_has = 0 ] &&
+       { [ -f "$BIO_DST/settings_face.xml" ] || [ -f "$BIO_DST/face_enrolled_position_0.xml" ]; }; then
+        rm -f "$BIO_DST/settings_face.xml" "$BIO_DST/face_enrolled_position_0.xml"
+        echo "Guest biometrics: stale user-0 face list removed (no user-90 face data yet); re-enrol face in guest"
     fi
     for f in settings_face.xml face_enrolled_position_0.xml; do
         [ $FACE_OWN = 1 ] && continue

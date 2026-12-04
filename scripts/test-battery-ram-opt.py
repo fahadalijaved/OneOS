@@ -1554,11 +1554,12 @@ public class TestVendorSlice {
     def test_0560_hybrid_merges_and_r21_freezer_fallback(self):
         r21_src = 'f025a06d1c99809129ea56643825e3a002d159e7cc149843563b03908ee594ae'
         self.assertIn(f'{r21_src}:1:0)', GUEST_PREPARE)
-        self.assertIn('f6a83fb6a94e2f58f7bec6b3a64572f5a198325b178259d2315c2329813acd57', GUEST_PREPARE)
+        self.assertIn('26132857dfab871519d490fdc96216b2255756c93be7b929d290609eda192cd0', GUEST_PREPARE)
         self.assertIn(f'{r21_src}:0:1)', GUEST_PREPARE)
-        self.assertIn('7c360b2ee3fc83e86a0be06b7acff41d911059258d95026ef4c3699e9d64343e', GUEST_PREPARE)
+        self.assertIn('9a9773d50dff21135d1654b8045ef0d27d29e18e2740a2568e8e37353db52305', GUEST_PREPARE)
         self.assertIn(f'{r21_src}:1:1)', GUEST_PREPARE)
-        self.assertIn('be2d70b2dfcbc075a5f01fa249ed23b2844e02446202951d6b6153d6654618ca', GUEST_PREPARE)
+        self.assertIn('edd8ec3ecfcebafd586fb8a622c4367207f2f54535e7ce7176df958ab18b1005', GUEST_PREPARE)
+        self.assertIn('mkdir -p /data/vendor_de/90/facedata /data/vendor_de/90/fpdata', GUEST_PREPARE)
         self.assertIn('if [ -z "$SRV_EXP_SHA" ] && [ "$SRV_DO_FOD" = 1 ] && [ "$SRV_DO_FRZ" = 1 ]; then', GUEST_PREPARE)
         self.assertIn('1ac8d5cbce34666ca67fc5ec669fe4fdfe527718c4a25ac8345cab52f4082e8d', GUEST_PREPARE)
         self.assertIn('063d53b8c71fbb155478f97d437449d9ea9a1026fa784e94a0bed7d0054c9b33', GUEST_PREPARE)
@@ -1582,14 +1583,14 @@ public class TestVendorSlice {
         with tempfile.TemporaryDirectory() as td:
             r = Path(td)
             host_dolby = r / 'host_dolby'
-            dolby_conf = r / 'dolby.conf'
-            user_conf = r / 'user.conf'
             param_log = r / 'params.log'
+            dolby_conf = r / 'oneos_dolby.conf'
+            user_sound_conf = r / 'oneos_sound.conf'
             local_blk = (
                 dolby_block
                 .replace('/data/oneos_host_dolby', str(host_dolby))
                 .replace('/data/oneos_dolby.conf', str(dolby_conf))
-                .replace('/data/user/0/com.fahadali.oneos.guest/files/oneos_sound.conf', str(user_conf))
+                .replace('/data/user/0/com.fahadali.oneos.guest/files/oneos_sound.conf', str(user_sound_conf))
             )
             harness = (
                 f'log() {{ :; }}\nparam() {{ echo "$1" >> "{param_log}"; }}\n'
@@ -1611,11 +1612,14 @@ public class TestVendorSlice {
             param_log.unlink()
             host_dolby.unlink()
             subprocess.run(['sh', '-ec', harness], check=True)
+            expected_default_profile = '2' if 'Auto as Music' in dolby_block else '0'
             self.assertEqual([
                 'g_effect_dolby_enable=1',
-                'g_effect_dolby_profile=2',
+                f'g_effect_dolby_profile={expected_default_profile}',
                 'g_effect_dolby_volume_leveler=-1',
             ], param_log.read_text().splitlines())
+            if 'Auto as Music' in dolby_block:
+                self.assertIn('enable=1\nprofile=2\n', dolby_conf.read_text())
 
 
 if __name__ == '__main__':
