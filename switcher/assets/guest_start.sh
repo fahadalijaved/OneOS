@@ -167,13 +167,26 @@ fi
 # switch through nsenter) aborted with "Unable to find class
 # com/oplus/media/OplusBitmapChecker" on the host's. Derive them first, and
 # leave /data/oneos_genv.sh for commands entered from the host side.
+ONEOS_ADSP_PATH=""
+if [ "${ONEOS_GUEST_ADSP_PATH:-1}" = 1 ] && { [ -d /vendor/lib/rfsa/adsp ] || [ -d /vendor/dsp/cdsp ]; }; then
+    for _adsp in /odm/lib64/aiframe /odm/lib/rfsa/adsp /vendor/lib/rfsa/adsp /vendor/dsp/cdsp /vendor/dsp/adsp /system/lib/rfsa/adsp; do
+        [ -d "$_adsp" ] && ONEOS_ADSP_PATH="${ONEOS_ADSP_PATH:+$ONEOS_ADSP_PATH;}$_adsp"
+    done
+    if [ -n "$ONEOS_ADSP_PATH" ]; then
+        export ADSP_LIBRARY_PATH="$ONEOS_ADSP_PATH"
+        echo "[Pivoted Root] DSP: ADSP_LIBRARY_PATH=$ADSP_LIBRARY_PATH"
+    fi
+fi
 cat > /data/oneos_genv.sh <<'GENV'
 #!/system/bin/sh
 [ -f /data/system/environ/classpath ] && while read -r kw name value; do
     [ "$kw" = "export" ] && [ -n "$name" ] && export "$name=$value"
 done < /data/system/environ/classpath
-exec "$@"
 GENV
+if [ -n "$ONEOS_ADSP_PATH" ]; then
+    printf '[ -z "${ADSP_LIBRARY_PATH:-}" ] && export ADSP_LIBRARY_PATH="%s"\n' "$ONEOS_ADSP_PATH" >> /data/oneos_genv.sh
+fi
+printf 'exec "$@"\n' >> /data/oneos_genv.sh
 chmod 755 /data/oneos_genv.sh
 echo "[Pivoted Root] Testing /dev/null resolution:"
 exec 8< /dev/null
@@ -226,10 +239,10 @@ fi
 # times; the phone's Exynos Codec2 service logged nothing, it was never asked. Rank the software
 # video encoders after every other one in this namespace only, so MediaCodecList offers the
 # phone's hardware encoders first; the software ones stay for anything only they can do.
-# Only where the phone's own lists name an Exynos video encoder. ONEOS_GUEST_SW_VENC=keep: as is.
+# Only where the phone's own lists name a hardware Exynos or Qualcomm (QTI) video encoder. ONEOS_GUEST_SW_VENC=keep: as is.
 VPERF=/vendor/etc/media_codecs_performance.xml
 if [ "${ONEOS_GUEST_SW_VENC:-last}" != keep ] && [ -f "$VPERF" ] && grep -q '</MediaCodecs>' "$VPERF" && \
-   cat /vendor/etc/media_codecs*.xml 2>/dev/null | grep -qE 'name="c2\.exynos\.(h264|avc|hevc|h265)\.encoder"'; then
+   cat /vendor/etc/media_codecs*.xml 2>/dev/null | grep -qE 'name="c2\.(exynos|qti)\.(h264|avc|hevc|h265)\.encoder"'; then
     VADD=''
     for c in avc:video/avc hevc:video/hevc; do
         VADD="$VADD    <MediaCodec name=\"c2.android.${c%%:*}.encoder\" type=\"${c#*:}\" update=\"true\" rank=\"4096\" />\n"
@@ -240,7 +253,7 @@ if [ "${ONEOS_GUEST_SW_VENC:-last}" != keep ] && [ -f "$VPERF" ] && grep -q '</M
         chmod 644 /data/oneos_media_codecs_performance.xml
         chcon u:object_r:vendor_configs_file:s0 /data/oneos_media_codecs_performance.xml 2>/dev/null
         $BB mount --bind /data/oneos_media_codecs_performance.xml "$VPERF" && \
-            echo "[Pivoted Root] Video encoders: the guest's software AVC/HEVC encoders ranked after the phone's Exynos ones"
+            echo "[Pivoted Root] Video encoders: the guest's software AVC/HEVC encoders ranked after the phone's hardware ones"
     else
         echo "[Pivoted Root] Video encoders: $VPERF not rewritten, left as it is"
     fi
