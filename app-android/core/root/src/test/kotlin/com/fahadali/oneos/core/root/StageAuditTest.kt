@@ -40,7 +40,31 @@ class StageAuditTest {
         assertEquals(added.map { it.first }.toSet(), listed)
         assertTrue(added.all { it.second == Images.ID_ONEUI95 && it.third == PackageSets.ID_ONEUI95_A16 })
         assertTrue(script.contains("        *) a17_on_a16_set \"\$1\" \"\$2\" ;;\n"))
-        assertTrue(script.contains("    [ \"\$ONEOS_A17_ON_A16\" = 1 ] && [ \"\$2\" = oneui95-s948b ] && in_list \"\$1\" \"\$A17_ON_A16_PROFILES\" || return 1\n    echo oneui95-a16\n"))
+        assertTrue(script.contains("    [ \"\$ONEOS_A17_ON_A16\" = 1 ] && [ \"\$2\" = oneui95-s948b ] && in_list \"\$1\" \"\$A17_ON_A16_PROFILES\" || return 1\n"))
+        // 0.5.57: only on a One UI 8 phone (SDK 36); with no SDK read (this test's shell) as before.
+        assertTrue(script.contains("    a16_sdk=\$(getprop ro.build.version.sdk 2>/dev/null)\n    [ -z \"\$a16_sdk\" ] || [ \"\$a16_sdk\" = 36 ] || return 1\n    echo oneui95-a16\n"))
+    }
+
+    /**
+     * 0.5.57 testing APK (-Poneos.aospOnA16=true): the copy also says ONEOS_AOSP_ON_A16=1, passes the same audit, and
+     * routes Evolution X to evox-a16 on exactly the S22s Profiles.withAospOnA16 offers it to.
+     */
+    @Test
+    fun aospTesterCopyPassesTheAuditAndRoutesTheS22s() {
+        assertEquals(1, Regex("""(?m)^ONEOS_AOSP_ON_A16=0$""").findAll(script).count())
+        assertEquals(0, Regex("""(?m)^ONEOS_AOSP_ON_A16=1$""").findAll(script).count())
+        val tester = script.replace("\nONEOS_A17_ON_A16=0\n", "\nONEOS_A17_ON_A16=1\n").replace("\nONEOS_AOSP_ON_A16=0\n", "\nONEOS_AOSP_ON_A16=1\n")
+        val p = StageAudit.audit(tester)
+        assertTrue("audit problems:\n${p.joinToString("\n")}", p.isEmpty())
+        val base = Profiles.withOneUi95OnA16(Profiles.STABLE, hostSdk = 36)
+        val before = base.associateBy { it.id }
+        val added = Profiles.withAospOnA16(base).flatMap { pr ->
+            pr.choices.filter { c -> before.getValue(pr.id).choices.none { it == c } }.map { Triple(pr.id, it.imageId, it.packageSetId) }
+        }
+        val listed = Regex("""(?m)^COLOROS_A16_PROFILES="([^"]*)"$""").find(script)!!.groupValues[1].split(' ').toSet()
+        assertEquals(listed, added.map { it.first }.toSet())
+        assertTrue(added.all { it.second == Images.ID_EVOX_GARNET && it.third == PackageSets.ID_EVOX_A16 })
+        assertTrue(script.contains("    if [ \"\$ONEOS_A17_ON_A16\" = 1 ] && [ \"\$ONEOS_AOSP_ON_A16\" = 1 ] && [ \"\$2\" = evox17-garnet ] && in_list \"\$1\" \"\$COLOROS_A16_PROFILES\"; then\n        echo evox-a16; return 0\n"))
     }
 
     @Test
@@ -281,7 +305,9 @@ class StageAuditTest {
         assertTrue(data.indexOf(StageStatus.PIXEL_WORD) < data.indexOf("\"${StageStatus.HYPEROS_WORD}\""))
         assertTrue(data.contains("com.coloros."))
         val status = File(Shipped.fullAssets, "root/status.list").readText()
-        assertTrue(status.contains("for w in com.oplus. com.coloros. org.lineageos. ${StageStatus.PIXEL_WORD} ${StageStatus.INFINITYX_WORD} ${StageStatus.HYPEROS_WORD} ${StageStatus.OXYGENOS_WORD} ${StageStatus.ORIGINOS_WORD} ${StageStatus.PIXELOS_WORD}; do"))
+        assertTrue(status.contains("for w in com.oplus. com.coloros. org.lineageos. ${StageStatus.PIXEL_WORD} ${StageStatus.INFINITYX_WORD} ${StageStatus.HYPEROS_WORD} ${StageStatus.OXYGENOS_WORD} ${StageStatus.ORIGINOS_WORD} ${StageStatus.PIXELOS_WORD} ${StageStatus.EVOX_WORD}; do"))
+        // 0.5.56: Evolution X's updater before PixelOS's and Infinity-X's (its data has LineageOS packages too).
+        assertTrue(data.indexOf(StageStatus.EVOX_WORD) in 0 until data.indexOf(StageStatus.PIXELOS_WORD))
         // 0.5.35: PixelOS's updater first (its data has Pixel's launcher and LineageOS packages too).
         assertTrue(data.indexOf(StageStatus.PIXELOS_WORD) in 0 until data.indexOf(StageStatus.INFINITYX_WORD))
         // 0.4.67: OxygenOS's word right after Infinity-X's and before ColorOS's (its data has com.oplus. too).
@@ -315,7 +341,7 @@ class StageAuditTest {
         val exec = Regex("""^\s+(\S+)\) echo 0755 ;;$""", RegexOption.MULTILINE).find(function("file_mode"))!!.groupValues[1].split('|')
         fun mode(n: String) = if (exec.any { glob(it, n) }) "0755" else "0644"
         for (set in PackageSets.ALL) for (f in set.files) assertEquals("${set.id} ${f.name}", f.mode, mode(f.name))
-        val notExecutable = setOf("guest_zygisk.so", "guest_vector.bundle", "guest_manager.apk", "oneos_boot_icon.png", "OneOSBootStatus.dex", "host_installd.txt", "OneOSEdmStub.dex", "OneOSOverlayDimen.dex", "OneOSPixelCorners.apk", "OneOSFold8Geometry.dex", "OneOSGalleryStub.apk", "OneOSRcdCorners.apk", "OneOSTabS9FeBrightness.apk", "OneOSTabS9FeCamCompat.jar")
+        val notExecutable = setOf("guest_zygisk.so", "guest_vector.bundle", "guest_manager.apk", "oneos_boot_icon.png", "OneOSBootStatus.dex", "host_installd.txt", "OneOSEdmStub.dex", "OneOSOverlayDimen.dex", "OneOSPixelCorners.apk", "OneOSEvoxCorners.apk", "OneOSDefaultRefresh.apk", "oneos_devices.tsv", "oneos_devpics.tar", "OneOSFold8Geometry.dex", "OneOSGalleryStub.apk", "OneOSRcdCorners.apk", "OneOSTabS9FeBrightness.apk", "OneOSTabS9FeCamCompat.jar")
         for (n in RootScript.SCRIPTS) assertEquals(n, if (n in notExecutable) "0644" else "0755", mode(n))
         // session.env values: what root accepts is what the app generates (StageScriptTest runs it).
         for (p in enabled) SessionEnv.generate(p)

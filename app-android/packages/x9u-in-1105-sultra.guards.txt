@@ -7,8 +7,8 @@
 # libcamera_client_patched.so, libcameracompatbilityinfo_patched.so: the native camera client with One UI's codes (patches/pixel_camera_native.py)
 # oplus-framework_patched.jar: outgoing calls over IMS where the carrier asks for VoLTE provisioning (patches/oplus_ims_provision.py; Samsung's IMS answers 0), 0.5.05
 # biometric-remove guard: services_patched.jar never removes a fingerprint or face template (patches/guest_no_biometric_remove.py); the fingerprint sensor through AIDL (patches/guest_force_aidl_fingerprint.py, from pull request #152); a finger on the optical sensor from the touch panel (patches/guest_fp_touchwatch.py, 0.5.20 r4)
-baff932df0bba7909c344b95571c2ecd220f5f826ed46a4b90ba9421b1e42993  services_patched.jar
-9fcaf57457d45a27226ad2bbb5753a7963ab1f2093cf832bfc79660194eaadf9  oplus-services_patched.jar
+f025a06d1c99809129ea56643825e3a002d159e7cc149843563b03908ee594ae  services_patched.jar
+bc361030f848a47726992089f63c166afe7e8ee6f5462af31c66c5d0692a012c  oplus-services_patched.jar
 9db563d25f5afd9a205e726da2e525933f6c86b1e5ca40fa0dfdc82350e01722  vold_patched
 e0c49883974c10f5601950c0f54c3da29658dda1ce17c08c5af1364bbd31bdd8  service.incremental_patched.so
 5d77770303ce3ec78bf5c035abc83222ca9b57a3471a298eacd79f9baa1d49c9  framework_patched.jar
@@ -20,3 +20,11 @@ fae755c0225bb9cdd3553fc26a11092fd035984c8432adbf22c3c8d70275fa30  libcamera_clie
 a3c3afda3cb8a8069d42150e810b3d80609edca92c732163b70159c033677957  libcamera_client_patched_oneui95.so
 # 0.5.49 (x9u_in_1105_r11): framework_patched_oneui95.jar writes One UI 9.5's sixth CameraCompatibilityInfo field (switcher/patches/cci_oneui95.py; HyperOS on the S26 Ultra died on the five-field one)
 # 0.5.51 (x9u_in_1105_r12): framework_patched_oneui95.jar also reads the sixth CameraCompatibilityInfo field (switcher/patches/cci_oneui95.py; S26 Ultra PixelOS 356d83de: six written, five read, no app started)
+# 0.5.57 (x9u_in_1105_r14): services_patched.jar with the guest's own fingerprint (owner: test on the A36): patches/guest_local_lock_hat.py (the guest lock's enrolment handle), patches/guest_fp_own.py (throwaway secure user 90; createSession remapped in ColorOS's register layout, after OPPO's hookTargetUserIdToGid), patches/guest_fp_own_cleanup.py, on r13's jar (it already had guest_local_lock)
+# 0.5.57 (x9u_in_1105_r15): services_patched.jar also with patches/coloros_redlog_safe.py (OPPO's RED logger after a fingerprint removal or enrolment threw a NullPointerException in system_server: ColorOS looped at boot on r14, A36 colorosfp1)
+# 0.5.57 (x9u_in_1105_r16): oplus-services_patched.jar with patches/coloros_fp_enroll_total.py (the enrolment total is 100 where OPPO's vendor command 0x3f2 gets no answer: ColorOS Settings rejected every enrolment step, A36 colorosfp2)
+# 0.5.57 (x9u_in_1105_r17): services_patched.jar with patches/coloros_fp_enroll_steps.py (a Galaxy enrolment countdown from 100 in ColorOS's 20 steps) and oplus-services_patched.jar with coloros_fp_enroll_total.py at 20 (Settings took only remaining <= 39 and 60% <= 21, A36 colorosfp3)
+# 0.5.57 (x9u_in_1105_r18): services_patched.jar with patches/guest_face_own.py (Samsung's face HAL session under the throwaway secure user, One UI's face never touched) and patches/coloros_face_enroll_steps.py (the face countdown from 100 in ColorOS's 5 steps: Settings drew -13, A36 colorosfp4)
+# 0.5.57 r19: the guest deletes its own face (FaceRemovalClient guard off while uid 90 is on) and Samsung's vendor face enrolment hints are not passed to the enrolling app (guest_face_own.py)
+# 0.5.57 x9u r20: services_patched.jar with OneOSFpTouch/OneOSSehTouch 12-02 (the spot armed while a scan waits, local HBM stepped through 1 at the touch, no second finger down after OPPO's touch-down: A36 ColorOS matched only on the third capture) and ColorPanoramicSystemUI.apk with all-day wallpaper AOD and doze without OFF (make-coloros-panoramic-aod.py patch_allday: the AOD hid itself for energy saving right after the lock)
+# 0.5.58 r21: services_patched.jar + patches/guest_face_own.py null-session guard (a face HAL that gives no session for the throwaway user fails the start instead of killing system_server; S23 SM-S911U LineageOS r19 boot loop 12-04)

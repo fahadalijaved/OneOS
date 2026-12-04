@@ -55,7 +55,7 @@
     <string name="setup_step_install_generic">Install the system</string>
     <string name="setup_step_install_pending">Copies it to this phone</string>
     <string name="setup_step_install_done">Installed</string>
-    <string name="setup_step_finish">Finish</string>
+    <string name="setup_step_finish">Finishing up</string>
     <string name="setup_step_finish_pending">A last check, then it\'s ready</string>
     <string name="setup_step_finish_done">Ready</string>
     <string name="setup_step_bytes">%1$s of %2$s</string>

@@ -31,13 +31,20 @@ object ArtworkFraming {
      */
     fun hyperOsGlobalHeading(wide: Boolean): Heading =
         if (wide) Heading(.07f, .114f, .895f, .528f) else Heading(.069f, .104f, .894f, .41f)
+    /**
+     * 0.5.57: Evolution X's own card (os_evox, owner: "looks too much like Pixel"): its gradient X mark, "Evolution X"
+     * and an "Android 17" pill in the top half. It had Pixel's framing, which centred the Update page's header on the
+     * middle of the picture and cut the name off at the top.
+     */
+    fun evoxHeading(wide: Boolean): Heading =
+        if (wide) Heading(.259f, .129f, .741f, .419f) else Heading(.201f, .098f, .799f, .429f)
     fun transform(
         family: SystemFamily, sourceWidth: Int, sourceHeight: Int, width: Int, height: Int, reservedBottom: Float = 0f,
-        hyperOsGlobal: Boolean = false,
+        hyperOsGlobal: Boolean = false, evox: Boolean = false,
     ): Transform {
         require(sourceWidth > 0 && sourceHeight > 0 && width > 0 && height > 0)
         val wide = sourceWidth.toFloat() / sourceHeight > .6f
-        val heading = if (hyperOsGlobal) hyperOsGlobalHeading(wide) else heading(family, wide)
+        val heading = if (evox) evoxHeading(wide) else if (hyperOsGlobal) hyperOsGlobalHeading(wide) else heading(family, wide)
         val areaHeight = (height - reservedBottom.coerceIn(0f, height * .4f)).coerceAtLeast(1f)
         val cover = maxOf(width.toFloat() / sourceWidth, height.toFloat() / sourceHeight)
         // Keep the real bitmap covering the view: no edge stretching or side bands.

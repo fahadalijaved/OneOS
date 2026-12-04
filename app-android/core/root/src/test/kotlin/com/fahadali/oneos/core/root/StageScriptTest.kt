@@ -2438,10 +2438,11 @@ class StageScriptTest {
             val s = Stager(fr, s22u, Images.ID_ONEUI95)
             for (r in stage(fr, s, installd)) s.ok(r)
             refused(s.launch(), "test root: every launch check passed")
-            // On a One UI 9 phone (SDK 37) its table is not One UI 8's: refused as in every build.
+            // On a One UI 9 phone (SDK 37) the One UI 8 set is not its file set (0.5.57: root routes oneui95-a16 to SDK 36
+            // phones only): refused before the installd check, as in every build.
             fr.props["ro.build.version.sdk"] = "37"
             fr.writeProps()
-            refused(s.launch(), "installd table differs")
+            refused(s.launch(), "not its file set")
         }
         // The Galaxy A56 on One UI 8.5 in the tester build: One UI 9.5 launches, its usual Android 17 system does not.
         eachShell(testerScript) { fr ->
@@ -2465,6 +2466,23 @@ class StageScriptTest {
             val s = Stager(fr, s22uColor, Images.ID_FIND_X9U_IN_1105)
             for (r in stage(fr, s, installd)) s.ok(r)
             refused(s.launch(), "test root: every launch check passed")
+        }
+        // 0.5.57's Evolution X testing APK (-Poneos.aospOnA16=true: ONEOS_AOSP_ON_A16=1 too): Evolution X with evox-a16 on
+        // the S22 Ultra held on One UI 8 prepares and launches with One UI 8.0's and 8.5's tables; the a17OnA16-only copy
+        // refuses it.
+        val aospScript = Shipped.rootScriptText.replace("\nONEOS_A17_ON_A16=0\n", "\nONEOS_A17_ON_A16=1\n")
+            .replace("\nONEOS_AOSP_ON_A16=0\n", "\nONEOS_AOSP_ON_A16=1\n").toByteArray()
+        val s22uEvox = Profiles.withAospOnA16(tester).first { it.id == Profiles.S_ULTRA_8450.id }
+        assertEquals(PackageSets.ID_EVOX_A16, s22uEvox.choice(Images.ID_EVOX_GARNET)?.packageSetId)
+        for (installd in listOf(a85, a80)) eachShell(aospScript) { fr ->
+            phone(fr, "SM-S908B", "b0q", "SM8450")
+            val s = Stager(fr, s22uEvox, Images.ID_EVOX_GARNET)
+            for (r in stage(fr, s, installd)) s.ok(r)
+            refused(s.launch(), "test root: every launch check passed")
+        }
+        eachShell(testerScript) { fr ->
+            phone(fr, "SM-S908B", "b0q", "SM8450")
+            refused(Stager(fr, s22uEvox, Images.ID_EVOX_GARNET).begin(), "")
         }
     }
 }

@@ -349,6 +349,12 @@ add)
     # Memory only and in the added list, so remove blanks it again.
     # ONEOS_GUEST_ANIM_LEVEL=0 leaves it unset; 2, 3 or 4 sets that level.
     # 0.5.32: the level chosen in the guest's OneOS app (Lighter animations: 3) stays for the next starts.
+    # 0.5.57 (owner, A36 ColorOS: "both fps to show on screen"): the refresh-rate overlay (Developer options > Show
+    # refresh rate) also shows the app's render frame rate. SurfaceFlinger reads this only when it starts; it shows
+    # nothing until the overlay is turned on. ONEOS_GUEST_FPS_RENDER=0 leaves it out.
+    if [ "${ONEOS_GUEST_FPS_RENDER:-1}" = 1 ] && ! grep -q '^debug\.sf\.show_refresh_rate_overlay_render_rate=' "$NEW"; then
+        echo "debug.sf.show_refresh_rate_overlay_render_rate=true" >> "$NEW"
+    fi
     ALS=$(head -c 4 "$STAGE/data/oneos_anim_level" 2>/dev/null | tr -dc 0-9)
     [ -L "$STAGE/data/oneos_anim_level" ] && ALS=""
     AL=persist.sys.oplus.anim_level; ALV=${ONEOS_GUEST_ANIM_LEVEL:-${ALS:-1}}
@@ -431,6 +437,34 @@ add)
     if [ -n "$CMV" ] && ! grep -qxF "$CM" "$HOST" && ! grep -q '^persist\.sys\.sf\.color_mode=' "$NEW"; then
         echo "$CM=$CMV" >> "$NEW"
         echo "guest_props: $CM=$CMV for the session (One UI's color mode)"
+    fi
+    # Host display install orientation (oneos_switch.sh, host_install_orientation):
+    # tablets such as the Galaxy Tab S12 Ultra (SM-X940, MT6993) report host
+    # installOrientation=3 (ORIENTATION_270) so SurfaceFlinger rotates the landscape
+    # HWC panel (2960x1848) to match the portrait touchscreen (1848x2960). Phone
+    # guest images default to ORIENTATION_0 when this property is unset, leaving the
+    # screen rotated and touch coordinates rotated/skewed. Blanked on return by remove.
+    # ONEOS_GUEST_DISPLAY_ORIENTATION=0 leaves it unset; 1/2/3 or ORIENTATION_* overrides.
+    PDO=ro.surface_flinger.primary_display_orientation
+    PDOI=${ONEOS_GUEST_DISPLAY_ORIENTATION:-$(cat "$STAGE/host_install_orientation" 2>/dev/null)}
+    case "$PDOI" in
+        1|ORIENTATION_90)  PDOV=ORIENTATION_90 ;;
+        2|ORIENTATION_180) PDOV=ORIENTATION_180 ;;
+        3|ORIENTATION_270) PDOV=ORIENTATION_270 ;;
+        *) PDOV="" ;;
+    esac
+    if [ -n "$PDOV" ]; then
+        if grep -qxF "$PDO" "$HOST"; then
+            hv=$(getprop "$PDO")
+            if [ "$hv" != "$PDOV" ] && "$RP" -n "$PDO" "$PDOV" 2>/dev/null; then
+                echo "$PDO=$hv" >> "$OVR"
+                echo "guest_props: $PDO=$hv overridden to $PDOV for the session (One UI's installOrientation $PDOI)"
+            fi
+        else
+            sed -i '/^ro\.surface_flinger\.primary_display_orientation=/d' "$NEW"
+            echo "$PDO=$PDOV" >> "$NEW"
+            echo "guest_props: $PDO=$PDOV for the session (One UI's installOrientation $PDOI)"
+        fi
     fi
     # OxygenOS 16 on a MediaTek Galaxy (A34): the guest's SurfaceFlinger hung in RenderEngine's
     # GL driver load ("Threaded RenderEngine with SkiaGL Backend", then nothing; system_server's
@@ -592,6 +626,29 @@ add)
     }
     GUEST_OPLUS=0
     [ -f "$ROOTFS/system/framework/oplus-services.jar" ] && GUEST_OPLUS=1
+    # 0.5.57, OxygenOS Pad on a Galaxy Tab (Tab S10 FE 811c9c0e: icons, home screen and Recents about twice too
+    # big): OPPO's code sizes its own screens by ro.oplus.density.qhd_default / .fhd_default, 640 and 480 when they
+    # are unset, and the guest shares One UI's property area, where they never are. The launcher pinned its
+    # resources at 640 ("fixDensity=true defaultDensity=640") while the system ran at 326, on a 280 dpi panel.
+    # Both at the density OneOS gives the guest (the UI activator's last choice, data/oneos_auto_density, else One
+    # UI's), for the session; One UI has neither, the return drops them. Tablets only for now: ColorOS phones keep
+    # their path (oplus_resolution_tables.py). ONEOS_GUEST_OPLUS_DENSITY=0 leaves them out.
+    if [ "$GUEST_OPLUS" = 1 ] && [ "${ONEOS_GUEST_FORM:-fold}" = tablet ] && [ "${ONEOS_GUEST_OPLUS_DENSITY:-1}" = 1 ]; then
+        od=$(head -n 1 "$STAGE/data/oneos_auto_density" 2>/dev/null)
+        case "$od" in ''|*[!0-9]*) od=$(sed -n 's/^density=\([0-9]*\) .*/\1/p' "$STAGE/host_display" 2>/dev/null) ;; esac
+        case "$od" in
+            ''|*[!0-9]*) echo "guest_props: OPPO default densities left unset (no density from the activator or One UI)" ;;
+            *)
+                if [ "$od" -ge 120 ] && [ "$od" -le 640 ]; then
+                    for k in ro.oplus.density.qhd_default ro.oplus.density.fhd_default; do
+                        grep -qxF "$k" "$HOST" && { echo "guest_props: $k is One UI's ($(getprop "$k")), left alone"; continue; }
+                        sed -i "/^$(echo "$k" | sed 's/\./\\./g')=/d" "$NEW"
+                        echo "$k=$od" >> "$NEW"
+                    done
+                    echo "guest_props: ro.oplus.density.qhd_default and .fhd_default = $od for the session (OPPO's screens at the guest's density, not 640/480)"
+                fi ;;
+        esac
+    fi
     # ColorOS's records of its last boot's kind, when One UI's own property store holds one
     # (owner's Fold, 11-10: persist.sys.oplus.my_carrier.data_utc_backup with a date of August,
     # written there by a session from before the store was kept apart (0.4.81); every One UI
@@ -637,6 +694,14 @@ add)
     # (S23/S23+ on 0.4.99, "Rx device start failed with status -38"; ColorOS
     # and Pixel alike).
     # Memory only. ONEOS_GUEST_BT_OFFLOAD=1 leaves it as One UI has it.
+    # One UI 9.5 on the F8U (12-03): the guest's audio policy refused the headphones on hardware offload
+    # (setDeviceConnectionState -38, "APM failed to make available A2DP device", sound stayed on the speaker), as
+    # the S23 family did; the phone's AIDL audio HAL has its own Bluetooth module (IModule/bluetooth) for the
+    # software session. Offload off for the session there too.
+    if [ "${ONEOS_GUEST_BT_OFFLOAD:-0}" = 0 ] && [ "${ONEOS_PROFILE:-}" = f8u ] &&
+       grep -qxE 'ro.build.PDA=S948BXXU6ZZK[NU]' "$ROOTFS/system/build.prop" 2>/dev/null; then
+        : > "$STAGE/guest_bt_sw"
+    fi
     if [ "${ONEOS_GUEST_BT_OFFLOAD:-0}" = 0 ] && [ -f "$STAGE/guest_bt_sw" ]; then
         k=persist.bluetooth.a2dp_offload.disabled
         if grep -qxF "$k" "$HOST"; then
@@ -670,6 +735,11 @@ add)
             case "$c" in sbc|aac|aptx|aptxhd|ldac) cap="${cap:+$cap-}$c" ;; esac
         done
         cap=${cap:-sbc}
+        # 0.5.56: AAC as well. Samsung's cap names no aac (sbc-aptx-ssc-hifi), yet the Exynos HAL's primary module
+        # offloads it (its "BT A2DP Out" ports: AUDIO_FORMAT_AAC, AUDIO_FORMAT_SBC). With cap sbc-aptx, AAC earbuds got
+        # a software session, which this HAL never plays: connected, no sound at all (Galaxy A56 ColorOS report
+        # 526e3f8d, A2DP format 0x4000000). A software session is silent here anyway, so AAC offload can only help.
+        case "-$cap-" in *-aac-*) ;; *) cap="$cap-aac" ;; esac
         for kv in ro.bluetooth.a2dp_offload.supported=true persist.bluetooth.a2dp_offload.disabled=false persist.bluetooth.a2dp_offload.cap=$cap; do
             sed -i "/^$(printf '%s' "${kv%%=*}" | sed 's/[.]/\\./g')=/d" "$NEW"
             echo "$kv" >> "$NEW"
@@ -2129,6 +2199,30 @@ ro.miui.backdrop_sampling_enabled=true"
             echo "!!! guest_props: no $key on this phone and no base density read; One UI 9.5 will run at 213 dpi"
         fi
     fi
+    # Evolution X's About > Model card (0.5.57, owner A36: "show the Samsung device and maintainer as OneOS"): it
+    # shows ro.product.marketname (else the model number) and the maintainer/picture of ro.evolution.device, which
+    # was the Xiaomi the build came from (Redmi picture, "samsung | garnet", its maintainer). The phone's market name
+    # (oneos_devices.tsv, from SamDecryptor's catalog: the longest model prefix the phone's model starts with) and its
+    # own codename, for the session; the maintainer and picture are the UI activator's. ONEOS_GUEST_MODEL_CARD=0: off.
+    if [ "${ONEOS_GUEST_MODEL_CARD:-1}" = 1 ] &&
+       grep -qs '^ro.evolution.version=' "$ROOTFS/product/etc/build.prop" "$ROOTFS/system/product/etc/build.prop"; then
+        mn=$(getprop ro.product.model | tr 'A-Z' 'a-z' | sed 's/^sm-//; s/-//g')
+        dname=$(awk -F'\t' -v m="$mn" '$1 != "" && index(m, $1) == 1 && length($1) > l { l = length($1); r = $2 } END { print r }' \
+            "$STAGE/oneos_devices.tsv" 2>/dev/null | tr -cd 'A-Za-z0-9 +/().-')
+        for kv in "ro.product.marketname=$dname" "ro.evolution.device=$(getprop ro.product.device | tr -cd 'A-Za-z0-9_-')"; do
+            key=${kv%%=*}; val=${kv#*=}
+            [ -n "$val" ] || continue
+            h=$(getprop "$key")
+            [ "$h" != "$val" ] || continue
+            if [ -n "$h" ] && ! grep -qxF "$key" "$ADDED" 2>/dev/null; then
+                echo "$key=$h" >> "$OVR"
+            elif [ -z "$h" ] && ! grep -qxF "$key" "$ADDED" 2>/dev/null; then
+                echo "$key" >> "$ADDED"
+            fi
+            "$RP" -n "$key" "$val" 2>/dev/null
+        done
+        echo "guest_props: Evolution X Model card: ${dname:-no market name for $mn}, codename $(getprop ro.evolution.device)"
+    fi
     # The platform's minor SDK version (Build.VERSION.SDK_INT_FULL, read from
     # ro.build.version.sdk_full). One UI 8.5 says 36.1 (A07/A15/A17 probes,
     # S23 FE BP4A), OxygenOS 16 is built for 36.0, and the guest framework took
@@ -2169,9 +2263,9 @@ ro.miui.backdrop_sampling_enabled=true"
         oneui_version_props="$oneui_version_props ro.build.version.sep"
         oneui_image_model=0
         echo "guest_props: keeping Fold4 model for One UI session"
-    elif { [ "${ONEOS_PROFILE:-}" = f8 ] && [ "${ONEOS_GUEST_FORM:-}" = fold ] ||
+    elif { case "${ONEOS_PROFILE:-}" in f8|f8u) true ;; *) false ;; esac && [ "${ONEOS_GUEST_FORM:-}" = fold ] ||
          case "${ONEOS_PROFILE:-}" in tab-*) true ;; *) false ;; esac; } &&
-       grep -qx 'ro.build.PDA=S948BXXU6ZZKN' "$ROOTFS/system/build.prop" 2>/dev/null; then
+       grep -qxE 'ro.build.PDA=S948BXXU6ZZK[NU]' "$ROOTFS/system/build.prop" 2>/dev/null; then
         # Build.VERSION.SEM_PLATFORM_INT and One UI Home read sep, not sem.
         # Use the guest's platform level with the device's own hardware identity
         # (prevents phone-only HoneyBoard / layout scaling on Fold8 and Tab S9 FE).
@@ -2180,6 +2274,11 @@ ro.miui.backdrop_sampling_enabled=true"
         # 0.5.48 (owner): One UI 9.5 on every Galaxy Tab keeps the tablet's own model like the Tab S9 FE.
         if case "${ONEOS_PROFILE:-}" in tab-*) true ;; *) false ;; esac; then echo "guest_props: keeping the Galaxy Tab's model (${ONEOS_PROFILE}) for One UI 9.5"
         else echo "guest_props: keeping Fold8 model for One UI 9.5"; fi
+    fi
+    # 0.5.57: One UI 9.5's Status Bar Headline (the Dynamic Island pill) on every One UI 9.5 session, not only the
+    # Fold8 and the Galaxy Tabs: SystemUIAppComponentFactoryBase turns it on with persist.debug.sysui.headline (or an AI
+    # version of 20271 and up); beta 2 says 20263. Josh's switch (ONEOS_ONEUI_HEADLINE=0 leaves it off) is the only one.
+    if grep -qxE 'ro.build.PDA=S948BXXU6ZZK[NU]' "$ROOTFS/system/build.prop" 2>/dev/null; then
         # SystemUI reads this debug override when its application starts.
         # Use the session property journal so the host value returns with One UI.
         if [ "${ONEOS_ONEUI_HEADLINE:-1}" = 1 ]; then

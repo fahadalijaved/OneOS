@@ -28,7 +28,8 @@ class MainActivity : AppCompatActivity() {
     private var confirm: AlertDialog? = null
     private var confirmReason: String? = null
     private val handler = Handler(Looper.getMainLooper())
-    private val noAnswer = Runnable { status.setText(R.string.status_no_answer) }
+    // The watcher deletes the request when it takes it; then the return is under way (it can take a few minutes).
+    private val noAnswer = Runnable { status.setText(if (ReturnRequest.pending(this)) R.string.status_no_answer else R.string.status_taken) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

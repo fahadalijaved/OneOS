@@ -36,6 +36,7 @@ import com.fahadali.oneos.core.model.Profiles
 import com.fahadali.oneos.core.model.Units
 import com.fahadali.oneos.core.root.RootProbe
 import com.fahadali.oneos.session.GuestFeatures
+import com.fahadali.oneos.session.ImageFetcher
 import com.fahadali.oneos.session.LaunchJob
 import com.fahadali.oneos.session.LogJob
 import com.fahadali.oneos.session.OldStagesJob
@@ -149,19 +150,34 @@ internal object SystemsNav {
      */
     fun download(a: Activity, image: ImageRef) {
         val prefs = a.getSharedPreferences("download_mirror", Context.MODE_PRIVATE)
-        val mirrors = listOfNotNull(
-            Triple("sourceforge", a.getString(R.string.systems_mirror_sourceforge), image.mirrorUrl),
-            image.downloadUrl?.let { Triple("drive", a.getString(R.string.systems_mirror_drive), it) },
-            Triple("gofile", a.getString(R.string.systems_mirror_gofile), Images.GOFILE_FOLDER_URL),
+        // 0.5.57: "Download in OneOS" first (fastest server, resume, checked file, straight into setup); the
+        // browser links stay under it for Drive and gofile, which only a browser can use.
+        val browser = listOfNotNull(
+            Triple("sourceforge", a.getString(R.string.systems_browser_sourceforge), image.mirrorUrl),
+            image.downloadUrl?.let { Triple("drive", a.getString(R.string.systems_browser_drive), it) },
+            Triple("gofile", a.getString(R.string.systems_browser_gofile), Images.GOFILE_FOLDER_URL),
         )
         val last = prefs.getString("last", "sourceforge")
-        val items = mirrors.sortedBy { if (it.first == last) 0 else 1 }
+        val items = browser.sortedBy { if (it.first == last) 0 else 1 }
+        val labels = listOf(a.getString(R.string.systems_download_in_app)) + items.map { it.second }
         AlertDialog.Builder(a).setTitle(a.getString(R.string.systems_mirror_title, image.name))
-            .setItems(items.map { it.second }.toTypedArray()) { _, which ->
-                prefs.edit().putString("last", items[which].first).apply()
-                open(a, items[which].third)
+            .setItems(labels.toTypedArray()) { _, which ->
+                if (which == 0) { inApp(a, image); return@setItems }
+                prefs.edit().putString("last", items[which - 1].first).apply()
+                open(a, items[which - 1].third)
             }
             .setNegativeButton(android.R.string.cancel, null).show()
+    }
+
+    /**
+     * "Download in OneOS" (0.5.57): the file-to-be is registered as the picked image with the source DOWNLOAD and
+     * the flow goes on exactly as after a picked file (Home's Set up, or the set-up confirmation); setup's first
+     * step downloads it, so there is one screen and one step list.
+     */
+    private fun inApp(a: Activity, image: ImageRef) {
+        ImageFetcher.register(a, image)
+        val fragment = (a as? SystemsActivity)?.supportFragmentManager?.findFragmentById(R.id.fragment_container) as? SystemsFragment
+        if (fragment != null) fragment.afterPick(image.id) else a.startActivity(Intent(a, SystemsActivity::class.java))
     }
 
     /** "Download": the shared link in the browser (no in-app download). */
@@ -472,7 +488,9 @@ class SystemsFragment : Fragment() {
                 ?: rememberedImage?.takeIf { it.family == family && it.id != except && it.id == setUpId }
                 ?: available.firstOrNull { it.family == family && it.id != except } ?: fallback
         val color = image(com.fahadali.oneos.core.model.SystemFamily.COLOROS, Images.FIND_N6)
-        val pixel = image(com.fahadali.oneos.core.model.SystemFamily.PIXEL, Images.PIXEL_YOGI)
+        // 0.5.56: Evolution X is in the Pixel family (its data) but has a card of its own, so the Pixel card leaves it out.
+        val pixel = image(com.fahadali.oneos.core.model.SystemFamily.PIXEL, Images.PIXEL_YOGI, except = Images.ID_EVOX_GARNET)
+        val evox = Images.EVOX_GARNET
         val infinity = image(com.fahadali.oneos.core.model.SystemFamily.INFINITYX, Images.INFINITYX)
         val hyper = image(com.fahadali.oneos.core.model.SystemFamily.HYPEROS, Images.HYPEROS_LHASA, except = Images.ID_HYPEROS_HONGKONG)
         val hyperGlobal = Images.HYPEROS_HONGKONG
@@ -498,7 +516,9 @@ class SystemsFragment : Fragment() {
             CatalogEntry(pixelOs.name, pixelOs, R.drawable.os_pixelos, true).takeIf { available.any { it.id == pixelOs.id } },
             // One UI 8.5 (Fold6 port) on phones that offer it (Galaxy Z Fold4).
             CatalogEntry(oneui85.name, oneui85, R.drawable.os_oneui85, true).takeIf { available.any { it.id == oneui85.id } },
-            // One UI 9.5 (0.5.22, untested) only on the phones that offer it.
+            // Evolution X 17 (0.5.56, testing) with its own card and artwork, only on the phones that offer it.
+            CatalogEntry(evox.name, evox, R.drawable.os_evox, true).takeIf { available.any { it.id == evox.id } },
+            // One UI 9.5 (0.5.22, untested) only on the phones on One UI 9 that offer it.
             CatalogEntry(oneui.name, oneui, R.drawable.os_oneui, true).takeIf { available.any { it.id == oneui.id } },
             CatalogEntry(infinity.name, infinity, R.drawable.os_infinity, true).takeIf { available.any { it.id == infinity.id } },
             CatalogEntry(hyper.name, hyper, R.drawable.os_hyperos, true).takeIf { available.any { it.id == hyper.id } },

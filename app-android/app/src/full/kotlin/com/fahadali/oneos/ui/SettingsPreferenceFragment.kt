@@ -74,6 +74,19 @@ class SettingsPreferenceFragment : InsetPreferenceFragment() {
                 setOnPreferenceChangeListener { _, next -> save(next as Boolean); true }
             })
         }
+        // Download source (0.5.57): where system images and OneOS files come from; Auto picks the fastest.
+        setup.addDescribedPreference(androidx.preference.ListPreference(ctx).apply {
+            key = "setting_download_source"
+            setTitle(R.string.settings_download_source_title)
+            setSummary(R.string.settings_download_source_summary)
+            setDialogTitle(R.string.settings_download_source_dialog)
+            setEntries(R.array.settings_download_source_entries)
+            setEntryValues(R.array.settings_download_source_values)
+            isIconSpaceReserved = false
+            isPersistent = false
+            value = com.fahadali.oneos.session.MirrorProbe.preference(ctx)
+            setOnPreferenceChangeListener { _, next -> com.fahadali.oneos.session.MirrorProbe.setPreference(ctx, next as String); true }
+        })
         val sessions = category(R.string.advanced_card_sessions)
         row(sessions, R.string.last_title, target = LastSessionActivity::class.java)
         toggle(sessions, R.string.advanced_heat_cap_title, R.string.advanced_heat_cap_summary, SessionPrefs.heatCap(ctx)) { SessionPrefs.setHeatCap(ctx, it) }
@@ -109,6 +122,30 @@ class SettingsPreferenceFragment : InsetPreferenceFragment() {
                 }
             })
         }
+        // Fingerprints added in other systems (0.5.57, owner): a guest's own fingerprints stay in the phone's
+        // fingerprint chip under a user One UI never uses, also after that system is removed. One tap removes them;
+        // One UI's fingerprints stay (root: guest-fp-clear).
+        sessions.addDescribedPreference(Preference(ctx).apply {
+            key = "guest_fingerprints"
+            setTitle(R.string.guest_fp_clear_title)
+            setSummary(R.string.guest_fp_clear_summary)
+            isIconSpaceReserved = false
+            setOnPreferenceClickListener {
+                val act = activity ?: return@setOnPreferenceClickListener true
+                AlertDialog.Builder(act).setTitle(R.string.guest_fp_clear_title).setMessage(R.string.guest_fp_clear_confirm)
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(R.string.guest_fp_clear_action) { _, _ ->
+                        val app = act.applicationContext
+                        Thread {
+                            val r = com.fahadali.oneos.session.RootVerbs.run(app, com.fahadali.oneos.core.root.RootScript.Verb.GUEST_FP_CLEAR, emptyList())
+                            val msg = if (r.ok) app.getString(R.string.guest_fp_clear_done)
+                                else app.getString(R.string.guest_fp_clear_failed, r.problem ?: "")
+                            act.runOnUiThread { android.widget.Toast.makeText(app, msg, android.widget.Toast.LENGTH_LONG).show() }
+                        }.start()
+                    }.show()
+                true
+            }
+        })
         if (SessionRestore.offered(ctx)) {
             sessions.addDescribedPreference(Preference(ctx).apply {
                 setTitle(R.string.last_restore_title); isIconSpaceReserved = false

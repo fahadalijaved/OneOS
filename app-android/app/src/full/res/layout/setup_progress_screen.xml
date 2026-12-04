@@ -1,9 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Setting up (0.5.57, owner: like the Make iOS screen): the title with the whole setup's percent, a card for the
+     step that runs now (spinner, name, bar, live numbers, space), then every step in one list. -->
 <androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/setup_scroll" android:layout_width="match_parent" android:layout_height="match_parent" android:fillViewport="true">
     <LinearLayout android:id="@+id/setup_column" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingHorizontal="12dp" android:paddingBottom="16dp">
-        <androidx.appcompat.widget.AppCompatTextView android:id="@+id/setup_title" style="@style/OneOS.Setup.Title" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginVertical="20dp" android:accessibilityHeading="true" android:accessibilityLiveRegion="polite" />
-        <include layout="@layout/setup_artwork" android:layout_width="match_parent" android:layout_height="356dp" />
-        <dev.oneuiproject.oneui.widget.RoundedLinearLayout android:id="@+id/setup_steps" style="@style/OneOS.Card.List" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="20dp" android:paddingVertical="0dp" />
-        <androidx.appcompat.widget.AppCompatTextView android:id="@+id/setup_subtitle" style="@style/OneOS.Text.Caption" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:gravity="center" android:visibility="gone" />
+        <!-- The shared element of the return to Home (ArtworkTransitions); never shown here. -->
+        <com.fahadali.oneos.ui.OsArtworkView android:id="@+id/setup_artwork" android:layout_width="1dp" android:layout_height="1dp" android:visibility="invisible" android:importantForAccessibility="no" />
+        <androidx.appcompat.widget.AppCompatTextView android:id="@+id/setup_title" style="@style/OneOS.Setup.Title" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:textSize="30sp" android:accessibilityHeading="true" android:accessibilityLiveRegion="polite" />
+        <androidx.appcompat.widget.AppCompatTextView android:id="@+id/setup_percent" style="@style/OneOS.Text.Body" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:layout_marginBottom="20dp" android:gravity="center" android:textColor="@color/oneos_text_secondary" android:fontFeatureSettings="tnum" />
+        <androidx.appcompat.widget.AppCompatTextView android:id="@+id/setup_subtitle" style="@style/OneOS.Text.Caption" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="12dp" android:gravity="center" android:visibility="gone" />
+
+        <dev.oneuiproject.oneui.widget.RoundedLinearLayout android:id="@+id/setup_now_card" style="@style/OneOS.Card" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingHorizontal="20dp" android:paddingVertical="18dp">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+                <FrameLayout android:layout_width="28dp" android:layout_height="28dp">
+                    <com.fahadali.oneos.ui.LoadingSpinner android:id="@+id/setup_now_spinner" android:layout_width="28dp" android:layout_height="28dp" android:indeterminate="true" android:importantForAccessibility="no" />
+                    <ImageView android:id="@+id/setup_now_icon" android:layout_width="28dp" android:layout_height="28dp" android:importantForAccessibility="no" android:visibility="gone" />
+                </FrameLayout>
+                <androidx.appcompat.widget.AppCompatTextView android:id="@+id/setup_now_title" style="@style/OneOS.Text.Body" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="14dp" android:layout_weight="1" android:textSize="18sp" android:textStyle="bold" />
+            </LinearLayout>
+            <androidx.appcompat.widget.AppCompatTextView android:id="@+id/setup_now_sub" style="@style/OneOS.Text.Caption" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" />
+            <androidx.appcompat.widget.SeslProgressBar android:id="@+id/setup_now_bar" style="@style/Widget.AppCompat.ProgressBar.Horizontal" android:layout_width="match_parent" android:layout_height="6dp" android:layout_marginTop="12dp" android:max="1000" />
+            <androidx.appcompat.widget.AppCompatTextView android:id="@+id/setup_now_numbers" style="@style/OneOS.Text.Caption" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:minLines="2" android:fontFeatureSettings="tnum" />
+            <LinearLayout android:id="@+id/setup_space_block" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone">
+                <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginVertical="14dp" android:background="?android:attr/listDivider" />
+                <androidx.appcompat.widget.AppCompatTextView style="@style/OneOS.Text.Body" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/setup_space_needed" android:textStyle="bold" />
+                <androidx.appcompat.widget.AppCompatTextView android:id="@+id/setup_space_value" style="@style/OneOS.Text.Caption" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:fontFeatureSettings="tnum" />
+            </LinearLayout>
+        </dev.oneuiproject.oneui.widget.RoundedLinearLayout>
+
+        <androidx.appcompat.widget.AppCompatTextView style="@style/OneOS.Text.Caption" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginStart="12dp" android:layout_marginTop="20dp" android:layout_marginBottom="8dp" android:text="@string/setup_steps_header" android:textStyle="bold" android:accessibilityHeading="true" />
+        <dev.oneuiproject.oneui.widget.RoundedLinearLayout android:id="@+id/setup_steps" style="@style/OneOS.Card.List" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingVertical="0dp" />
         <LinearLayout android:id="@+id/setup_details_slot" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone" />
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

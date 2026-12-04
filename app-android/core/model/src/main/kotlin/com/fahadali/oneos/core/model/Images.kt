@@ -144,6 +144,7 @@ object Images {
     const val ID_ONEUI95 = "oneui95-s948b"
     const val ID_ONEUI85_F6 = "oneui85-f956b"
     const val ID_PIXELOS_ONYX = "pixelos17-onyx"
+    const val ID_EVOX_GARNET = "evox17-garnet"
 
     /** Where root stages the unpacked image. */
     const val STAGE_NAME = "system.raw"
@@ -711,12 +712,13 @@ object Images {
         blurb = "Samsung's One UI 9.5 (Android 17) from the Galaxy S26 Ultra, for phones on One UI 9. With Google apps.",
         downloadUrl = SHARED_FOLDER_URL,
         sdk = 37,
-        buildId = "S948BXXU6ZZKN",
-        gzName = "OneOS_OneUI9.5_S26Ultra.img.gz",
-        gzBytes = 7_890_863_374L,
-        gzSha256 = "2cf64284a3d72a7a2e4d9ce759010c4adcd5d43817f8c18c36d296f272c93a34",
-        rawBytes = 14_259_888_128L,
-        rawSha256 = "82ddc8561a2687f041c2820a0d910f266b3b71753582a65ebff0cec7e8d0bbe4",
+        // 0.5.57 (oneui95-beta2 branch): One UI 9.5 beta 2 (S948BXXU6ZZKU, 2026-12-05 patch); beta 1 was S948BXXU6ZZKN.
+        buildId = "S948BXXU6ZZKU",
+        gzName = "OneOS_OneUI9.5b2_S26Ultra.img.gz",
+        gzBytes = 7_922_328_828L,
+        gzSha256 = "5685da06cd728a086d6c9e663d06bc7e567d8a5d6b9410b08f556610773f46bb",
+        rawBytes = 14_280_736_768L,
+        rawSha256 = "b3056a4613afe4584bb1f9ee40561a98f70e0898ceeafec2b4d156c0a59f6523",
         testedOn = null,
         cpuRequired = emptyList(),
         cpuUsedByApps = emptyList(),
@@ -794,7 +796,38 @@ object Images {
         family = SystemFamily.PIXELOS,
     )
 
-    val ALL: List<ImageRef> = listOf(FIND_N6, FIND_X9U_IN_1105, PIXEL_YOGI, PIXEL_KODIAK, PIXEL_KOMODO, INFINITYX, HYPEROS_LHASA, HYPEROS_HONGKONG, NOTHING_METROID, NOTHING_ASTEROIDS, OXYGEN16, OXYGEN17_PAD, PIXEL16, HYPEROS16, ORIGINOS7, LINEAGE24, ONEUI95, ONEUI85_F6, PIXELOS_ONYX)
+    /**
+     * Evolution X 12.4 (0.5.56, testing on the Galaxy A36): the Redmi Note 13 Pro 5G (garnet) build
+     * EvolutionX-17.0-20261117-garnet-12.4-Official, LineageOS-based with Google's apps and the Pixel launcher, prepared
+     * with MysticGSI (--type=custom --no-debloat). garnet's Snapdragon 7s Gen 2 has the A36's Cortex-A78/A55 cores (ARMv8.2):
+     * no PAuth retaa or RCpc2 ldapur in linker64, libc, libutils, libbinder, libhwui, surfaceflinger, init or
+     * libandroid_runtime (objdump). Google services from its own gmssystem payload. In the Pixel family for the A36 test
+     * (the A36 has no other Pixel-family image); its data is told by org.evolution.updater (oneos_root.sh data_family).
+     */
+    val EVOX_GARNET = ImageRef(
+        id = ID_EVOX_GARNET,
+        label = "Evolution X 17, Redmi Note 13 Pro build",
+        shortName = "Evolution X",
+        name = "Evolution X",
+        variant = null,
+        blurb = "Evolution X (Android 17): Pixel style with deep customization, built for the Galaxy A series' CPUs.",
+        downloadUrl = SHARED_FOLDER_URL,
+        sdk = 37,
+        buildId = "CP2A.260605.016",
+        gzName = "OneOS_EvolutionX17_RedmiNote13Pro.img.gz",
+        gzBytes = 3_224_316_422L,
+        gzSha256 = "1eb2c32d932f4c0fbbee8624dcb02251aaa689a5e32c924eadea0d17a2beeb9f",
+        rawBytes = 6_170_165_248L,
+        rawSha256 = "1e6b04abd7bfcc6b5bc56171cc17f5f98f70db016f96eaa7118060ece3b8845b",
+        testedOn = null,
+        cpuRequired = emptyList(),
+        cpuUsedByApps = emptyList(),
+        googleServices = true,
+        presentsGms = true,
+        family = SystemFamily.PIXEL,
+    )
+
+    val ALL: List<ImageRef> = listOf(FIND_N6, FIND_X9U_IN_1105, PIXEL_YOGI, PIXEL_KODIAK, PIXEL_KOMODO, INFINITYX, HYPEROS_LHASA, HYPEROS_HONGKONG, NOTHING_METROID, NOTHING_ASTEROIDS, OXYGEN16, OXYGEN17_PAD, PIXEL16, HYPEROS16, ORIGINOS7, LINEAGE24, ONEUI95, ONEUI85_F6, PIXELOS_ONYX, EVOX_GARNET)
 
     fun byId(id: String, images: List<ImageRef> = ALL): ImageRef? = images.firstOrNull { it.id == id }
 

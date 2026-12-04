@@ -37,7 +37,7 @@ class ApkSeriesTest {
         // The Fold's sets are not an S phone's but Infinity-X's and HyperOS's (0.4.27, 0.4.31: one set each on
         // every phone; 0.4.36 Nothing OS's on all three), and the two S series share the ColorOS ones too.
         assertEquals(
-            setOf(PackageSets.ID_INFINITYX, PackageSets.ID_LINEAGE, PackageSets.ID_HYPER_F8U, PackageSets.ID_HYPER_HK, PackageSets.ID_NOTHING_F8U, PackageSets.ID_ONEUI95, PackageSets.ID_ORIGINOS, PackageSets.ID_OXYGEN16),
+            setOf(PackageSets.ID_EVOX, PackageSets.ID_INFINITYX, PackageSets.ID_LINEAGE, PackageSets.ID_HYPER_F8U, PackageSets.ID_HYPER_HK, PackageSets.ID_NOTHING_F8U, PackageSets.ID_ONEUI95, PackageSets.ID_ORIGINOS, PackageSets.ID_OXYGEN16),
             ApkSeries.FOLD.setIds().intersect(ApkSeries.S25.setIds()),
         )
         assertEquals(
@@ -46,7 +46,9 @@ class ApkSeriesTest {
                 // 0.5.35: PixelOS on every One UI 9 bar phone.
                 PackageSets.ID_PIXELOS,
                 // 0.5.28: the S26 FE takes the Z Flip7's systems, its Pixel 9 Pro XL set among them.
-                PackageSets.ID_PIXEL9_SULTRA),
+                PackageSets.ID_PIXEL9_SULTRA,
+                // 0.5.57: Evolution X next to PixelOS on the bar phones.
+                PackageSets.ID_EVOX),
             ApkSeries.S26.setIds().intersect(ApkSeries.S25.setIds()),
         )
         for (s in ApkSeries.entries) assertNotEquals(s.id, PackageSets.ALL.size, s.setIds().size)

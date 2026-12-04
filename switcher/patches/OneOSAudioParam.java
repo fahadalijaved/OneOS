@@ -32,14 +32,39 @@ public final class OneOSAudioParam {
         if (args.length == 3 && args[0].equals("--io") && args[1].matches("[0-9]{1,6}(,[0-9]{1,6}){0,15}") && args[2].matches(KV)) {
             System.exit(toStreams(args[1], args[2]));
         }
+        if (args.length == 1 && args[0].equals("--reroute")) {
+            System.exit(reroute());
+        }
         if (args.length != 1 || !args[0].matches(KV)) {
-            System.out.println("usage: OneOSAudioParam key=value[;key=value...] | OneOSAudioParam --io <io>[,<io>...] key=value");
+            System.out.println("usage: OneOSAudioParam key=value[;key=value...] | OneOSAudioParam --io <io>[,<io>...] key=value | OneOSAudioParam --reroute");
             System.exit(2);
         }
         Class<?> as = Class.forName("android.media.AudioSystem");
         int r = (Integer) as.getMethod("setParameters", String.class).invoke(null, args[0]);
         System.out.println("AudioSystem.setParameters " + args[0] + ": " + r);
         System.exit(r == 0 ? 0 : 1);
+    }
+
+    /**
+     * 0.5.57: media off Bluetooth A2DP for 300 ms and back (AudioSystem.setForceUse(FOR_MEDIA, FORCE_NO_BT_A2DP), then
+     * FORCE_NONE), so the guest's audio policy makes its media patch to the A2DP device again. Samsung's Exynos HAL
+     * decides whether A2DP is ready only when that route is requested: on the A56 (PixelOS a0fbc470) it was asked once,
+     * "even though not ready", put the output in standby and skipped every write for the rest of the session, though
+     * A2dpSuspended=false came a second later. FORCE_NONE is put back in every case.
+     */
+    private static int reroute() throws Exception {
+        Class<?> as = Class.forName("android.media.AudioSystem");
+        java.lang.reflect.Method force = as.getMethod("setForceUse", int.class, int.class);
+        final int forMedia = 1, forceNoBtA2dp = 10, forceNone = 0;
+        int off = -1, back = -1;
+        try {
+            off = (Integer) force.invoke(null, forMedia, forceNoBtA2dp);
+            Thread.sleep(300);
+        } finally {
+            back = (Integer) force.invoke(null, forMedia, forceNone);
+        }
+        System.out.println("AudioSystem.setForceUse media: no A2DP " + off + ", back " + back);
+        return back == 0 ? 0 : 1;
     }
 
     private static int toStreams(String ios, String kv) throws Exception {

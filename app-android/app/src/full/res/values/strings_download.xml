@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- In-app system image download (0.5.57). -->
+    <string name="setup_download_system">Downloading the system</string>
+    <string name="setup_space_needed">Space needed</string>
+    <string name="setup_space_value">%1$s · %2$s free</string>
+    <string name="setup_steps_header">Steps</string>
+    <string name="setup_now_sub">Setting up %1$s · Step %2$d of %3$d · %4$s</string>
+    <string name="setup_now_sub_update">Updating %1$s · Step %2$d of %3$d · %4$s</string>
+    <string name="systems_download_in_app">Download in OneOS (recommended)</string>
+    <string name="systems_open_in_browser">Open in the browser:</string>
+    <string name="systems_browser_sourceforge">SourceForge in the browser (resumable)</string>
+    <string name="systems_browser_drive">Google Drive folder in the browser</string>
+    <string name="systems_browser_gofile">gofile folder in the browser</string>
+
+    <string name="settings_download_source_title">Download source</string>
+    <string name="settings_download_source_summary">Where system images and OneOS files are downloaded from. If it fails, the others are tried.</string>
+    <string name="settings_download_source_dialog">Download source</string>
+    <string-array name="settings_download_source_entries">
+        <item>Auto (fastest)</item>
+        <item>Hugging Face</item>
+        <item>SourceForge</item>
+        <item>GitHub (OneOS files only)</item>
+    </string-array>
+    <string-array name="settings_download_source_values">
+        <item>auto</item>
+        <item>hf</item>
+        <item>sf</item>
+        <item>gh</item>
+    </string-array>
+</resources>

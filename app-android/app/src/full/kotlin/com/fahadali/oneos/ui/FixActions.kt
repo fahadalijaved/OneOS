@@ -104,7 +104,10 @@ internal object FixActions {
             FixAction.SET_UP -> setUp(a)
             FixAction.SEND_PHONE_DETAILS -> a.startActivity(Intent(a, RunTestsActivity::class.java))
             FixAction.SEND_REPORT -> {
-                val zip = LogJob.latestZip(a)
+                // 0.5.56: a setup failure newer than the last session's logs gets a new report (the tests, which carry
+                // app/setup_failed.txt); the older logs said nothing about it.
+                val failure = com.fahadali.oneos.probe.SetupFailureLog.recent(a)
+                val zip = LogJob.latestZip(a)?.takeIf { z -> failure == null || z.lastModified() >= failure.lastModified() }
                 if (zip != null) {
                     a.startActivity(Intent(a, FindingsActivity::class.java).putExtra(FindingsActivity.EXTRA_ZIP, zip.path))
                 } else {
@@ -159,7 +162,7 @@ internal object FixActions {
         val set = profile.choice(image.id)?.packageSetId?.let { PackageSets.byId(it) }
         val plan = SetupPlan.decide(r.status, image, profile, BuildConfig.VERSION_CODE, hasDownload = true)
         val msg = buildString {
-            append(a.getString(R.string.confirm_new_setup_msg, Units.bytes(SpaceRule.toStage(image, set))))
+            append(a.getString(R.string.confirm_new_setup_msg, Units.bytes(SpaceRule.toStage(image, set) + if (SessionPrefs.source(a) == SessionPrefs.Source.DOWNLOAD) image.gzBytes else 0L)))
             when {
                 plan == null -> Unit
                 plan.keepsData -> append("\n\n").append(a.getString(R.string.confirm_setup_keep_data, image.name))

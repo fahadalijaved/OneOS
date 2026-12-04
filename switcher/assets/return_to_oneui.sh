@@ -197,6 +197,14 @@ if [ -n "$BB" ] && [ -n "$gp" ] && [ ! -L "$DR" ] && rm -rf "$DR" 2>/dev/null &&
     p6=$!
     gd sensorservice | "$BB" grep -i -A 12 'hinge' > "$DR/sensor_hinge.txt" 2>&1 &
     p7=$!
+    # Screen timeout (0.5.57, A26 Nothing OS/LineageOS: the picker could lower it once, then not change it; two
+    # reports had nothing after the taps): the settings history's screen_off_timeout writes (value, package,
+    # time) and the power service's timeout state. Only those lines: the full settings dump holds personal values.
+    { gd settings | "$BB" grep -i 'screen_off_timeout\|adaptive_sleep'
+      echo "== power"
+      gd power | "$BB" grep -E 'mScreenOffTimeoutSetting|MaximumScreenOffTimeout|mAttentive|mSleepTimeout|Screen off timeout|mUserActivityTimeoutOverride|mIsSettingEnabled|mMaxExtensionMillis|BatterySaverEnabled|Battery Saver is currently'
+    } > "$DR/screen_timeout.txt" 2>&1 &
+    p8=$!
     for t in /sys/class/sec/tsp*; do
         [ -r "$t/get_lp_dump" ] || continue
         echo "== $t (support_feature $(cat "$t/support_feature" 2>/dev/null))"
@@ -208,7 +216,7 @@ if [ -n "$BB" ] && [ -n "$gp" ] && [ ! -L "$DR" ] && rm -rf "$DR" 2>/dev/null &&
       done
       echo "audio HAL pid: $(timeout 3 dumpsys --pid android.hardware.audio.core.IModule/default 2>/dev/null | head -n 1)"
     } > "$DR/bt_props.txt" 2>&1
-    wait $p1 $p2 $p3 $p4 $p5 $p6 $p7 2>/dev/null
+    wait $p1 $p2 $p3 $p4 $p5 $p6 $p7 $p8 2>/dev/null
     echo "$(date +%T) Guest Bluetooth, audio and location at the return (pid $gp's namespace): $(ls "$DR" 2>/dev/null | tr '\n' ' ')in $DR"
 else
     why="no guest surfaceflinger or system_server"
@@ -1081,9 +1089,30 @@ done
 # restarted and set it once.
 for k in ro.control_privapp_permissions \
          audio.offload.disable audio.deep_buffer.media audio.offload.video vendor.audio.offload.track.enable \
-         service.bootanim.exit oneos.guest.powerctl oneos.vivo.inner_display qemu.hw.mainkeys vold.has_adoptable; do
+         service.bootanim.exit oneos.guest.powerctl oneos.vivo.inner_display qemu.hw.mainkeys vold.has_adoptable \
+         sys.shutdown.requested; do
     put_back "$k"
 done
+# 0.5.56: sys.shutdown.requested is what a guest's ShutdownThread sets before it asks to reboot (the
+# guarded rebootOrShutdown ends the session instead). Left in place, One UI's system_server read it at
+# its start (SystemServer.performPendingShutdown) and rebooted the phone 1 s after the in-place
+# return, temp root and the tunnel lost (A36 Evolution X 11-29 11:29: its Restart SystemUI went
+# through the guest's ShutdownThread; last_kmsg "Got shutdown_command 'reboot,'").
+[ -z "$(getprop sys.shutdown.requested)" ] || [ "$(getprop sys.shutdown.requested)" = "$(base_prop sys.shutdown.requested)" ] ||
+    failsafe "sys.shutdown.requested is still the guest's: One UI's system_server would reboot the phone at its start"
+# 0.5.56: the panel's local HBM (the in-display fingerprint spot) off. The guest arms it (1) while its fingerprint
+# overlay is up and lights it (2) on a touch (guest_seh_arm.py, OneOSSehTouch); stopped with it armed, One UI came
+# back with a bright circle over the sensor that stayed (owner, A36: "the HBM fp icon is stuck there and I don't even
+# have fp set up in One UI"). One UI arms it again itself when it shows its own fingerprint icon.
+LHBM=/sys/class/lcd/panel/local_hbm
+if [ -f "$LHBM" ] && [ ! -L "$LHBM" ]; then
+    v=$(cat "$LHBM" 2>/dev/null)
+    case "$v" in 1|2) echo 0 > "$LHBM" 2>/dev/null && echo "Return: local HBM was $v (fingerprint spot left on by the guest): off" ;; esac
+fi
+# 0.5.57: the battery driver's screen state back to on (guest_start writes the guest's screen off/on there for the
+# charging limits). One UI comes back with its screen on and writes it again only at its next change.
+BLCD=/sys/class/power_supply/battery/lcd
+if [ -f "$BLCD" ] && [ ! -L "$BLCD" ]; then echo 1 > "$BLCD" 2>/dev/null; fi
 [ "$(getprop qemu.hw.mainkeys)" = "$(base_prop qemu.hw.mainkeys)" ] ||
     failsafe "qemu.hw.mainkeys is still the guest's ($(getprop qemu.hw.mainkeys)): One UI would start without its navigation bar"
 for k in $(getprop | "$BB" sed -n 's/^\[\(log\.tag\.[^]]*\)\]: .*/\1/p'); do put_back "$k"; done

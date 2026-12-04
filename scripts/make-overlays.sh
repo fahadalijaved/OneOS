@@ -273,6 +273,16 @@ BUILDS = [
         "service.incremental.so": "9f095536c0f612ce6bdaa70cb3cffd418f59e8f010f581496f65e9d47342dd15",
         "crashrecovery-google-compressed.apex": "42f37d0571bf61cdd2f6e3ce50f24d245db1f59f57b135223549c21944818a5d",
     }, [("vold", 0x12f06, NAME), ("vold", 0xa313c, TRY_START), ("service.incremental.so", 0x665b4, NAME)]),
+    # One UI 9.5 beta 2 (S948BXXU6ZZKU, FOTA delta from beta 1 ZZKN, 2026-12-05 patch, 0.5.57): vold, service.incremental.so
+    # and the crashrecovery capex rebuilt. vold's only "\0vold\0" moved to 0x12f57; try_start's tbz w19, #0, +0xd4 is
+    # still the binary's only one, at 0xa313c (after isDeclared("android.system.vold.IVold/default", now at
+    # 0x1f1c3)). service.incremental.so has the string at 0x666ab. The capex keeps AOSP's RescueParty.isDisabled
+    # (persist.sys.enable_rescue / persist.sys.disable_rescue / the DeviceConfig flag in service-crashrecovery.jar).
+    ("One UI 9.5 S948BXXU6ZZKU (Galaxy S26 Ultra, beta 2)", {
+        "vold": "acb2f2e2ec2baad2336eb0d3de25b6e80dd49afbd242be98be0d9f4ba81ea9fc",
+        "service.incremental.so": "c678f8c861e7da22197e5daf71df2c18076e6ac686f49a10aa3523a89fb220a6",
+        "crashrecovery-google-compressed.apex": "cea3c0da6cee8430656b637b5b6419c9a0ca7cb65a98550f0362604e379780fc",
+    }, [("vold", 0x12f57, NAME), ("vold", 0xa313c, TRY_START), ("service.incremental.so", 0x666aa, NAME)]),
     # PixelOS 17.0 (onyx, Redmi Turbo 4 Pro / POCO F7, CP2A.260605.016, PixelOS_onyx-17.0-20261115-0723, 0.5.35):
     # VoldNativeService::start() takes "vold" at 0xe00c (adrp 0xe000 + add 0xc at 0x63a60, then String16 and
     # operator new; the binary's only "\0vold\0", its other references are log tags around 0xa1154). try_start's
@@ -286,6 +296,16 @@ BUILDS = [
         "service.incremental.so": "65f64a5a2acceac6599c17f0c411d240df471ccb35671767db2bc6c77973c01e",
         "crashrecovery-aosp.capex": "9c91e1be46fc23edd010f94f306e1b337dad6bc525a967c9c7ccc2aa2a75acd2",
     }, [("vold", 0xe00b, NAME), ("vold", 0x6345c, TRY_START), ("service.incremental.so", 0x64540, NAME)]),
+    # Evolution X 12.4 (garnet, Redmi Note 13 Pro 5G, CP2A.260605.016, EvolutionX-17.0-20261117-garnet-12.4): the
+    # binary's only "\0vold\0" at 0xe1af; try_start's tbz w19, #0, +0xd4 at 0x6262c, right after isDeclared(
+    # "android.system.vold.IVold/default", adr 0x13ceb at 0x625e0) through the service manager's vtable +0x48 and
+    # mov w19, w0, as in PixelOS. service.incremental.so has the string at 0x64541 (as PixelOS's). Its crashrecovery
+    # capex is AOSP's com.android.crashrecovery.
+    ("Evolution X 12.4 CP2A.260605.016 (garnet)", {
+        "vold": "ace3c3036070caa0b0c1000e60edafd7cb7b1805eb47240ec33fc3efa4cb98a4",
+        "service.incremental.so": "518bbff8bc26c46fefbe82ef1884804ca8d74e03ef379a19829037b8841b3099",
+        "crashrecovery-aosp.capex": "cbc4c43512e71b213aaa37538988445c867fa811beaa4cbf313f020e5e049e76",
+    }, [("vold", 0xe1af, NAME), ("vold", 0x6262c, TRY_START), ("service.incremental.so", 0x64540, NAME)]),
 ]
 def read(name):
     p = os.path.join(work, name)
@@ -387,6 +407,10 @@ done
 # guest_no_gatekeeper's guard, so it runs after that loop; a framework of another
 # shape is left as it is (no guest lock there, as before).
 KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/guest_local_lock.py" "$WORK/services")"
+# The guest's own fingerprint under a throwaway secure user (uid 90), enrolled with the guest PIN and
+# wiped on return; needs guest_local_lock's hooks (runs right after it), flag-gated by ONEOS_GUEST_FP_OWN,
+# a no-op without the flag (patches/guest_fp_own.py, helper OneOSGuestFp).
+KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/guest_fp_own.py" "$WORK/services")"
 # The guest's own idmap2d instead of One UI's (patches/guest_own_idmap.py).
 KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/guest_own_idmap.py" "$WORK/services")"
 # A WebView zygote that cannot start is logged, not fatal (S24 Ultra, Find X9

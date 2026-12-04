@@ -12,6 +12,10 @@ AIDL and HIDL) finishes the client as unsuccessful before it reaches the HAL and
 the guest's list is copied again from One UI at the next switch. Exits non-zero when no removal client is
 found (an unexpected build), so a set is never built without the guard.
 
+0.5.56: not the ParanoidSense provider's (sensors/face/sense, PixelOS and Evolution X): its HAL is the guest's own
+co.aospa.sense app, whose faces One UI never has, and the guard left a face that could not be deleted or added
+again (Galaxy S24 Ultra PixelOS, report c49b334d: "Once I enroll it, I can't delete or re-add it").
+
 Usage: guest_no_biometric_remove.py <smali root dir>
 Prints the smali_* directories (dex files) it changed, one per line.
 """
@@ -35,6 +39,8 @@ def class_of(lines):
 def main(root):
     paths = sorted(os.path.join(d, f) for d, _, fs in os.walk(root) for f in fs
                    if NAME.search(f) and (os.sep + os.path.join("com", "android", "server", "biometrics", "sensors") + os.sep) in os.path.join(d, f))
+    sense = os.sep + os.path.join("biometrics", "sensors", "face", "sense") + os.sep
+    paths = [p for p in paths if sense not in p]
     if not paths:
         sys.exit("no Fingerprint/FaceRemovalClient.smali found: unexpected build")
     changed = set()

@@ -47,6 +47,16 @@ SAMSUNG_ENTRY_POINTS = [
     ("shutdownInner(Landroid/content/Context;)V",),
 ]
 SAMSUNG_REBOOT_OR_SHUTDOWN = "rebootOrShutdown(Landroid/content/Context;Ljava/lang/String;Z)V"
+# 0.5.56: guarded where a build has them public (LineageOS family: Evolution X 12.4). rebootCustom is the custom-reboot
+# entry (StatusBarManagerService.reboot from Settings, e.g. Evolution X's reboot after an emoji change); shutdownInner
+# and beginShutdownSequence are the sequence itself. Unguarded, Evolution X's rebootCustom ran the whole shutdown
+# sequence on the shared phone (modem, Bluetooth, storage); One UI came back after the return, its apps failed and the
+# phone panicked 4 min later (A36, 2026-11-30 00:11, shutdown-checkpoints: rebootCustom from com.android.settings).
+OPTIONAL_ENTRY_POINTS = [
+    "rebootCustom(Landroid/content/Context;Ljava/lang/String;Z)V",
+    "shutdownInner(Landroid/content/Context;Z)V",
+    "beginShutdownSequence(Landroid/content/Context;)V",
+]
 # One UI 9.5: classes outside PowerManagerService that write sys.powerctl themselves
 # (rescue party, enterprise HDM, APEX decompression, ShutdownThread's last step): file -> writes.
 SAMSUNG_POWERCTL_WRITERS = {
@@ -91,7 +101,8 @@ def guard_shutdown_thread(root):
     present = {l for l in lines if l.startswith(".method public static ")}
     samsung = f".method public static {SAMSUNG_REBOOT_OR_SHUTDOWN}" in present
     entries = ENTRY_POINTS + (SAMSUNG_ENTRY_POINTS if samsung else [])
-    for alts in entries:
+    optional = [(a,) for a in OPTIONAL_ENTRY_POINTS if f".method public static {a}" in present]
+    for alts in entries + optional:
         found = [a for a in alts if any(l == f".method public static {a}" for l in lines)]
         if len(found) != 1:
             sys.exit(f"ShutdownThread: {alts[0]} not found exactly once")

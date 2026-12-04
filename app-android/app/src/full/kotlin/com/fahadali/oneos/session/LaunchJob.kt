@@ -211,6 +211,8 @@ object LaunchJob : BackgroundJob<LaunchJob.State>(State(), "oneos-launch") {
         if (!report.allows(all)) throw IllegalStateException("Tick every warning first.")
         // Asked once per phone and system: what was ticked now is remembered (the key holds the text).
         SessionPrefs.addAcks(app, profile.id, image.id, report.toTick.mapNotNull { it.tickKey }.filter { it in ticked })
+        // 0.5.57: the system's "Google apps" feature flag turned off hides them at every start, not only this one.
+        val hideGoogle = hideGms || GuestFeatures.optionsForLaunch(app, profile, image.id).hideGoogleApps
         if (hideGms && !image.gmsHideable) {
             throw IllegalStateException(
                 if (image.googleServices) "The ${image.shortName} image's Google services cannot be hidden: its sessions present them."
@@ -250,7 +252,7 @@ object LaunchJob : BackgroundJob<LaunchJob.State>(State(), "oneos-launch") {
         val reply = RootVerbs.run(
             app, RootScript.Verb.LAUNCH,
             listOf(
-                if (dryRun) "dry" else "session", BuildConfig.VERSION_CODE.toString(), sid, if (hideGms) "1" else "0",
+                if (dryRun) "dry" else "session", BuildConfig.VERSION_CODE.toString(), sid, if (hideGoogle) "1" else "0",
                 if (SessionPrefs.heatCap(app)) "1" else "0", if (secIms) "1" else "0", if (edmStub) "1" else "0",
                 if (SessionPrefs.verboseBoot(app)) "1" else "0", if (SessionPrefs.fullLogs(app)) "1" else "0",
                 if (SessionPrefs.shareFiles(app)) "1" else "0",

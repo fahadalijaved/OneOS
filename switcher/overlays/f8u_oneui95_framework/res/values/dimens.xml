@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="status_bar_camera_bottom_margin">10.0px</dimen>
+    <dimen name="status_bar_camera_side_padding">18.0px</dimen>
+    <dimen name="status_bar_camera_top_margin">22.0px</dimen>
+    <dimen name="status_bar_height_landscape">30.0dp</dimen>
+    <dimen name="status_bar_height_portrait">113.0px</dimen>
+    <dimen name="status_bar_indicator_corner_padding">36.0px</dimen>
+</resources>

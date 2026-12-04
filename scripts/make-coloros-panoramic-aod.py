@@ -86,6 +86,47 @@ def patch_smali(text):
     return text[:m.start(1)] + body2 + text[m.end(1):]
 
 
+ALLDAY = 'Lcom/oplus/systemui/aod/display/SmoothTransitionController;->isSupportPanoramicAllDayByPanelFeature:Z'
+GOTO_OFF = 'Lcom/oplus/systemui/aod/display/SmoothTransitionController;->gotoDozeWithOff:Z'
+
+
+def patch_allday(text):
+    """On the same error path: all-day wallpaper AOD, and doze without passing through OFF (12-02).
+
+    OPPO's panel feature 217 says per bit what the panel can do: 8 the wallpaper AOD all day, 1 doze straight from the
+    lit screen (gotoDozeWithOff false). The error path left both off, so ColorOS treated the panel as one that may show
+    the wallpaper only briefly: right after the lock PanoramicAodController hid it for energy saving ("not support
+    panoramic all day", hideReason 3), asked for OFF, and the screen dimmed, lit up, flickered and went black (A36
+    ColorOS, owner 12-02). One UI keeps the wallpaper AOD on the same panel, entered without an OFF. The all-day flag
+    is set true and gotoDozeWithOff false; the register the all-day store used holds 0 before and after, as here.
+    """
+    m = re.search(r'^\.method [^\n]*initSmoothTransitionState\(\)V\n(.*?)^\.end method', text, re.S | re.M)
+    if not m:
+        raise ValueError('initSmoothTransitionState not found')
+    body = m.group(1)
+    if 'OneOS all-day wallpaper AOD' in body:
+        return text
+    e = body.find(ERROR)
+    if e < 0:
+        raise ValueError('error path not found')
+    seg_end = body.find(':goto_', e)
+    seg = body[e:seg_end if seg_end > 0 else len(body)]
+    a = list(re.finditer(r'^    const/4 (v(\d+)), 0x0\n\n    iput-boolean \1, (v\d+|p0), ' + re.escape(ALLDAY) + r'\n', seg, re.M))
+    g = list(re.finditer(r'^    iput-boolean v\d+, (v\d+|p0), ' + re.escape(GOTO_OFF) + r'\n', seg, re.M))
+    if len(a) != 1 or len(g) != 1 or a[0].start() > g[0].start():
+        raise ValueError(f'all-day and gotoDozeWithOff stores on the error path: {len(a)}, {len(g)}')
+    reg, obj = a[0].group(1), a[0].group(3)
+    if int(a[0].group(2)) > 15 or g[0].group(1) != obj:
+        raise ValueError('unexpected registers on the error path')
+    allday = (f'    const/4 {reg}, 0x0\n\n'
+              f'    # OneOS all-day wallpaper AOD: the panel keeps it on and dozes without OFF, as One UI does\n'
+              f'    const/4 {reg}, 0x1\n\n    iput-boolean {reg}, {obj}, {ALLDAY}\n\n    const/4 {reg}, 0x0\n')
+    goto_off = g[0].group(0) + f'\n    iput-boolean {reg}, {obj}, {GOTO_OFF}\n'
+    seg2 = seg[:a[0].start()] + allday + seg[a[0].end():g[0].start()] + goto_off + seg[g[0].end():]
+    body2 = body[:e] + seg2 + body[e + len(seg):]
+    return text[:m.start(1)] + body2 + text[m.end(1):]
+
+
 def patch_doze(text):
     """AOD brightness without OPPO's display HAL (the Find N6 hunk in systemui-global.patch, by pattern).
 
@@ -162,7 +203,7 @@ def main():
     sdk = Path(os.environ.get('ANDROID_HOME', '/opt/android-sdk'))
     bt = sdk / 'build-tools' / os.environ.get('ONEOS_BUILD_TOOLS', '37.0.0')
     apktool = os.environ.get('APKTOOL', str(ROOT / 'mysticgsi/tools/apktool/apktool.jar'))
-    jobs = ((CLASS, 'com/oplus/systemui/aod/display/SmoothTransitionController.smali', patch_smali),
+    jobs = ((CLASS, 'com/oplus/systemui/aod/display/SmoothTransitionController.smali', lambda t: patch_allday(patch_smali(t))),
             (DOZE, 'com/android/systemui/doze/DozeService.smali', patch_doze))
     with zipfile.ZipFile(original) as z:
         dexes = [n for n in z.namelist() if re.fullmatch(r'classes\d*\.dex', n)]

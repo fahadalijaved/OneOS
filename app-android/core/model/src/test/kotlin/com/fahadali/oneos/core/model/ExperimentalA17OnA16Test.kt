@@ -74,7 +74,7 @@ class ExperimentalA17OnA16Test {
                 // 0.5.41: a Galaxy Tab keeps its one tablet system.
                 assertSame(stable.id, stable, test)
             } else {
-                assertEquals(stable.id, stable.choices + ImageChoice(Images.ID_ONEUI95, PackageSets.ID_ONEUI95_A16, tested = false), test.choices)
+                assertEquals(stable.id, stable.choices + ImageChoice(Images.ID_ONEUI95, PackageSets.ID_ONEUI95_A16, tested = true), test.choices)
             }
         }
         assertTrue(tester.filter { it.enabled && it.id !in Profiles.TABLETS.map { t -> t.id } }.all { it.choice(Images.ID_ONEUI95) != null })
@@ -118,7 +118,38 @@ class ExperimentalA17OnA16Test {
             val r = switch(s22Ultra, t, staged(p, Images.ID_FIND_X9U_IN_1105, PackageSets.ID_X9U_IN_1105_A16), true, cos)
             assertEquals(PackageSets.X9U_IN_1105_A16, r.set)
             val android = r.find(SwitchGates.ID_ANDROID)!!
-            assertEquals(Level.WARN to SwitchGates.R_ANDROID_EXPERIMENTAL, android.level to android.finding.reason)
+            // 0.5.57: stable, no warning or tick.
+            assertEquals(Level.OK to null, android.level to android.finding.reason)
+            assertEquals(Level.OK, r.find(SwitchGates.ID_INSTALLD)!!.level)
+            assertEquals(Level.OK, r.find(SwitchGates.ID_IMAGE)!!.level)
+        }
+        assertTrue(choice.tested)
+    }
+
+    /**
+     * Evolution X on the S22s (0.5.57 testing APK, [Experimental.aospOnA16]): its own One UI 8 set only, untested, after
+     * ColorOS 17; the plain evox set is refused on such a phone; no other phone takes it.
+     */
+    @Test
+    fun evoxOnS22UltraOnOneUi8() {
+        val cos = Profiles.withColorOsOnA16(tester)
+        val aosp = Profiles.withAospOnA16(cos)
+        val p = aosp.first { it.id == Profiles.S_ULTRA_8450.id }
+        val choice = p.choice(Images.ID_EVOX_GARNET)!!
+        assertEquals(PackageSets.ID_EVOX_A16, choice.packageSetId)
+        assertFalse(choice.tested)
+        assertEquals(p.choices.indexOfFirst { it.packageSetId == PackageSets.ID_X9U_IN_1105_A16 } + 1, p.choices.indexOf(choice))
+        // Without the flag's step the S22 has no Evolution X; other phones keep their choices.
+        assertNull(cos.first { it.id == Profiles.S_ULTRA_8450.id }.choice(Images.ID_EVOX_GARNET))
+        assertEquals(cos.filter { it.id !in Profiles.COLOROS_A16_PROFILES }, aosp.filter { it.id !in Profiles.COLOROS_A16_PROFILES })
+        assertTrue(Profiles.COLOROS_A16_PROFILES.all { id -> aosp.first { it.id == id }.let { !it.enabled || it.choice(Images.ID_EVOX_GARNET)?.packageSetId == PackageSets.ID_EVOX_A16 } })
+        val image = Images.byId(Images.ID_EVOX_GARNET)
+        assertTrue(Experimental.a17OnA16Pair(36, image, true, PackageSets.ID_EVOX_A16))
+        assertFalse(Experimental.a17OnA16Pair(36, image, true, PackageSets.ID_EVOX))
+        assertFalse(Experimental.a17OnA16Pair(36, image, false, PackageSets.ID_EVOX_A16))
+        for (t in listOf(a80, a85)) {
+            val r = switch(s22Ultra, t, staged(p, Images.ID_EVOX_GARNET, PackageSets.ID_EVOX_A16), true, aosp)
+            assertEquals(PackageSets.EVOX_A16, r.set)
             assertEquals(Level.OK, r.find(SwitchGates.ID_INSTALLD)!!.level)
             assertEquals(Level.OK, r.find(SwitchGates.ID_IMAGE)!!.level)
         }
@@ -143,14 +174,12 @@ class ExperimentalA17OnA16Test {
             assertEquals(Images.ONEUI95, r.image)
             assertEquals(PackageSets.ONEUI95_A16, r.set)
             val android = r.find(SwitchGates.ID_ANDROID)!!
-            assertEquals(Level.WARN to SwitchGates.R_ANDROID_EXPERIMENTAL, android.level to android.finding.reason)
-            assertEquals(SwitchGates.A17_ON_A16_ACK, android.ack)
+            // 0.5.57: stable, no warning or tick.
+            assertEquals(Level.OK to null, android.level to android.finding.reason)
+            assertNull(android.ack)
             assertEquals(Level.OK, r.find(SwitchGates.ID_INSTALLD)!!.level)
             assertEquals(Level.OK, r.find(SwitchGates.ID_IMAGE)!!.level)
-            assertTrue(r.toTick.map { it.id }.contains(SwitchGates.ID_ANDROID))
-            val plain = Plain.of(android.finding, r.image, p)
-            assertEquals(FixAction.ACKNOWLEDGE, plain.action)
-            assertTrue(plain.line.length <= PlainMessage.MAX_LINE)
+            assertFalse(r.toTick.map { it.id }.contains(SwitchGates.ID_ANDROID))
         }
         // OxygenOS 16 on the same phone is untouched by the flag.
         val oxygen = switch(s22Ultra, a80, staged(p, Images.ID_OXYGEN16, PackageSets.ID_OXYGEN16), true, tester)
@@ -169,7 +198,7 @@ class ExperimentalA17OnA16Test {
         val normal = switch(a56, a85, null, false, Profiles.STABLE).find(SwitchGates.ID_ANDROID)!!.finding
         assertEquals(Level.BLOCK to SwitchGates.R_ANDROID_OLDER, normal.level to normal.reason)
         val nothing = switch(a56, a85, null, true, tester)
-        assertEquals(Level.WARN to SwitchGates.R_ANDROID_EXPERIMENTAL, nothing.find(SwitchGates.ID_ANDROID)!!.level to nothing.find(SwitchGates.ID_ANDROID)!!.finding.reason)
+        assertEquals(Level.OK to null, nothing.find(SwitchGates.ID_ANDROID)!!.level to nothing.find(SwitchGates.ID_ANDROID)!!.finding.reason)
         assertEquals(Level.OK, nothing.find(SwitchGates.ID_INSTALLD)!!.level)
         // Another Android 17 system staged: still refused, with "choose another system".
         val color = switch(a56, a85, staged(Profiles.A56, Profiles.A56.choices.first().imageId, Profiles.A56.choices.first().packageSetId), true, tester)
@@ -179,7 +208,7 @@ class ExperimentalA17OnA16Test {
         assertEquals(FixAction.CHOOSE_SYSTEM, Plain.of(android, color.image, Profiles.A56).action)
         // One UI 9.5 staged: through, with the tick.
         val oneUi95 = switch(a56, a85, staged(Profiles.A56, Images.ID_ONEUI95, PackageSets.ID_ONEUI95), true, tester)
-        assertEquals(Level.WARN, oneUi95.find(SwitchGates.ID_ANDROID)!!.level)
+        assertEquals(Level.OK, oneUi95.find(SwitchGates.ID_ANDROID)!!.level)
         assertEquals(Level.OK, oneUi95.find(SwitchGates.ID_INSTALLD)!!.level)
     }
 
@@ -189,7 +218,7 @@ class ExperimentalA17OnA16Test {
         assertEquals(Level.WARN, normal.findings.first { it.id == CompatEvaluator.ID_ANDROID_DIFFERS }.level)
         assertTrue(normal.findings.none { it.id == CompatEvaluator.ID_ANDROID_EXPERIMENTAL })
         val test = CompatEvaluator.evaluate(a56, profiles = tester, a17OnA16 = true)
-        assertEquals(Level.WARN, test.findings.first { it.id == CompatEvaluator.ID_ANDROID_EXPERIMENTAL }.level)
+        assertEquals(Level.OK, test.findings.first { it.id == CompatEvaluator.ID_ANDROID_EXPERIMENTAL }.level)
         assertTrue(test.findings.none { it.id == CompatEvaluator.ID_ANDROID_DIFFERS })
         assertTrue(test.findings.none { it.id == "oneui-unseen" })
         // The tester build on a One UI 9 phone: as normal.
