@@ -92,7 +92,16 @@ internal object FixActions {
                 Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", SwitchGates.OLD_SWITCHER_PACKAGE, null)),
                 Intent(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS),
             )
-            FixAction.RESTORE -> LogJob.recover(a)
+            // 0.5.59 (owner, A36 after a reboot mid-session: "very confusing and annoying"): the restore runs, then the
+            // check again, so the screen moves on instead of showing the same block; on the setup screen the update
+            // goes on by itself (SetupProgressActivity).
+            FixAction.RESTORE -> {
+                toast(a, a.getString(R.string.restore_running))
+                LogJob.recover(a) { ok ->
+                    if (!ok) toast(a, LogJob.state.message ?: a.getString(R.string.restore_failed))
+                    Readiness.tick(a, force = true)
+                }
+            }
             FixAction.FREE_UP_SPACE -> a.startActivity(Intent(a, OldStagesActivity::class.java))
             FixAction.CHOOSE_SYSTEM, FixAction.CHOOSE_FILE, FixAction.SET_UP_AGAIN -> a.startActivity(Intent(a, SystemsActivity::class.java))
             FixAction.DOWNLOAD_AGAIN -> {

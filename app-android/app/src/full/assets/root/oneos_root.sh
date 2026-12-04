@@ -915,6 +915,10 @@ a17_on_a16_set() { # <profile> <image>
     if [ "$ONEOS_A17_ON_A16" = 1 ] && [ "$ONEOS_AOSP_ON_A16" = 1 ] && [ "$2" = evox17-garnet ] && in_list "$1" "$COLOROS_A16_PROFILES"; then
         echo evox-a16; return 0
     fi
+    # 0.5.59 (pull request #416): Nothing OS 5 with its One UI 8 set on the same S22s (Profiles.withNothingOnA16).
+    if [ "$ONEOS_A17_ON_A16" = 1 ] && [ "$2" = nothingos5-asteroids ] && in_list "$1" "$COLOROS_A16_PROFILES"; then
+        echo nothing-a-a16; return 0
+    fi
     [ "$ONEOS_A17_ON_A16" = 1 ] && [ "$2" = oneui95-s948b ] && in_list "$1" "$A17_ON_A16_PROFILES" || return 1
     # 0.5.57 (One UI 9.5 beta 2): only on a One UI 8 phone (SDK 36), as Profiles.withOneUi95OnA16 with the app's
     # Experimental.hostSdk. A One UI 9 phone keeps the plain oneui95 set: the One UI 8 set's jars are still beta 1
@@ -967,6 +971,9 @@ set_files() {
         hyper-hk) echo "$SET_HYPERHK framework_patched_oneui95.jar libcamera_client_patched_oneui95.so" ;;
         nothing-f8u) echo "$SET_NOTHING framework_patched_oneui95.jar libcamera_client_patched_oneui95.so" ;;
         nothing-a) echo "$SET_NOTHINGA" ;;
+        # Nothing OS 5 on One UI 8 (0.5.59, pull request #416, the S22s): the nothing-a files, the image's Android 17
+        # modules One UI 8 cannot lend, its connectivity_native and qti-telephony-utils with ims-ext-common's classes.
+        nothing-a-a16) echo "$SET_NOTHINGA conscrypt_payload.img profiling_payload.img os.statsd_payload.img media_payload.img media.swcodec_payload.img resolv_payload.img ipsec_payload.img uwb_payload.img devicelock_payload.img scheduling_payload.img neuralnetworks_payload.img tzdata_payload.img uprobestats_payload.img npumanager_payload.img telephonycore_payload.img webapp_payload.img tethering_connectivity_native_a17.so qti-telephony-utils_patched.jar" ;;
         oneui95) echo "$SET_ONEUI framework_patched_oneui95.jar" ;;
         oneui95-f8) echo "$SET_FOLDONEUI" ;;
         oneui95-a16) echo "$SET_ONEUIEIGHT" ;;
@@ -1000,6 +1007,7 @@ set_image() {
         hyper-hk) echo hyperos-hongkong ;;
         nothing-f8u) echo nothingos5-metroid ;;
         nothing-a) echo nothingos5-asteroids ;;
+        nothing-a-a16) echo nothingos5-asteroids ;;
         oneui95) echo oneui95-s948b ;;
         oneui95-f8) echo oneui95-s948b ;;
         oneui95-a16) echo oneui95-s948b ;;
@@ -1327,6 +1335,8 @@ a17_on_a16() {
         coloros17-findx9u-in-1105) in_list "${M_PROFILE:-${P_PROFILE:-}}" "$COLOROS_A16_PROFILES" ;;
         # 0.5.57 testing APK (ONEOS_AOSP_ON_A16=1): Evolution X on the same S22s; its set reads the codes at runtime too.
         evox17-garnet) [ "$ONEOS_AOSP_ON_A16" = 1 ] && in_list "${M_PROFILE:-${P_PROFILE:-}}" "$COLOROS_A16_PROFILES" ;;
+        # 0.5.59 (pull request #416): Nothing OS 5 on the same S22s; its set reads the codes at runtime too.
+        nothingos5-asteroids) in_list "${M_PROFILE:-${P_PROFILE:-}}" "$COLOROS_A16_PROFILES" ;;
         *) return 1 ;;
     esac
 }

@@ -161,16 +161,29 @@ class StatusHomeFragment : Fragment(R.layout.home_content) {
 
     private val twoPane: Boolean get() = resources.getBoolean(R.bool.home_two_pane)
 
+    /** Interface style New look (wr3cckl3ss), read when the cards are made; a change recreates Home on its return. */
+    private var newLook = false
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         val cards = view.findViewById<LinearLayout>(R.id.home_cards)
         val inflater = LayoutInflater.from(view.context)
 
+        newLook = SessionPrefs.newLook(view.context)
         // "Your phone is ready … 4 of 4 checks": root, space, battery, screen lock.
         val checks = Cards.section(cards, null, gapAbove = true)
-        checksGrid = Cards.tileGrid(checks, emptyList())
-        val header = checks.findViewById<LinearLayout>(R.id.oneos_section_header)
-        checksLoader = inflater.inflate(R.layout.home_header_loader, header, false).also { header.addView(it, 1) }
+        if (newLook) {
+            // New look (wr3cckl3ss): in the look of a system's page, a summary (with its status node) above the
+            // four checks in a row; the main button full width on the cover.
+            checks.findViewById<View>(R.id.oneos_section_header)?.visibility = View.GONE
+            checksGrid = LinearLayout(checks.context).apply { orientation = LinearLayout.VERTICAL }
+                .also { checks.addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)) }
+            if (!twoPane) find<View>(R.id.home_primary)?.let { b -> b.layoutParams = b.layoutParams.apply { width = ViewGroup.LayoutParams.MATCH_PARENT } }
+        } else {
+            checksGrid = Cards.tileGrid(checks, emptyList())
+            val header = checks.findViewById<LinearLayout>(R.id.oneos_section_header)
+            checksLoader = inflater.inflate(R.layout.home_header_loader, header, false).also { header.addView(it, 1) }
+        }
         checksCard = checks
 
         // Setting up: the bar, the time left.
@@ -260,6 +273,8 @@ class StatusHomeFragment : Fragment(R.layout.home_content) {
 
     override fun onResume() {
         super.onResume()
+        // Interface style changed in Settings: Home is made again in the chosen style.
+        if (view != null && SessionPrefs.newLook(requireContext()) != newLook) { requireActivity().recreate(); return }
         // Back from Settings (screen lock removed?), from the root app, or a new open: read again.
         Readiness.onResume(requireContext())
         AppUpdater.check(requireContext())
@@ -485,6 +500,7 @@ class StatusHomeFragment : Fragment(R.layout.home_content) {
     }
 
     private fun checks(activity: MainActivity, s: HomeState, tiles: List<Tile>?) {
+        if (newLook) { checksNew(activity, s, tiles); return }
         val card = checksCard ?: return
         val grid = checksGrid ?: return
         if (tiles == null) {
@@ -531,6 +547,68 @@ class StatusHomeFragment : Fragment(R.layout.home_content) {
             v.setOnClickListener {
                 if (action != null) FixActions.run(activity, action, s.image) else if (finding != null) details(finding)
             }
+        }
+    }
+
+    /** New look (wr3cckl3ss): the summary of a system's page above the four checks in a row. */
+    private fun checksNew(activity: MainActivity, s: HomeState, tiles: List<Tile>?) {
+        val card = checksCard ?: return
+        val body = checksGrid ?: return
+        if (tiles == null) {
+            card.visibility = View.GONE
+            return
+        }
+        card.visibility = View.VISIBLE
+        card.findViewById<View>(R.id.oneos_section_header)?.visibility = View.GONE
+        body.removeAllViews()
+        val ctx = body.context
+        val levels = tiles.map { it.check.level }
+        val passed = levels.count { it == Level.OK }
+        // While a check runs (or the kept Home is shown): "Checking…", not the count.
+        val checking = s.checking || s.cached != null
+        // A tile from the check opens its fix, else what was checked; the kept ones are only shown.
+        fun tap(t: Tile): (() -> Unit)? {
+            if (s.cached != null) return null
+            val action = t.plain?.action?.takeIf { it != FixAction.NONE && it != FixAction.ACKNOWLEDGE }
+                ?: FixAction.FREE_UP_SPACE.takeIf { t.check.id == SwitchGates.ID_SPACE && oldCopies() > 0 }
+            val finding = t.finding
+            return when {
+                action != null -> { { FixActions.run(activity, action, s.image) } }
+                finding != null -> { { details(finding) } }
+                else -> null
+            }
+        }
+        val problem = tiles.firstOrNull { it.check.level == Level.BLOCK } ?: tiles.firstOrNull { it.check.level == Level.WARN }
+        val status = when {
+            checking -> SystemPage.Status.CHECKING
+            levels.any { it == Level.BLOCK } -> SystemPage.Status.BLOCKED
+            levels.any { it == Level.WARN } -> SystemPage.Status.ATTENTION
+            else -> SystemPage.Status.READY
+        }
+        SystemPage.status(body, status,
+            title = when (status) {
+                SystemPage.Status.READY -> getString(R.string.home_checks_ready)
+                SystemPage.Status.CHECKING -> getString(R.string.system_page_checking)
+                else -> problem?.plain?.title ?: getString(R.string.home_checks_fix)
+            },
+            line = when (status) {
+                SystemPage.Status.READY -> getString(R.string.system_page_ready_line, passed, tiles.size)
+                SystemPage.Status.CHECKING -> getString(R.string.system_page_checking_line)
+                else -> problem?.plain?.line ?: problem?.let { "${getString(TILE_TITLES.getValue(it.check.id))}: ${it.check.value}" }
+            },
+            passed = passed, total = tiles.size,
+            onClick = problem?.let { tap(it) })
+        val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false }
+        body.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = (8 * resources.displayMetrics.density).toInt()
+        })
+        tiles.forEachIndexed { index, t ->
+            val c = t.check
+            row.addView(SystemPage.check(ctx, TILE_ICONS.getValue(c.id), getString(TILE_TITLES.getValue(c.id)), c.value,
+                if (checking) Level.INFO else c.level, tap(t)),
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
+                    if (index > 0) marginStart = (6 * resources.displayMetrics.density).toInt()
+                })
         }
     }
 
@@ -645,6 +723,18 @@ class StatusHomeFragment : Fragment(R.layout.home_content) {
         }
         Cards.row(card, R.drawable.ic_oneos_row_advanced, getString(R.string.home_advanced), getString(R.string.home_row_advanced_summary)) {
             startActivity(Intent(ctx, AdvancedActivity::class.java))
+        }
+        if (newLook) badgeRows(card)
+    }
+
+    /** New look (wr3cckl3ss): the rows' icons in round tinted badges, as on a system's page. */
+    private fun badgeRows(card: LinearLayout) {
+        val color = card.context.getColor(R.color.oneos_primary_text)
+        for (i in 0 until card.childCount) {
+            val row = card.getChildAt(i) as? dev.oneuiproject.oneui.widget.CardItemView ?: continue
+            val icon = row.icon ?: continue
+            if (icon is android.graphics.drawable.LayerDrawable) continue
+            row.icon = SystemPage.badge(card.context, icon, color)
         }
     }
 

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 0.5.59: the restore after a reboot mid-session runs and the screen carries on by itself. -->
+    <string name="restore_running">Putting One UI\'s settings back…</string>
+    <string name="restore_failed">Couldn\'t put One UI\'s settings back. Open Last session to try again.</string>
+</resources>

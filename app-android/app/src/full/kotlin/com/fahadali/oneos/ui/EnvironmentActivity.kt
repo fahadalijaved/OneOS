@@ -42,6 +42,8 @@ class EnvironmentActivity : EdgeToEdgeActivity() {
     private lateinit var image: ImageRef
     private var lastToolMessage: String? = null
     private var preview = false
+    /** Interface style New look (wr3cckl3ss): the summary card and the settings grid. Read when the page opens. */
+    private var newLook = false
     private lateinit var actionTextColors: ColorStateList
     private var facts: DeviceFacts? = null
     private val subscriptions = mutableListOf<() -> Unit>()
@@ -61,6 +63,8 @@ class EnvironmentActivity : EdgeToEdgeActivity() {
         image = selected
         preview = DebugPreview.enabled(this) && intent.getBooleanExtra("preview", false)
         setContentView(R.layout.activity_environment)
+        newLook = com.fahadali.oneos.session.SessionPrefs.newLook(this)
+        if (newLook) newLookLayout()
         actionTextColors = findViewById<Button>(R.id.environment_boot).textColors
         val nativeToolbar = findViewById<dev.oneuiproject.oneui.layout.ToolbarLayout>(R.id.environment_toolbar_layout)
         if (nativeToolbar != null) {
@@ -112,6 +116,20 @@ class EnvironmentActivity : EdgeToEdgeActivity() {
                 scroll.seslSetFadingEdgeEnabled(true, dp(24), fadeHeight)
             }
         }
+        if (newLook) {
+            // New look (no empty space under the tiles, and less of the artwork cropped):
+            // the banner takes whatever height the page leaves free, between a short banner and the old poster height.
+            val banner = findViewById<View>(R.id.environment_artwork).parent as View
+            scroll.viewTreeObserver.addOnGlobalLayoutListener {
+                val content = scroll.getChildAt(0) ?: return@addOnGlobalLayoutListener
+                if (scroll.height == 0 || banner.height == 0 || isDestroyed) return@addOnGlobalLayoutListener
+                val free = scroll.height - scroll.paddingTop - scroll.paddingBottom - content.height
+                val target = (banner.height + free).coerceIn(dp(200), maxOf(dp(200), minOf(dp(380), (scroll.height * .46f).toInt())))
+                if (kotlin.math.abs(target - banner.height) > dp(2)) {
+                    banner.layoutParams = banner.layoutParams.apply { height = target }
+                }
+            }
+        }
         render()
         ArtworkTransitions.bindTarget(this, findViewById(R.id.environment_artwork))
         if (!preview) io.execute {
@@ -145,6 +163,8 @@ class EnvironmentActivity : EdgeToEdgeActivity() {
     }
     override fun onResume() {
         super.onResume()
+        // Interface style changed in Settings: the page is made again in the chosen style.
+        if (::image.isInitialized && com.fahadali.oneos.session.SessionPrefs.newLook(this) != newLook) { recreate(); return }
         if (::image.isInitialized && !preview) {
             patchDiscoveryKey = null
             Readiness.onResume(this); render()
@@ -217,6 +237,10 @@ class EnvironmentActivity : EdgeToEdgeActivity() {
         }
         val patchProfile = currentFacts?.let { com.fahadali.oneos.core.model.Profiles.resolve(it).profile }
         val features = GuestFeatures.forSystem(patchProfile, image.id)
+        if (newLook) {
+            bindAction(result, report, maintenance, renderSystemPage(column, result, currentFacts, report, maintenance, patchProfile, features))
+            return
+        }
         if (features.isNotEmpty()) {
             PrebootCards.row(PrebootCards.section(column), getString(R.string.system_features), chevron = true) {
                 showGuestFeatureFlags(this, image.id, features)
@@ -435,6 +459,12 @@ class EnvironmentActivity : EdgeToEdgeActivity() {
                 setPaddingRelative(paddingStart, dp(12), paddingEnd, dp(12))
             }
         }
+        bindAction(result, report, maintenance, blockPlain)
+    }
+
+    /** The fixed action under the page: Boot, Update, the blocking check's fix, or the spinner while a job runs. */
+    private fun bindAction(result: StageCheck.Result?, report: com.fahadali.oneos.core.model.GateReport?,
+        maintenance: com.fahadali.oneos.core.model.PlainMessage?, blockPlain: com.fahadali.oneos.core.model.PlainMessage?) {
         // Any job (0.4.38: the log collection after a return can run for minutes) shows the spinner,
         // not a button whose tap readyToBoot() then ignores.
         val checking = !preview && (patchBusy || StageCheck.state.busy || StageCheck.state.phase == StageCheck.Phase.IDLE ||
@@ -491,6 +521,242 @@ class EnvironmentActivity : EdgeToEdgeActivity() {
             }
         }
     }
+    /**
+     * New look (wr3cckl3ss): one card with a readiness summary and the four checks in a row, then every setting as
+     * a tile in a three-column grid. Same actions as the classic page; guest root asks before it turns on.
+     * Returns the blocking check's plain message for the fixed action, as the classic page does.
+     */
+    private fun renderSystemPage(column: LinearLayout, result: StageCheck.Result?, currentFacts: DeviceFacts?,
+        report: com.fahadali.oneos.core.model.GateReport?, maintenance: com.fahadali.oneos.core.model.PlainMessage?,
+        patchProfile: com.fahadali.oneos.core.model.PhoneProfile?, features: List<GuestFeatures.Flag>): com.fahadali.oneos.core.model.PlainMessage? {
+        val rootValue = if (preview) "KernelSU active" else currentFacts?.rootKind?.takeUnless { it == com.fahadali.oneos.core.model.RootKind.NONE }?.label?.let { getString(R.string.environment_active, it) }
+            ?: getString(R.string.environment_no_root)
+        val storageValue = if (preview) "51.2 GB free" else currentFacts?.storage?.let { getString(R.string.environment_free, Units.bytes(it.freeBytes)) } ?: getString(R.string.environment_unknown)
+        val batteryValue = if (preview) "98% · Charging · 28°C" else currentFacts?.battery?.let {
+            "${it.levelPercent}%" + (if (it.charging) " · Charging" else "") + (it.temperatureC?.let { t -> " · ${t.toInt()}°C" } ?: "")
+        } ?: getString(R.string.environment_unknown)
+        val lockValue = if (preview) getString(R.string.environment_lock_off) else getString(when (currentFacts?.screenLockSet) {
+            false -> R.string.environment_lock_off
+            true -> R.string.environment_lock_on
+            null -> R.string.environment_unknown
+        })
+        val tileReport = report ?: if (!preview && result != null && currentFacts != null)
+            StageCheck.gates(this, result, GatePhase.SWITCH, screenLock = currentFacts.screenLockSet, facts = currentFacts) else null
+        fun tileLevel(id: String): Level = when {
+            preview -> Level.OK
+            StageCheck.state.busy -> Level.INFO
+            StageCheck.state.failure?.id == id -> StageCheck.state.failure!!.level
+            StageCheck.state.phase == StageCheck.Phase.DONE -> tileReport?.find(id)?.level ?: Level.INFO
+            else -> Level.INFO
+        }
+        val tileGates = listOf(
+            com.fahadali.oneos.core.model.SwitchGates.ID_ROOT,
+            com.fahadali.oneos.core.model.SwitchGates.ID_SPACE,
+            com.fahadali.oneos.core.model.SwitchGates.ID_BATTERY,
+            com.fahadali.oneos.core.model.SwitchGates.ID_SCREEN_LOCK,
+        )
+        val tiles = listOf(
+            Triple(Icons.drawable.ic_oui_security, getString(R.string.environment_root), rootValue),
+            Triple(Icons.drawable.ic_oui_manage_storage, getString(R.string.environment_storage), storageValue),
+            Triple(Icons.drawable.ic_oui_battery_filled, getString(R.string.environment_battery), batteryValue),
+            Triple(Icons.drawable.ic_oui_page_lock, getString(R.string.environment_lock), lockValue),
+        )
+        val levels = tileGates.map(::tileLevel)
+        val passed = levels.count { it == Level.OK }
+        val blocked = report?.gates?.firstOrNull { it.level == Level.BLOCK }
+        // What stops the switch, in plain words: the button below offers its fix instead of a Boot that only
+        // re-ran the check (0.4.43, UX audit). 0.5.58: it is the summary's line, and a tap on the summary runs it.
+        var blockPlain: com.fahadali.oneos.core.model.PlainMessage? = null
+        var blockedRow: com.fahadali.oneos.core.model.PlainMessage? = null
+        if (!preview && blocked != null && currentFacts != null &&
+            (maintenance == null || blocked.finding.reason != report.find(com.fahadali.oneos.core.model.SwitchGates.ID_IMAGE)?.finding?.reason)) {
+            val plain = Plain.of(blocked.finding, report, currentFacts)
+            // An update in progress keeps its own button, except for the restore after a force
+            // restart: that gate blocks the update too, so its button is "Restore now" (11-08).
+            if (maintenance == null || plain.action == FixAction.RESTORE) blockPlain = plain
+            blockedRow = plain
+        }
+        val failureLine = if (!preview && blockedRow == null && !StageCheck.state.busy && StageCheck.state.failure != null)
+            Plain.of(StageCheck.state.failure!!, image, null).line else null
+        val checkingNow = !preview && (patchBusy || StageCheck.state.busy || StageCheck.state.phase == StageCheck.Phase.IDLE ||
+            (StageCheck.state.phase != StageCheck.Phase.FAILED && report == null) ||
+            Readiness.anyBusy() || com.fahadali.oneos.session.RemoveJob.state.busy)
+        val status = when {
+            preview -> SystemPage.Status.READY
+            checkingNow -> SystemPage.Status.CHECKING
+            maintenance != null -> SystemPage.Status.UPDATE
+            blockedRow != null || StageCheck.state.failure?.level == Level.BLOCK -> SystemPage.Status.BLOCKED
+            levels.any { it == Level.WARN } || failureLine != null -> SystemPage.Status.ATTENTION
+            else -> SystemPage.Status.READY
+        }
+
+        // 0.5.58 (owner: no scrolling, everything in front of you): one card with the summary and the four checks
+        // in a row, then every setting as a tile in a grid.
+        // A check with a problem opens its fix, as the summary does (0.5.58: the Screen lock tile did nothing).
+        fun fixFor(index: Int): (() -> Unit)? {
+            if (preview || levels[index] != Level.WARN && levels[index] != Level.BLOCK) return null
+            val gates = tileReport ?: return null
+            val gate = gates.find(tileGates[index]) ?: return null
+            val facts = currentFacts ?: return null
+            val plain = Plain.of(gate.finding, gates, facts)
+            return {
+                if (plain.actionLabel == null || plain.action == FixAction.NONE || plain.action == FixAction.ACKNOWLEDGE)
+                    AlertDialog.Builder(this).setTitle(plain.title).setMessage(plain.line).setPositiveButton(android.R.string.ok, null).show()
+                else FixActions.run(this, plain.action, image)
+            }
+        }
+        val firstFix = levels.indices.firstNotNullOfOrNull { fixFor(it) }
+        val checks = PrebootCards.section(column)
+        checks.setPadding(dp(10), dp(10), dp(10), dp(10))
+        SystemPage.status(checks, status,
+            title = when (status) {
+                SystemPage.Status.READY -> getString(R.string.system_page_ready)
+                SystemPage.Status.CHECKING -> getString(R.string.system_page_checking)
+                SystemPage.Status.UPDATE -> maintenance?.title ?: getString(R.string.system_page_update)
+                SystemPage.Status.BLOCKED -> blockedRow?.title ?: getString(R.string.system_page_blocked)
+                SystemPage.Status.ATTENTION -> getString(R.string.system_page_attention)
+            },
+            line = when (status) {
+                SystemPage.Status.READY -> getString(R.string.system_page_ready_line, passed, tileGates.size)
+                SystemPage.Status.CHECKING -> getString(R.string.system_page_checking_line)
+                SystemPage.Status.UPDATE -> maintenance?.line
+                else -> blockedRow?.line ?: failureLine
+                    ?: tiles.withIndex().firstOrNull { levels[it.index] == Level.WARN || levels[it.index] == Level.BLOCK }?.value?.let { "${it.second}: ${it.third}" }
+            },
+            passed = passed, total = tileGates.size,
+            onClick = blockedRow?.let { plain -> { FixActions.run(this, plain.action, image); Unit } } ?: firstFix)
+        val checkRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false }
+        checks.addView(checkRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        tiles.forEachIndexed { index, tile ->
+            checkRow.addView(SystemPage.check(this, tile.first, tile.second, tile.third, levels[index], fixFor(index)),
+                LinearLayout.LayoutParams(0, -1, 1f).apply { if (index > 0) marginStart = dp(6) })
+        }
+
+        if (!preview && patchProfile != null) {
+            val key = "${patchProfile.id}:${image.id}"
+            if (patchDiscoveryKey != key) {
+                patchDiscoveryKey = key
+                val selectedImage = image.id
+                io.execute {
+                    PatchChannels.discover(this, patchProfile.id, selectedImage)
+                    runOnUiThread { if (!isDestroyed && image.id == selectedImage) render() }
+                }
+            }
+        }
+        val grid = SystemPage.Grid(column)
+        val system = getColor(R.color.oneos_primary_text)
+        val rootColor = getColor(R.color.oneos_purple_text)
+        val appsColor = getColor(R.color.oneos_ok)
+        val danger = getColor(R.color.oneos_block)
+        val patchSources = patchProfile?.let { PatchChannels.sources(this, it.id, image.id) }.orEmpty()
+        if (!preview && patchProfile != null && patchSources.isNotEmpty()) {
+            val heading = getString(R.string.patch_channel_title, patchProfile.label.removePrefix("Galaxy "))
+            val source = PatchChannels.selected(this, patchProfile.id, image.id)
+            val idle = !patchBusy && !Readiness.anyBusy() && !StageCheck.state.busy
+            fun label(choice: com.fahadali.oneos.core.model.PatchSource) = if (choice.stable) getString(R.string.patch_channel_stable) else choice.label
+            grid.add(Icons.drawable.ic_oui_tool_outline, system, getString(R.string.system_page_patches),
+                if (patchBusy) getString(R.string.patch_channel_checking) else label(source), enabled = idle) {
+                AlertDialog.Builder(this).setTitle(heading)
+                    .setSingleChoiceItems(patchSources.map { label(it) }.toTypedArray(), patchSources.indexOfFirst { it.id == source.id }) { dialog, which ->
+                        dialog.dismiss(); choosePatches(patchSources[which].id)
+                    }.setNegativeButton(android.R.string.cancel, null).show()
+            }
+            grid.add(Icons.drawable.ic_oui_refresh, system, getString(R.string.system_page_patch_updates),
+                PatchChannels.setFor(patchProfile.id, image.id)?.let { set ->
+                    if (!source.stable) runCatching { PatchChannels.snapshot(this, set, patchProfile.id)?.revision }.getOrNull()
+                    else getString(R.string.patch_channel_stable_version, PatchChannels.stableVersion(this))
+                }, enabled = idle) { checkPatches() }
+        }
+        if (features.isNotEmpty()) {
+            grid.add(Icons.drawable.ic_oui_labs_outline, system, getString(R.string.system_features), null) {
+                showGuestFeatureFlags(this, image.id, features)
+            }
+        }
+        val guest = rootState ?: GuestRuntimeStore.State(image.id)
+        val rootIdle = !preview && !rootBusy && !Readiness.anyBusy() && !StageCheck.state.busy
+        // Guest root as a tile: a tap turns it on (after saying what it means, which was a note on the page) or off.
+        grid.add(Icons.drawable.ic_oui_privacy, rootColor, getString(R.string.system_page_guest_root), when {
+            rootBusy -> getString(R.string.system_page_reading)
+            guest.error != null -> guest.error
+            !guest.ready -> getString(R.string.system_page_needs_update)
+            guest.enabled -> getString(R.string.system_page_on)
+            else -> getString(R.string.system_page_off)
+        }, enabled = rootIdle && guest.ready, active = guest.enabled) {
+            if (guest.enabled) changeRoot { done -> GuestRuntimeStore.setEnabled(this, image.id, false, done) }
+            else AlertDialog.Builder(this).setTitle(R.string.guest_root_shared_kernel_title)
+                .setMessage(R.string.guest_root_shared_kernel_summary)
+                .setPositiveButton(R.string.system_page_turn_on) { _, _ -> changeRoot { done -> GuestRuntimeStore.setEnabled(this, image.id, true, done) } }
+                .setNegativeButton(android.R.string.cancel, null).show()
+        }
+        grid.add(Icons.drawable.ic_oui_security_outline, rootColor, "Xposed", guest.providerName(), enabled = rootIdle && guest.ready) {
+            val providers = listOf("zygisk_vector") + guest.modules.filter { it.framework != null }.map { it.id }.filter { it != "zygisk_vector" }
+            val names = providers.map { guest.providerName(it) } + "Import LSPosed or Vector ZIP…"
+            AlertDialog.Builder(this).setTitle("Xposed framework")
+                .setSingleChoiceItems(names.toTypedArray(), providers.indexOf(guest.selected)) { dialog, which ->
+                    dialog.dismiss()
+                    if (which == providers.size) startActivity(Intent(this, GuestRuntimeActivity::class.java)
+                        .putExtra("image", image.id).putExtra("import_framework", true))
+                    else changeRoot { done -> GuestRuntimeStore.select(this, image.id, providers[which], done) }
+                }.setNegativeButton(android.R.string.cancel, null).show()
+        }
+        grid.add(Icons.drawable.ic_oui_folder_outline, rootColor, getString(R.string.system_page_modules), null, enabled = !rootBusy) {
+            startActivity(Intent(this, GuestRuntimeActivity::class.java).putExtra("image", image.id))
+        }
+        // Bring apps lives on each system's page, like Root (owner, 11-10); its screen says so when another system is set up now.
+        grid.add(Icons.drawable.ic_oui_phone_outline, appsColor, getString(R.string.bring_title), getString(R.string.system_page_bring_line), enabled = !preview) {
+            startActivity(BringAppsActivity.intent(this, image))
+        }
+        // Debloat (0.5.32): the apps this system starts without; only systems the research lists cover.
+        if (com.fahadali.oneos.session.Debloater.apps(this, image.id).isNotEmpty()) {
+            val left = com.fahadali.oneos.session.Debloater.hidden(this, image.id).size
+            grid.add(Icons.drawable.ic_oui_delete_outline, appsColor, getString(R.string.debloat_title),
+                if (left > 0) resources.getQuantityString(R.plurals.environment_debloat_summary_n, left, left) else null, enabled = !preview) {
+                startActivity(DebloatActivity.intent(this, image))
+            }
+        }
+        // Apps OneOS turned off because their kernel tool stopped a switch (0.5.10): turn each back on here.
+        val toolApps = if (preview) emptyList() else com.fahadali.oneos.session.ToolApps.turnedOff(this)
+        for (pkg in toolApps) {
+            grid.add(Icons.drawable.ic_oui_power, getColor(R.color.oneos_warn), getString(R.string.tool_app_on_title, pkg), null,
+                enabled = !com.fahadali.oneos.session.ToolApps.state.busy) {
+                AlertDialog.Builder(this).setMessage(getString(R.string.tool_app_on_confirm, pkg))
+                    .setPositiveButton(R.string.tool_app_on_run) { _, _ -> com.fahadali.oneos.session.ToolApps.turnOn(this, pkg) }
+                    .setNegativeButton(android.R.string.cancel, null).show()
+            }
+        }
+        grid.add(Icons.drawable.ic_oui_report, system, getString(R.string.system_page_report), null) {
+            if (preview) AlertDialog.Builder(this).setTitle(R.string.environment_report).setMessage(R.string.environment_preview).setPositiveButton(android.R.string.ok, null).show()
+            else FixActions.run(this, FixAction.SEND_REPORT, image)
+        }
+        // Manage (0.5.09): Start fresh and Remove, for the system set up now; Remove in red.
+        val ours = result?.status?.takeIf { it.ours }?.marker?.imageId == image.id
+        if (!preview && (ours || maintenance != null)) {
+            val canManage = SystemManage.canRun() && !patchBusy && !rootBusy
+            grid.add(Icons.drawable.ic_oui_restart, getColor(R.color.oneos_warn), getString(R.string.manage_start_fresh), null, enabled = canManage) {
+                SystemManage.confirmStartFresh(this, image)
+            }
+            grid.add(Icons.drawable.ic_oui_delete_outline, danger, getString(R.string.system_page_remove), null, enabled = canManage, danger = true) {
+                SystemManage.confirmRemove(this, image) { if (it.systemRemoved) catalogue() }
+            }
+        }
+        grid.finish()
+        return blockPlain
+    }
+
+    /** New look: a banner, not a poster, so the whole page fits; the fixed action full width like Stop setup. */
+    private fun newLookLayout() {
+        (findViewById<View>(R.id.environment_artwork).parent as View).let { it.layoutParams = it.layoutParams.apply { height = dp(168) } }
+        findViewById<View>(R.id.environment_cards).let { v ->
+            v.layoutParams = (v.layoutParams as ViewGroup.MarginLayoutParams).apply { topMargin = dp(10) }
+        }
+        findViewById<Button>(R.id.environment_boot).apply {
+            (parent as View).let { it.layoutParams = it.layoutParams.apply { width = ViewGroup.LayoutParams.MATCH_PARENT } }
+            layoutParams = layoutParams.apply { width = ViewGroup.LayoutParams.MATCH_PARENT }
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+    }
+
     private fun changeRoot(action: ((GuestRuntimeStore.State) -> Unit) -> Unit) {
         if (rootBusy) return
         rootBusy = true; render()

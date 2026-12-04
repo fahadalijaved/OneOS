@@ -30,6 +30,12 @@
     "url": "https://github.com/X9UInfinityX"
   },
   {
+    "login": "LineageOS",
+    "name": "LineageOS",
+    "description": "The LineageOS 24 system and its OnePlus 15 build (infiniti), which OneOS runs with its own framework patches.",
+    "url": "https://github.com/LineageOS"
+  },
+  {
     "login": "OneUIProject",
     "name": "OneUIProject",
     "description": "SESL, oneui-design and oneui-icons (MIT), which give the app its One UI look.",
@@ -112,5 +118,17 @@
     "name": "fouadd",
     "description": "The OneOS website.",
     "url": "https://github.com/fouadd123"
+  },
+  {
+    "login": "wr3cckl3ss",
+    "name": "wr3cckl3ss",
+    "description": "New look interface (carousel, setup progress, system page).",
+    "url": "https://github.com/wr3cckl3ss"
+  },
+  {
+    "login": "ItsJustJoshDev",
+    "name": "ItsJustJoshDev",
+    "description": "Nothing OS on the Galaxy S22 series.",
+    "url": "https://github.com/ItsJustJoshDev"
   }
 ]

@@ -783,6 +783,11 @@ esac
 # inner one. Recorded only while it is One UI's display 0 (dumpsys display's
 # DisplayInfo: the active mode's width and the override density), so a flip
 # switched shut leaves the guest at the base density.
+# 0.5.59: One UI's own Dolby setting, while its audioserver still runs (S24 Ultra PixelOS 3ac668b3: One UI had Dolby
+# off, OneOS turned it on with the Auto profile in the guest and short videos "pumped"). guest_start.sh follows it.
+rm -f "$STAGE/data/oneos_host_dolby"
+HDOLBY=$(timeout 10 dumpsys media.audio_flinger 2>/dev/null | grep -o 'dolby_\(enable\|profile\)=[0-9]*' | tail -n 2 | tr '\n' ' ')
+case "$HDOLBY" in *dolby_enable=*) [ -d "$STAGE/data" ] && echo "$HDOLBY" > "$STAGE/data/oneos_host_dolby"; echo "One UI's Dolby: $HDOLBY" ;; *) echo "One UI's Dolby: not read (the guest keeps Dolby on, Auto)" ;; esac
 rm -f "$STAGE/host_display"
 echo "preflight: display reset done $(date +%T)"
 MLINE=$(printf '%s\n' "$HLINE" | while IFS= read -r l; do
@@ -2066,10 +2071,22 @@ BTA_SEH=vendor.samsung.hardware.bluetooth.audio.ISehBluetoothAudioProviderFactor
 BT_WHY=""
 BT_FRAG=$(grep -l -s "vendor.samsung.hardware.bluetooth.audio" /vendor/etc/vintf/manifest/*.xml | head -n 1)
 [ -n "$BT_FRAG" ] || BT_FRAG=$(grep -l -s "vendor.samsung.hardware.bluetooth.audio" /vendor/etc/vintf/manifest.xml)
+# Pull request #416 (ItsJustJoshDev): the Galaxy S22 (SM8450, sku taro) declares Samsung's HAL in
+# /vendor/etc/vintf/manifest_taro.xml, its HIDL 2.1 factory only (reports/BLUETOOTH_HIDL_FINDINGS.md). Read only
+# to say so below; where the manifests above declare nothing the bridge stays off as before.
+BT_SKUFRAG=""
+if [ -z "$BT_FRAG" ]; then
+    BT_SKU=$(getprop ro.boot.product.vendor.sku)
+    BT_SKUFRAG=$(grep -l -s "vendor.samsung.hardware.bluetooth.audio" ${BT_SKU:+"/vendor/etc/vintf/manifest_${BT_SKU}.xml"} \
+        /odm/etc/vintf/manifest*.xml /odm/etc/vintf/manifest/*.xml 2>/dev/null | head -n 1)
+fi
 if [ "${ONEOS_GUEST_BT_AUDIO_BRIDGE:-1}" != 1 ]; then
     BT_WHY="off (ONEOS_GUEST_BT_AUDIO_BRIDGE=$ONEOS_GUEST_BT_AUDIO_BRIDGE)"
 elif [ ! -f "$STAGE/oneos_btaudio" ] || [ -L "$STAGE/oneos_btaudio" ]; then
     BT_WHY="no oneos_btaudio in the stage"
+elif [ -z "$BT_FRAG" ] && [ -n "$BT_SKUFRAG" ] && ! grep -qs 'ISehBluetoothAudioProviderFactory' "$BT_SKUFRAG" &&
+     grep -qs 'ISehBluetoothAudioProvidersFactory' "$BT_SKUFRAG"; then
+    BT_WHY="not started: Samsung's Bluetooth audio HAL on this phone is the older HIDL one ($BT_SKUFRAG), which the bridge cannot serve (no Bluetooth audio in the guest)"
 elif [ -z "$BT_FRAG" ]; then
     BT_WHY="not needed (no vendor manifest declares Samsung's Bluetooth audio HAL)"
 elif chmod 755 "$STAGE/oneos_btaudio" && [ "$(timeout 5 "$STAGE/oneos_btaudio" --declared "$BTA_AOSP" 2>/dev/null)" = 1 ]; then

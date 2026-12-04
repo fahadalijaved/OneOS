@@ -168,6 +168,17 @@ for p in $(pidof surfaceflinger 2>/dev/null) $(pidof system_server 2>/dev/null);
     if [ -n "$GNS" ] && [ "$(readlink "/proc/$p/ns/mnt" 2>/dev/null)" = "$GNS" ]; then gp=$p; break; fi
     if [ -n "$GRD" ] && [ "$(stat -L -c %d "/proc/$p/root/" 2>/dev/null)" = "$GRD" ]; then gp=$p; break; fi
 done
+# 0.5.59 (owner: if the screen timed out, the OneOS return screen stayed hidden until One UI was unlocked): a
+# screen that is off when the return starts is woken through the guest while its framework still runs, so the
+# return splash shows from here on (the wakelock above keeps it on through the teardown).
+if [ -n "$gp" ] && [ -n "$BB" ]; then
+    lit=0
+    for b in /sys/class/backlight/*/brightness; do v=$(cat "$b" 2>/dev/null); case "$v" in ''|0|*[!0-9]*) ;; *) lit=1 ;; esac; done
+    if [ $lit = 0 ]; then
+        timeout 5 "$BB" nsenter -t "$gp" -m /system/bin/sh /data/oneos_genv.sh /system/bin/input keyevent 224 >/dev/null 2>&1
+        echo "Return: the screen was off; woken through the guest for the return splash"
+    fi
+fi
 if [ -n "$BB" ] && [ -n "$gp" ] && [ ! -L "$DR" ] && rm -rf "$DR" 2>/dev/null && mkdir -p "$DR" 2>/dev/null; then
     gd() { timeout 8 "$BB" nsenter -t "$gp" -m /system/bin/sh /data/oneos_genv.sh /system/bin/dumpsys "$@" 2>&1; }
     gd bluetooth_manager | "$BB" awk 'length($0) >= 60 && $0 ~ /^[A-Za-z0-9+\/=]+$/ { n++; next } { print } END { if (n) print "(" n " base64 lines left out)" }' > "$DR/bluetooth_manager.txt" 2>&1 &

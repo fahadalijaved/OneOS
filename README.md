@@ -353,6 +353,10 @@ OneLineage-derived session scripts (published with WeWaffles' permission). See
 - **[ducttape33](https://github.com/ducttape33)** and **[kett1m](https://github.com/kett1m)**:
   [backdownload](https://github.com/kett1m/backdownload) (GPL-3.0), which keeps Samsung's Download
   Mode reachable with a screen lock set and returns there when a switch fails.
+- **[@ItsJustJoshDev](https://github.com/ItsJustJoshDev)**: Nothing OS 5 on the Galaxy S22 series with One UI 8
+  ([pull request #416](https://github.com/fahadalijaved/OneOS/pull/416)), tested on the S22.
+- **[@wr3cckl3ss](https://github.com/wr3cckl3ss)**: the New look interface: the turning systems carousel, the setup
+  screen and the system page ([pull request #449](https://github.com/fahadalijaved/OneOS/pull/449)).
 - **[fouadd](https://github.com/fouadd123)**: the OneOS website
   ([pull request #237](https://github.com/fahadalijaved/OneOS/pull/237)).
 - smali/dexlib2, AndroidX, Kotlin, Guava, ZXing and others: the full list with

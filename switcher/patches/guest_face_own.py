@@ -100,22 +100,12 @@ def null_session_guard(root):
         return
     text = open(face, encoding="utf-8").read()
     if "OneOS: the face HAL gave no session" in text:
-        if SLEEP_CALL in text:
+        if SLEEP_CALL in text or "oneos_face_null_session" in text:
             print("guest_face_own: null-session guard already in", file=sys.stderr)
             return
-        # 0.5.58's guard: no pause, so the scheduler started the client again at once (S23 LineageOS r20
-        # bf53646b: about 4,000 tries a second, a core and logd busy). The pause goes in after its log line.
-        lines = text.split("\n")
-        i = next((k for k, l in enumerate(lines) if "OneOS: the face HAL gave no session" in l), None)
-        j = next((k for k in range(i + 1, min(i + 8, len(lines))) if "Landroid/util/Slog;->w(" in lines[k]), None) if i is not None else None
-        if j is None:
-            print("guest_face_own: null-session guard without its log call; pause not added", file=sys.stderr)
-            return
-        lines[i] = lines[i].replace("face unlock is off\"", "face unlock is off (next try in 5 s)\"")
-        lines[j + 1:j + 1] = ["", SLEEP.strip("\n").replace("\n\n", "\n\n")]
-        open(face, "w", encoding="utf-8").write("\n".join(lines))
-        print("guest_face_own: null-session guard now waits 5 s before the next try", file=sys.stderr)
-        print(os.path.relpath(face, root).split(os.sep)[0])
+        # 0.5.58's guard without the pause stays as it is: adding the pause inside its try block failed verification
+        # on ColorOS (0.5.60). A fresh build puts the pause outside the try block.
+        print("guest_face_own: 0.5.58 null-session guard kept as it is (no pause added)", file=sys.stderr)
         return
     hits = list(CREATE.finditer(text))
     if len(hits) != 1:
@@ -132,20 +122,30 @@ def null_session_guard(root):
         print("guest_face_own: null-session guard: session in %s; left alone" % r, file=sys.stderr)
         return
     cb = "Lcom/android/server/biometrics/sensors/ClientMonitorCallback;"
-    block = ("\n\n    # OneOS face-own: no session from the face HAL -> fail this start, don't crash (guest_face_own.py).\n"
-             "    if-nez " + r + ", :oneos_face_session_ok\n\n"
-             "    const-string " + r + ", \"FaceStartUserClient\"\n\n"
-             "    const-string " + x + ", \"OneOS: the face HAL gave no session; face unlock is off (next try in 5 s)\"\n\n"
-             "    invoke-static {" + r + ", " + x + "}, Landroid/util/Slog;->w(Ljava/lang/String;Ljava/lang/String;)I\n\n"
-             + SLEEP +
-             "    invoke-virtual {p0}, Lcom/android/server/biometrics/sensors/BaseClientMonitor;->getCallback()" + cb + "\n\n"
-             "    move-result-object " + r + "\n\n"
-             "    const/4 " + x + ", 0x0\n\n"
-             "    invoke-interface {" + r + ", p0, " + x + "}, " + cb +
-             "->onClientFinished(Lcom/android/server/biometrics/sensors/BaseClientMonitor;Z)V\n\n"
-             "    return-void\n\n"
-             "    :oneos_face_session_ok")
-    text = text[:m.end()] + block + text[m.end():]
+    # 0.5.60: the null branch lives after the method's last instruction, outside its try block. Inside it (0.5.59 r22),
+    # the pause's const-wide v0/v1 reached the catch handler, which ColorOS's startHalOperation reads v0 as a String
+    # in: the verifier rejected the class (S25 Ultra b3e0be8f: "register v0 has type Conflict"). Out here nothing
+    # catches, and every register is free (it returns).
+    jump = ("\n\n    # OneOS face-own: no session from the face HAL -> fail this start, don't crash (guest_face_own.py).\n"
+            "    if-eqz " + r + ", :oneos_face_null_session")
+    tail = ("    :oneos_face_null_session\n"
+            "    const-string v0, \"FaceStartUserClient\"\n\n"
+            "    const-string v1, \"OneOS: the face HAL gave no session; face unlock is off (next try in 5 s)\"\n\n"
+            "    invoke-static {v0, v1}, Landroid/util/Slog;->w(Ljava/lang/String;Ljava/lang/String;)I\n\n"
+            + SLEEP +
+            "    invoke-virtual {p0}, Lcom/android/server/biometrics/sensors/BaseClientMonitor;->getCallback()" + cb + "\n\n"
+            "    move-result-object v0\n\n"
+            "    const/4 v1, 0x0\n\n"
+            "    invoke-interface {v0, p0, v1}, " + cb +
+            "->onClientFinished(Lcom/android/server/biometrics/sensors/BaseClientMonitor;Z)V\n\n"
+            "    return-void\n")
+    end = text.find("\n.end method", m.end())
+    head = text.rfind("\n.method ", 0, m.end())
+    loc = re.compile(r"\.locals (\d+)").search(text, head)
+    if end < 0 or not loc or loc.start() > m.end() or int(loc.group(1)) < 2:
+        print("guest_face_own: null-session guard: startHalOperation frame not as expected; left alone", file=sys.stderr)
+        return
+    text = text[:m.end()] + jump + text[m.end():end] + "\n\n" + tail + text[end:]
     open(face, "w", encoding="utf-8").write(text)
     print("guest_face_own: a null face session fails the start instead of crashing system_server", file=sys.stderr)
     print(os.path.relpath(face, root).split(os.sep)[0])

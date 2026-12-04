@@ -1566,6 +1566,24 @@ object Profiles {
         }
     }
 
+    /** Nothing OS 5 (Asteroids) on One UI 8 (0.5.59, pull request #416 by ItsJustJoshDev) with its One UI 8 set; tested on the S22 S901E only. */
+    private val NOTHING_A_A16_CHOICE = ImageChoice(Images.ID_NOTHING_ASTEROIDS, PackageSets.ID_NOTHING_A_A16, tested = false)
+
+    /**
+     * 0.5.59 (pull request #416, ItsJustJoshDev: "Nothing OS 5 S22 Support", owner approved): the S22s in
+     * [COLOROS_A16_PROFILES] also offer Nothing OS 5 with its One UI 8 set ([PackageSets.NOTHING_A_A16]), after
+     * ColorOS 17 (else after One UI 9.5); a phone that already lists that image keeps its own choice. Root's
+     * a17_on_a16_set routes the same pairs.
+     */
+    fun withNothingOnA16(profiles: List<PhoneProfile>): List<PhoneProfile> = profiles.map { p ->
+        if (!p.enabled || p.id !in COLOROS_A16_PROFILES || p.choices.any { it.imageId == Images.ID_NOTHING_ASTEROIDS }) p
+        else {
+            val at = (p.choices.indexOfFirst { it.packageSetId == PackageSets.ID_X9U_IN_1105_A16 }.takeIf { it >= 0 }
+                ?: p.choices.indexOfFirst { it.imageId == Images.ID_ONEUI95 }).let { if (it < 0) p.choices.size else it + 1 }
+            p.copy(choices = p.choices.subList(0, at) + NOTHING_A_A16_CHOICE + p.choices.subList(at, p.choices.size))
+        }
+    }
+
     /**
      * 0.5.57 testing APK (owner 12-03: "add evox to s22 this build", "post a test apk with EvoX in testing topic"): the S22s
      * in [COLOROS_A16_PROFILES] also offer the AOSP-family systems of [Experimental.AOSP_A16_SETS] with their One UI 8
@@ -1587,14 +1605,15 @@ object Profiles {
     }
 
     /**
-     * The profiles this build switches: [STABLE], with [withOneUi95OnA16] in an a17OnA16 build, [withColorOsOnA16]
-     * as well in the ColorOS testing APK (Experimental.colorOsOnA16), and [withAospOnA16] in the 0.5.57 Evolution X
+     * The profiles this build switches: [STABLE], with [withOneUi95OnA16] and [withNothingOnA16] in an a17OnA16 build,
+     * [withColorOsOnA16] as well in the ColorOS testing APK (Experimental.colorOsOnA16), and [withAospOnA16] in the 0.5.57 Evolution X
      * testing APK (Experimental.aospOnA16). Read once, at first use.
      */
     val BUILT_IN: List<PhoneProfile> = when {
         !Experimental.a17OnA16 -> STABLE
         else -> withOneUi95OnA16(STABLE)
             .let { if (Experimental.colorOsOnA16) withColorOsOnA16(it) else it }
+            .let { withNothingOnA16(it) }
             .let { if (Experimental.aospOnA16) withAospOnA16(it) else it }
     }
 

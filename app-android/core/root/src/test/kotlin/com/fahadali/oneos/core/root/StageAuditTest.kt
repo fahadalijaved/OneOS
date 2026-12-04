@@ -67,6 +67,21 @@ class StageAuditTest {
         assertTrue(script.contains("    if [ \"\$ONEOS_A17_ON_A16\" = 1 ] && [ \"\$ONEOS_AOSP_ON_A16\" = 1 ] && [ \"\$2\" = evox17-garnet ] && in_list \"\$1\" \"\$COLOROS_A16_PROFILES\"; then\n        echo evox-a16; return 0\n"))
     }
 
+    /** 0.5.59 (pull request #416): root routes Nothing OS 5 to nothing-a-a16 on exactly the S22s Profiles.withNothingOnA16 offers it to. */
+    @Test
+    fun testerCopyRoutesNothingOnTheS22s() {
+        val base = Profiles.withOneUi95OnA16(Profiles.STABLE, hostSdk = 36)
+        val before = base.associateBy { it.id }
+        val added = Profiles.withNothingOnA16(base).flatMap { pr ->
+            pr.choices.filter { c -> before.getValue(pr.id).choices.none { it == c } }.map { Triple(pr.id, it.imageId, it.packageSetId) }
+        }
+        val listed = Regex("""(?m)^COLOROS_A16_PROFILES="([^"]*)"$""").find(script)!!.groupValues[1].split(' ').toSet()
+        assertEquals(listed, added.map { it.first }.toSet())
+        assertTrue(added.all { it.second == Images.ID_NOTHING_ASTEROIDS && it.third == PackageSets.ID_NOTHING_A_A16 })
+        assertTrue(script.contains("    if [ \"\$ONEOS_A17_ON_A16\" = 1 ] && [ \"\$2\" = nothingos5-asteroids ] && in_list \"\$1\" \"\$COLOROS_A16_PROFILES\"; then\n        echo nothing-a-a16; return 0\n"))
+        assertTrue(script.contains("        nothing-a-a16) echo nothingos5-asteroids ;;\n"))
+    }
+
     @Test
     fun selfUpdateGetsNoMoreThanItsOwnInstall() {
         fun bad(from: String, to: String) {

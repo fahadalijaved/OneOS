@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Interface style (Settings): Classic, or the New look by wr3cckl3ss. -->
+<resources>
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_interface_style_title">Interface style</string>
+    <string name="settings_interface_style_dialog">Interface style</string>
+    <string name="settings_interface_style_summary">%1$s. Screens change the next time they open.</string>
+    <string-array name="settings_interface_style_entries">
+        <item>Classic</item>
+        <item>New look</item>
+    </string-array>
+    <string-array name="settings_interface_style_values" translatable="false">
+        <item>classic</item>
+        <item>new</item>
+    </string-array>
+</resources>

@@ -244,6 +244,16 @@ object SessionPrefs {
     fun shareFiles(ctx: Context): Boolean = p(ctx).getBoolean("share_files", false)
     fun setShareFiles(ctx: Context, enabled: Boolean) { p(ctx).edit().putBoolean("share_files", enabled).apply() }
 
+    /**
+     * Interface style (Settings): [UI_CLASSIC] (default) or [UI_NEW], the New look by wr3cckl3ss (the systems
+     * drum, the setup timeline, the system page grid and the restyled cards). Each screen reads it when it opens.
+     */
+    const val UI_CLASSIC = "classic"
+    const val UI_NEW = "new"
+    fun uiStyle(ctx: Context): String = p(ctx).getString("ui_style", UI_CLASSIC).takeIf { it == UI_NEW } ?: UI_CLASSIC
+    fun setUiStyle(ctx: Context, style: String) { p(ctx).edit().putString("ui_style", if (style == UI_NEW) UI_NEW else UI_CLASSIC).apply() }
+    fun newLook(ctx: Context): Boolean = uiStyle(ctx) == UI_NEW
+
     fun heatCap(ctx: Context): Boolean = p(ctx).getBoolean("heat_cap", true)
 
     fun setHeatCap(ctx: Context, on: Boolean) {

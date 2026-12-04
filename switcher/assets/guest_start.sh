@@ -2623,7 +2623,14 @@ if [ "${ONEOS_GUEST_SAMSUNG_AUDIO:-1}" = 1 ] && [ -d /sys/devices/virtual/audio/
         if [ -f /data/oneos_audio_rt ] && grep -q '^ro.build.version.oneui=' /system/build.prop 2>/dev/null; then
             log "One UI guest: leaving Dolby and volume leveler to SoundAlive"
         else
-            for kv in g_effect_dolby_enable=1 g_effect_dolby_profile=0 g_effect_dolby_volume_leveler=7; do log "$(param $kv)"; done
+            # 0.5.59: One UI s own Dolby choice (host_dolby, read by the switch): off stays off.
+            he=$(sed -n "s/.*dolby_enable=\([0-9]*\).*/\1/p" /data/oneos_host_dolby 2>/dev/null | head -n 1)
+            hp=$(sed -n "s/.*dolby_profile=\([0-9]*\).*/\1/p" /data/oneos_host_dolby 2>/dev/null | head -n 1)
+            if [ "$he" = 0 ]; then
+                for kv in g_effect_dolby_enable=0 g_effect_dolby_profile=5; do log "$(param $kv) (One UI has Dolby off)"; done
+            else
+                for kv in g_effect_dolby_enable=1 g_effect_dolby_profile=${hp:-0} g_effect_dolby_volume_leveler=7; do log "$(param $kv)"; done
+            fi
         fi
         last=""
         while :; do

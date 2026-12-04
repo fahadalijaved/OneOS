@@ -2118,8 +2118,15 @@ ro.miui.backdrop_sampling_enabled=true"
         # and removed on return. ONEOS_A17_CAMERA_SERVICE=1 leaves it unset (a manual start's test only).
         # 0.5.39: not when guest_prepare.sh bound framework_patched_oneui8.jar (One UI 8's camera codes); 0.5.45: or
         # framework_patched_oneui85.jar on One UI 8.5.
+        # Nothing OS 5 on One UI 8 (set nothing-a-a16, pull request #416 by ItsJustJoshDev, tested on the S22 S901E):
+        # the camera service is left as the set has it. ONEOS_NT_A17_CAMERA_OFF=1 turns the guest's camera off as above.
+        a17_nt=0
+        { [ -f "$ROOTFS/system_ext/framework/nt-telephony-common.jar" ] ||
+          [ -f "$ROOTFS/system/system_ext/framework/nt-telephony-common.jar" ]; } && a17_nt=1
         if [ -f "$STAGE/a16_camera_on" ]; then
             echo "guest_props: experimental One UI 9.5 on One UI 8: camera on (the phone's own camera codes, guest_prepare.sh)"
+        elif [ "$a17_nt" = 1 ] && [ "${ONEOS_NT_A17_CAMERA_OFF:-0}" != 1 ]; then
+            echo "guest_props: Nothing OS 5 on One UI 8: camera service left as the set has it (ONEOS_NT_A17_CAMERA_OFF=1 turns it off)"
         elif [ "${ONEOS_A17_CAMERA_SERVICE:-0}" != 1 ]; then
             key=config.disable_cameraservice
             h=$(getprop "$key")

@@ -155,6 +155,34 @@ class ExperimentalA17OnA16Test {
         }
     }
 
+    /**
+     * Nothing OS 5 on the S22s (0.5.59, pull request #416): its own One UI 8 set only, untested, after ColorOS 17; the
+     * plain nothing-a set is refused on such a phone; no other phone takes it.
+     */
+    @Test
+    fun nothingOnS22OnOneUi8() {
+        val cos = Profiles.withColorOsOnA16(tester)
+        val nt = Profiles.withNothingOnA16(cos)
+        val p = nt.first { it.id == Profiles.S_8450.id }
+        val choice = p.choice(Images.ID_NOTHING_ASTEROIDS)!!
+        assertEquals(PackageSets.ID_NOTHING_A_A16, choice.packageSetId)
+        assertFalse(choice.tested)
+        assertEquals(p.choices.indexOfFirst { it.packageSetId == PackageSets.ID_X9U_IN_1105_A16 } + 1, p.choices.indexOf(choice))
+        assertNull(cos.first { it.id == Profiles.S_8450.id }.choice(Images.ID_NOTHING_ASTEROIDS))
+        assertEquals(cos.filter { it.id !in Profiles.COLOROS_A16_PROFILES }, nt.filter { it.id !in Profiles.COLOROS_A16_PROFILES })
+        assertTrue(Profiles.COLOROS_A16_PROFILES.all { id -> nt.first { it.id == id }.let { !it.enabled || it.choice(Images.ID_NOTHING_ASTEROIDS)?.packageSetId == PackageSets.ID_NOTHING_A_A16 } })
+        val image = Images.byId(Images.ID_NOTHING_ASTEROIDS)
+        assertTrue(Experimental.a17OnA16Pair(36, image, true, PackageSets.ID_NOTHING_A_A16))
+        assertFalse(Experimental.a17OnA16Pair(36, image, true, PackageSets.ID_NOTHING_A))
+        assertFalse(Experimental.a17OnA16Pair(36, image, false, PackageSets.ID_NOTHING_A_A16))
+        for (t in listOf(a80, a85)) {
+            val r = switch(s22Ultra, t, staged(nt.first { it.id == Profiles.S_ULTRA_8450.id }, Images.ID_NOTHING_ASTEROIDS, PackageSets.ID_NOTHING_A_A16), true, nt)
+            assertEquals(PackageSets.NOTHING_A_A16, r.set)
+            assertEquals(Level.OK, r.find(SwitchGates.ID_INSTALLD)!!.level)
+            assertEquals(Level.OK, r.find(SwitchGates.ID_IMAGE)!!.level)
+        }
+    }
+
     /** The S22 Ultra on One UI 8.0 with One UI 9.5 staged: refused in a normal build, a WARN and a tick in the tester build. */
     @Test
     fun s22UltraOnOneUi8() {

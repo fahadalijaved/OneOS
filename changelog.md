@@ -1206,3 +1206,21 @@ New in 0.5.59: **sound fixed on the phones that lost it in 0.5.58**, and fixes f
 - **Evolution X on the Galaxy A34**: the flashlight tile works (it picked a camera without a flash).
 - **Smoother first start**: the charging heat limit waits while the other system prepares its apps (S23 FE).
 - Reports now include the other system's last log lines when it stops, even with Full session logs off.
+
+New in 0.5.60: **ColorOS starts again** (0.5.59 stopped it as soon as face unlock started), a **New look** for the
+app, and fixes from the device board.
+- **ColorOS**: back to 0.5.58's files; a OneOS face unlock change in 0.5.59 was rejected by Android and stopped the
+  system right after the lock screen.
+- **New look** (Settings › Appearance › Interface style): a turning carousel of systems, a setup screen with an
+  overall ring and a timeline of steps, and a system page with a "Ready to boot" summary and a settings grid, by
+  wr3cckl3ss. Classic stays the default.
+- **Nothing OS 5 on the Galaxy S22 series** with One UI 8, by ItsJustJoshDev (tested on the S22): offered after
+  ColorOS 17.
+- **Fingerprint**: only the fingerprint spot lights up during a scan, as in One UI; the screen no longer brightens.
+- **Dolby** in the other system follows One UI's own setting: off in One UI stays off (short videos no longer
+  "pump" on phones with Dolby off).
+- **After the phone restarted during a session**: one Continue button puts One UI's settings back and carries on,
+  with plain wording.
+- **Back to One UI**: the screen is woken at the start of the return, so the OneOS screen shows even after a screen
+  timeout.
+- **About**: everyone who helped is on the Contributors card (LineageOS added); the separate Credits list is gone.

@@ -194,8 +194,8 @@ object Plain {
             }
             SwitchGates.ID_STAGE -> when (r) {
                 SwitchGates.R_STAGE_UNFINISHED -> m(
-                    "One UI's settings need restoring",
-                    "Your last session ended with a force restart. This puts One UI's settings back.",
+                    "Put One UI's settings back first",
+                    "The phone restarted during your last session. Continue puts One UI's settings back, then carries on.",
                     FixAction.RESTORE,
                 )
                 SwitchGates.R_STAGE_NOT_READ -> m("Couldn't check your phone", "Root didn't answer. Try again in a moment.", FixAction.TRY_AGAIN)
@@ -387,7 +387,7 @@ object Plain {
         FixAction.SEND_PHONE_DETAILS -> "Send phone details"
         FixAction.CHOOSE_SYSTEM -> "Choose a system"
         FixAction.OPEN_OLD_SWITCHER_INFO -> "Open app info"
-        FixAction.RESTORE -> "Restore now"
+        FixAction.RESTORE -> "Continue"
         FixAction.DOWNLOAD_AGAIN -> "Download again"
         FixAction.CHOOSE_FILE -> "Choose another file"
         FixAction.SET_UP_AGAIN -> "Set up again"

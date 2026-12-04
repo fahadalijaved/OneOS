@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 0.5.58: the refreshed page of a set-up system (EnvironmentActivity). -->
+<resources>
+    <string name="system_page_checks">Before you boot</string>
+    <string name="system_page_ready">Ready to boot</string>
+    <string name="system_page_ready_line">All %1$d of %2$d checks passed</string>
+    <string name="system_page_checking">Checking this phone…</string>
+    <string name="system_page_checking_line">Root, space, battery and screen lock</string>
+    <string name="system_page_update">Update available</string>
+    <string name="system_page_blocked">Can\'t boot yet</string>
+    <string name="system_page_attention">Ready, with a warning</string>
+    <string name="system_page_passed">%1$d/%2$d</string>
+    <string name="system_page_patches">Patches</string>
+    <string name="system_page_root">Root and modules</string>
+    <string name="system_page_help">Help</string>
+    <string name="system_page_report_line">Send logs and what happened to the OneOS team</string>
+    <string name="system_page_patch_updates">Patch updates</string>
+    <string name="system_page_guest_root">Guest root</string>
+    <string name="system_page_reading">Reading…</string>
+    <string name="system_page_needs_update">Needs an update</string>
+    <string name="system_page_on">On</string>
+    <string name="system_page_off">Off</string>
+    <string name="system_page_turn_on">Turn on</string>
+    <string name="system_page_modules">Modules</string>
+    <string name="system_page_bring_line">With data and logins</string>
+    <string name="system_page_report">Report issue</string>
+    <string name="system_page_remove">Remove</string>
+</resources>

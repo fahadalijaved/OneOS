@@ -45,12 +45,17 @@ public final class OneOSSehTouch implements Runnable {
     /** The fingerprint overlay is up (arm() .. disarm()). */
     public static volatile boolean sArmed;
 
+    /** down() set a temporary screen brightness that up() gives back. */
+    private static volatile boolean sBright;
+
     private OneOSSehTouch() {}
 
     public static void down() {
         sDownAt = android.os.SystemClock.uptimeMillis();
         if (!on()) return;
-        brightness(1f);
+        float lv = level();
+        sBright = lv > 0f;
+        if (sBright) brightness(lv);
         // The panel takes local HBM one step at a time (0 <-> 1 <-> 2): a 2 straight after 0 is ignored, and the first
         // capture then ran in the dark (A36 ColorOS 12-02: BAD_QUALITY, matched only on the third). Through 1 first.
         if ("0".equals(read(LHBM))) {
@@ -81,7 +86,8 @@ public final class OneOSSehTouch implements Runnable {
         // left local HBM armed and Samsung's HBM icon on screen in every app (owner, A36 LineageOS, after a
         // fingerprint unlock: "why after call the HBM icon appears").
         write(LHBM, sArmed ? "1" : "0");
-        brightness(Float.NaN);
+        if (sBright) brightness(Float.NaN);
+        sBright = false;
     }
 
     /**
@@ -132,6 +138,26 @@ public final class OneOSSehTouch implements Runnable {
                 write(LHBM, "0");
             }
         }
+    }
+
+    /**
+     * The screen brightness for a touch on the spot: none by default, only the spot's own local HBM lights up, as in
+     * One UI (owner 12-04: "in One UI the UI doesn't brighten up, only the HBM icon is lit"; A56 ColorOS 003a2832:
+     * "the whole screen lights up"). persist.oneos.fp_bright 0.1 to 1 sets one again (full was 11-16's answer to
+     * BAD_QUALITY captures, before local HBM was stepped 0 -> 1 -> 2).
+     */
+    private static float level() {
+        try {
+            String v = (String) Class.forName("android.os.SystemProperties").getMethod("get", String.class, String.class)
+                    .invoke(null, "persist.oneos.fp_bright", "");
+            if (v != null && !v.isEmpty()) {
+                float f = Float.parseFloat(v);
+                if (f >= 0.1f && f <= 1f) return f;
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "persist.oneos.fp_bright not read", t);
+        }
+        return 0f;
     }
 
     /** The default display at [value] (0..1), or back to its own brightness for NaN. */

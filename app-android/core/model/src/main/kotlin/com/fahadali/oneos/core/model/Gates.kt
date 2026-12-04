@@ -636,9 +636,8 @@ object SwitchGates {
             R_STAGE_BRIDGE,
         )
         s.unfinishedSession -> block(
-            ID_STAGE, "The last session did not end",
-            "The last session was interrupted (a force restart), so One UI is still on the guest's settings. " +
-                "Open Last session > Restore One UI's settings, then switch again.",
+            ID_STAGE, "The phone restarted during the last session",
+            "A few of One UI's settings are still the other system's. Continue puts them back first.",
             R_STAGE_UNFINISHED,
         )
         s.sessionActive -> block(

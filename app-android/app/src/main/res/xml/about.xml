@@ -28,42 +28,16 @@
             android:title="@string/before_title" />
     </PreferenceCategory>
 
-    <PreferenceCategory android:title="@string/about_cat_credits">
-        <Preference
-            android:selectable="false"
-            android:summary="@string/about_credit_oneos_summary"
-            android:title="@string/about_credit_oneos_title" />
-        <!-- OneLineage is credited with its GitHub link only; tap opens the browser. -->
-        <Preference
-            android:key="credit_onelineage"
-            android:summary="@string/about_credit_onelineage_url"
-            android:title="@string/about_credit_onelineage_title" />
-        <!-- Pull request #1; tap opens it. -->
-        <Preference
-            android:key="credit_fold8"
-            android:summary="@string/about_credit_fold8_summary"
-            android:title="@string/about_credit_fold8_title" />
-        <!-- The Infinity-X system (0.4.27); tap opens its sources. -->
-        <Preference
-            android:key="credit_infinityx"
-            android:summary="@string/about_credit_infinityx_summary"
-            android:title="@string/about_credit_infinityx_title" />
-        <!-- The LineageOS 24 system (0.5.06); tap opens its site. -->
-        <Preference
-            android:key="credit_lineageos"
-            android:summary="@string/about_credit_lineageos_summary"
-            android:title="@string/about_credit_lineageos_title" />
-        <Preference
-            android:selectable="false"
-            android:summary="@string/about_credit_oneui_summary"
-            android:title="@string/about_credit_oneui_title" />
-    </PreferenceCategory>
-
     <PreferenceCategory android:title="@string/about_cat_legal">
         <Preference
             android:selectable="false"
             android:summary="@string/about_legal_summary"
             android:title="@string/about_legal_title" />
+        <!-- 0.5.60: the people and projects are on the Contributors card; the MIT notice stays here. -->
+        <Preference
+            android:selectable="false"
+            android:summary="@string/about_credit_oneui_summary"
+            android:title="@string/about_credit_oneui_title" />
     </PreferenceCategory>
 
 </PreferenceScreen>
