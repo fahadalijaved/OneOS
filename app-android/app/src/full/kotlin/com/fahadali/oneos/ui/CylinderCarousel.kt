@@ -40,7 +40,7 @@ internal object CylinderCarousel {
     /** Viewer distance from the drum's axis, in radii: the lower, the stronger the perspective. */
     private const val VIEWER = 3.2f
     /** How far the back of the drum rises above the front, as a share of the front card's height. */
-    private const val LIFT = 0.34f
+    private const val LIFT = 0.30f
     /** Blur of the card at the very back, in dp. */
     private const val MAX_BLUR_DP = 7f
     /** Space between two cards round the drum, as a share of a card's width. */
@@ -133,7 +133,7 @@ internal object CylinderCarousel {
             // The front card's size on screen: as wide as fits round the drum with a gap to the next card, and low
             // enough to leave room above it for the back of the drum.
             val chord = 2f * sin(Math.toRadians(ring.step / 2.0)).toFloat()
-            val base = minOf(ring.radiusShare * availableW * chord / (1f + GAP) / w, 0.82f * availableH / h)
+            val base = minOf(ring.radiusShare * availableW * chord / (1f + GAP) / w, 0.88f * availableH / h)
             val front = base * w
             val frontH = base * h
             val degrees = d * ring.step
@@ -149,7 +149,7 @@ internal object CylinderCarousel {
             child.cameraDistance = (viewer / base).toFloat() * 1.4f
             var tx = (radius * sin(theta)).toFloat() * perspective - d * pitch(child)
             // Seen from a little above: the drum's far side rises; the whole drum sits a little low to make room.
-            var ty = frontH * (0.07f - LIFT * back)
+            var ty = frontH * (0.06f - LIFT * back)
             var scale = base * perspective
             // Past the side the card's face turns inward, so the back of the drum shows faces, not mirror images.
             var turn = when {

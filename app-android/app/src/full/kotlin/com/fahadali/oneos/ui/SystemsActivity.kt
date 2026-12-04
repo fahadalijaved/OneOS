@@ -560,7 +560,7 @@ class SystemsFragment : Fragment() {
 
         currentEntries = entries
         ring.catalog(entries.size)
-        ring.radiusShare = if (resources.getBoolean(R.bool.home_two_pane)) 0.50f else 0.95f
+        ring.radiusShare = if (resources.getBoolean(R.bool.home_two_pane)) 0.72f else 1.40f
         val state = if (revealed) carousel.layoutManager?.onSaveInstanceState() else null
         carousel.adapter = object : androidx.recyclerview.widget.RecyclerView.Adapter<CarouselHolder>() {
             override fun getItemCount() = Int.MAX_VALUE
