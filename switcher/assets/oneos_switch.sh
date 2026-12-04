@@ -609,6 +609,61 @@ for p in /sys/class/lcd/panel /sys/class/lcd/panel1; do
     [ -d "$p" ] || continue
     for n in vrr vrr_lfd; do echo "$p/$n (One UI): $(cat "$p/$n" 2>&1 | tr '\n' ' ' | cut -c1-600)"; done
 done >> "$STAGE/display_modes_host.log"
+# One UI's Privacy Display panel state ("on level"), set back at the return
+# (return_to_oneui.sh): a HyperOS guest writes the same node
+# (patches/hyperos_privacy_panel.py, docs/hyperos-privacy-display.md).
+rm -f "$STAGE/screen_mode.host"
+[ -r /sys/class/lcd/panel/screen_mode ] && head -c 16 /sys/class/lcd/panel/screen_mode > "$STAGE/screen_mode.host" 2>/dev/null
+# HyperOS's partial privacy regions nearer the panel's edge (hyperos_sf_privacy_regions, docs/hyperos-privacy-display.md):
+# Samsung's composer removes a region nearer to an edge than its offsets (2 px) plus the DimmingWidth of
+# /vendor/etc/display/privacy_regions_offsets.xml (12 on the S26 Ultra: the width the panel fades the area's border
+# over), so the guest's SurfaceFlinger kept 16 px free and a notification that ran off the screen left a readable
+# strip there (owner, 2026-12-03: "doesnt go till the edge like the notif"). Off unless ONEOS_PD_EDGE=1: Samsung's
+# file stays, and the strip with it. It ran in two sessions on that phone, with width 0 (the area reached 2 px from
+# the edge, its border hard everywhere: "cover shape is too instant looks off") together with other changes to the
+# regions that the owner did not keep; width 6 has not run. With ONEOS_PD_EDGE=1, for the session a copy with a
+# smaller DimmingWidth is bound over the file in init's mount namespace, before the composer is restarted for the
+# guest (guest_start.sh; it reads the file when it starts); the return takes it away before One UI's composer comes
+# back (return_to_oneui.sh), and a reboot drops it anyway. The width is ONEOS_PD_FADE, 6 unless set: the border
+# fades over 6 px and the area stops 8 px from the edge; 0 is the hard border, 2 px from the edge. guest_props.sh
+# then gives the guest's SurfaceFlinger that width + 2 instead of 16 (debug.oneos.pd_edge), from the width in
+# $STAGE/pd_edge_bound. Only for a HyperOS set whose SurfaceFlinger carries the regions patch, on a composer with
+# privacy areas on (1 or 2); never wider than Samsung's own.
+PDO=/vendor/etc/display/privacy_regions_offsets.xml
+PDF=${ONEOS_PD_FADE:-6}
+case "$PDF" in ''|*[!0-9]*) PDF=6 ;; esac
+[ "$PDF" -le 12 ] || PDF=12
+rm -f "$STAGE/pd_edge_bound"
+# A copy an earlier session left bound (a return that did not finish) goes first, also with the step off: this
+# session starts from Samsung's own file.
+if [ -f "$PDO" ] && $BB awk -v m="$PDO" '$5 == m { f = 1 } END { exit !f }' /proc/1/mountinfo 2>/dev/null; then
+    $BB nsenter -t 1 -m -- $BB umount -l "$PDO" 2>/dev/null
+    echo "preflight: privacy regions: a copy an earlier session left over $PDO taken away"
+fi
+case "$(getprop vendor.display.enable_privacy_layers)" in 1|2) PDL=1 ;; *) PDL=0 ;; esac
+if [ "${ONEOS_PD_EDGE:-0}" = 1 ] && [ $PDL = 1 ] && [ -e /sys/class/lcd/panel/screen_mode ] && [ -f "$PDO" ] &&
+   [ -f "$STAGE/miui-services_patched.jar" ] && [ -f "$STAGE/libsurfaceflinger_patched.so" ] && [ ! -L "$STAGE/libsurfaceflinger_patched.so" ] &&
+   grep -q -a -F debug.oneos.pd_edge "$STAGE/libsurfaceflinger_patched.so"; then
+    pd_width() { $BB nsenter -t 1 -m -- grep -o '<DimmingWidth>[0-9]*</DimmingWidth>' "$PDO" 2>/dev/null | head -n 1 | tr -cd '0-9'; }
+    PDW=$(pd_width)
+    case "$PDW" in
+        '') echo "preflight: privacy regions: $PDO names no DimmingWidth; left as it is" ;;
+        *)
+            if [ "$PDW" -le "$PDF" ]; then
+                echo "preflight: privacy regions: $PDO already has DimmingWidth $PDW"
+                echo "$PDW" > "$STAGE/pd_edge_bound"
+            else
+                rm -f "$STAGE/privacy_regions_offsets.xml"
+                $BB nsenter -t 1 -m -- sed "s|<DimmingWidth>[0-9]*</DimmingWidth>|<DimmingWidth>$PDF</DimmingWidth>|" "$PDO" > "$STAGE/privacy_regions_offsets.xml" &&
+                    chown 0:0 "$STAGE/privacy_regions_offsets.xml" && chmod 644 "$STAGE/privacy_regions_offsets.xml" &&
+                    chcon u:object_r:vendor_configs_file:s0 "$STAGE/privacy_regions_offsets.xml" &&
+                    $BB nsenter -t 1 -m -- $BB mount --bind "$STAGE/privacy_regions_offsets.xml" "$PDO" &&
+                    [ "$(pd_width)" = "$PDF" ] && echo "$PDF" > "$STAGE/pd_edge_bound"
+                if [ -f "$STAGE/pd_edge_bound" ]; then echo "preflight: privacy regions: DimmingWidth $PDF (Samsung's $PDW) bound over $PDO for the session"
+                else echo "preflight: privacy regions: could not bind a DimmingWidth $PDF copy over $PDO; regions keep 16 px from the edges"; fi
+            fi ;;
+    esac
+fi
 HLINE=$(grep 'DisplayDeviceInfo{' "$STAGE/display_host.txt" | grep 'type INTERNAL' | grep 'FLAG_ALLOWED_TO_BE_DEFAULT_DISPLAY')
 echo "preflight: display hline done $(date +%T)"
 # Shell globs, not sed: a greedy .* regex over the 6,849-byte DisplayDeviceInfo
@@ -3335,6 +3390,64 @@ while true; do
                     sleep 2
                 fi
                 echo \"[UI Activator] camera worker: \$(head -n 1 $STAGE/camera_worker.log 2>/dev/null | tr -d '\n' || true); \$(timeout 10 service check media.camera.worker 2>&1 | tr -d '\n')\"
+                # HyperOS's gaze alert (Privacy Display: someone else is looking): Xiaomi's AON sensing
+                # service stand-in (patches/OneOSAon.java, in the same dex; guest_props.sh sets
+                # ro.miui.support.aon.facev2=1 so that com.xiaomi.aon asks for it). It counts faces with the
+                # front camera only while HyperOS's Security app has a listener registered. HyperOS guests
+                # with the class in the dex; ONEOS_GUEST_AON=0: off.
+                if [ $GUEST_MIUI = 1 ] && [ \"${ONEOS_GUEST_AON:-1}\" = 1 ] && [ \"\$(getprop ro.miui.support.aon.facev2)\" = 1 ]; then
+                    ($BB nohup $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/env CLASSPATH=/data/oneos_edm_stub.dex /system/bin/app_process /system/bin OneOSAon \$PID > $STAGE/aon_stub.log 2>&1 </dev/null &)
+                    sleep 2
+                    echo \"[UI Activator] AON stub (HyperOS gaze alert): \$(head -n 1 $STAGE/aon_stub.log 2>/dev/null | tr -d '\n' || true)\"
+                fi
+                # Samsung's call mic modes (Standard, Voice focus) in HyperOS (patches/OneOSMicMode.java, in the same
+                # dex): One UI's MicModeManager sets l_mic_input_control_mode (internet calls) and
+                # l_mic_input_control_mode_call (cellular) in Samsung's audio HAL; a guest has no such manager and its
+                # AudioFlinger drops the keys, so the other side heard the mic without Voice focus (owner, S26 Ultra).
+                # The helper watches the audio mode and sends the key straight to the HAL; in an internet call it also
+                # holds a silent voice track, without which the HAL does not apply the mode. Voice focus unless the
+                # tile below was set to another mode. It ends by
+                # itself on a phone whose audio HAL has no such key. HyperOS guests (the only system it was run on)
+                # with the class in the dex; ONEOS_GUEST_MIC_MODE=0: off.
+                if [ $GUEST_MIUI = 1 ] && [ \"${ONEOS_GUEST_MIC_MODE:-1}\" = 1 ] && grep -q -F OneOSMicMode $STAGE/OneOSEdmStub.dex 2>/dev/null; then
+                    ($BB nohup $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/env CLASSPATH=/data/oneos_edm_stub.dex /system/bin/app_process /system/bin OneOSMicMode \$PID > $STAGE/mic_mode.log 2>&1 </dev/null &)
+                    sleep 2
+                    echo \"[UI Activator] call mic mode: \$(head -n 1 $STAGE/mic_mode.log 2>/dev/null | tr -d '\n' || true)\"
+                    # Its switch, a control centre tile with a long-press panel (switcher/apps/mic_tile,
+                    # scripts/build-mic-tile.sh): the app keeps the choice in its own file, which the helper reads
+                    # (a helper started by app_process is refused by the settings provider, so not Settings).
+                    # Installed in the guest when it is not there or the staged one changed, and put among the
+                    # tiles then. Until a published set lists the file a stage made by hand holds it as
+                    # mictile_apk.bin (the launch refuses an .apk the set's list does not name).
+                    MTA=$STAGE/OneOSMicTile.apk; [ -f \$MTA ] || MTA=$STAGE/mictile_apk.bin
+                    if [ -f \$MTA ] && [ ! -L \$MTA ]; then
+                        MTS=\$(sha256sum \$MTA | cut -d' ' -f1)
+                        if [ \"\$(cat $STAGE/data/oneos_mictile.sha 2>/dev/null)\" != \"\$MTS\" ] || ! $BB timeout 15 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/pm path oneos.mictile >/dev/null 2>&1; then
+                            cp \$MTA $STAGE/data/local/tmp/OneOSMicTile.apk && chmod 644 $STAGE/data/local/tmp/OneOSMicTile.apk &&
+                                $BB timeout 60 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/pm install -r /data/local/tmp/OneOSMicTile.apk >/dev/null 2>&1 &&
+                                echo \$MTS > $STAGE/data/oneos_mictile.sha &&
+                                $BB timeout 15 $BB nsenter -t \$PID -m /system/bin/cmd statusbar add-tile oneos.mictile/.MicTileService >/dev/null 2>&1
+                            rm -f $STAGE/data/local/tmp/OneOSMicTile.apk
+                        fi
+                        $BB timeout 15 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/pm path oneos.mictile >/dev/null 2>&1 &&
+                            echo \"[UI Activator] call mic mode: the control centre tile is ready\"
+                    fi
+                fi
+            fi
+            # HyperOS on a phone without Xiaomi's sound effects: the Sound effects entry of Settings opens Mi Sound's page
+            # (com.miui.misound), which lists only the effects the phone has (Xiaomi's Dolby,
+            # ro.vendor.audio.dolby.dax.support, or Mi Sound's own) and then reads the selected one; with none it
+            # died on a null string at every open (owner, S26 Ultra, 2026-12-03). Settings shows the entry only
+            # while that activity resolves (SettingsFeatures.isMisoundShowNeeded), so the activity is turned off.
+            # Mi Cloud as well: no device id passes its check on a Galaxy, and it said so in a toast (Can't get a
+            # valid device ID). ONEOS_GUEST_MI_PAGES=0: both left as they are.
+            if [ $GUEST_MIUI = 1 ] && [ \"${ONEOS_GUEST_MI_PAGES:-1}\" = 1 ]; then
+                if [ \"\$($BB nsenter -t \$PID -m /system/bin/getprop ro.vendor.audio.dolby.dax.support 2>/dev/null)\" != true ]; then
+                    $BB timeout 15 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/pm disable com.miui.misound/com.miui.misound.HeadsetSettingsActivity >/dev/null 2>&1 &&
+                        echo \"[UI Activator] Mi Sound's settings page off (this phone has no Xiaomi sound effect)\"
+                fi
+                $BB timeout 15 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/pm disable-user --user 0 com.miui.cloudservice >/dev/null 2>&1 &&
+                    echo \"[UI Activator] Mi Cloud off (no device id it accepts on a Galaxy)\"
             fi
             # Samsung's speaker tuning (experiment, 0.4.58). One UI's audioserver
             # runs Dolby (DAX3 with Samsung's speaker endpoint tuning), SoundBooster
@@ -4236,6 +4349,23 @@ while true; do
                             r=\$(gdim OneOSStatusBarTop com.android.systemui com.android.systemui:dimen/status_bar_padding_top=\$SBT)
                             case \"\$r\" in registered*) OVS=\"\$OVS OneOSStatusBarTop\" ;; *) DIMS=\"\$DIMS status bar top \$SBT px: \$r;\" ;; esac
                         fi
+                    fi
+                    # HyperOS (owner, S26 Ultra, 2026-12-03: the island sat on the camera hole, the clock and icons
+                    # lower): with status_bar_padding_top at its 0 HyperOS's bar put the icons' row at y 55..104
+                    # (centre 79.5) and the clock's at 82, the hole's centre being 70 (One UI's bar 149 px, cutout
+                    # rect 0..139). With a value the row's centre is (bar height - 24) / 2 + value / 2: measured
+                    # 52.5, 58.5, 62.5 and 68.5 for -21, -8, -1 and 12 px. So the value is 2 x the hole's centre -
+                    # the bar's height + 23 (13 px there: icons at 69.5, clock at 72), the island's own centre
+                    # (CY above) being the hole's. Only that one phone was measured.
+                    if [ $GUEST_MIUI = 1 ]; then
+                        case \"\${CY:-}:\${HSBG:-}\" in
+                            :*|*:|*[!0-9:]*) ;;
+                            *) SBT=\$(( 2 * CY - HSBG + 23 ))
+                               if [ \$SBT -gt 0 ]; then
+                                   r=\$(gdim OneOSStatusBarTop com.android.systemui com.android.systemui:dimen/status_bar_padding_top=\$SBT)
+                                   case \"\$r\" in registered*) OVS=\"\$OVS OneOSStatusBarTop\" ;; *) DIMS=\"\$DIMS status bar top \$SBT px: \$r;\" ;; esac
+                               fi ;;
+                        esac
                     fi
                 fi
                 ON=''

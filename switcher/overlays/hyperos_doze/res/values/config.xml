@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The display's automatic brightness keeps running in the doze states (AOD). -->
+    <bool name="config_allowAutoBrightnessWhileDozing">true</bool>
+    <!-- The AOD at 60 percent of what the lit screen would get for the same light. -->
+    <fraction name="config_screenAutoBrightnessDozeScaleFactor">60%</fraction>
+</resources>

@@ -1346,7 +1346,76 @@ guest_root_mountpoint() {
 # the set (see "Guest biometrics" below); the files go into the read-only /system layers made here.
 BIO_FEATURES=0
 [ "${ONEOS_GUEST_BIOMETRICS:-1}" = 1 ] && grep -q '^# biometric-remove guard' "$STAGE/guards.txt" 2>/dev/null && BIO_FEATURES=1
+# HyperOS: Xiaomi's signature permission allowlist for its own preinstalled apps outside /system (product/data-app).
+# Android refuses a platform-signed app that is not a system app every signature permission that no
+# <signature-permissions> file lists ("Signature permission ... not in signature permission allowlist"). Xiaomi keeps
+# those lists for its data-apps in mi_ext, which the image made for a Galaxy has empty, so HyperOS 4 Global refused
+# 50 grants at every boot (S26 Ultra, 2026-12-03): the wallpaper carousel closed at its first window ("permission
+# denied for window type 2009", INTERNAL_SYSTEM_WINDOW), and Clock, Screen Recorder and the media editor ran without
+# theirs. Only what those four ask for and were refused is listed; the apps must still carry the platform signature.
+# The file goes into the same read-only /system layer as the feature files below.
+hyperos_sigperms_into() { # <overlay top layer>
+    [ -f "$GUEST_SYSTEM_EXT/framework/miui-services.jar" ] || return 0
+    [ "${ONEOS_GUEST_MI_SIGPERMS:-1}" = 1 ] || return 0
+    mkdir -p "$1/etc/permissions" || return 1
+    {
+        echo '<?xml version="1.0" encoding="utf-8"?>'
+        echo '<permissions>'
+        sp_pkg=
+        while read -r sp_p sp_n; do
+            [ -n "$sp_n" ] || continue
+            if [ "$sp_p" != "$sp_pkg" ]; then
+                [ -z "$sp_pkg" ] || echo '    </signature-permissions>'
+                echo "    <signature-permissions package=\"$sp_p\">"
+                sp_pkg=$sp_p
+            fi
+            echo "        <permission name=\"android.permission.$sp_n\" />"
+        done <<'SIGPERMS'
+com.miui.android.fashiongallery INTERNAL_SYSTEM_WINDOW
+com.miui.android.fashiongallery MANAGE_ROLE_HOLDERS
+com.miui.android.fashiongallery WRITE_SETTINGS
+com.android.deskclock ACCESS_CACHE_FILESYSTEM
+com.android.deskclock BROADCAST_CLOSE_SYSTEM_DIALOGS
+com.android.deskclock DEVICE_POWER
+com.android.deskclock INTERACT_ACROSS_USERS
+com.android.deskclock INTERACT_ACROSS_USERS_FULL
+com.android.deskclock LAUNCH_MULTI_PANE_SETTINGS_DEEP_LINK
+com.android.deskclock MANAGE_NOTIFICATIONS
+com.android.deskclock MANAGE_USERS
+com.android.deskclock MOUNT_UNMOUNT_FILESYSTEMS
+com.android.deskclock READ_WALLPAPER_INTERNAL
+com.android.deskclock REQUEST_INSTALL_PACKAGES
+com.android.deskclock START_ACTIVITIES_FROM_BACKGROUND
+com.android.deskclock STATUS_BAR
+com.android.deskclock STATUS_BAR_SERVICE
+com.android.deskclock TURN_SCREEN_ON
+com.android.deskclock UPDATE_DEVICE_STATS
+com.android.deskclock WRITE_SECURE_SETTINGS
+com.android.deskclock WRITE_SETTINGS
+com.miui.screenrecorder SCHEDULE_EXACT_ALARM
+com.miui.screenrecorder SYSTEM_ALERT_WINDOW
+com.miui.screenrecorder WRITE_SETTINGS
+com.miui.mediaeditor ADD_TRUSTED_DISPLAY
+com.miui.mediaeditor CONTROL_DISPLAY_BRIGHTNESS
+com.miui.mediaeditor DEVICE_POWER
+com.miui.mediaeditor INTERACT_ACROSS_USERS
+com.miui.mediaeditor INTERNAL_SYSTEM_WINDOW
+com.miui.mediaeditor MANAGE_EXTERNAL_STORAGE
+com.miui.mediaeditor SYSTEM_ALERT_WINDOW
+com.miui.mediaeditor WRITE_MEDIA_STORAGE
+com.miui.mediaeditor WRITE_SECURE_SETTINGS
+com.miui.mediaeditor WRITE_SETTINGS
+SIGPERMS
+        [ -z "$sp_pkg" ] || echo '    </signature-permissions>'
+        echo '</permissions>'
+    } > "$1/etc/permissions/signature-permissions-oneos-mi-dataapps.xml" &&
+    chmod 755 "$1" "$1/etc" "$1/etc/permissions" &&
+    chmod 644 "$1/etc/permissions/signature-permissions-oneos-mi-dataapps.xml" &&
+    echo "HyperOS: signature permission allowlist for Xiaomi's data-apps (carousel, Clock, Screen Recorder, media editor; ONEOS_GUEST_MI_SIGPERMS=0: off)"
+    $BB chcon -R u:object_r:system_file:s0 "$1/etc" 2>/dev/null || true
+}
 bio_features_into() { # <overlay top layer>
+    hyperos_sigperms_into "$1" || return 1
     [ "$BIO_FEATURES" = 1 ] || return 0
     mkdir -p "$1/etc/permissions" || return 1
     printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' '<permissions>' '    <feature name="android.hardware.fingerprint" />' '</permissions>' \
@@ -4261,6 +4330,26 @@ if [ -f "$STAGE/OneOSPixelDoze.apk" ] && { [ -f "$GUEST_SYSTEM_EXT/priv-app/Syst
         echo "Pixel AOD overlay left out (ONEOS_GUEST_DOZE=0)"
     fi
 fi
+# AOD brightness for a HyperOS guest (switcher/overlays/hyperos_doze): HyperOS's AOD sets its brightness from two
+# Xiaomi sensors a Galaxy does not have, so the AOD kept whatever brightness the screen had when it went off
+# (S26 Ultra, 2026-12-03). The overlay lets the framework's automatic brightness, on the phone's light sensor, run
+# in the doze states. Static, read at boot like the Pixel one. ONEOS_GUEST_DOZE_AUTO=0 leaves it out.
+rm -f "$STAGE/oem/overlay/OneOSHyperDoze.apk"
+# Until a published set lists the file, a stage made by hand holds it as hyperdoze_rro.bin: the launch refuses an
+# .apk in the stage that the set's list does not name.
+HDZ="$STAGE/OneOSHyperDoze.apk"
+[ -f "$HDZ" ] || HDZ="$STAGE/hyperdoze_rro.bin"
+if [ -f "$HDZ" ] && [ ! -L "$HDZ" ] && [ -f "$GUEST_SYSTEM_EXT/framework/miui-services.jar" ]; then
+    if [ "${ONEOS_GUEST_DOZE_AUTO:-1}" = 1 ]; then
+        mkdir -p "$STAGE/oem/overlay" &&
+            cp "$HDZ" "$STAGE/oem/overlay/OneOSHyperDoze.apk" &&
+            chmod 755 "$STAGE/oem" "$STAGE/oem/overlay" && chmod 644 "$STAGE/oem/overlay/OneOSHyperDoze.apk" &&
+            OEM_FILES="$OEM_FILES overlay/OneOSHyperDoze.apk" &&
+            echo "HyperOS AOD: automatic brightness while dozing (OneOSHyperDoze.apk)"
+    else
+        echo "HyperOS AOD brightness overlay left out (ONEOS_GUEST_DOZE_AUTO=0)"
+    fi
+fi
 # The framework's default refresh rate at 120 Hz (0.5.56, switcher/overlays/default_refresh) for AOSP-based images:
 # Evolution X carries 60 from the phone it was built for, so with the panel's modes left to DisplayManager
 # (oneos_switch.sh oneos_dm_refresh) normal rendering stayed at 60 Hz (owner, A36: scrolling "sluggish"). Not for
@@ -4710,6 +4799,37 @@ if [ $FPO_JAR = 1 ] && [ "${ONEOS_GUEST_FP_OWN:-$FPO_DEF}" = 1 ]; then
 elif [ ! -L "$FPO_FLAG" ]; then
     rm -f "$FPO_FLAG"
 fi
+# The guest's own faces in the phone's face HAL, under the same throwaway secure user (patches/hyperos_face_own.py;
+# HyperOS 4 Global, whose face unlock is the framework's face service). Only with the fingerprint flag: the
+# enrolment's token is that user's. ONEOS_GUEST_FACE_OWN=0 turns it off (no face unlock in the guest then).
+FCO_FLAG="$STAGE/data/system/oneos_guest_face_own"
+if [ -f "$FPO_FLAG" ] && [ ! -L "$FPO_FLAG" ] && grep -q 'patches/hyperos_face_own.py' "$STAGE/guards.txt" 2>/dev/null &&
+   [ "${ONEOS_GUEST_FACE_OWN:-1}" = 1 ]; then
+    if [ ! -f "$FCO_FLAG" ] && [ ! -L "$FCO_FLAG" ]; then
+        : > "$FCO_FLAG" && chown 1000:1000 "$FCO_FLAG" 2>/dev/null &&
+            chmod 644 "$FCO_FLAG" && $BB chcon u:object_r:system_data_file:s0 "$FCO_FLAG" 2>/dev/null
+    fi
+    # Samsung's face HAL keeps a user's faces in /data/vendor_de/<user>/facedata and gives no session without that
+    # folder ("setStorePath: mStorePath(/data/vendor_de/90/facedata) ... No such file or directory", S26 Ultra
+    # 2026-12-03; the guest's system_server then died on the null session). vold makes it for Android users only,
+    # and the throwaway user is none: made here once, with user 0's owners, modes and labels. Nothing of user 0's
+    # is read or changed. (The fingerprint HAL makes its own User_90 folder.)
+    FCO_DIR=/data/vendor_de/90
+    if [ -d /data/vendor_de/0/facedata ] && [ ! -L /data/vendor_de/0 ] && [ ! -L /data/vendor_de/0/facedata ] &&
+       [ ! -L "$FCO_DIR" ] && [ ! -L "$FCO_DIR/facedata" ] && [ ! -d "$FCO_DIR/facedata" ]; then
+        mkdir -p "$FCO_DIR/facedata" &&
+            chown "$(stat -c '%u:%g' /data/vendor_de/0)" "$FCO_DIR" && chmod "$(stat -c '%a' /data/vendor_de/0)" "$FCO_DIR" &&
+            $BB chcon "$(stat -c '%C' /data/vendor_de/0)" "$FCO_DIR" &&
+            chown "$(stat -c '%u:%g' /data/vendor_de/0/facedata)" "$FCO_DIR/facedata" &&
+            chmod "$(stat -c '%a' /data/vendor_de/0/facedata)" "$FCO_DIR/facedata" &&
+            $BB chcon "$(stat -c '%C' /data/vendor_de/0/facedata)" "$FCO_DIR/facedata" &&
+            echo "Guest biometrics: $FCO_DIR/facedata made for the phone's face HAL (the guest's faces, apart from user 0's)" ||
+            echo "Guest biometrics: could not make $FCO_DIR/facedata; the face HAL will give the guest no session"
+    fi
+    echo "Guest biometrics: the guest enrols its own faces (throwaway secure user; ONEOS_GUEST_FACE_OWN=0: off)"
+elif [ ! -L "$FCO_FLAG" ]; then
+    rm -f "$FCO_FLAG"
+fi
 # One UI 9.5: Samsung Camera's Voice control off once per guest. Its voice commands keep a microphone stream open while
 # the camera runs, and where the phone's audio HAL allows one stream on its main input (A36 12-03: AHAL "port id 11 has
 # already reached maximum allowed opened stream count: 1"), video recording then failed (AudioRecord -38, "Fail to prepare
@@ -4805,10 +4925,15 @@ if [ "${ONEOS_GUEST_BIOMETRICS:-1}" = 1 ] && grep -q '^# biometric-remove guard'
         [ -d "$d" ] && FACE_OWN=1
     done
     [ $FACE_OWN = 1 ] && echo "Guest biometrics: the system's own face unlock (ParanoidSense) keeps its face list"
+    # A guest that enrols its own faces in the face HAL (ONEOS_GUEST_FACE_OWN, patches/hyperos_face_own.py) keeps its
+    # own list too: One UI's are another user's templates there.
     # 0.5.57: a guest whose services.jar opens Samsung's face HAL under its throwaway user (patches/guest_face_own.py,
     # with its own fingerprints on: ColorOS) enrols its own face there and keeps that list; One UI's faces are user
     # 0's and would never match in it (owner, 12-01: "guest only ofcourse!!!!").
-    if [ $FACE_OWN = 0 ] && [ -f "$FPO_FLAG" ] && grep -q 'patches/guest_face_own.py' "$STAGE/guards.txt" 2>/dev/null; then
+    if [ $FACE_OWN = 0 ] && [ -f "$STAGE/data/system/oneos_guest_face_own" ] && [ ! -L "$STAGE/data/system/oneos_guest_face_own" ]; then
+        FACE_OWN=1
+        echo "Guest biometrics: the guest's own faces kept (ONEOS_GUEST_FACE_OWN; One UI's list not carried)"
+    elif [ $FACE_OWN = 0 ] && [ -f "$FPO_FLAG" ] && grep -q 'patches/guest_face_own.py' "$STAGE/guards.txt" 2>/dev/null; then
         FACE_OWN=1
         echo "Guest biometrics: the guest enrols its own face (throwaway secure user) and keeps its face list"
     fi
@@ -8766,6 +8891,80 @@ if [ "${ONEOS_GUEST_MIUI_FIND_DEVICE:-0}" != 1 ]; then
         $BB mount -t tmpfs -o ro,size=4k,mode=755 tmpfs "$d" && \
             echo "Hid guest ${d#"$ROOTFS"/} (Xiaomi Find Device held wakelocks for hours; ONEOS_GUEST_MIUI_FIND_DEVICE=1 keeps it)"
     done
+fi
+# HyperOS: VoIP calls on the VoIP output pair, so the echo canceller has its reference (S26 Ultra 2026-11-29: an
+# Instagram call's far end played on the FAST output, the mic ran on VOIP_TX with aec/ns, and the far end heard
+# himself on the speaker; One UI puts the same track on VOIP_RX). Xiaomi's audio policy moves a VoIP app's playback
+# to VOIP_RX only for the apps in its rule file (libaudiopolicymanagerimpl.so, AudioPolicyFeatureManager:
+# /vendor/etc/AudioFeatureConfig.xml, else /data/system/audio/AudioFeatureConfig.xml); a Galaxy's vendor has none,
+# so no app ever moved. The guest's /data gets one with the common VoIP apps (format read from the parser:
+# AudioPolicyFeature / GlobalConfig EnableRuleEngine / SwitchVoipClient Rule id enabled, Info RuleName PackageName,
+# MatchConditions NameCompare UidCompare OutputSampleRate OutputChannelMask, 0 = any). A file without OneOS's
+# marker (written by hand) is left alone. ONEOS_GUEST_VOIP_RULES=0: none.
+AFC_DIR="$STAGE/data/system/audio"
+AFC="$AFC_DIR/AudioFeatureConfig.xml"
+if [ "${ONEOS_GUEST_VOIP_RULES:-1}" = 1 ] && [ ! -e /vendor/etc/AudioFeatureConfig.xml ] &&
+   { [ -f "$ROOTFS/system_ext/lib64/libaudiopolicymanagerimpl.so" ] || [ -f "$ROOTFS/system/system_ext/lib64/libaudiopolicymanagerimpl.so" ]; } &&
+   [ ! -L "$STAGE/data/system" ] && [ ! -L "$AFC_DIR" ] && [ ! -L "$AFC" ] &&
+   { [ ! -e "$AFC" ] || grep -q 'OneOS: guest_prepare.sh' "$AFC" 2>/dev/null; }; then
+    mkdir -p "$AFC_DIR"
+    {
+        echo '<?xml version="1.0" encoding="utf-8"?>'
+        echo '<!-- OneOS: guest_prepare.sh (VoIP apps on the VoIP output pair; ONEOS_GUEST_VOIP_RULES=0 leaves it out) -->'
+        echo '<AudioPolicyFeature>'
+        echo '    <GlobalConfig><EnableRuleEngine>true</EnableRuleEngine></GlobalConfig>'
+        echo '    <SwitchVoipClient>'
+        id=0
+        for pkg in com.instagram.android com.instagram.android.piko com.instagram.lite com.instagram.barcelona \
+                   com.facebook.orca com.facebook.katana com.facebook.mlite com.facebook.lite \
+                   com.whatsapp com.whatsapp.w4b org.telegram.messenger org.telegram.messenger.web org.telegram.plus \
+                   org.thunderdog.challegram com.discord com.google.android.apps.tachyon com.google.android.apps.meetings \
+                   com.google.android.apps.dynamite com.google.android.gm com.microsoft.teams com.microsoft.skydrive \
+                   com.skype.raider us.zoom.videomeetings com.snapchat.android org.thoughtcrime.securesms \
+                   com.viber.voip jp.naver.line.android com.tencent.mm com.tencent.mobileqq com.tencent.wemeet.app \
+                   com.Slack com.imo.android.imoim com.zhiliaoapp.musically com.ss.android.ugc.trill \
+                   com.kakao.talk com.bereal.ft com.truecaller com.google.android.apps.messaging; do
+            id=$((id + 1))
+            printf '        <Rule id="%d" enabled="true"><Info><RuleName>oneos_%s</RuleName><PackageName>%s</PackageName></Info>' "$id" "$pkg" "$pkg"
+            printf '<MatchConditions><OutputName>voip_rx</OutputName><NameCompare>true</NameCompare><UidCompare>true</UidCompare>'
+            printf '<OutputSampleRate>0</OutputSampleRate><OutputChannelMask>0</OutputChannelMask></MatchConditions></Rule>\n'
+        done
+        echo '    </SwitchVoipClient>'
+        echo '</AudioPolicyFeature>'
+    } > "$AFC.tmp" && mv -f "$AFC.tmp" "$AFC"
+    chown 1000:1000 "$AFC_DIR" "$AFC" 2>/dev/null
+    chmod 755 "$AFC_DIR"; chmod 644 "$AFC"
+    $BB chcon u:object_r:system_data_file:s0 "$AFC_DIR" "$AFC" 2>/dev/null || true
+    echo "VoIP calls: $(grep -c '<Rule ' "$AFC") VoIP apps on the VoIP output pair ($AFC, Xiaomi's rule file)"
+fi
+# HyperOS: every VoIP app's playback on the VoIP output, as stock Android and One UI do. Xiaomi's
+# AudioPolicyManager::getOutputForDevices sets AUDIO_OUTPUT_FLAG_VOIP_RX for a voice-call stream only for
+# com.tencent.wemeet.app and com.tencent.wework and leaves every other app's FAST request alone (Xiaomi's HAL takes
+# its echo reference from any output). Samsung's HAL takes it from the VoIP output only, so an Instagram call on the
+# speaker sent the far end his own voice back (S26 Ultra 2026-11-29; One UI put the same track on VOIP_RX). At
+# 0x7f320 the "package is wemeet" branch (cbz w0) becomes unconditional (b), so every voice-call stream outside a
+# phone call gets VOIP_RX. HyperOS 4 Global OS4.0.5.0's libaudiopolicymanagerdefault.so only, hash-pinned before and
+# after; the guest's library, never the phone's. ONEOS_GUEST_VOIP_RX=0: off.
+APD="$ROOTFS/system/lib64/libaudiopolicymanagerdefault.so"
+APD_OLD=891a5e35785001954459b568f3f9bf96907641e5ffcccaca5571a45180b8e5e2
+APD_NEW=0960f4646131567e7c8741d337b48570288c8deee21b322b444ab7109f6b6369
+if [ "${ONEOS_GUEST_VOIP_RX:-1}" = 1 ] && [ -f "$APD" ] && [ ! -L "$APD" ] && [ ! -L "$ROOTFS/system/lib64" ] &&
+   [ "$($BB sha256sum "$APD" 2>/dev/null | $BB cut -c1-64)" = "$APD_OLD" ]; then
+    # Not named .so: the launch refuses a library in the stage that the set's list does not name.
+    APP="$STAGE/hyperos_audiopolicy_voip.bin"
+    if [ "$($BB sha256sum "$APP" 2>/dev/null | $BB cut -c1-64)" != "$APD_NEW" ]; then
+        rm -f "$APP.tmp"
+        cp -f "$APD" "$APP.tmp" &&
+            $BB printf '\030\000\000\024' | $BB dd of="$APP.tmp" bs=1 seek=520992 count=4 conv=notrunc 2>/dev/null &&
+            [ "$($BB sha256sum "$APP.tmp" | $BB cut -c1-64)" = "$APD_NEW" ] && mv -f "$APP.tmp" "$APP" || rm -f "$APP.tmp"
+    fi
+    if [ "$($BB sha256sum "$APP" 2>/dev/null | $BB cut -c1-64)" = "$APD_NEW" ]; then
+        chmod 644 "$APP"
+        $BB chcon u:object_r:system_lib_file:s0 "$APP" 2>/dev/null || true
+        $BB mount --bind "$APP" "$APD" && echo "VoIP calls: every VoIP app on the VoIP output (patched copy of libaudiopolicymanagerdefault.so)"
+    else
+        echo "VoIP calls: libaudiopolicymanagerdefault.so patch failed verification; the image's kept"
+    fi
 fi
 # One UI images (0.5.22): the phone's own netd client library. netd is One UI's; One UI 9.5's
 # libnetd_client.so speaks a newer fwmarkd protocol (FwmarkClient::send(fd, CmdId, ...)) than

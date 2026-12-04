@@ -122,6 +122,18 @@ fi
 # Hold the panel awake before its framework is removed, not only once Gate A
 # begins. Otherwise autosuspend can blank the retained frame during teardown.
 echo oneos_return > /sys/power/wake_lock 2>/dev/null
+# HyperOS's whole-screen Privacy Display writes Samsung's screen_mode
+# (patches/hyperos_privacy_panel.py). One UI's SurfaceFlinger writes it only on
+# a change of its own state, so the guest's value would stay on One UI: One UI's
+# own value from the switch (oneos_switch.sh, $S/screen_mode.host), else off.
+if [ -w /sys/class/lcd/panel/screen_mode ]; then
+    PD_HOST=$(head -c 16 "$S/screen_mode.host" 2>/dev/null | tr -dc '0-9 ')
+    case "$PD_HOST" in [01]\ [0-9]) ;; *) PD_HOST="0 0" ;; esac
+    if [ "$(cat /sys/class/lcd/panel/screen_mode 2>/dev/null)" != "$PD_HOST" ]; then
+        echo "$PD_HOST" > /sys/class/lcd/panel/screen_mode 2>/dev/null &&
+            echo "Privacy display: screen_mode back to One UI's \"$PD_HOST\""
+    fi
+fi
 if [ -f "$S/boot_status.sh" ]; then
     . "$S/boot_status.sh"
     oneos_boot_begin return
@@ -1206,6 +1218,18 @@ if [ -s "$BASE/linkerconfig" ]; then
     if [ -n "$LCD" ]; then say "!!! /linkerconfig changed since the switch: $LCD"; else say "/linkerconfig as at the switch"; fi
 fi
 oneos_boot_release_display
+# The session's copy of the composer's privacy offsets, with its smaller DimmingWidth (oneos_switch.sh's preflight, for HyperOS's
+# privacy regions) goes before One UI's composer starts again, so One UI runs with Samsung's own value.
+PDO=/vendor/etc/display/privacy_regions_offsets.xml
+if "$BB" awk -v m="$PDO" '$5 == m { f = 1 } END { exit !f }' /proc/1/mountinfo 2>/dev/null; then
+    "$BB" nsenter -t 1 -m -- "$BB" umount -l "$PDO" 2>/dev/null
+    if "$BB" awk -v m="$PDO" '$5 == m { f = 1 } END { exit !f }' /proc/1/mountinfo 2>/dev/null; then
+        say "Privacy regions: the session's copy is still bound over $PDO (One UI's composer starts with the session's DimmingWidth until a reboot)"
+    else
+        say "Privacy regions: Samsung's own $PDO back ($("$BB" nsenter -t 1 -m -- grep -o '<DimmingWidth>[0-9]*</DimmingWidth>' "$PDO" 2>/dev/null))"
+    fi
+fi
+rm -f "$S/pd_edge_bound"
 setprop ctl.restart "$COMPOSER_SVC"
 # The SM8550 phones (Galaxy S23) have only the HIDL composer
 # (android.hardware.graphics.composer@2.x): waiting for the AIDL one rebooted

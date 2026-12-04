@@ -192,6 +192,12 @@ val sessionScripts: Map<String, File> = linkedMapOf(
     // 0.5.56: the same overlay linked against Evolution X 12.4's framework-res.apk.
     "OneOSEvoxCorners.apk" to File(repoRoot, "switcher/assets/OneOSEvoxCorners.apk"),
     "OneOSDefaultRefresh.apk" to File(repoRoot, "switcher/assets/OneOSDefaultRefresh.apk"),
+    // HyperOS guests: automatic brightness while dozing (switcher/overlays/hyperos_doze, scripts/build-hyperos-doze-rro.sh);
+    // guest_prepare.sh puts it in the guest's /oem/overlay only for a HyperOS image.
+    "OneOSHyperDoze.apk" to File(repoRoot, "switcher/assets/OneOSHyperDoze.apk"),
+    // HyperOS guests: the control centre tile for Samsung's call mic modes (switcher/apps/mic_tile, scripts/build-mic-tile.sh);
+    // the UI activator installs it in the guest when the mic mode helper runs.
+    "OneOSMicTile.apk" to File(repoRoot, "switcher/assets/OneOSMicTile.apk"),
     // 0.5.57: Evolution X About > Model card: market names and SamDecryptor device pictures (scripts/make-devpics.py).
     "oneos_devices.tsv" to File(repoRoot, "switcher/assets/oneos_devices.tsv"),
     "oneos_devpics.tar" to File(repoRoot, "switcher/assets/oneos_devpics.tar"),
