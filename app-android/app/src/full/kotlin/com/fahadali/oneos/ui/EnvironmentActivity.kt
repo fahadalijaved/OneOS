@@ -218,12 +218,12 @@ class EnvironmentActivity : EdgeToEdgeActivity() {
         val patchProfile = currentFacts?.let { com.fahadali.oneos.core.model.Profiles.resolve(it).profile }
         val features = GuestFeatures.forSystem(patchProfile, image.id)
         if (features.isNotEmpty()) {
-            PrebootCards.row(PrebootCards.section(column), getString(R.string.system_features), chevron = true) {
+            PrebootCards.row(PrebootCards.section(column), getString(R.string.system_features), chevron = true, icon = Icons.drawable.ic_oui_labs_outline) {
                 showGuestFeatureFlags(this, image.id, features)
             }
         }
         // The 20dp card gap below the busy card above (it sat glued to this one, 11-14).
-        val checks = PrebootCards.section(column)
+        val checks = PrebootCards.section(column, getString(R.string.system_page_checks))
         checks.setPadding(dp(10), dp(10), dp(10), dp(10))
         val rootValue = if (preview) "KernelSU active" else currentFacts?.rootKind?.takeUnless { it == com.fahadali.oneos.core.model.RootKind.NONE }?.label?.let { getString(R.string.environment_active, it) }
             ?: getString(R.string.environment_no_root)
@@ -257,55 +257,45 @@ class EnvironmentActivity : EdgeToEdgeActivity() {
             Triple(Icons.drawable.ic_oui_battery_filled, getString(R.string.environment_battery), batteryValue),
             Triple(Icons.drawable.ic_oui_page_lock, getString(R.string.environment_lock), lockValue),
         )
+        // 0.5.58: a summary on top of the checks (ready, checking, update, or what needs doing), then the four
+        // checks as tiles with their state's colour.
+        val levels = tileGates.map(::tileLevel)
+        val passed = levels.count { it == Level.OK }
+        val blockedGate = report?.gates?.firstOrNull { it.level == Level.BLOCK }
+        val checkingNow = !preview && (patchBusy || StageCheck.state.busy || StageCheck.state.phase == StageCheck.Phase.IDLE ||
+            (StageCheck.state.phase != StageCheck.Phase.FAILED && report == null) ||
+            Readiness.anyBusy() || com.fahadali.oneos.session.RemoveJob.state.busy)
+        val status = when {
+            preview -> SystemPage.Status.READY
+            checkingNow -> SystemPage.Status.CHECKING
+            maintenance != null -> SystemPage.Status.UPDATE
+            blockedGate != null || StageCheck.state.failure?.level == Level.BLOCK -> SystemPage.Status.BLOCKED
+            levels.any { it == Level.WARN } -> SystemPage.Status.ATTENTION
+            else -> SystemPage.Status.READY
+        }
+        SystemPage.status(checks, status,
+            title = when (status) {
+                SystemPage.Status.READY -> getString(R.string.system_page_ready)
+                SystemPage.Status.CHECKING -> getString(R.string.system_page_checking)
+                SystemPage.Status.UPDATE -> maintenance?.title ?: getString(R.string.system_page_update)
+                SystemPage.Status.BLOCKED -> getString(R.string.system_page_blocked)
+                SystemPage.Status.ATTENTION -> getString(R.string.system_page_attention)
+            },
+            line = when (status) {
+                SystemPage.Status.READY -> getString(R.string.system_page_ready_line, passed, tileGates.size)
+                SystemPage.Status.CHECKING -> getString(R.string.system_page_checking_line)
+                SystemPage.Status.UPDATE -> maintenance?.line
+                else -> blockedGate?.let { gate -> if (report != null && currentFacts != null) Plain.of(gate.finding, report, currentFacts).title else null }
+                    ?: tiles.withIndex().firstOrNull { levels[it.index] == Level.WARN || levels[it.index] == Level.BLOCK }?.value?.let { "${it.second}: ${it.third}" }
+            },
+            passed = passed, total = tileGates.size)
         tiles.chunked(2).forEachIndexed { rowIndex, values ->
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false }
-            checks.addView(row, LinearLayout.LayoutParams(-1, -2).apply { if (rowIndex > 0) topMargin = dp(10) })
+            checks.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
             values.forEachIndexed { index, tile ->
-                val surface = RoundedLinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
-                    val level = tileLevel(tileGates[rowIndex * 2 + index])
-                    val neutral = getColor(R.color.oneos_check_surface)
-                    setBackgroundColor(if (level != Level.WARN && level != Level.BLOCK) neutral else
-                        androidx.core.graphics.ColorUtils.blendARGB(neutral, Cards.levelColor(this@EnvironmentActivity, level), .16f))
-                    roundedCorners = androidx.appcompat.util.SeslRoundedCorner.ROUNDED_CORNER_NONE
-                    fillHorizontalPadding = false
-                    val innerRadius = (resources.getDimension(androidx.appcompat.R.dimen.sesl_rounded_corner_radius) - dp(10)).coerceAtLeast(0f)
-                    // Use SESL's own smooth-corner geometry at the inset radius, under the One UI theme.
-                    outlineProvider = object : android.view.ViewOutlineProvider() {
-                        override fun getOutline(view: View, outline: android.graphics.Outline) {
-                            outline.setPath(androidx.appcompat.util.SeslRoundedCorner.getSmoothCornerRectPath(
-                                innerRadius, 0f, 0f, view.width.toFloat(), view.height.toFloat()))
-                        }
-                    }
-                    clipToOutline = true
-                }
-                row.addView(surface, LinearLayout.LayoutParams(0, -1, 1f).apply { if (index > 0) marginStart = dp(10) })
-                val content = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = android.view.Gravity.CENTER_VERTICAL
-                    minimumHeight = dp(85)
-                    setPadding(dp(8), dp(8), dp(8), dp(8))
-                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
-                    contentDescription = "${tile.second}: ${tile.third}"
-                }
-                content.addView(android.widget.ImageView(this).apply {
-                    setImageResource(tile.first)
-                    imageTintList = ColorStateList.valueOf(getColor(R.color.oneos_icon))
-                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                }, LinearLayout.LayoutParams(dp(30), dp(30)).apply { marginEnd = dp(14) })
-                val labels = LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
-                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-                }
-                labels.addView(TextView(this).apply {
-                    text = tile.second; textSize = 18f; includeFontPadding = false
-                })
-                labels.addView(TextView(this).apply {
-                    text = tile.third; textSize = 14f; includeFontPadding = false
-                    setTextColor(getColor(R.color.preboot_secondary))
-                }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(3) })
-                content.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
-                surface.addView(content, LinearLayout.LayoutParams(-1, -2))
+                val level = levels[rowIndex * 2 + index]
+                row.addView(SystemPage.tile(this, tile.first, tile.second, tile.third, level),
+                    LinearLayout.LayoutParams(0, -1, 1f).apply { if (index > 0) marginStart = dp(10) })
             }
         }
         if (!preview && patchProfile != null) {
@@ -322,12 +312,13 @@ class EnvironmentActivity : EdgeToEdgeActivity() {
         val patchSources = patchProfile?.let { PatchChannels.sources(this, it.id, image.id) }.orEmpty()
         if (!preview && patchProfile != null && patchSources.isNotEmpty()) {
             val heading = getString(R.string.patch_channel_title, patchProfile.label.removePrefix("Galaxy "))
-            val patches = PrebootCards.section(column, "Patches")
+            val patches = PrebootCards.section(column, getString(R.string.system_page_patches))
             val source = PatchChannels.selected(this, patchProfile.id, image.id)
             val idle = !patchBusy && !Readiness.anyBusy() && !StageCheck.state.busy
             fun label(choice: com.fahadali.oneos.core.model.PatchSource) = if (choice.stable) getString(R.string.patch_channel_stable) else choice.label
             PrebootCards.row(patches, "${label(source)} · ${patchProfile.label.removePrefix("Galaxy ")}",
-                getString(if (patchBusy) R.string.patch_channel_checking else R.string.patch_channel_summary), chevron = true, enabled = idle) {
+                getString(if (patchBusy) R.string.patch_channel_checking else R.string.patch_channel_summary), chevron = true, enabled = idle,
+                icon = Icons.drawable.ic_oui_tool_outline) {
                 AlertDialog.Builder(this).setTitle(heading)
                     .setSingleChoiceItems(patchSources.map { label(it) }.toTypedArray(), patchSources.indexOfFirst { it.id == source.id }) { dialog, which ->
                         dialog.dismiss(); choosePatches(patchSources[which].id)
@@ -337,12 +328,12 @@ class EnvironmentActivity : EdgeToEdgeActivity() {
                 PatchChannels.setFor(patchProfile.id, image.id)?.let { set ->
                     if (!source.stable) runCatching { PatchChannels.snapshot(this, set, patchProfile.id)?.revision }.getOrNull()
                     else getString(R.string.patch_channel_stable_version, PatchChannels.stableVersion(this))
-                }, chevron = true, enabled = idle) { checkPatches() }
+                }, chevron = true, enabled = idle, icon = Icons.drawable.ic_oui_refresh) { checkPatches() }
         }
         if (maintenance != null) {
-            PrebootCards.row(PrebootCards.section(column), maintenance.title, maintenance.line)
+            PrebootCards.row(PrebootCards.section(column), maintenance.title, maintenance.line, icon = Icons.drawable.ic_oui_download)
         }
-        val root = PrebootCards.section(column, "Root")
+        val root = PrebootCards.section(column, getString(R.string.system_page_root))
         val guest = rootState ?: GuestRuntimeStore.State(image.id)
         val rootIdle = !preview && !rootBusy && !Readiness.anyBusy() && !StageCheck.state.busy
         CardRows.toggle(root, "Enable guest runtime", when {
@@ -356,9 +347,8 @@ class EnvironmentActivity : EdgeToEdgeActivity() {
             minimumHeight = dp(52)
             (this as dev.oneuiproject.oneui.widget.SwitchItemView).separateSwitch = true
         }
-        PrebootCards.row(root, getString(R.string.guest_root_shared_kernel_title),
-            getString(R.string.guest_root_shared_kernel_summary))
-        PrebootCards.row(root, "Xposed framework", guest.providerName(), chevron = true, enabled = rootIdle && guest.ready) {
+        PrebootCards.row(root, "Xposed framework", guest.providerName(), chevron = true, enabled = rootIdle && guest.ready,
+            icon = Icons.drawable.ic_oui_security_outline) {
             val providers = listOf("zygisk_vector") + guest.modules.filter { it.framework != null }.map { it.id }.filter { it != "zygisk_vector" }
             val names = providers.map { guest.providerName(it) } + "Import LSPosed or Vector ZIP…"
             AlertDialog.Builder(this).setTitle("Xposed framework")
@@ -369,13 +359,16 @@ class EnvironmentActivity : EdgeToEdgeActivity() {
                     else changeRoot { done -> GuestRuntimeStore.select(this, image.id, providers[which], done) }
                 }.setNegativeButton(android.R.string.cancel, null).show()
         }
-        PrebootCards.row(root, "Manage guest modules", chevron = true, enabled = !rootBusy) {
+        PrebootCards.row(root, "Manage guest modules", chevron = true, enabled = !rootBusy, icon = Icons.drawable.ic_oui_folder_outline) {
             startActivity(Intent(this, GuestRuntimeActivity::class.java).putExtra("image", image.id))
         }
+        // 0.5.58: what guest root means, as a warning note under the settings (it was a row that looked tappable).
+        SystemPage.note(root, Icons.drawable.ic_oui_info_outline, getString(R.string.guest_root_shared_kernel_title),
+            getString(R.string.guest_root_shared_kernel_summary), getColor(R.color.oneos_warn))
         // Bring apps lives on each system's page, like Root (owner, 11-10); its screen says so when another system is set up now.
         val apps = PrebootCards.section(column, getString(R.string.environment_apps))
         PrebootCards.row(apps, getString(R.string.bring_title),
-            getString(R.string.environment_bring_summary), chevron = true, enabled = !preview) {
+            getString(R.string.environment_bring_summary), chevron = true, enabled = !preview, icon = Icons.drawable.ic_oui_phone_outline) {
             startActivity(BringAppsActivity.intent(this, image))
         }
         // Debloat (0.5.32): the apps this system starts without; only systems the research lists cover.
@@ -383,13 +376,9 @@ class EnvironmentActivity : EdgeToEdgeActivity() {
             val left = com.fahadali.oneos.session.Debloater.hidden(this, image.id).size
             PrebootCards.row(apps, getString(R.string.debloat_title),
                 if (left > 0) resources.getQuantityString(R.plurals.environment_debloat_summary_n, left, left)
-                else getString(R.string.environment_debloat_summary), chevron = true, enabled = !preview) {
+                else getString(R.string.environment_debloat_summary), chevron = true, enabled = !preview, icon = Icons.drawable.ic_oui_delete_outline) {
                 startActivity(DebloatActivity.intent(this, image))
             }
-        }
-        PrebootCards.row(PrebootCards.section(column), getString(R.string.environment_report), chevron = true) {
-            if (preview) AlertDialog.Builder(this).setTitle(R.string.environment_report).setMessage(R.string.environment_preview).setPositiveButton(android.R.string.ok, null).show()
-            else FixActions.run(this, FixAction.SEND_REPORT, image)
         }
         // Apps OneOS turned off because their kernel tool stopped a switch (0.5.10): turn each back on here.
         val toolApps = if (preview) emptyList() else com.fahadali.oneos.session.ToolApps.turnedOff(this)
@@ -397,7 +386,7 @@ class EnvironmentActivity : EdgeToEdgeActivity() {
             val tools = PrebootCards.section(column, getString(R.string.tool_app_section))
             for (pkg in toolApps) {
                 PrebootCards.row(tools, getString(R.string.tool_app_on_title, pkg), getString(R.string.tool_app_on_summary),
-                    chevron = true, enabled = !com.fahadali.oneos.session.ToolApps.state.busy) {
+                    chevron = true, enabled = !com.fahadali.oneos.session.ToolApps.state.busy, icon = Icons.drawable.ic_oui_power) {
                     AlertDialog.Builder(this).setMessage(getString(R.string.tool_app_on_confirm, pkg))
                         .setPositiveButton(R.string.tool_app_on_run) { _, _ -> com.fahadali.oneos.session.ToolApps.turnOn(this, pkg) }
                         .setNegativeButton(android.R.string.cancel, null).show()
@@ -409,12 +398,22 @@ class EnvironmentActivity : EdgeToEdgeActivity() {
         if (!preview && (ours || maintenance != null)) {
             val manage = PrebootCards.section(column, getString(R.string.manage_section, image.name))
             val canManage = SystemManage.canRun() && !patchBusy && !rootBusy
-            PrebootCards.row(manage, getString(R.string.manage_start_fresh), getString(R.string.manage_start_fresh_summary), chevron = true, enabled = canManage) {
+            PrebootCards.row(manage, getString(R.string.manage_start_fresh), getString(R.string.manage_start_fresh_summary), chevron = true, enabled = canManage,
+                icon = Icons.drawable.ic_oui_restart) {
                 SystemManage.confirmStartFresh(this, image)
             }
-            PrebootCards.row(manage, getString(R.string.manage_remove, image.name), getString(R.string.manage_remove_summary), chevron = true, enabled = canManage) {
+            // Remove is the one that deletes: red, so it never reads like the others.
+            val danger = getColor(R.color.oneos_block)
+            (PrebootCards.row(manage, getString(R.string.manage_remove, image.name), getString(R.string.manage_remove_summary), chevron = true, enabled = canManage,
+                icon = Icons.drawable.ic_oui_delete_outline, iconColor = danger) {
                 SystemManage.confirmRemove(this, image) { if (it.systemRemoved) catalogue() }
-            }
+            } as CardItemView).getTitleView().setTextColor(danger)
+        }
+        // Help (0.5.58): the report goes last, under its own header.
+        PrebootCards.row(PrebootCards.section(column, getString(R.string.system_page_help)), getString(R.string.environment_report),
+            getString(R.string.system_page_report_line), chevron = true, icon = Icons.drawable.ic_oui_report) {
+            if (preview) AlertDialog.Builder(this).setTitle(R.string.environment_report).setMessage(R.string.environment_preview).setPositiveButton(android.R.string.ok, null).show()
+            else FixActions.run(this, FixAction.SEND_REPORT, image)
         }
         val blocked = report?.gates?.firstOrNull { it.level == Level.BLOCK }
         // What stops the switch, in plain words: the button below offers its fix instead of a Boot that only
@@ -426,7 +425,8 @@ class EnvironmentActivity : EdgeToEdgeActivity() {
             // An update in progress keeps its own button, except for the restore after a force
             // restart: that gate blocks the update too, so its button is "Restore now" (11-08).
             if (maintenance == null || plain.action == FixAction.RESTORE) blockPlain = plain
-            PrebootCards.row(PrebootCards.section(column), plain.title, plain.line, chevron = true) {
+            PrebootCards.row(PrebootCards.section(column), plain.title, plain.line, chevron = true, icon = Icons.drawable.ic_oui_error,
+                iconColor = getColor(R.color.oneos_block)) {
                 FixActions.run(this, plain.action, image)
             }
         } else if (!preview && !StageCheck.state.busy && StageCheck.state.failure != null) {
@@ -437,9 +437,7 @@ class EnvironmentActivity : EdgeToEdgeActivity() {
         }
         // Any job (0.4.38: the log collection after a return can run for minutes) shows the spinner,
         // not a button whose tap readyToBoot() then ignores.
-        val checking = !preview && (patchBusy || StageCheck.state.busy || StageCheck.state.phase == StageCheck.Phase.IDLE ||
-            (StageCheck.state.phase != StageCheck.Phase.FAILED && report == null) ||
-            Readiness.anyBusy() || com.fahadali.oneos.session.RemoveJob.state.busy)
+        val checking = checkingNow
         findViewById<View>(R.id.environment_action_spinner).visibility = if (checking) View.VISIBLE else View.GONE
         fun readyToBoot(): Boolean = preview || (!patchBusy && StageCheck.state.phase == StageCheck.Phase.DONE &&
             StageCheck.state.result === result && result != null && result.ageMs <= Readiness.CHECK_AGE_MS &&
