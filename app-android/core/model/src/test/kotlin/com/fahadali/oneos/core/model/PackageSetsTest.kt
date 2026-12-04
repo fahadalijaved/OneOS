@@ -55,7 +55,7 @@ class PackageSetsTest {
         // Evolution X on One UI 8 (0.5.57, testers): the evox r5 files without the One UI 9.5 camera, plus One UI 8's
         // camera jars, the image's Android 17 modules and connectivity_native (scripts/make-a16-set.sh).
         val evox16 = PackageSets.EVOX_A16
-        assertEquals("out/overlays_evox_a16_r2", evox16.sourceDir)
+        assertEquals("out/overlays_evox_a16_r5", evox16.sourceDir)
         assertEquals(Images.ID_EVOX_GARNET, evox16.imageId)
         assertTrue(PackageSets.ID_EVOX_A16 in PackageSets.TESTER_ONLY)
         assertNull(evox16.file("framework_patched_oneui95.jar"))
@@ -110,7 +110,7 @@ class PackageSetsTest {
         val lineage = PackageSets.LINEAGE
         assertEquals("lineage", lineage.id)
         assertEquals(Images.ID_LINEAGE, lineage.imageId)
-        assertEquals("out/overlays_lineage_r20", lineage.sourceDir)
+        assertEquals("out/overlays_lineage_r21", lineage.sourceDir)
         assertEquals(42, lineage.files.size) // r11: + the One UI 9.5 camera variants; 0.5.14 r6: + samcam_a.tar, samcam_bar.tar; 0.5.07 r3: + libbootanimation_preapex_patched.so; 0.5.06 r2: + OneOSPixelDoze.apk (AOD)
         assertEquals(20, lineage.files.count { it.role == FileRole.APEX_PAYLOAD })
         assertEquals(listOf(PackageSets.TETHERING, PackageSets.CELLBROADCAST), lineage.omitted)

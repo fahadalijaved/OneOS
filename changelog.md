@@ -1191,3 +1191,18 @@ New in 0.5.58: fixes for systems that stopped starting in 0.5.57.
   voice wake-up before the system's voice service was up).
 - **Back to One UI** in the other system: once OneOS has the request, the app says the return is under way
   (it can take a few minutes) instead of "OneOS has not answered yet".
+
+New in 0.5.59: **sound fixed on the phones that lost it in 0.5.58**, and fixes from the device board and your reports.
+- **Sound**: OneOS's audio keeper runs again (a 0.5.58 mistake stopped it, so a crashed audio service never came
+  back: no sound, a dead microphone, System UI freezing on the S23 FE). It also keeps the guest's own audio
+  service when a second one starts next to it (Galaxy A15: microphone dead), and restarts audio that came up with
+  no speaker output (Galaxy A34 HyperOS, A56 One UI 9.5).
+- **Bluetooth audio on Exynos phones in ColorOS** (A56): OneOS's Bluetooth stream fix can now see the audio
+  driver's messages, which ColorOS kept silent, so it acts when the sound drops.
+- **One UI 9.5 on the S22s and S23 FE with One UI 8 / 8.5**: no more stop at the second start (two system services
+  waited for each other), and no Bluetooth hang on phones without Samsung's Bluetooth extension (Galaxy A06).
+- **LineageOS on the S23**: the face unlock safeguard no longer retries thousands of times a second (busy CPU).
+- **HyperOS on the Galaxy A34**: the clock and battery no longer cut off (taller status bar).
+- **Evolution X on the Galaxy A34**: the flashlight tile works (it picked a camera without a flash).
+- **Smoother first start**: the charging heat limit waits while the other system prepares its apps (S23 FE).
+- Reports now include the other system's last log lines when it stops, even with Full session logs off.

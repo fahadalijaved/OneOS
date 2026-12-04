@@ -344,7 +344,7 @@ object PackageSets {
         // Samsung's touch request) and samcam_a.tar (the Galaxy A36's camera for this image, A and M phones).
         // 0.5.32 r8: OplusGestureUI_patched.apk, raise to wake from a Galaxy's pick-up sensor (coloros_lift_wake.py).
         // 0.5.33 r9: samcam.tar with fix_sensor_crop_tables.py (S24 FE front camera: no sensor crop table entry).
-        sourceDir = "out/overlays_x9u_in_1105_r21", // 0.5.58 r21: no system_server crash when the face HAL gives no session. 0.5.57 r20: fingerprint spot armed early, no second finger down, all-day wallpaper AOD; r19: the guest deletes its own face, Samsung's vendor face enrolment hints dropped (guest_face_own); r18: guest-only face (guest_face_own), face countdown in ColorOS steps; r17: enrolment countdown in ColorOS steps (coloros_fp_enroll_steps), total 20; r16: fingerprint enrolment total 100 in oplus-services (coloros_fp_enroll_total); r15: OPPO's RED logger cannot kill system_server (coloros_redlog_safe); r14: the guest's own fingerprint in services_patched.jar (A36 test); 0.5.51 r13: vdcoolok's fingerprint wave in ColorPanoramicSystemUI (ultrasonic only); 0.5.21 r5: video rotation in samcam_a; 0.5.20 r4: OneOSFpTouch
+        sourceDir = "out/overlays_x9u_in_1105_r22", // 0.5.58 r21: no system_server crash when the face HAL gives no session. 0.5.57 r20: fingerprint spot armed early, no second finger down, all-day wallpaper AOD; r19: the guest deletes its own face, Samsung's vendor face enrolment hints dropped (guest_face_own); r18: guest-only face (guest_face_own), face countdown in ColorOS steps; r17: enrolment countdown in ColorOS steps (coloros_fp_enroll_steps), total 20; r16: fingerprint enrolment total 100 in oplus-services (coloros_fp_enroll_total); r15: OPPO's RED logger cannot kill system_server (coloros_redlog_safe); r14: the guest's own fingerprint in services_patched.jar (A36 test); 0.5.51 r13: vdcoolok's fingerprint wave in ColorPanoramicSystemUI (ultrasonic only); 0.5.21 r5: video rotation in samcam_a; 0.5.20 r4: OneOSFpTouch
         // 0.5.05 (r2): oplus-framework_patched.jar right after the common files, as root's set_files lists it.
         files = COMMON + OPLUS_FRAMEWORK_IMS + X9U_IN_SULTRA.files.drop(COMMON.size) +
             PackageFile("samcam_a.tar", FileRole.GUEST_FIX) +
@@ -911,7 +911,7 @@ object PackageSets {
     val LINEAGE = PackageSet(
         id = ID_LINEAGE,
         imageId = Images.ID_LINEAGE,
-        sourceDir = "out/overlays_lineage_r20", // 0.5.58 r20: no boot loop when the face HAL gives no session (S23). 0.5.21 r8: video rotation in samcam_a and samcam_bar
+        sourceDir = "out/overlays_lineage_r21", // 0.5.58 r20: no boot loop when the face HAL gives no session (S23). 0.5.21 r8: video rotation in samcam_a and samcam_bar
         files = listOf(
             PackageFile("services_patched.jar", FileRole.GUARD_JAR),
             PackageFile("framework_patched.jar", FileRole.GUARD_JAR),
@@ -1067,7 +1067,7 @@ object PackageSets {
 
     val ONEUI95_A16 = ONEUI95.copy(
         id = ID_ONEUI95_A16,
-        sourceDir = "out/overlays_oneui95_a16_r10", // 0.5.58 r10: rebuilt from One UI 9.5 beta 2 (r9 was beta 1 against beta 2's libandroid_runtime: S22 Ultra outLen < MEMINFO_LIGHT_COUNT)
+        sourceDir = "out/overlays_oneui95_a16_r11", // 0.5.58 r10: rebuilt from One UI 9.5 beta 2 (r9 was beta 1 against beta 2's libandroid_runtime: S22 Ultra outLen < MEMINFO_LIGHT_COUNT)
         // No One UI 9.5 camera codes (0.5.37's CAM95_FW): they are for One UI 9.5 phones. r7 (0.5.39): One UI 8's,
         // read on the S22 Ultra (host_camera_oneui8.txt, patches/a16_camera.py), which turn the camera on there.
         // r9 (0.5.45): One UI 8.5's (host_camera_oneui85.txt, read on the S23 FE): its cameraserver takes One UI 9.0's
@@ -1075,9 +1075,9 @@ object PackageSets {
         files = (ONEUI95.files - CAM95_FW.toSet() - SHELL95) + A16_EXTRA_PAYLOADS.map { PackageFile("${it}_payload.img", FileRole.APEX_PAYLOAD) } +
             A16_SAMSUNG_PAYLOADS.map { PackageFile("samsung.${it}_payload.img", FileRole.APEX_PAYLOAD) } +
             PackageFile(A17_CONNECTIVITY_NATIVE, FileRole.GUEST_FIX) + PackageFile("framework_patched_oneui8.jar", FileRole.GUARD_JAR) +
-            PackageFile("framework_patched_oneui85.jar", FileRole.GUARD_JAR),
+            PackageFile("framework_patched_oneui85.jar", FileRole.GUARD_JAR) + PackageFile("service-bluetooth_patched.jar", FileRole.GUARD_JAR),
         omitted = listOf(TETHERING),
-        approxBytes = ONEUI95.approxBytes - 372_736L - 58981151L + 98672640L - 29175808L + 20684800L + 68848L + 58981599L + 58981391L + 1_246_869L, // r10: One UI 9.5 beta 2 files
+        approxBytes = ONEUI95.approxBytes - 372_736L - 58981151L + 98672640L - 29175808L + 20684800L + 68848L + 58981599L + 58981391L + 1_246_869L + 613_511L, // r10: One UI 9.5 beta 2 files; r11: service-bluetooth_patched.jar
     )
 
     /**
@@ -1090,8 +1090,8 @@ object PackageSets {
      */
     val X9U_A16_OWN_PAYLOADS: List<String> = listOf("nfcservices", "npumanager", "telephonycore", "webapp")
 
-    /** The files of out/overlays_evox_a16_r2 without tethering_payload.img and cellbroadcast_payload.img, 0.5.57. */
-    private const val EVOX_A16_APPROX_BYTES = 892_972_163L
+    /** The files of out/overlays_evox_a16_r5 without tethering_payload.img and cellbroadcast_payload.img, 0.5.57. */
+    private const val EVOX_A16_APPROX_BYTES = 892_972_163L + 8_388_608L // r4: telephonycore grown 8 MiB
 
     /** Filled in when the set is built (out/overlays_x9u_in_1105_a16_r7). */
     private const val X9U_A16_APPROX_BYTES = 1_086_796_720L
@@ -1166,10 +1166,10 @@ object PackageSets {
     val EVOX = PIXELOS.copy(
         id = ID_EVOX,
         imageId = Images.ID_EVOX_GARNET,
-        sourceDir = "out/overlays_evox_garnet_r5",
+        sourceDir = "out/overlays_evox_garnet_r6",
         files = PIXELOS.files + PackageFile("samcam_a.tar", FileRole.GUEST_FIX) +
             PackageFile("samcam_bar.tar", FileRole.GUEST_FIX),
-        approxBytes = 712_118_701L + 50_186_082L,
+        approxBytes = 712_118_701L + 50_186_082L + 80L,
     )
 
     /**
@@ -1191,7 +1191,7 @@ object PackageSets {
         id = ID_EVOX_A16,
         // r2 (12-04): services_patched.jar with guest_face_own.py's null_session_guard (S23 LineageOS r19: the face HAL
         // gave no session for user 90 and system_server died at every boot).
-        sourceDir = "out/overlays_evox_a16_r2",
+        sourceDir = "out/overlays_evox_a16_r5",
         files = (EVOX.files - CAM95.toSet()) +
             (A16_EXTRA_PAYLOADS + EVOX_A16_OWN_PAYLOADS).map { PackageFile("${it}_payload.img", FileRole.APEX_PAYLOAD) }
                 .filter { it !in EVOX.files } +

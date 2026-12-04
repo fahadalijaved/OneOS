@@ -73,7 +73,52 @@ def check(path):
     return findings
 
 
+def check_sq_scripts(path):
+    """0.5.59: every multi-line `sh -c '...'` script must parse on its own (sh -n). A stray single quote inside one
+    (0.5.58 guest_start.sh: grep -q ': found' in the audio keeper) ends it early; the outer file still parses, the
+    keeper died at once with "syntax error: unexpected end of file" and the Exynos 2200 voice guard never ran."""
+    import subprocess
+    import tempfile
+    text = open(path, encoding='utf-8').read()
+    out = []
+    for m in re.finditer(r"sh -c '", text):
+        start = m.end()
+        # The word the shell builds: '...' pieces glued to unquoted text with no blank between them (as in
+        # grep -q '^x=' inside the script: it closes and reopens the quote and still makes one word). It ends at
+        # the first blank or operator outside the quotes.
+        body, i, sq = [], start, True
+        while i < len(text):
+            c = text[i]
+            if sq:
+                if c == "'":
+                    sq = False
+                else:
+                    body.append(c)
+            elif c == "'":
+                sq = True
+            elif c == '\\' and i + 1 < len(text):
+                body.append(text[i + 1]); i += 1
+            elif c.isspace() or c in ';|&<>()':
+                break
+            else:
+                body.append(c)
+            i += 1
+        body = ''.join(body)
+        if body.count('\n') < 5:
+            continue
+        with tempfile.NamedTemporaryFile('w', suffix='.sh', delete=False) as f:
+            f.write(body)
+        r = subprocess.run(['sh', '-n', f.name], capture_output=True, text=True)
+        if r.returncode:
+            out.append((text[:start].count('\n') + 1, r.stderr.strip().split('\n')[-1]))
+    return out
+
+
 bad = 0
+for p in sys.argv[1:]:
+    for n, err in check_sq_scripts(p):
+        print(f"{p}:{n}: the sh -c '...' script starting here does not parse on its own: {err[:120]}")
+        bad += 1
 for p in sys.argv[1:]:
     for n, text in check(p):
         print(f'{p}:{n}: bare " in a "#" line inside a double-quoted string: {text[:120]}')

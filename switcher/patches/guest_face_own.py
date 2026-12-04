@@ -81,6 +81,9 @@ def main(root):
     enroll_hints(root)
 
 
+SLEEP_CALL = "Landroid/os/SystemClock;->sleep(J)V"
+# v0/v1 are free in the null branch (it returns); 5 s between tries instead of a busy loop.
+SLEEP = "    const-wide/16 v0, 0x1388\n\n    invoke-static {v0, v1}, " + SLEEP_CALL + "\n\n"
 RESULT = re.compile(r"^ *move-result-object (v\d+)$", re.M)
 
 
@@ -97,7 +100,22 @@ def null_session_guard(root):
         return
     text = open(face, encoding="utf-8").read()
     if "OneOS: the face HAL gave no session" in text:
-        print("guest_face_own: null-session guard already in", file=sys.stderr)
+        if SLEEP_CALL in text:
+            print("guest_face_own: null-session guard already in", file=sys.stderr)
+            return
+        # 0.5.58's guard: no pause, so the scheduler started the client again at once (S23 LineageOS r20
+        # bf53646b: about 4,000 tries a second, a core and logd busy). The pause goes in after its log line.
+        lines = text.split("\n")
+        i = next((k for k, l in enumerate(lines) if "OneOS: the face HAL gave no session" in l), None)
+        j = next((k for k in range(i + 1, min(i + 8, len(lines))) if "Landroid/util/Slog;->w(" in lines[k]), None) if i is not None else None
+        if j is None:
+            print("guest_face_own: null-session guard without its log call; pause not added", file=sys.stderr)
+            return
+        lines[i] = lines[i].replace("face unlock is off\"", "face unlock is off (next try in 5 s)\"")
+        lines[j + 1:j + 1] = ["", SLEEP.strip("\n").replace("\n\n", "\n\n")]
+        open(face, "w", encoding="utf-8").write("\n".join(lines))
+        print("guest_face_own: null-session guard now waits 5 s before the next try", file=sys.stderr)
+        print(os.path.relpath(face, root).split(os.sep)[0])
         return
     hits = list(CREATE.finditer(text))
     if len(hits) != 1:
@@ -117,8 +135,9 @@ def null_session_guard(root):
     block = ("\n\n    # OneOS face-own: no session from the face HAL -> fail this start, don't crash (guest_face_own.py).\n"
              "    if-nez " + r + ", :oneos_face_session_ok\n\n"
              "    const-string " + r + ", \"FaceStartUserClient\"\n\n"
-             "    const-string " + x + ", \"OneOS: the face HAL gave no session; face unlock is off\"\n\n"
+             "    const-string " + x + ", \"OneOS: the face HAL gave no session; face unlock is off (next try in 5 s)\"\n\n"
              "    invoke-static {" + r + ", " + x + "}, Landroid/util/Slog;->w(Ljava/lang/String;Ljava/lang/String;)I\n\n"
+             + SLEEP +
              "    invoke-virtual {p0}, Lcom/android/server/biometrics/sensors/BaseClientMonitor;->getCallback()" + cb + "\n\n"
              "    move-result-object " + r + "\n\n"
              "    const/4 " + x + ", 0x0\n\n"
