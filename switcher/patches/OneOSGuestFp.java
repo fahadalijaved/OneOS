@@ -39,7 +39,7 @@ public final class OneOSGuestFp {
 
     /**
      * guest_prepare.sh writes this for ONEOS_GUEST_FACE_OWN=1 in a set whose services.jar carries
-     * patches/guest_face_own.py: the guest's faces go to the phone's face HAL under GUEST_UID too.
+     * patches/hyperos_face_own.py: the guest's faces go to the phone's face HAL under GUEST_UID too.
      */
     static final String FACE_FLAG = "oneos_guest_face_own";
 

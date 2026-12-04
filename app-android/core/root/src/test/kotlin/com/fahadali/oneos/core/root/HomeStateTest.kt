@@ -146,7 +146,7 @@ class HomeStateTest {
 
         val restore = decide(report(unfinished))
         assertEquals(FixAction.RESTORE, restore.primary)
-        assertEquals("Restore now", restore.primaryLabel)
+        assertEquals("Continue", restore.primaryLabel)
 
         val update = decide(report(oldVersion))
         assertEquals(FixAction.UPDATE, update.primary)

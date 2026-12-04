@@ -48,6 +48,8 @@ gradle.taskGraph.whenReady {
         }
     }
 }
+// 0.5.57: -Poneos.aospOnA16=true (the Evolution X testing APK, aospOnA16 below) asked for; read here for packageSets.
+val aospOnA16Requested: Boolean = (findProperty("oneos.aospOnA16") as String?)?.trim() == "true"
 // Every set carries OneOSGuest.apk (app-android/guest, the in-guest "Back to
 // One UI" app; the ColorOS sets since their 2026-10-25 rebuild), and
 // guest_prepare.sh puts it in the guest's /oem/app.
@@ -59,7 +61,7 @@ val packageSets: Map<String, Pair<File, List<String>>> = linkedMapOf(
     // Find X9 Ultra IN image (0.3.3-0.3.6, again from 0.4.11), the bar phones:
     // the CN set's files (shared by hash) and its cell broadcast module.
     // 0.5.02: the newer Find X9 Ultra IN build (CPH2841IN, 2026-11-01), offered next to the older one.
-    "x9u-in-1105-sultra" to (File(repoRoot, "out/overlays_x9u_in_1105_r13") to listOf("tethering_payload.img", "OneOSWallpapersFoldGrid.apk")),
+    "x9u-in-1105-sultra" to (File(repoRoot, "out/overlays_x9u_in_1105_r21") to listOf("tethering_payload.img", "OneOSWallpapersFoldGrid.apk")),
     // Pixel 11 Fold image (0.3.7), Z Fold (F8U): everything a Pixel session uses,
     // OneOSGuest.apk included, and the fold hinge (scripts/make-fold8-pixel.py --variant f8u).
     "pixel-f8u" to (File(repoRoot, "out/overlays_pixel_f8u_r21") to listOf("tethering_payload.img")),
@@ -67,7 +69,7 @@ val packageSets: Map<String, Pair<File, List<String>>> = linkedMapOf(
     "pixel-sultra" to (File(repoRoot, "out/overlays_pixel_kodiak_r23") to listOf("tethering_payload.img")),
     "pixel-f8" to (File(repoRoot, "out/overlays_pixel_fold8_r21") to listOf("tethering_payload.img")),
     // Pixel 9 Pro XL image (0.4.22), Galaxy S25 Ultra, S25, S25+ and S24 Ultra: the same files from that image.
-    "pixel9-sultra" to (File(repoRoot, "out/overlays_pixel_komodo_r20") to listOf("tethering_payload.img")),
+    "pixel9-sultra" to (File(repoRoot, "out/overlays_pixel_komodo_r21") to listOf("tethering_payload.img")),
     // Infinity-X image (0.4.27), every phone: one set from that image. Its cellbroadcast module
     // is built from source (0.4.28): the guest keeps One UI's, like tethering.
     "infinityx" to (File(repoRoot, "out/overlays_infinityx_r25") to listOf("tethering_payload.img", "cellbroadcast_payload.img")),
@@ -89,19 +91,26 @@ val packageSets: Map<String, Pair<File, List<String>>> = linkedMapOf(
     // LineageOS 24 (0.5.06, experimental): the OnePlus 15 nightly, on every phone that offers Infinity-X. No gmssystem
     // payload (One UI's Google apps are laid over the guest at session time). Tethering never mounts; its source-built
     // cellbroadcast module is left out like Infinity-X's.
-    "lineage" to (File(repoRoot, "out/overlays_lineage_r17") to listOf("tethering_payload.img", "cellbroadcast_payload.img")),
+    "lineage" to (File(repoRoot, "out/overlays_lineage_r21") to listOf("tethering_payload.img", "cellbroadcast_payload.img")),
     // One UI 9.5 (0.5.22, untested): the Galaxy S26 Ultra build, on the phones on One UI 9. Tethering never mounts.
-    "oneui95" to (File(repoRoot, "out/overlays_oneui95_r12") to listOf("tethering_payload.img")),
-    "oneui95-f8" to (File(repoRoot, "out/overlays_oneui95_f8_r3") to listOf("tethering_payload.img")),
+    "oneui95" to (File(repoRoot, "out/overlays_oneui95_r14") to listOf("tethering_payload.img")),
+    "oneui95-f8" to (File(repoRoot, "out/overlays_oneui95_f8_r11") to listOf("tethering_payload.img")),
     // Tester builds (oneui8test3): One UI 9.5 on One UI 8, the r10 files plus the image's own modules One UI 8 cannot lend (tethering among them).
-    "oneui95-a16" to (File(repoRoot, "out/overlays_oneui95_a16_r9") to listOf("tethering_payload.img")),
+    "oneui95-a16" to (File(repoRoot, "out/overlays_oneui95_a16_r11") to listOf("tethering_payload.img")),
     // ColorOS 17 on the S22s held on One UI 8 (0.5.51): the X9U IN set for One UI 8. Tethering stays One UI's.
     "x9u-in-1105-a16" to (File(repoRoot, "out/overlays_x9u_in_1105_a16_r8") to listOf("tethering_payload.img", "OneOSWallpapersFoldGrid.apk")),
+    // Nothing OS 5 on the S22s held on One UI 8 (0.5.59, pull request #416 by ItsJustJoshDev). Tethering stays One UI's.
+    "nothing-a-a16" to (File(repoRoot, "out/overlays_nothing_a_a16_r1") to listOf("tethering_payload.img")),
     // PixelOS 17 (0.5.35): the POCO F7 build for the ARMv8.2 Galaxy A series.
-    "pixelos" to (File(repoRoot, "out/overlays_pixelos_onyx_r9") to listOf("tethering_payload.img", "cellbroadcast_payload.img")),
+    "pixelos" to (File(repoRoot, "out/overlays_pixelos_onyx_r10") to listOf("tethering_payload.img", "cellbroadcast_payload.img")),
     // Evolution X 12.4 (0.5.56): the Redmi Note 13 Pro 5G build for the Galaxy A36 (testing).
-    "evox" to (File(repoRoot, "out/overlays_evox_garnet_r5") to listOf("tethering_payload.img", "cellbroadcast_payload.img")),
-)
+    "evox" to (File(repoRoot, "out/overlays_evox_garnet_r6") to listOf("tethering_payload.img", "cellbroadcast_payload.img")),
+).apply {
+    // 0.5.57 testing APK only (-Poneos.aospOnA16=true, below; owner 12-03: "add evox to s22 this build", "post a test apk
+    // with EvoX in testing topic"): Evolution X on the S22s held on One UI 8, the evox r5 files for One UI 8
+    // (scripts/make-a16-set.sh). Left out of every other build, so they neither list it nor need its files uploaded.
+    if (aospOnA16Requested) put("evox-a16", File(repoRoot, "out/overlays_evox_a16_r5") to listOf("tethering_payload.img", "cellbroadcast_payload.img"))
+}
 // The series downloads (0.4.25): -Poneos.series=<id> packs only the sets that
 // app-android/packages/series.txt lists for it (ApkSeries keeps the same lists,
 // ApkSeriesTest), the full edition's version name ends in "-<id>" and
@@ -243,12 +252,17 @@ val rootScriptSource: File = file("src/full/assets/root/oneos_root.sh")
 // (launch's SDK check, check_table, the pair rows) let that one pair through only in that copy. The copy is made
 // here, at configuration time, because the root script's pin (ROOT_SCRIPT_SHA256 below) is computed here too.
 val a17OnA16: Boolean = (findProperty("oneos.a17OnA16") as String?)?.trim() != "false"
-// 0.5.51 testing APK (owner: "ship it as testing apk to testing topic"): ColorOS 17 for the S22s on One UI 8 only
-// with -Poneos.colorOsOnA16=true and a suffix; normal builds keep it out of the phone list.
-val colorOsOnA16: Boolean = a17OnA16 && (findProperty("oneos.colorOsOnA16") as String?)?.trim() == "true"
+// ColorOS 17 for the S22s on One UI 8: testing APKs from 0.5.51, every build from 0.5.57 (owner: "bring COS and
+// OneUI 9.5 to S22 series ... to announcements(Stable) builds"); -Poneos.colorOsOnA16=false builds without it.
+val colorOsOnA16: Boolean = a17OnA16 && (findProperty("oneos.colorOsOnA16") as String?)?.trim() != "false"
+// 0.5.57 testing APK (owner 12-03: "post a test apk with EvoX in testing topic"): the AOSP-family systems with their One UI 8
+// sets (Evolution X: evox-a16) for the S22s on One UI 8, only with -Poneos.aospOnA16=true and a suffix. The root script
+// copy then says ONEOS_AOSP_ON_A16=1 (root routes those pairs only then); every other build is unchanged.
+val aospOnA16: Boolean = a17OnA16 && aospOnA16Requested
 val a17OnA16Suffix: String? = (findProperty("oneos.a17OnA16Suffix") as String?)?.trim()?.takeIf { it.isNotEmpty() }
 if (a17OnA16Suffix != null && !Regex("[a-z0-9]{1,24}").matches(a17OnA16Suffix)) throw GradleException("oneos.a17OnA16Suffix: '$a17OnA16Suffix' is not a short lowercase word")
-if (colorOsOnA16 && a17OnA16Suffix == null) throw GradleException("oneos.colorOsOnA16 is for testing APKs: give it -Poneos.a17OnA16Suffix=<word> too")
+if (aospOnA16Requested && !a17OnA16) throw GradleException("oneos.aospOnA16 needs the One UI 8 tester switch (drop -Poneos.a17OnA16=false)")
+if (aospOnA16 && a17OnA16Suffix == null) throw GradleException("oneos.aospOnA16 is for testing APKs: give it -Poneos.a17OnA16Suffix=<word> too")
 val fullAssetsSource: File = file("src/full/assets")
 val fullAssetsA17OnA16: File = layout.buildDirectory.dir("generated/oneos/a17OnA16/assets").get().asFile
 if (a17OnA16) {
@@ -258,7 +272,13 @@ if (a17OnA16) {
     val text = copy.readText()
     val off = "\nONEOS_A17_ON_A16=0\n"
     if (Regex(Regex.escape(off)).findAll(text).count() != 1) throw GradleException("oneos_root.sh: expected exactly one line ONEOS_A17_ON_A16=0")
-    copy.writeText(text.replace(off, "\nONEOS_A17_ON_A16=1\n"))
+    var tester = text.replace(off, "\nONEOS_A17_ON_A16=1\n")
+    if (aospOnA16) {
+        val aospOff = "\nONEOS_AOSP_ON_A16=0\n"
+        if (Regex(Regex.escape(aospOff)).findAll(tester).count() != 1) throw GradleException("oneos_root.sh: expected exactly one line ONEOS_AOSP_ON_A16=0")
+        tester = tester.replace(aospOff, "\nONEOS_AOSP_ON_A16=1\n")
+    }
+    copy.writeText(tester)
 }
 val rootScript: File = if (a17OnA16) File(fullAssetsA17OnA16, "root/oneos_root.sh") else rootScriptSource
 
@@ -585,8 +605,8 @@ android {
         // 0.5.00 (129, published 11-13): every system on the S23 family (SM8550, HIDL audio HAL) plays A2DP through
         // the vendor's Bluetooth module with offload off, as One UI does; 0.4.99's bridge got the session but the
         // offload path failed with -38 (ColorOS 7eeafc87, 5528e31a; Pixel e353ca45). Not tried yet.
-        versionCode = 199
-        versionName = "0.5.56"
+        versionCode = 203
+        versionName = "0.5.60"
         // 0.4.56 (73), TEST CHANNEL ONLY: the Find N6 set's Theme Store logs every OkHttp request and reply (n6g_r7,
         // patches/theme_store_netlog.py) for the owner's "No Data" log; the next public build goes back to n6g_r6.
         // Send to the OneOS team (0.4.29, both editions): the report service's
@@ -619,6 +639,7 @@ android {
             // One UI 9.5 on One UI 8 (above; on unless -Poneos.a17OnA16=false): read by OneOsApplication before anything else.
             buildConfigField("boolean", "A17_ON_A16", "$a17OnA16")
             buildConfigField("boolean", "COLOROS_ON_A16", "$colorOsOnA16")
+            buildConfigField("boolean", "AOSP_ON_A16", "$aospOnA16")
             val suffix = (seriesId?.let { "-$it" } ?: "") + (if (a17OnA16 && a17OnA16Suffix != null) "-$a17OnA16Suffix" else "")
             if (suffix.isNotEmpty()) versionNameSuffix = suffix
             for ((id, _) in packageSets) {

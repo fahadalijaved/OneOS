@@ -59,7 +59,7 @@ public final class OneOSFaceGate {
 
     /**
      * "support_tee_face_unlock" in every process of a session whose guest enrols its own face in the phone's
-     * face HAL (ro.oneos.guest.face_own=1, guest_props.sh; patches/guest_face_own.py). HyperOS then gives its
+     * face HAL (ro.oneos.guest.face_own=1, guest_props.sh; patches/hyperos_face_own.py). HyperOS then gives its
      * apps the framework's FaceManager (the face service, and through it the HAL) instead of Xiaomi's
      * camera face service ("miui.face.FaceService"), which this image does not ship.
      */

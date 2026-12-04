@@ -319,5 +319,161 @@ class PixelOsShape(unittest.TestCase):
             self.assertIsNone(MODULE.patch(root))
 
 
+# Evolution X (A34 garnet build, R1494): Math.min(size, 2) unless shouldExposeAuxCamera.
+EVOX = """.class public final Landroid/hardware/camera2/CameraManager$CameraManagerGlobal;
+.super Ljava/lang/Object;
+
+.method private blacklist extractCameraIdListLocked(II)[Ljava/lang/String;
+    .locals 8
+
+    :try_start_0
+    new-instance v0, Ljava/util/ArrayList;
+
+    invoke-direct {v0}, Ljava/util/ArrayList;-><init>()V
+
+    invoke-static {}, Landroid/hardware/Camera;->shouldExposeAuxCamera()Z
+
+    move-result v1
+    :try_end_0
+    .catch Ljava/lang/ArrayIndexOutOfBoundsException; {:try_start_0 .. :try_end_0} :catch_0
+
+    .line 2532
+    .local v1, "exposeAuxCamera":Z
+    iget-object v2, p0, Landroid/hardware/camera2/CameraManager$CameraManagerGlobal;->mDeviceStatus:Landroid/util/ArrayMap;
+
+    const/4 v3, 0x2
+
+    if-eqz v1, :cond_0
+
+    :try_start_1
+    invoke-virtual {v2}, Landroid/util/ArrayMap;->size()I
+
+    move-result v2
+
+    goto :goto_0
+
+    :cond_0
+    invoke-virtual {v2}, Landroid/util/ArrayMap;->size()I
+
+    move-result v2
+
+    invoke-static {v2, v3}, Ljava/lang/Math;->min(II)I
+
+    move-result v2
+
+    :goto_0
+    const/4 v4, 0x0
+
+    :goto_1
+    if-ge v4, v2, :cond_4
+
+    iget-object v5, p0, Landroid/hardware/camera2/CameraManager$CameraManagerGlobal;->mDeviceStatus:Landroid/util/ArrayMap;
+
+    invoke-virtual {v5, v4}, Landroid/util/ArrayMap;->valueAt(I)Ljava/lang/Object;
+
+    move-result-object v5
+
+    check-cast v5, Ljava/lang/Integer;
+
+    invoke-virtual {v5}, Ljava/lang/Integer;->intValue()I
+
+    move-result v5
+
+    iget-object v6, p0, Landroid/hardware/camera2/CameraManager$CameraManagerGlobal;->mDeviceStatus:Landroid/util/ArrayMap;
+
+    invoke-virtual {v6, v4}, Landroid/util/ArrayMap;->keyAt(I)Ljava/lang/Object;
+
+    move-result-object v6
+
+    check-cast v6, Landroid/hardware/camera2/CameraManager$CameraManagerGlobal$DeviceCameraInfo;
+
+    if-eqz v5, :cond_3
+
+    if-eq v5, v3, :cond_3
+
+    invoke-direct {p0, p1, p2, v6}, Landroid/hardware/camera2/CameraManager$CameraManagerGlobal;->shouldHideCamera(IILandroid/hardware/camera2/CameraManager$CameraManagerGlobal$DeviceCameraInfo;)Z
+
+    move-result v7
+
+    if-eqz v7, :cond_2
+
+    goto :goto_2
+
+    :cond_2
+    invoke-static {v6}, Landroid/hardware/camera2/CameraManager$CameraManagerGlobal$DeviceCameraInfo;->-$$Nest$fgetmCameraId(Landroid/hardware/camera2/CameraManager$CameraManagerGlobal$DeviceCameraInfo;)Ljava/lang/String;
+
+    move-result-object v7
+
+    invoke-interface {v0, v7}, Ljava/util/List;->add(Ljava/lang/Object;)Z
+
+    :cond_3
+    :goto_2
+    add-int/lit8 v4, v4, 0x1
+
+    goto :goto_1
+
+    :cond_4
+    const/4 v3, 0x0
+
+    new-array v3, v3, [Ljava/lang/String;
+
+    invoke-interface {v0, v3}, Ljava/util/List;->toArray([Ljava/lang/Object;)[Ljava/lang/Object;
+
+    move-result-object v3
+
+    check-cast v3, [Ljava/lang/String;
+    :try_end_1
+    .catch Ljava/lang/ArrayIndexOutOfBoundsException; {:try_start_1 .. :try_end_1} :catch_0
+
+    return-object v3
+
+    :catch_0
+    move-exception v0
+
+    throw v0
+.end method
+"""
+
+
+class EvolutionXShape(unittest.TestCase):
+    def patched(self, text=EVOX):
+        root = tempfile.TemporaryDirectory()
+        self.addCleanup(root.cleanup)
+        d = os.path.join(root.name, "smali_classes2", "android", "hardware", "camera2")
+        os.makedirs(d)
+        path = os.path.join(d, "CameraManager$CameraManagerGlobal.smali")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+        self.assertEqual("smali_classes2", MODULE.patch(root.name))
+        with open(path, encoding="utf-8") as f:
+            once = f.read()
+        self.assertIsNone(MODULE.patch(root.name))
+        with open(path, encoding="utf-8") as f:
+            self.assertEqual(once, f.read())
+        return once
+
+    def test_walks_whole_map_and_keeps_ids_0_and_1(self):
+        text = self.patched()
+        self.assertIn(".locals 10", text)
+        self.assertNotIn("move-result v1\n    :try_end_0", text)
+        self.assertIn("shouldExposeAuxCamera()Z\n\n    # OneOS: walk the whole status map; the IDs are filtered below.\n    const/4 v1, 0x1\n    :try_end_0", text)
+        key = "check-cast v6, Landroid/hardware/camera2/CameraManager$CameraManagerGlobal$DeviceCameraInfo;\n\n    " + MODULE.MARKER
+        self.assertIn(key, text)
+        self.assertIn('const-string v9, "0"', text)
+        self.assertIn('const-string v9, "1"', text)
+        self.assertIn("if-eqz v9, :goto_2", text)
+        # No gate on the policy register: the filter runs for every caller.
+        self.assertNotIn("if-nez v1, :oneos_camera_aux_allowed", text)
+
+    def test_refuses_other_continue_label(self):
+        with tempfile.TemporaryDirectory() as root:
+            d = os.path.join(root, "smali_classes2", "android", "hardware", "camera2")
+            os.makedirs(d)
+            with open(os.path.join(d, "CameraManager$CameraManagerGlobal.smali"), "w", encoding="utf-8") as f:
+                f.write(EVOX.replace(":goto_2", ":goto_9"))
+            with self.assertRaises(SystemExit):
+                MODULE.patch(root)
+
+
 if __name__ == "__main__":
     unittest.main()

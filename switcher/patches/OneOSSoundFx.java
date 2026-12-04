@@ -222,7 +222,7 @@ public final class OneOSSoundFx {
 
   lastStamp = configStamp();
   writeState(isActive(primary.dolby, cfg.enable != 0),
-      isActive(primary.soundAlive, true),
+      isActive(primary.soundAlive, saWanted(cfg)),
       isActive(primary.soundBooster, cfg.soundBooster != 0));
 
   boolean wasMusic = false;
@@ -245,7 +245,7 @@ public final class OneOSSoundFx {
      }
      cfg = next;
      writeState(isActive(primary.dolby, cfg.enable != 0),
-         isActive(primary.soundAlive, true),
+         isActive(primary.soundAlive, saWanted(cfg)),
          isActive(primary.soundBooster, cfg.soundBooster != 0));
     }
    }
@@ -308,7 +308,7 @@ public final class OneOSSoundFx {
           ctor, singleType, implNull, cfg, primary, extraChains, expectDolby, expectSb, expectSa);
      }
      writeState(isActive(primary.dolby, cfg.enable != 0),
-         isActive(primary.soundAlive, true),
+         isActive(primary.soundAlive, saWanted(cfg)),
          isActive(primary.soundBooster, cfg.soundBooster != 0));
      verifiedOnPlayback = chainHealthy(primary, singleType, expectDolby, expectSb, expectSa);
      int postDev = musicDevice();
@@ -335,7 +335,7 @@ public final class OneOSSoundFx {
            ctor, singleType, implNull, cfg, primary, extraChains, expectDolby, expectSb, expectSa);
       }
       writeState(isActive(primary.dolby, cfg.enable != 0),
-          isActive(primary.soundAlive, true),
+          isActive(primary.soundAlive, saWanted(cfg)),
           isActive(primary.soundBooster, cfg.soundBooster != 0));
      } else if (multiOutputSupported) {
       // Only an extra output chain went stale (e.g. thread reopened); refresh extra chains without interrupting primary.
@@ -607,11 +607,22 @@ public final class OneOSSoundFx {
     }
     eqDetail += " fallback bands=" + ok + "/" + SA_NUM_BANDS;
    }
-   int r = invokeSetEnabled(fx, true);
-   if (why != null) logCreated(fx, why, eqDetail + "; setEnabled(true)=" + r);
+   // 0.5.57: on only for an EQ the user set. SoundAlive implements the volume control of the output mix, and in a
+   // guest that is not One UI nothing hands it One UI's volume context: with a flat EQ it still worked the volume,
+   // and the speaker pumped at low volume (S24 Ultra PixelOS and EvoX, speaker only, headphones fine; A56 PixelOS:
+   // the speaker fades out around 15 %). Flat EQ: created but off, the mixer keeps the volume.
+   boolean on = saWanted(cfg);
+   int r = invokeSetEnabled(fx, on);
+   if (why != null) logCreated(fx, why, eqDetail + "; setEnabled(" + on + ")=" + r);
   } catch (Throwable t) {
    if (why != null) log("applySoundAlive failed (" + why + "): " + rootCause(t));
   }
+ }
+
+ /** SoundAlive only for an EQ with at least one band off 0 (see applySoundAlive). */
+ private static boolean saWanted(SoundConfig cfg) {
+  for (int b : cfg.eqBands) if (b != 0) return true;
+  return false;
  }
 
  private static void applySoundBooster(Object fx, SoundConfig cfg, String why) {

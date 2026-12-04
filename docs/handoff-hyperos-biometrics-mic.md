@@ -70,7 +70,7 @@ upload it and update the hash lists. Do not edit the `hyper-hk` package lists: t
 1. Pull the published jar from the app cache by hash, `apktool d -r`.
 2. Run the patchers on the tree, in this order for `services_patched.jar`:
    `guest_fp_own.py`, `guest_fp_own_cleanup.py`, `hyperos_gesture_edge.py <tree> OneOSGestureEdge.smali`,
-   `guest_face_own.py`.
+   `hyperos_face_own.py`.
 3. `apktool b`, then put only the changed `classes*.dex` into a copy of the original jar, stored
    (`jar --update --no-compress`). `scripts/check-dex.py` on the result. (`scripts/dex-container-fix.py` needs
    `dexdump`; these jars are plain dex 039 with the same dex count, so it does not apply. Compare class lists
@@ -89,9 +89,9 @@ The results are on this PC in `out/hyper-hk-fpface/` (gitignored), sha256 prefix
 `libsurfaceflinger 9496b066`, `OneOSEdmStub 023a48d6`.
 
 **Gap for the pull request:** upstream applies every biometric patch by hand too; none of
-`guest_no_biometric_remove`, `guest_fp_own_cleanup`, `guest_face_own` is in `scripts/make-overlays.sh`, and
+`guest_no_biometric_remove`, `guest_fp_own_cleanup`, `hyperos_face_own` is in `scripts/make-overlays.sh`, and
 nothing writes the `guards.txt` line that `guest_prepare.sh` looks for (`patches/guest_fp_own.py`,
-`patches/guest_face_own.py`). Wire them in so one rebuild gives the whole set.
+`patches/hyperos_face_own.py`). Wire them in so one rebuild gives the whole set.
 
 ## Staging and launching by hand
 
@@ -188,7 +188,7 @@ changes call volume or echo.
   write and Xiaomi's code does not catch it. Seen once at 15:34.
 - **Google accounts into the guest**: discussed, not started. Risky (the login token is tied to the device
   registration, the keystore ranges differ, Google may revoke it). If tried, with a throwaway account first.
-- `guest_face_own.py` has no unit test; it was checked against the real jar only.
+- `hyperos_face_own.py` has no unit test; it was checked against the real jar only.
 - `scripts/test-guest-local-lock.py` was not run after `OneOSGuestFp` changed.
 
 ## Things the owner said that matter

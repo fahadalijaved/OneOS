@@ -12,7 +12,9 @@ internal object PrebootCards {
     @android.annotation.SuppressLint("RestrictedApi")
     fun section(parent: LinearLayout, title: String? = null, gap: Boolean = parent.childCount > 0): LinearLayout {
         val ctx = parent.context
-        if (title != null) {
+        // New look (wr3cckl3ss): a bold small header like the setup screen's "Steps" instead of the SESL category.
+        if (title != null && com.fahadali.oneos.session.SessionPrefs.newLook(ctx)) SystemPage.header(parent, title)
+        else if (title != null) {
             // Bind the actual SESL9 PreferenceCategory through its native adapter,
             // exactly as Settings does, including theme, padding and accessibility.
             val theme = android.util.TypedValue()
@@ -32,9 +34,12 @@ internal object PrebootCards {
         }
     }
     fun row(card: LinearLayout, title: CharSequence, summary: CharSequence? = null, chevron: Boolean = false,
-        enabled: Boolean = true, onClick: ((View) -> Unit)? = null): View =
+        enabled: Boolean = true, @androidx.annotation.DrawableRes icon: Int = 0, iconColor: Int? = null,
+        onClick: ((View) -> Unit)? = null): View =
         Cards.row(card, 0, title, summary, onClick).also { view ->
             val item = view as CardItemView
+            // New look (wr3cckl3ss): the row's icon in a round tinted badge (0, the default, shows none as before).
+            if (icon != 0) item.icon = SystemPage.badge(view.context, icon, iconColor ?: view.context.getColor(R.color.oneos_primary_text))
             item.minimumHeight = dp(view, if (summary.isNullOrBlank()) 52 else 73)
             item.getTitleView().textSize = 18f
             item.getSummaryView().apply { textSize = 14f; setTextColor(context.getColor(R.color.preboot_secondary)) }

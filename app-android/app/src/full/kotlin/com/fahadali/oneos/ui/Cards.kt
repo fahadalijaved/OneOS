@@ -121,7 +121,16 @@ internal object Cards {
         titleView.text = title
         trailingView.text = trailing
         trailingView.visibility = if (trailing.isNullOrEmpty()) View.GONE else View.VISIBLE
-        trailingView.setTextColor(levelColor(card.context, trailingLevel))
+        val color = levelColor(card.context, trailingLevel)
+        trailingView.setTextColor(color)
+        if (!com.fahadali.oneos.session.SessionPrefs.newLook(card.context)) return
+        // New look (wr3cckl3ss): the trailing status as a small tinted pill ("3/4" on a system's page).
+        val d = card.resources.displayMetrics.density
+        trailingView.background = android.graphics.drawable.GradientDrawable().apply {
+            cornerRadius = 12 * d
+            setColor(SystemPage.withAlpha(color, 0.16f))
+        }
+        trailingView.setPadding((10 * d).toInt(), (4 * d).toInt(), (10 * d).toInt(), (4 * d).toInt())
     }
 
     // Check tiles ============================================================
@@ -171,6 +180,7 @@ internal object Cards {
     /** Sets a check tile's icon, name and value, and tints the icon and the tile by its level. */
     fun bindCheckTile(view: View, tile: Tile) {
         val ctx = view.context
+        if (com.fahadali.oneos.session.SessionPrefs.newLook(ctx)) { bindCheckTileNew(view, tile); return }
         val icon = view.findViewById<ImageView>(R.id.oneos_tile_icon)
         if (tile.icon == 0) {
             icon.visibility = View.GONE
@@ -182,6 +192,37 @@ internal object Cards {
         view.findViewById<TextView>(R.id.oneos_tile_title).text = tile.title
         view.findViewById<TextView>(R.id.oneos_tile_value).text = tile.value
         view.backgroundTintList = ColorStateList.valueOf(tileColor(ctx, tile.level))
+    }
+
+    /**
+     * New look (wr3cckl3ss): the icon in a round badge of its state's colour, and the tile plain with an outline
+     * when something needs doing (as on a system's page).
+     */
+    private fun bindCheckTileNew(view: View, tile: Tile) {
+        val ctx = view.context
+        val d = ctx.resources.displayMetrics.density
+        val color = SystemPage.levelColor(ctx, tile.level.takeIf { it != Level.INFO })
+        val attention = tile.level == Level.WARN || tile.level == Level.BLOCK
+        val icon = view.findViewById<ImageView>(R.id.oneos_tile_icon)
+        if (tile.icon == 0) {
+            icon.visibility = View.GONE
+        } else {
+            icon.visibility = View.VISIBLE
+            icon.imageTintList = null
+            icon.setImageDrawable(SystemPage.badge(ctx, tile.icon, color))
+            icon.layoutParams = icon.layoutParams.apply { width = (32 * d).toInt(); height = (32 * d).toInt() }
+        }
+        view.findViewById<TextView>(R.id.oneos_tile_title).text = tile.title
+        view.findViewById<TextView>(R.id.oneos_tile_value).apply {
+            text = tile.value
+            if (attention) setTextColor(color) else setTextColor(ctx.getColor(R.color.oneos_text_secondary))
+        }
+        view.backgroundTintList = null
+        view.background = android.graphics.drawable.GradientDrawable().apply {
+            cornerRadius = 16 * d
+            setColor(ctx.getColor(R.color.oneos_check_surface))
+            if (attention) setStroke((1.5f * d).toInt(), SystemPage.withAlpha(color, 0.75f))
+        }
     }
 
     // Rows ===================================================================
@@ -217,7 +258,17 @@ internal object Cards {
         val item = row as CardItemView
         item.title = title
         item.summary = summary
-        item.icon = if (icon == 0) null else androidx.appcompat.content.res.AppCompatResources.getDrawable(row.context, icon)
+        if (com.fahadali.oneos.session.SessionPrefs.newLook(row.context)) {
+            // New look (wr3cckl3ss): line icons in a round tinted badge (as on a system's page); the filled status
+            // badges stay as they are.
+            item.icon = when {
+                icon == 0 -> null
+                icon in STATUS_BADGES -> androidx.appcompat.content.res.AppCompatResources.getDrawable(row.context, icon)
+                else -> SystemPage.badge(row.context, icon, row.context.getColor(R.color.oneos_primary_text))
+            }
+            row.setTag(R.id.oneos_row_icon, icon)
+            if (icon != 0 && icon !in STATUS_BADGES) item.getIconImageView().imageTintList = null
+        } else item.icon = if (icon == 0) null else androidx.appcompat.content.res.AppCompatResources.getDrawable(row.context, icon)
 
         if (onClick == null) {
             row.setOnClickListener(null)
@@ -252,6 +303,8 @@ internal object Cards {
             fillHorizontalPadding = false
         }
     }
+
+    private val STATUS_BADGES = setOf(R.drawable.oneos_badge_ok, R.drawable.oneos_badge_warn, R.drawable.oneos_badge_block, R.drawable.oneos_badge_info)
 
     private fun inflate(parent: ViewGroup, @LayoutRes layout: Int): View =
         LayoutInflater.from(parent.context).inflate(layout, parent, false)

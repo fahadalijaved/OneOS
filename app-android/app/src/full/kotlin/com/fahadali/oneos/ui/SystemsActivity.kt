@@ -36,6 +36,7 @@ import com.fahadali.oneos.core.model.Profiles
 import com.fahadali.oneos.core.model.Units
 import com.fahadali.oneos.core.root.RootProbe
 import com.fahadali.oneos.session.GuestFeatures
+import com.fahadali.oneos.session.ImageFetcher
 import com.fahadali.oneos.session.LaunchJob
 import com.fahadali.oneos.session.LogJob
 import com.fahadali.oneos.session.OldStagesJob
@@ -149,19 +150,42 @@ internal object SystemsNav {
      */
     fun download(a: Activity, image: ImageRef) {
         val prefs = a.getSharedPreferences("download_mirror", Context.MODE_PRIVATE)
-        val mirrors = listOfNotNull(
-            Triple("sourceforge", a.getString(R.string.systems_mirror_sourceforge), image.mirrorUrl),
-            image.downloadUrl?.let { Triple("drive", a.getString(R.string.systems_mirror_drive), it) },
-            Triple("gofile", a.getString(R.string.systems_mirror_gofile), Images.GOFILE_FOLDER_URL),
+        // 0.5.57: "Download in OneOS" first (fastest server, resume, checked file, straight into setup); the
+        // browser links stay under it for Drive and gofile, which only a browser can use.
+        val browser = listOfNotNull(
+            Triple("sourceforge", a.getString(R.string.systems_browser_sourceforge), image.mirrorUrl),
+            image.downloadUrl?.let { Triple("drive", a.getString(R.string.systems_browser_drive), it) },
+            Triple("gofile", a.getString(R.string.systems_browser_gofile), Images.GOFILE_FOLDER_URL),
         )
         val last = prefs.getString("last", "sourceforge")
-        val items = mirrors.sortedBy { if (it.first == last) 0 else 1 }
+        val items = browser.sortedBy { if (it.first == last) 0 else 1 }
+        // New look (wr3cckl3ss): last, the file already downloaded, picked from this phone's storage.
+        val pickOnPhone = com.fahadali.oneos.session.SessionPrefs.newLook(a)
+        val labels = listOf(a.getString(R.string.systems_download_in_app)) + items.map { it.second } +
+            listOfNotNull(a.getString(R.string.systems_pick_on_phone).takeIf { pickOnPhone })
         AlertDialog.Builder(a).setTitle(a.getString(R.string.systems_mirror_title, image.name))
-            .setItems(items.map { it.second }.toTypedArray()) { _, which ->
-                prefs.edit().putString("last", items[which].first).apply()
-                open(a, items[which].third)
+            .setItems(labels.toTypedArray()) { _, which ->
+                if (which == 0) { inApp(a, image); return@setItems }
+                if (pickOnPhone && which == labels.lastIndex) {
+                    // The systems page picks it for this card; elsewhere the OS image page does the picking.
+                    if (a is SystemsActivity) a.choose(image.id) else a.startActivity(Intent(a, ImageActivity::class.java))
+                    return@setItems
+                }
+                prefs.edit().putString("last", items[which - 1].first).apply()
+                open(a, items[which - 1].third)
             }
             .setNegativeButton(android.R.string.cancel, null).show()
+    }
+
+    /**
+     * "Download in OneOS" (0.5.57): the file-to-be is registered as the picked image with the source DOWNLOAD and
+     * the flow goes on exactly as after a picked file (Home's Set up, or the set-up confirmation); setup's first
+     * step downloads it, so there is one screen and one step list.
+     */
+    private fun inApp(a: Activity, image: ImageRef) {
+        ImageFetcher.register(a, image)
+        val fragment = (a as? SystemsActivity)?.supportFragmentManager?.findFragmentById(R.id.fragment_container) as? SystemsFragment
+        if (fragment != null) fragment.afterPick(image.id) else a.startActivity(Intent(a, SystemsActivity::class.java))
     }
 
     /** "Download": the shared link in the browser (no in-app download). */
@@ -201,6 +225,19 @@ class SystemsFragment : Fragment() {
     private var navigatingAway = false
     private var swiping = false
     private var swipeStart = androidx.recyclerview.widget.RecyclerView.NO_POSITION
+    /** Interface style New look (wr3cckl3ss): the systems on a turning drum. Read when the view is made. */
+    private var newLook = false
+    /** New look: the card at the front of the drum, by adapter position (for the tick as cards pass under a swipe). */
+    private var frontPosition = androidx.recyclerview.widget.RecyclerView.NO_POSITION
+    /** New look: the systems drum's shape: places round it and its size on screen. */
+    private val ring = CylinderCarousel.Ring()
+    /** New look: the drum's slow turn while nobody touches it. */
+    private var spin: CylinderCarousel.AutoSpin? = null
+    /** New look: the card chosen and grown to fill the carousel; Back puts it back on the drum. */
+    private var chooser: CylinderCarousel.Chooser? = null
+    private val putBackOnBack = object : androidx.activity.OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() { chooser?.collapse() }
+    }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
         inflater.inflate(R.layout.systems_screen, container, false)
@@ -212,6 +249,22 @@ class SystemsFragment : Fragment() {
         carousel.alpha = 0f
         carousel.translationY = dp(6).toFloat()
         carousel.itemAnimator = null
+        newLook = com.fahadali.oneos.session.SessionPrefs.newLook(view.context)
+        if (newLook) {
+            // The systems turn on a cylinder; the front card is drawn last and a tap on a side card turns to it.
+            carousel.setChildDrawingOrderCallback(CylinderCarousel.drawOrder(carousel, ring))
+            // It turns slowly from the start, a swipe drags it and a fling throws it; it never snaps or stops.
+            // Its touch listener goes first so it sees the lift of a tap that turns the drum to a side card.
+            spin = CylinderCarousel.AutoSpin(carousel, ring).also {
+                carousel.addOnItemTouchListener(it.touch)
+                carousel.onFlingListener = it.fling
+            }
+            // A tap on the front card chooses it: it grows to fill the screen; untouched for 10 s it goes back.
+            val chosen = CylinderCarousel.Chooser(carousel, ring) { open -> putBackOnBack.isEnabled = open }
+            chooser = chosen
+            carousel.addOnItemTouchListener(CylinderCarousel.taps(carousel, ring, chosen, spin))
+            requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, putBackOnBack)
+        }
         lastKey = null
         viewportKey = null
         carousel.viewTreeObserver.addOnGlobalLayoutListener {
@@ -233,7 +286,24 @@ class SystemsFragment : Fragment() {
                 carousel.post { resizeVisibleCards(carousel) }
             }
         }
-        carousel.addOnScrollListener(object : androidx.recyclerview.widget.RecyclerView.OnScrollListener() {
+        if (newLook) carousel.addOnScrollListener(object : androidx.recyclerview.widget.RecyclerView.OnScrollListener() {
+            override fun onScrolled(rv: androidx.recyclerview.widget.RecyclerView, dx: Int, dy: Int) {
+                scaleCards(rv)
+                val dragging = rv.scrollState == androidx.recyclerview.widget.RecyclerView.SCROLL_STATE_DRAGGING
+                if (dragging) spin?.dragged(dx)
+                val layout = rv.layoutManager ?: return
+                val front = snapHelper?.findSnapView(layout)?.let(layout::getPosition) ?: return
+                if (front == frontPosition) return
+                // A card passing the front under a swipe or a throw ticks and is remembered; the slow turn is quiet.
+                val byHand = frontPosition != androidx.recyclerview.widget.RecyclerView.NO_POSITION && (dragging || spin?.thrown == true)
+                frontPosition = front
+                if (!byHand) return
+                if (currentEntries.isNotEmpty()) currentEntries[front % currentEntries.size].image?.let { CarouselSelection.remember(rv.context, it) }
+                val samsungTick = if (androidx.reflect.DeviceInfo.isOneUI())
+                    androidx.reflect.view.SeslHapticFeedbackConstantsReflector.semGetVibrationIndex(41) else -1
+                if (!(samsungTick >= 0 && rv.performHapticFeedback(samsungTick))) rv.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+            }
+        }) else carousel.addOnScrollListener(object : androidx.recyclerview.widget.RecyclerView.OnScrollListener() {
             override fun onScrolled(rv: androidx.recyclerview.widget.RecyclerView, dx: Int, dy: Int) = scaleCards(rv)
             override fun onScrollStateChanged(rv: androidx.recyclerview.widget.RecyclerView, state: Int) {
                 val layout = rv.layoutManager ?: return
@@ -278,6 +348,10 @@ class SystemsFragment : Fragment() {
 
     override fun onResume() {
         super.onResume()
+        // Interface style changed in Settings: this screen is made again in the chosen style.
+        if (view != null && com.fahadali.oneos.session.SessionPrefs.newLook(requireContext()) != newLook) { requireActivity().recreate(); return }
+        // New look: after a shared return the drum is frozen for a moment; it turns again once it is redrawn.
+        if (newLook && !navigatingAway) { spin?.start(); chooser?.start() }
         Readiness.onResume(requireContext())
         com.fahadali.oneos.session.AppUpdater.check(requireContext())
         if (navigatingAway) {
@@ -287,6 +361,12 @@ class SystemsFragment : Fragment() {
                     navigatingAway = false
                     view?.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.systems_carousel)?.suppressLayout(false)
                     redraw(force = true)
+                    // New look: back from going on with a chosen card, the drum turns again.
+                    if (newLook) {
+                        chooser?.collapse(animated = false)
+                        chooser?.start()
+                        spin?.start()
+                    }
                 }
             }, 500)
         } else redraw(force = true)
@@ -308,13 +388,25 @@ class SystemsFragment : Fragment() {
         super.onStop()
     }
 
+    override fun onPause() {
+        spin?.stop()
+        chooser?.stop()
+        super.onPause()
+    }
+
     override fun onDestroyView() {
+        spin?.stop(); spin = null
+        chooser?.stop(); chooser = null
+        ring.chosen = androidx.recyclerview.widget.RecyclerView.NO_POSITION; ring.grow = 0f
+        putBackOnBack.isEnabled = false
         view?.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.systems_carousel)?.let { rv ->
             initialDraw?.let { rv.viewTreeObserver.removeOnPreDrawListener(it) }
             rv.animate().cancel()
         }
         initialDraw = null; revealed = false; currentEntries = emptyList()
-        snapHelper?.attachToRecyclerView(null); snapHelper = null
+        // New look: the helper was never attached (the drum never snaps).
+        if (!newLook) snapHelper?.attachToRecyclerView(null)
+        snapHelper = null; frontPosition = androidx.recyclerview.widget.RecyclerView.NO_POSITION
         super.onDestroyView()
     }
 
@@ -510,11 +602,15 @@ class SystemsFragment : Fragment() {
 
 
         currentEntries = entries
+        if (newLook) {
+            ring.catalog(entries.size)
+            ring.radiusShare = if (resources.getBoolean(R.bool.home_two_pane)) 0.72f else 1.40f
+        }
         val state = if (revealed) carousel.layoutManager?.onSaveInstanceState() else null
         carousel.adapter = object : androidx.recyclerview.widget.RecyclerView.Adapter<CarouselHolder>() {
             override fun getItemCount() = Int.MAX_VALUE
             override fun onCreateViewHolder(parent: ViewGroup, type: Int): CarouselHolder =
-                CarouselHolder(android.widget.FrameLayout(parent.context))
+                CarouselHolder(android.widget.FrameLayout(parent.context).also { if (newLook) CylinderCarousel.shade(it, dp(28).toFloat()) })
             override fun onBindViewHolder(holder: CarouselHolder, position: Int) {
                 val entry = entries[position % entries.size]
                 val image = entry.image
@@ -529,7 +625,11 @@ class SystemsFragment : Fragment() {
                     image?.id == setUpId && setUpId != null, image?.id == pickedId && pickedId != null, image?.id == settingUpId && settingUpId != null, prep.busy, jobsBusy, maintenance?.takeIf { image?.id == setUpId }, st?.oldImages?.entries?.firstOrNull { it.value == image?.id }?.key))
             }
         }
-        if (carousel.layoutManager == null) {
+        if (carousel.layoutManager == null && newLook) {
+            carousel.layoutManager = CylinderCarousel.LayoutManager(ctx, ring) { scaleCards(carousel) }
+            // Not attached (the drum never snaps): it only finds the front card and centres the first one.
+            snapHelper = androidx.recyclerview.widget.PagerSnapHelper()
+        } else if (carousel.layoutManager == null) {
             carousel.layoutManager = androidx.recyclerview.widget.LinearLayoutManager(ctx, androidx.recyclerview.widget.LinearLayoutManager.HORIZONTAL, false)
             snapHelper = androidx.recyclerview.widget.PagerSnapHelper().also { it.attachToRecyclerView(carousel) }
         }
@@ -570,6 +670,8 @@ class SystemsFragment : Fragment() {
 
     /** Continuous, layout-independent emphasis; snapping still uses the unscaled card bounds. */
     private fun scaleCards(carousel: androidx.recyclerview.widget.RecyclerView) {
+        // New look: places the cards on the drum (CylinderCarousel); snapping still uses the flat card bounds.
+        if (newLook) { CylinderCarousel.apply(carousel, ring); return }
         val centre = carousel.paddingLeft + (carousel.width - carousel.paddingLeft - carousel.paddingRight) / 2f
         for (index in 0 until carousel.childCount) {
             val child = carousel.getChildAt(index)
@@ -748,6 +850,7 @@ class SystemsFragment : Fragment() {
     private fun startArtwork(a: Activity, intent: Intent, artwork: OsArtworkView) {
         if (navigatingAway) return
         navigatingAway = true
+        spin?.stop()
         view?.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.systems_carousel)?.suppressLayout(true)
         ArtworkTransitions.start(a, intent, artwork)
     }
@@ -845,7 +948,11 @@ class SystemsFragment : Fragment() {
         val height = visibleCardHeight(carousel)
         val aspect = cardAspect()
         val viewport = carousel.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
-        val widthLimit = if (resources.getBoolean(R.bool.home_two_pane)) Int.MAX_VALUE else (viewport * .78f).toInt()
+        // New look: narrower than the screen so the cards turned round the drum show at each side.
+        val widthLimit = if (newLook) {
+            if (resources.getBoolean(R.bool.home_two_pane)) (viewport * .40f).toInt()
+            else maxOf((viewport * .64f).toInt(), minOf(dp(216), (viewport * .86f).toInt()))
+        } else if (resources.getBoolean(R.bool.home_two_pane)) Int.MAX_VALUE else (viewport * .78f).toInt()
         val width = minOf((height * aspect).toInt(), widthLimit).coerceAtLeast(1)
         return width to (width / aspect).toInt().coerceIn(1, height)
     }

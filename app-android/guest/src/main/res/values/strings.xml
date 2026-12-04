@@ -18,6 +18,7 @@
     <string name="confirm_return">Return</string>
 
     <string name="status_returning">Returning to One UI…</string>
+    <string name="status_taken">OneOS is closing this system. One UI comes back within a few minutes; no need to press anything.</string>
     <string name="status_no_answer">OneOS has not answered yet. If nothing happens within a minute, hold Volume Up and Volume Down together for 3 seconds.</string>
     <string name="status_failed">Could not ask OneOS to return (%1$s). Hold Volume Up and Volume Down together for 3 seconds.</string>
 
@@ -129,4 +130,9 @@
     <string name="sound_db_neg">-%1$d dB</string>
     <string name="sound_db_zero">0 dB</string>
     <string name="sound_save_failed">Could not save sound settings: %1$s</string>
+    <!-- The hero card (GuestArtworkView): "OneOS" over the system's name, and one line under it. -->
+    <string name="guest_hero_overline" translatable="false">ONEOS</string>
+    <string name="guest_hero_line">One phone, two systems</string>
+    <!-- The hero's name when the guest's build.prop files have no friendly name. -->
+    <string name="guest_hero_other">Other system</string>
 </resources>

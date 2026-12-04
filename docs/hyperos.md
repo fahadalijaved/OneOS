@@ -600,12 +600,12 @@ the same, and its faces the same way.
   A Galaxy does serve `android.hardware.biometrics.face.IFace/default`. Three parts:
   - `OneOSFaceGate.feature()` (miui-framework_patched.jar, `hyperos_face_enrolled.py`) answers true for
     `support_tee_face_unlock` in every process when `ro.oneos.guest.face_own=1` (`guest_props.sh`).
-  - `guest_face_own.py` (services_patched.jar, after the two fingerprint patches): `FaceStartUserClient`
+  - `hyperos_face_own.py` (services_patched.jar, after the two fingerprint patches): `FaceStartUserClient`
     opens the face HAL session for user 90 (`OneOSGuestFp.mapFaceUser`), and the AIDL face cleanup and removal
     clients pass their guards, all only with `OneOSGuestFp.faceOn()`. The enrolment's token is the one
     `guest_fp_own.py` already answers in `verifyGatekeeperPasswordHandle` (uid 90's).
   - `guest_prepare.sh` writes `data/system/oneos_guest_face_own` when the set's guards.txt names
-    `patches/guest_face_own.py` and the fingerprint flag is on, and then keeps the guest's own face list.
+    `patches/hyperos_face_own.py` and the fingerprint flag is on, and then keeps the guest's own face list.
     `ONEOS_GUEST_FACE_OWN=0` turns face off alone; `ONEOS_GUEST_FP_OWN=0` turns both off.
 - **Gaze alert**: the Security app reads `hasEnrolledTemplates` and `support_owner_faces_aon_v2` only (both
   OneOSFaceGate's), never `support_tee_face_unlock`. With the guest's own face, `hasEnrolledTemplates` is no
@@ -622,7 +622,7 @@ the same, and its faces the same way.
   mStorePath(/data/vendor_de/90/facedata) ... No such file or directory"). AOSP dereferences the null session:
   the guest's system_server died in `FaceHandler` 24 s into the first boot and the session returned to One UI.
   `guest_prepare.sh` now makes `/data/vendor_de/90/facedata` with user 0's owners, modes and labels, and
-  `guest_face_own.py` turns a null session into the RemoteException the method already catches. After that:
+  `hyperos_face_own.py` turns a null session into the RemoteException the method already catches. After that:
   "setActiveUser (sensorId=1, userId=90) result=0", "enumerate: mFaceIds.size(0)".
 - **Settings showed no face unlock**: `BaseMiuiFaceManager.isFaceFeatureSupport` also wants the region in
   `support_face_unlock_region_global` ("supportR:null nowR:gb"). `OneOSFaceGate.strings()` answers "ALL"
@@ -652,7 +652,7 @@ Same phone and image as the section above; each item was staged by hand and run 
   (SystemUI, `KeyguardUpdateMonitor`: `onFpsPointerDown`), and tells the power manager. Samsung's HAL says 10002
   ("capture start") and 10004 ("finger leave"), which HyperOS logged as invalid. `hyperos_fp_finger_codes.py`
   turns the two into Xiaomi's at the top of both `AidlResponseHandler.onAcquired` methods
-  (`OneOSGuestFp.fpVendor`); it runs after `guest_face_own.py`. In the log after it: `vendorCode:22`, then
+  (`OneOSGuestFp.fpVendor`); it runs after `hyperos_face_own.py`. In the log after it: `vendorCode:22`, then
   `onAcquired: 100, 0` in SystemUI. The HAL itself took 480 ms from finger down to its match in the one unlock
   measured (capture 248 ms, identify 199 ms).
 - **Call mic modes.** One UI's `MicModeManager` sets `l_mic_input_control_mode` (internet calls: 0 Standard,

@@ -76,7 +76,7 @@ class ReturnSplashActivity : AppCompatActivity() {
     }
     private fun scheduleNoAnswer() {
         handler.postDelayed({
-            findViewById<TextView>(R.id.return_error).apply { setText(R.string.status_no_answer); visibility = View.VISIBLE }
+            findViewById<TextView>(R.id.return_error).apply { setText(if (ReturnRequest.pending(this@ReturnSplashActivity)) R.string.status_no_answer else R.string.status_taken); visibility = View.VISIBLE }
         }, 30_000)
     }
     companion object {

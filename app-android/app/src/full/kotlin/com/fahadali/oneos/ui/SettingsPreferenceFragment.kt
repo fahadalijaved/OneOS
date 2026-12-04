@@ -74,6 +74,19 @@ class SettingsPreferenceFragment : InsetPreferenceFragment() {
                 setOnPreferenceChangeListener { _, next -> save(next as Boolean); true }
             })
         }
+        // Download source (0.5.57): where system images and OneOS files come from; Auto picks the fastest.
+        setup.addDescribedPreference(androidx.preference.ListPreference(ctx).apply {
+            key = "setting_download_source"
+            setTitle(R.string.settings_download_source_title)
+            setSummary(R.string.settings_download_source_summary)
+            setDialogTitle(R.string.settings_download_source_dialog)
+            setEntries(R.array.settings_download_source_entries)
+            setEntryValues(R.array.settings_download_source_values)
+            isIconSpaceReserved = false
+            isPersistent = false
+            value = com.fahadali.oneos.session.MirrorProbe.preference(ctx)
+            setOnPreferenceChangeListener { _, next -> com.fahadali.oneos.session.MirrorProbe.setPreference(ctx, next as String); true }
+        })
         val sessions = category(R.string.advanced_card_sessions)
         row(sessions, R.string.last_title, target = LastSessionActivity::class.java)
         toggle(sessions, R.string.advanced_heat_cap_title, R.string.advanced_heat_cap_summary, SessionPrefs.heatCap(ctx)) { SessionPrefs.setHeatCap(ctx, it) }
@@ -109,15 +122,111 @@ class SettingsPreferenceFragment : InsetPreferenceFragment() {
                 }
             })
         }
+        // Fingerprints added in other systems (0.5.57, owner): a guest's own fingerprints stay in the phone's
+        // fingerprint chip under a user One UI never uses, also after that system is removed. One tap removes them;
+        // One UI's fingerprints stay (root: guest-fp-clear).
+        sessions.addDescribedPreference(Preference(ctx).apply {
+            key = "guest_fingerprints"
+            setTitle(R.string.guest_fp_clear_title)
+            setSummary(R.string.guest_fp_clear_summary)
+            isIconSpaceReserved = false
+            setOnPreferenceClickListener {
+                val act = activity ?: return@setOnPreferenceClickListener true
+                AlertDialog.Builder(act).setTitle(R.string.guest_fp_clear_title).setMessage(R.string.guest_fp_clear_confirm)
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(R.string.guest_fp_clear_action) { _, _ ->
+                        val app = act.applicationContext
+                        Thread {
+                            val r = com.fahadali.oneos.session.RootVerbs.run(app, com.fahadali.oneos.core.root.RootScript.Verb.GUEST_FP_CLEAR, emptyList())
+                            val msg = if (r.ok) app.getString(R.string.guest_fp_clear_done)
+                                else app.getString(R.string.guest_fp_clear_failed, r.problem ?: "")
+                            act.runOnUiThread { android.widget.Toast.makeText(app, msg, android.widget.Toast.LENGTH_LONG).show() }
+                        }.start()
+                    }.show()
+                true
+            }
+        })
         if (SessionRestore.offered(ctx)) {
             sessions.addDescribedPreference(Preference(ctx).apply {
                 setTitle(R.string.last_restore_title); isIconSpaceReserved = false
                 setOnPreferenceClickListener { activity?.let { SessionRestore.confirm(it) }; true }
             })
         }
+        // Interface style: Classic (default) or the New look by wr3cckl3ss; each screen reads it when it opens.
+        val appearance = category(R.string.settings_appearance)
+        appearance.addDescribedPreference(androidx.preference.ListPreference(ctx).apply {
+            key = "setting_interface_style"
+            setTitle(R.string.settings_interface_style_title)
+            setDialogTitle(R.string.settings_interface_style_dialog)
+            setEntries(R.array.settings_interface_style_entries)
+            setEntryValues(R.array.settings_interface_style_values)
+            isIconSpaceReserved = false
+            isPersistent = false
+            value = SessionPrefs.uiStyle(ctx)
+            summary = getString(R.string.settings_interface_style_summary, entry ?: "")
+            setOnPreferenceChangeListener { _, next ->
+                SessionPrefs.setUiStyle(ctx, next as String)
+                // This screen takes the new style at once; the others when they open (Home on its return).
+                view?.post { if (isAdded) onCreatePreferences(null, null) }
+                true
+            }
+        })
         val help = category(R.string.settings_help)
         row(help, R.string.about_title, target = AboutActivity::class.java)
         row(help, R.string.team_title, R.string.advanced_team_summary, target = DebugSettingsActivity::class.java)
+        if (SessionPrefs.newLook(ctx)) badgeIcons()
         preferenceScreen.addBottomInset()
+    }
+
+    /**
+     * New look (wr3cckl3ss): every setting gets its icon in a round badge, in its group's colour (system blue, sessions green,
+     * experimental purple, risky orange, help blue), as on a system's page; toggles get one too.
+     */
+    private fun badgeIcons() {
+        val ctx = preferenceManager.context
+        val icons = mapOf(
+            "setting_download_source" to OuiIcons.drawable.ic_oui_download,
+            "remove_data" to OuiIcons.drawable.ic_oui_delete_outline,
+            "setting_${R.string.last_title}" to OuiIcons.drawable.ic_oui_time,
+            "setting_${R.string.advanced_heat_cap_title}" to OuiIcons.drawable.ic_oui_battery_filled,
+            "setting_${R.string.advanced_full_logs_title}" to OuiIcons.drawable.ic_oui_file_type_txt,
+            "setting_${R.string.advanced_share_files_title}" to OuiIcons.drawable.ic_oui_share,
+            "setting_${R.string.usage_count_title}" to OuiIcons.drawable.ic_oui_report,
+            "session_logs" to OuiIcons.drawable.ic_oui_file_type_zip,
+            "guest_fingerprints" to OuiIcons.drawable.ic_oui_privacy,
+            "setting_${R.string.advanced_sec_ims_title}" to OuiIcons.drawable.ic_oui_phone_outline,
+            "setting_${R.string.advanced_edm_stub_title}" to OuiIcons.drawable.ic_oui_tool_outline,
+            "setting_${R.string.verbose_boot_title}" to OuiIcons.drawable.ic_oui_info_outline,
+            "setting_${R.string.advanced_allow_lock_title}" to OuiIcons.drawable.ic_oui_lock_outline,
+            "setting_${R.string.about_title}" to OuiIcons.drawable.ic_oui_info_outline,
+            "setting_${R.string.team_title}" to OuiIcons.drawable.ic_oui_tool_outline,
+        )
+        val colors = listOf(
+            ctx.getColor(R.color.oneos_primary_text),
+            ctx.getColor(R.color.oneos_ok),
+            ctx.getColor(R.color.oneos_purple_text),
+            ctx.getColor(R.color.oneos_warn),
+            ctx.getColor(R.color.oneos_primary_text),
+        )
+        val screen = preferenceScreen
+        var group = 0
+        for (i in 0 until screen.preferenceCount) {
+            val category = screen.getPreference(i) as? PreferenceCategory ?: continue
+            val color = colors.getOrElse(group++) { colors.first() }
+            for (j in 0 until category.preferenceCount) {
+                val pref = category.getPreference(j)
+                // The page-coloured captions under rows are text, not settings.
+                if (pref.key?.endsWith("_description") == true || pref.javaClass.simpleName.contains("Caption")) continue
+                val res = icons[pref.key]
+                val drawable = when {
+                    res != null -> SystemPage.badge(ctx, res, color)
+                    pref.icon != null -> SystemPage.badge(ctx, pref.icon!!, color)
+                    pref.key == null && pref.title == getString(R.string.last_restore_title) -> SystemPage.badge(ctx, OuiIcons.drawable.ic_oui_restart, color)
+                    else -> SystemPage.badge(ctx, OuiIcons.drawable.ic_oui_settings_outline, color)
+                }
+                pref.icon = drawable
+                pref.isIconSpaceReserved = true
+            }
+        }
     }
 }

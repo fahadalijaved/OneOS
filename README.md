@@ -320,8 +320,9 @@ OneLineage-derived session scripts (published with WeWaffles' permission). See
   system OneOS runs from 0.4.27, unchanged, with OneOS's own framework patches.
 - **[OneUIProject](https://github.com/OneUIProject)**: SESL, oneui-design and
   oneui-icons (MIT) give the app its One UI look.
-- **[Josh Skinner (@thatjoshguy67)](https://github.com/thatjoshguy67)**: Galaxy
-  Z Fold8 support ([pull request #1](https://github.com/fahadalijaved/OneOS/pull/1)):
+- **[Josh Skinner (@thatjoshguy67)](https://github.com/thatjoshguy67)**: the OneOS app's One UI 9
+  look, its cards and screen design; One UI 9.5 on the Fold8 (its SystemUI, Settings and Home, and the
+  Headline switch); and Galaxy Z Fold8 support ([pull request #1](https://github.com/fahadalijaved/OneOS/pull/1)):
   the Fold8's Find N6 ColorOS set, its cover display, Quick Settings, AOD, widgets,
   Pocket Studio and Google fixes, and Samsung's hinge sensor for half-folded
   postures and the open/close animations in ColorOS and Pixel, which the Z Fold8
@@ -352,6 +353,10 @@ OneLineage-derived session scripts (published with WeWaffles' permission). See
 - **[ducttape33](https://github.com/ducttape33)** and **[kett1m](https://github.com/kett1m)**:
   [backdownload](https://github.com/kett1m/backdownload) (GPL-3.0), which keeps Samsung's Download
   Mode reachable with a screen lock set and returns there when a switch fails.
+- **[@ItsJustJoshDev](https://github.com/ItsJustJoshDev)**: Nothing OS 5 on the Galaxy S22 series with One UI 8
+  ([pull request #416](https://github.com/fahadalijaved/OneOS/pull/416)), tested on the S22.
+- **[@wr3cckl3ss](https://github.com/wr3cckl3ss)**: the New look interface: the turning systems carousel, the setup
+  screen and the system page ([pull request #449](https://github.com/fahadalijaved/OneOS/pull/449)).
 - **[fouadd](https://github.com/fouadd123)**: the OneOS website
   ([pull request #237](https://github.com/fahadalijaved/OneOS/pull/237)).
 - smali/dexlib2, AndroidX, Kotlin, Guava, ZXing and others: the full list with

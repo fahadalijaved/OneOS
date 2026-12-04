@@ -107,6 +107,12 @@ object RootScript {
         RESET_DATA("reset-data", Stdin.NONE),
 
         /**
+         * Fingerprints added in guest systems (0.5.57): deletes the guests' own fingerprint user (uid 90) from the
+         * fingerprint driver and gatekeeper, also after the system they were added in is gone. One UI's stay.
+         */
+        GUEST_FP_CLEAR("guest-fp-clear", Stdin.SCRIPT),
+
+        /**
          * An app's kernel tool (0.5.10): `off <pkg>` disables an app whose libtimer.so runs now (recorded in the
          * stage first), `on <pkg>` enables one that record names, `list` prints the record.
          */
@@ -273,7 +279,7 @@ object RootScript {
                 args.getOrNull(9)?.let { if (it != "0" && it != "1") p += "launch: share my files is not 0 or 1" }
                 args.getOrNull(10)?.let { if (it != "0" && it != "1") p += "launch: media chip is not 0 or 1" }
             }
-            Verb.RECOVER, Verb.OLD_LIST, Verb.REMOVE, Verb.REMOVE_SYSTEM, Verb.RESET_DATA, Verb.BRING_CLEAR, Verb.BRING_STATUS -> need(0)
+            Verb.RECOVER, Verb.OLD_LIST, Verb.REMOVE, Verb.REMOVE_SYSTEM, Verb.RESET_DATA, Verb.BRING_CLEAR, Verb.BRING_STATUS, Verb.GUEST_FP_CLEAR -> need(0)
             Verb.BRING_COLLECT, Verb.BRING_CATALOG, Verb.DEBLOAT -> {
                 need(1)
                 arg(0, DEC, "a size")

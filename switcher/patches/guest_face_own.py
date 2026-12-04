@@ -1,278 +1,241 @@
-"""The guest's own face in the phone's face HAL, under the throwaway secure user of guest_fp_own.py (HyperOS).
+"""The guest's own face, under the same throwaway secure user as its fingerprint (0.5.57).
 
-guest_fp_own.py gives the guest its own fingerprints: a separate gatekeeper user (uid 90) enrolled with the guest
-PIN mints a genuine HardwareAuthToken, and the fingerprint HAL session is opened for user 90, so One UI's user-0
-templates are never listed, matched or removed. A system whose face unlock is the framework's FaceService on the
-phone's AIDL face HAL (HyperOS 4 Global: "support_tee_face_unlock", see OneOSFaceGate and
-hyperos_face_enrolled.py) gets the same for faces. The token is the same one: LockSettingsService's
-verifyGatekeeperPasswordHandle hook (guest_fp_own.py, hook 2) answers a face enrolment's challenge as well.
+A system that enrols its face in Samsung's face HAL (ColorOS on a Galaxy: its Face Unlock talks to the phone's
+secure face hardware, which One UI owns) wrote into One UI's own face slot for user 0; Samsung keeps one face.
+guest_fp_own.py already gives the guest a throwaway gatekeeper user (uid 90) with a real HardwareAuthToken for
+any challenge; this patch opens the face HAL's session for that user too, so the guest's face lives in user 90's
+folder and One UI's is never touched (owner, 12-01: "guest only ofcourse!!!!", A36 ColorOS face enrolment).
 
-Three changes, each guarded by OneOSGuestFp.faceOn() (guest_prepare.sh writes data/system/oneos_guest_face_own
-for ONEOS_GUEST_FACE_OWN=1 next to the fingerprint flag; off -> the jar behaves as with guest_fp_own.py alone):
+Two hooks, guarded by OneOSGuestFp.on() (off -> mapUser returns the user unchanged, the guard runs):
+  FaceStartUserClient.startHalOperation, at createSession: mapUser(userId) turns user 0 into uid 90.
+  FaceRemovalClient.startHalOperation (AIDL): guest_no_biometric_remove.py's guard is skipped, as
+  guest_fp_own_cleanup.py does for fingerprints: the session is user 90, so a face Settings deletes is the guest's
+  own (A36 ColorOS 12-02, owner: "pressing delete ... its not deleted": "removal refused" in the log).
+  FaceEnrollClient.onAcquired (AIDL): Samsung's vendor enrolment hints (acquired 22 VENDOR with a vendor code of 1000
+  or more: 1012/1014/1050/1051 while the head turns) are dropped before they reach the enrolling app. ColorOS's
+  Settings counted each new one as a failed frame and ended the enrolment at 5 (A36 12-02: remaining 100 -> 40, then
+  "enrollComplete -- success = false"; owner: "it was a battle"). Progress (onEnrollmentProgress) is not touched.
 
-  1. FaceStartUserClient.startHalOperation, at createSession: mapFaceUser(userId) turns user 0 into uid 90.
-     A null session from the HAL becomes a RemoteException there (the method's own catch), with or without
-     the flag: AOSP dereferences it, which ended system_server.
-  2. InternalCleanupClient.startCleanupUnknownHalTemplates: the AIDL FaceInternalCleanupClient skips the guard
-     like the fingerprint one (guest_fp_own_cleanup.py): an unknown face template in that session is the guest's.
-  3. FaceRemovalClient.startHalOperation (AIDL) skips the removal guard, so Settings can delete a guest face.
-  4. AidlResponseHandler.onEnrollmentProgress passes on only the final step (remaining 0): HyperOS's enrol
-     screen takes any progress for "enrolled" (Xiaomi's HAL sends one), Samsung's HAL sends eight.
+Runs after guest_fp_own.py (it needs OneOSGuestFp). A tree without it, without the face AIDL client, or already
+carrying this hook, is left alone: a note on stderr, nothing on stdout, exit 0, so make-overlays.sh (set -e)
+still builds the image. A system with its own camera face unlock (ParanoidSense) never opens this session.
 
-Runs after guest_fp_own.py and guest_fp_own_cleanup.py (it needs the helper and the cleanup's fingerprint check).
-The helper class in the jar is replaced by the current one (it gained faceOn and mapFaceUser). A tree without
-those patches or without the AIDL face classes is left alone: a note on stderr, nothing on stdout, exit 0.
-Every anchor must match exactly once, or the build stops (fail closed).
-
-Usage: guest_face_own.py <smali root dir> [helper smali]
+Usage: guest_face_own.py <smali root dir>
 Prints the smali_* directories (dex files) it changed, one per line.
 """
-
+import importlib.util
 import os
 import re
-import shutil
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import guest_fp_own_cleanup as cu  # noqa: E402
-
 FP = "Lcom/android/server/locksettings/OneOSGuestFp;"
-SENSORS = os.path.join("com", "android", "server", "biometrics", "sensors")
-HELPER_REL = os.path.join(
-    "com", "android", "server", "locksettings", "OneOSGuestFp.smali"
-)
-FSU_REL = os.path.join(SENSORS, "face", "aidl", "FaceStartUserClient.smali")
-REMOVAL_REL = os.path.join(SENSORS, "face", "aidl", "FaceRemovalClient.smali")
-CLEANUP_REL = os.path.join(SENSORS, "InternalCleanupClient.smali")
-FP_CLEANUP = "Lcom/android/server/biometrics/sensors/fingerprint/aidl/FingerprintInternalCleanupClient;"
-FACE_CLEANUP = (
-    "Lcom/android/server/biometrics/sensors/face/aidl/FaceInternalCleanupClient;"
-)
-FSU_CREATESESSION = (
-    "invoke-interface {v0, v2, v3, v4}, "
-    "Landroid/hardware/biometrics/face/IFace;->createSession(IIL"
-    "android/hardware/biometrics/face/ISessionCallback;)"
-    "Landroid/hardware/biometrics/face/ISession;"
-)
-# guest_fp_own_cleanup.py's check in startCleanupUnknownHalTemplates. The label names are apktool's after a
-# rebuild + re-decode, so both are taken from the instructions.
-FP_CHECK = re.compile(
-    r"    if-eqz v0, (:\S+)\n\n    instance-of v0, p0, "
-    + re.escape(FP_CLEANUP)
-    + r"\n\n    if-nez v0, (:\S+)\n"
-)
-
-
-# createSession's answer. Samsung's face HAL returns no session when it cannot use the user's folder
-# (/data/vendor_de/<user>/facedata; S26 Ultra, 2026-12-03: "setStorePath ... No such file or directory" for user
-# 90), and AOSP's next line dereferences it: system_server died in FaceHandler and the session returned to One UI.
-FSU_RESULT = FSU_CREATESESSION + "\n\n    move-result-object v2\n"
-FSU_NULL_GUARD = (
-    "\n    # OneOS face-own: no session from the HAL is a HAL failure (the catch below), not a crash "
-    "(guest_face_own.py).\n"
-    "    if-nez v2, :oneos_face_session\n\n"
-    "    new-instance v2, Landroid/os/RemoteException;\n\n"
-    '    const-string v3, "OneOS: the face HAL gave no session"\n\n'
-    "    invoke-direct {v2, v3}, Landroid/os/RemoteException;-><init>(Ljava/lang/String;)V\n\n"
-    "    throw v2\n\n"
-    "    :oneos_face_session\n"
-)
-
-
-def guard_session(text):
-    """FaceStartUserClient with the null-session guard after createSession's move-result (v3 is free there)."""
-    if text.count(FSU_RESULT) != 1:
-        fail(
-            "createSession's move-result-object v2 not found once in FaceStartUserClient"
-        )
-    i = text.find(FSU_RESULT) + len(FSU_RESULT)
-    return text[:i] + FSU_NULL_GUARD + text[i:]
-
-
-# Enrolment progress. HyperOS's enrol screen (Settings, NewMultiFaceEnrollFragment) takes ANY onEnrollmentProgress
-# for "the face is enrolled": Xiaomi's HAL sends one, at the end. Samsung's sends eight (remaining 92, 85 ... 0):
-# the screen showed success at the first, its bars never moved, and it deleted the "unfinished" face when the
-# owner left it, 11 s after the HAL had stored the template (S26 Ultra, 2026-12-03). Only the last one goes on;
-# the others become the "stage captured" codes Xiaomi's HAL sends, which take the screen off "Loading camera" and
-# move its five bars (OneOSGuestFp.faceProgress).
-RESP_REL = os.path.join(SENSORS, "face", "aidl", "AidlResponseHandler.smali")
-PROGRESS_METHOD = ".method public onEnrollmentProgress(II)V"
-PROGRESS_FIRST = "    iget-object v0, p0, "
-PROGRESS_GUARD = (
-    "    # OneOS face-own: only the final progress (remaining 0) reaches the client, as Xiaomi's face HAL "
-    "reports it; the steps before it become its stage codes (guest_face_own.py).\n"
-    "    invoke-static {p0, p2}, " + FP + "->faceProgress(Ljava/lang/Object;I)Z\n\n"
-    "    move-result v0\n\n"
-    "    if-eqz v0, :oneos_face_progress\n\n"
-    "    return-void\n\n"
-    "    :oneos_face_progress\n"
-)
-
-
-def quiet_progress(text):
-    """AidlResponseHandler.onEnrollmentProgress that drops the intermediate steps when faceOn()."""
-    if text.count(PROGRESS_METHOD) != 1:
-        fail("onEnrollmentProgress(II)V not found once in the face AidlResponseHandler")
-    m = text.find(PROGRESS_METHOD)
-    i = text.find(PROGRESS_FIRST, m)
-    if i < 0 or i > text.find(".end method", m):
-        fail("onEnrollmentProgress does not start with an iget-object into v0")
-    return frame_hints(text[:i] + PROGRESS_GUARD + text[i:])
-
-
-# Enrolment frames. Samsung's enrolment wants the head tilted up between 30 and 70 percent (its own enrol app's
-# FaceGuideView.Pose UP) and straight before and after, and says so with vendor codes HyperOS's screen does not
-# know; those frames become Xiaomi's codes for "raise your head", "lower your head" and "keep your face in the
-# frame" (OneOSGuestFp.faceFrame).
-FRAME_METHOD = ".method public onEnrollmentFrame(Landroid/hardware/biometrics/face/EnrollmentFrame;)V"
-FRAME_FIRST = "    const-class v0, "
-FRAME_GUARD = (
-    "    # OneOS face-own: the system's enrol screen gets its own pose hints instead of the HAL's vendor frames "
-    "(guest_face_own.py).\n"
-    "    invoke-static {p0, p1}, "
-    + FP
-    + "->faceFrame(Ljava/lang/Object;Ljava/lang/Object;)Z\n\n"
-    "    move-result v0\n\n"
-    "    if-eqz v0, :oneos_face_frame\n\n"
-    "    return-void\n\n"
-    "    :oneos_face_frame\n"
-)
-
-
-def frame_hints(text):
-    """AidlResponseHandler.onEnrollmentFrame that asks OneOSGuestFp.faceFrame first."""
-    if text.count(FRAME_METHOD) != 1:
-        fail(
-            "onEnrollmentFrame(EnrollmentFrame)V not found once in the face AidlResponseHandler"
-        )
-    m = text.find(FRAME_METHOD)
-    i = text.find(FRAME_FIRST, m)
-    if i < 0 or i > text.find(".end method", m):
-        fail("onEnrollmentFrame does not start with a const-class into v0")
-    return text[:i] + FRAME_GUARD + text[i:]
-
-
-def fail(msg):
-    sys.exit("guest_face_own: " + msg)
+FACE_REL = os.path.join("com", "android", "server", "biometrics", "sensors", "face", "aidl",
+                        "FaceStartUserClient.smali")
+HELPER_REL = os.path.join("com", "android", "server", "locksettings", "OneOSGuestFp.smali")
+CREATE = re.compile(r"^ *invoke-interface \{(v\d+), (v\d+), (v\d+), (v\d+)\}, "
+                    r"Landroid/hardware/biometrics/face/IFace;->createSession\(IIL"
+                    r"android/hardware/biometrics/face/ISessionCallback;\)"
+                    r"Landroid/hardware/biometrics/face/ISession;$", re.M)
 
 
 def one(root, rel):
-    hits = [
-        os.path.join(d, f)
-        for d, _, fs in os.walk(root)
-        for f in fs
-        if os.path.join(d, f).endswith(os.sep + rel)
-    ]
+    hits = [os.path.join(d, f) for d, _, fs in os.walk(root) for f in fs
+            if os.path.join(d, f).endswith(os.sep + rel)]
     return hits[0] if len(hits) == 1 else None
 
 
-def dex_dir(path, root):
-    return os.path.relpath(path, root).split(os.sep)[0]
-
-
-def main(root, helper_smali=None):
-    helper = one(root, HELPER_REL)
-    fsu = one(root, FSU_REL)
-    removal = one(root, REMOVAL_REL)
-    cleanup = one(root, CLEANUP_REL)
-    if not helper:
-        print(
-            "guest_face_own: no OneOSGuestFp (guest_fp_own.py did not run); left alone",
-            file=sys.stderr,
-        )
+def main(root):
+    face = one(root, FACE_REL)
+    if not face or not one(root, HELPER_REL):
+        print("guest_face_own: no FaceStartUserClient or no OneOSGuestFp (guest_fp_own.py); left alone",
+              file=sys.stderr)
         return
-    if not fsu or not removal or not cleanup:
-        print("guest_face_own: no AIDL face clients; left alone", file=sys.stderr)
-        return
-    fsu_text = open(fsu, encoding="utf-8").read()
-    if FP + "->mapFaceUser(I)I" in fsu_text:
+    text = open(face, encoding="utf-8").read()
+    if FP in text:
         print("guest_face_own: already applied", file=sys.stderr)
+        null_session_guard(root)
+        removal_unguard(root)
+        enroll_hints(root)
         return
-    cleanup_text = open(cleanup, encoding="utf-8").read()
-    checks = list(FP_CHECK.finditer(cleanup_text))
-    if len(checks) != 1:
-        fail(
-            f"guest_fp_own_cleanup's fingerprint check found {len(checks)} times in InternalCleanupClient "
-            "(run guest_fp_own_cleanup.py first)"
-        )
-    m = checks[0]
-    if fsu_text.count(FSU_CREATESESSION) != 1:
-        fail("IFace.createSession not found once in FaceStartUserClient")
+    hits = list(CREATE.finditer(text))
+    if len(hits) != 1:
+        print("guest_face_own: %d face createSession calls (want 1); left alone" % len(hits), file=sys.stderr)
+        return
+    m = hits[0]
+    reg = m.group(3)
+    if int(reg[1:]) >= 16:
+        print("guest_face_own: createSession user in %s (needs a low register); left alone" % reg,
+              file=sys.stderr)
+        return
+    block = ("    # OneOS face-own: the guest's face lives under the throwaway user, not One UI's user 0 "
+             "(guest_face_own.py).\n"
+             "    invoke-static {" + reg + "}, " + FP + "->mapUser(I)I\n\n"
+             "    move-result " + reg + "\n\n")
+    line_start = text.rfind("\n", 0, m.start(3)) + 1
+    text = text[:line_start] + block + text[line_start:]
+    open(face, "w", encoding="utf-8").write(text)
+    print("guest_face_own: the guest enrols its own face under the throwaway secure user (uid 90)", file=sys.stderr)
+    print(os.path.relpath(face, root).split(os.sep)[0])
+    null_session_guard(root)
+    removal_unguard(root)
+    enroll_hints(root)
 
-    changed = set()
 
-    # The helper with faceOn() and mapFaceUser().
-    src = helper_smali or os.path.join(
-        os.path.dirname(os.path.abspath(__file__)), "OneOSGuestFp.smali"
-    )
-    if "mapFaceUser(I)I" not in open(src, encoding="utf-8").read():
-        fail(f"{src} has no mapFaceUser (run scripts/build-guest-fp-smali.sh)")
-    shutil.copyfile(src, helper)
-    changed.add(dex_dir(helper, root))
+SLEEP_CALL = "Landroid/os/SystemClock;->sleep(J)V"
+# v0/v1 are free in the null branch (it returns); 5 s between tries instead of a busy loop.
+SLEEP = "    const-wide/16 v0, 0x1388\n\n    invoke-static {v0, v1}, " + SLEEP_CALL + "\n\n"
+RESULT = re.compile(r"^ *move-result-object (v\d+)$", re.M)
 
-    # 1. The face HAL session's user: 0 -> uid 90. v3 holds the user id for the call only.
-    i = fsu_text.find(FSU_CREATESESSION)
-    line_start = fsu_text.rfind("\n", 0, i) + 1
-    block = (
-        "    # OneOS face-own: the guest's faces live under a throwaway user, not One UI's user 0 "
-        "(guest_face_own.py).\n"
-        "    invoke-static {v3}, " + FP + "->mapFaceUser(I)I\n\n"
-        "    move-result v3\n\n"
-    )
-    guarded = guard_session(
-        fsu_text
-    )  # the guard goes after the call, so line_start still holds
-    open(fsu, "w", encoding="utf-8").write(
-        guarded[:line_start] + block + guarded[line_start:]
-    )
-    changed.add(dex_dir(fsu, root))
 
-    # 1b. One enrolment progress, the last, for the system's enrol screen.
-    resp = one(root, RESP_REL)
-    if not resp:
-        fail("no face AidlResponseHandler")
-    resp_text = open(resp, encoding="utf-8").read()
-    open(resp, "w", encoding="utf-8").write(quiet_progress(resp_text))
-    changed.add(dex_dir(resp, root))
+def null_session_guard(root):
+    """A face HAL that gives no session for the throwaway user fails the start instead of killing system_server.
 
-    # 2. The face cleanup client passes the guard as the fingerprint one does.
-    guard, skip = m.group(1), m.group(2)
-    block = (
-        "\n    # OneOS face-own: so is the face session with ONEOS_GUEST_FACE_OWN (guest_face_own.py).\n"
-        "    invoke-static {}, " + FP + "->faceOn()Z\n\n"
-        "    move-result v0\n\n"
-        "    if-eqz v0, " + guard + "\n\n"
-        "    instance-of v0, p0, " + FACE_CLEANUP + "\n\n"
-        "    if-nez v0, " + skip + "\n"
-    )
-    open(cleanup, "w", encoding="utf-8").write(
-        cleanup_text[: m.end()] + block + cleanup_text[m.end() :]
-    )
-    changed.add(dex_dir(cleanup, root))
+    S23 (SM-S911U) LineageOS r19, 12-04: createSession for uid 90 returned null, asBinder() on it threw a
+    NullPointerException in FaceHandler and the guest's system_server died at every boot. AOSP only expects a
+    RemoteException here; a null session now takes the same way out (onClientFinished false): no face unlock in
+    the guest on that phone, but it boots.
+    """
+    face = one(root, FACE_REL)
+    if not face:
+        return
+    text = open(face, encoding="utf-8").read()
+    if "OneOS: the face HAL gave no session" in text:
+        if SLEEP_CALL in text or "oneos_face_null_session" in text:
+            print("guest_face_own: null-session guard already in", file=sys.stderr)
+            return
+        # 0.5.58's guard without the pause stays as it is: adding the pause inside its try block failed verification
+        # on ColorOS (0.5.60). A fresh build puts the pause outside the try block.
+        print("guest_face_own: 0.5.58 null-session guard kept as it is (no pause added)", file=sys.stderr)
+        return
+    hits = list(CREATE.finditer(text))
+    if len(hits) != 1:
+        print("guest_face_own: null-session guard: %d createSession calls; left alone" % len(hits), file=sys.stderr)
+        return
+    m = RESULT.search(text, hits[0].end())
+    if not m or text[hits[0].end():m.start()].strip():
+        print("guest_face_own: null-session guard: no move-result-object after createSession; left alone",
+              file=sys.stderr)
+        return
+    r = m.group(1)
+    x = "v1" if r == "v0" else "v0"
+    if int(r[1:]) >= 16:
+        print("guest_face_own: null-session guard: session in %s; left alone" % r, file=sys.stderr)
+        return
+    cb = "Lcom/android/server/biometrics/sensors/ClientMonitorCallback;"
+    # 0.5.60: the null branch lives after the method's last instruction, outside its try block. Inside it (0.5.59 r22),
+    # the pause's const-wide v0/v1 reached the catch handler, which ColorOS's startHalOperation reads v0 as a String
+    # in: the verifier rejected the class (S25 Ultra b3e0be8f: "register v0 has type Conflict"). Out here nothing
+    # catches, and every register is free (it returns).
+    jump = ("\n\n    # OneOS face-own: no session from the face HAL -> fail this start, don't crash (guest_face_own.py).\n"
+            "    if-eqz " + r + ", :oneos_face_null_session")
+    tail = ("    :oneos_face_null_session\n"
+            "    const-string v0, \"FaceStartUserClient\"\n\n"
+            "    const-string v1, \"OneOS: the face HAL gave no session; face unlock is off (next try in 5 s)\"\n\n"
+            "    invoke-static {v0, v1}, Landroid/util/Slog;->w(Ljava/lang/String;Ljava/lang/String;)I\n\n"
+            + SLEEP +
+            "    invoke-virtual {p0}, Lcom/android/server/biometrics/sensors/BaseClientMonitor;->getCallback()" + cb + "\n\n"
+            "    move-result-object v0\n\n"
+            "    const/4 v1, 0x0\n\n"
+            "    invoke-interface {v0, p0, v1}, " + cb +
+            "->onClientFinished(Lcom/android/server/biometrics/sensors/BaseClientMonitor;Z)V\n\n"
+            "    return-void\n")
+    end = text.find("\n.end method", m.end())
+    head = text.rfind("\n.method ", 0, m.end())
+    loc = re.compile(r"\.locals (\d+)").search(text, head)
+    if end < 0 or not loc or loc.start() > m.end() or int(loc.group(1)) < 2:
+        print("guest_face_own: null-session guard: startHalOperation frame not as expected; left alone", file=sys.stderr)
+        return
+    text = text[:m.end()] + jump + text[m.end():end] + "\n\n" + tail + text[end:]
+    open(face, "w", encoding="utf-8").write(text)
+    print("guest_face_own: a null face session fails the start instead of crashing system_server", file=sys.stderr)
+    print(os.path.relpath(face, root).split(os.sep)[0])
 
-    # 3. A guest face may be deleted. cu.patch looks for OneOSGuestFp.on(), which this client never has.
-    pre_r = [
+
+ENROLL_REL = os.path.join("com", "android", "server", "biometrics", "sensors", "face", "aidl", "FaceEnrollClient.smali")
+ENROLL_HEAD = re.compile(r"^\.method (?:[a-z]+ )*onAcquired\(II\)V$")
+
+
+def enroll_hints(root):
+    """Samsung's vendor enrolment hints never reach the enrolling app while OneOSGuestFp.on()."""
+    path = one(root, ENROLL_REL)
+    if not path:
+        print("guest_face_own: no AIDL FaceEnrollClient; enrolment hints left as they are", file=sys.stderr)
+        return
+    lines = open(path, encoding="utf-8").read().split("\n")
+    # labels do not survive a build: look for the on() call inside onAcquired itself
+    body = "\n".join(lines)
+    head = next((i for i, l in enumerate(lines) if ENROLL_HEAD.match(l)), None)
+    if head is not None and FP + "->on()Z" in body[len("\n".join(lines[:head])):].split(".end method", 1)[0]:
+        print("guest_face_own: enrolment hints already filtered", file=sys.stderr)
+        return
+    heads = [i for i, l in enumerate(lines) if ENROLL_HEAD.match(l)]
+    if len(heads) != 1:
+        print("guest_face_own: FaceEnrollClient.onAcquired(II)V found %d times; left alone" % len(heads), file=sys.stderr)
+        return
+    i = heads[0]
+    m = re.fullmatch(r"\s*\.(locals|registers) (\d+)", lines[i + 1])
+    if not m or m.group(1) != "locals" or int(m.group(2)) < 1:
+        print("guest_face_own: unexpected FaceEnrollClient.onAcquired frame; left alone", file=sys.stderr)
+        return
+    j = i + 2
+    while lines[j].strip() == "" or lines[j].lstrip().startswith((".param", ".end param", ".annotation", ".end annotation")):
+        j += 1
+    lines[j:j] = [
+        "    # OneOS face-own: Samsung's vendor enrolment hints (22 VENDOR, code >= 1000) are not passed on; ColorOS",
+        "    # counted them as failed frames (patches/guest_face_own.py).",
+        "    invoke-static {}, " + FP + "->on()Z",
+        "",
+        "    move-result v0",
+        "",
+        "    if-eqz v0, :oneos_face_hint_keep",
+        "",
+        "    const/16 v0, 0x16",
+        "",
+        "    if-ne p1, v0, :oneos_face_hint_keep",
+        "",
+        "    const/16 v0, 0x3e8",
+        "",
+        "    if-lt p2, v0, :oneos_face_hint_keep",
+        "",
+        "    return-void",
+        "",
+        "    :oneos_face_hint_keep",
+    ]
+    open(path, "w", encoding="utf-8").write("\n".join(lines))
+    print("guest_face_own: Samsung's vendor enrolment hints are not passed to the enrolling app", file=sys.stderr)
+    print(os.path.relpath(path, root).split(os.sep)[0])
+
+
+REMOVAL_REL = os.path.join("com", "android", "server", "biometrics", "sensors", "face", "aidl",
+                           "FaceRemovalClient.smali")
+
+
+def removal_unguard(root):
+    """The guest may delete its own face: skip the removal guard while OneOSGuestFp.on() (session user 90)."""
+    removal = one(root, REMOVAL_REL)
+    if not removal:
+        print("guest_face_own: no AIDL FaceRemovalClient; removal guard left as it is", file=sys.stderr)
+        return
+    spec = importlib.util.spec_from_file_location(
+        "guest_fp_own_cleanup", os.path.join(os.path.dirname(os.path.abspath(__file__)), "guest_fp_own_cleanup.py"))
+    fpc = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(fpc)
+    pre = [
         "    # OneOS face-own: this session is the throwaway user 90; a guest face may be deleted",
         "    # (patches/guest_face_own.py).",
-        f"    invoke-static {{}}, {FP}->faceOn()Z",
+        "    invoke-static {}, " + FP + "->on()Z",
         "",
         "    move-result v0",
         "",
         "    if-nez v0, :oneos_fp_own_fr_skip",
         "",
     ]
-    if not cu.patch(removal, cu.REMOVAL_MARK, pre_r, "fr", "startHalOperation()V"):
-        fail("FaceRemovalClient already carries a fingerprint-own guard")
-    changed.add(dex_dir(removal, root))
-
-    print(
-        "guest_face_own: the guest enrols, cleans up and deletes its own faces under the throwaway secure "
-        "user (uid 90)",
-        file=sys.stderr,
-    )
-    for d in sorted(changed):
-        print(d)
+    if fpc.patch(removal, fpc.REMOVAL_MARK, pre, "fr", "startHalOperation()V"):
+        print("guest_face_own: the guest deletes its own face (removal guard off while uid 90 is on)", file=sys.stderr)
+        print(os.path.relpath(removal, root).split(os.sep)[0])
+    else:
+        print("guest_face_own: face removal already unguarded", file=sys.stderr)
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else None)
+    main(sys.argv[1])

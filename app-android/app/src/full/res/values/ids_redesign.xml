@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 0.5.58: a card row's line icon (Cards.bindRow), so CardRows.tint can draw its badge again in a level's colour. -->
+    <item name="oneos_row_icon" type="id" />
+</resources>

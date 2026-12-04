@@ -257,7 +257,7 @@ public final class OneOSAon {
 
  /**
   * authenticateV2's answer. Without the guest's own faces (no ro.oneos.guest.face_own): the first face is the
-  * owner, every further face a non-owner looking. With them (patches/guest_face_own.py: the guest enrols its
+  * owner, every further face a non-owner looking. With them (patches/hyperos_face_own.py: the guest enrols its
   * faces in the phone's face HAL), "the owner is there" is a match of the enrolled face, as on a Xiaomi phone:
   * see {@link #startMatch}. Runs on sHandler, like everything below.
   */
@@ -317,7 +317,7 @@ public final class OneOSAon {
  /**
   * Is the enrolled face among the faces in front of the phone? The phone's face HAL has the templates and
   * needs the front camera for itself, so the sensing camera is closed, the guest's face service is asked for
-  * one authentication (user 0 of the guest: the HAL session's throwaway user, patches/guest_face_own.py), and
+  * one authentication (user 0 of the guest: the HAL session's throwaway user, patches/hyperos_face_own.py), and
   * the camera is opened again. The HAL matches one face per attempt and does not say which one it took.
   *
   * A match holds for OWNER_FRESH_MS while a face stays in front of the camera (report() drops it when none

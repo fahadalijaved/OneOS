@@ -2,7 +2,7 @@
 
 Two checks of HyperOS's Security app, both answered in miui-framework.jar, stop gaze detection on a Galaxy:
   - android.hardware.face.MiuiFaceManager.hasEnrolledTemplates() ("skip: no face enrolled"): it now starts
-    with OneOSFaceGate.enrolled() (not forced when the guest enrols its own face: guest_face_own.py);
+    with OneOSFaceGate.enrolled() (not forced when the guest enrols its own face: hyperos_face_own.py);
   - miui.util.FeatureParser.getBoolean("support_owner_faces_aon_v2", ...) ("bind: not supported",
     "supportAntiPeeping: not featured device"): a Galaxy has no device_features file, so every feature is its
     default. getBoolean now starts with OneOSFaceGate.feature(name).

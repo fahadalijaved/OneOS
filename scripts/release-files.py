@@ -16,7 +16,10 @@ where each file is named by its SHA-256. This script:
      SHA-256 (0.4.65: GitHub's downloads were down for hours on 11-08 and every phone fell on the
      Drive copies, which ran out the same day; SourceForge has no daily limit; the app tries it
      right after GitHub);
-  6. writes packages/remote.txt: "<sha256> gh:<tag>,sf,<drive id>,<drive id>,..." for every set file,
+  6. uploads the files the Hugging Face dataset HF_REPO lacks to its folder files/, named by their SHA-256
+     (0.5.57: a fast CDN with no daily limit; the app tries it for every set file by its hash, so
+     remote.txt does not name it);
+  7. writes packages/remote.txt: "<sha256> gh:<tag>,sf,<drive id>,<drive id>,..." for every set file,
      sorted, the OneOS/files id first among the Drive ones, and packages/sizes.txt ("<sha256> <bytes>").
 The folder OneOS is shared by link, so its files are readable without a Google account.
 Not on GitHub: the sets hold OEM binaries (Samsung Camera, ColorOS and Xiaomi jars).
@@ -59,6 +62,11 @@ SF_ENABLED = True
 SF_REMOTE_FILE = os.path.expanduser("~/.oneos-sourceforge-remote")
 SF_REMOTE = open(SF_REMOTE_FILE).read().strip() if os.path.isfile(SF_REMOTE_FILE) else None
 SF_URL = "https://downloads.sourceforge.net/project/oneos-mirror/files/"
+# Hugging Face (0.5.57): the public dataset the app downloads from (DownloadSources.hfSetUrl). The write token and
+# the huggingface_hub venv live outside the repository (~/.oneos-hf-token, ~/.venv-hf); without them the step is left out.
+HF_REPO = "fahadalijaved/OneOS-mirror"
+HF_TOKEN_FILE = os.path.expanduser("~/.oneos-hf-token")
+HF_PYTHON = os.path.expanduser("~/.venv-hf/bin/python")
 SHA_LINE = re.compile(r"^([0-9a-f]{64})  ([A-Za-z0-9_][A-Za-z0-9._+-]*)$")
 
 
@@ -81,6 +89,8 @@ def rclone(*args):
 def sets():
     text = open(GRADLE).read()
     found = re.findall(r'"([a-z0-9-]+)" to \(File\(repoRoot, "([^"]+)"\)', text)
+    # testing-only sets added under a flag: put("<id>", File(repoRoot, "<dir>") to ...) (0.5.58 evox-a16)
+    found += re.findall(r'put\("([a-z0-9-]+)", File\(repoRoot, "([^"]+)"\)', text)
     if not found:
         sys.exit("no packageSets in build.gradle.kts")
     return found
@@ -157,6 +167,10 @@ def main():
             sf = "sf,"
         else:
             print(f"no {SF_REMOTE_FILE}: SourceForge left out of remote.txt")
+    if os.path.isfile(HF_TOKEN_FILE) and os.access(HF_PYTHON, os.X_OK):
+        hf_upload(want)
+    else:
+        print(f"no {HF_TOKEN_FILE} or {HF_PYTHON}: Hugging Face left out")
     if GH_ENABLED:
         where = github_upload(want)
         lines = [f"{s} gh:{where[s]},{sf}{','.join(ids[s])}" for s in sorted(want)]
@@ -258,6 +272,46 @@ def sf_upload(want):
     short = [s for s in want if have.get(s) != os.path.getsize(want[s])]
     if short:
         sys.exit(f"SourceForge: {len(short)} files missing or of another size after the upload, e.g. {short[0]}")
+
+
+# Runs in ~/.venv-hf: lists files/ in the dataset, uploads what is missing in batches of up to ~1.5 GB (one commit
+# each), then lists again. stdin: {"token_file", "repo", "files": {sha256: path}}; prints "missing <n>" at the end.
+HF_HELPER = r"""
+import json, os, sys
+from huggingface_hub import HfApi, CommitOperationAdd
+a = json.load(sys.stdin)
+api = HfApi(token=open(a["token_file"]).read().strip())
+have = {p[len("files/"):] for p in api.list_repo_files(a["repo"], repo_type="dataset") if p.startswith("files/")}
+need = sorted(s for s in a["files"] if s not in have)
+print(f"Hugging Face {a['repo']} files/: uploading {len(need)} files", flush=True)
+batch, size = [], 0
+def flush():
+    global batch, size
+    if batch:
+        api.create_commit(a["repo"], repo_type="dataset", operations=batch, commit_message=f"Set files ({len(batch)})")
+    batch, size = [], 0
+for s in need:
+    p = a["files"][s]
+    if size + os.path.getsize(p) > 1_500_000_000:
+        flush()
+    batch.append(CommitOperationAdd(path_in_repo="files/" + s, path_or_fileobj=p))
+    size += os.path.getsize(p)
+flush()
+have = {p[len("files/"):] for p in api.list_repo_files(a["repo"], repo_type="dataset") if p.startswith("files/")}
+print("missing", sum(1 for s in a["files"] if s not in have))
+"""
+
+
+def hf_upload(want):
+    files = {s: os.path.realpath(p) for s, p in want.items()}
+    env = dict(os.environ, HF_HUB_DISABLE_PROGRESS_BARS="1", HF_XET_CHUNK_CACHE_SIZE_BYTES="0")
+    r = subprocess.run([HF_PYTHON, "-I", "-c", HF_HELPER], input=json.dumps({"token_file": HF_TOKEN_FILE, "repo": HF_REPO, "files": files}),
+                       capture_output=True, text=True, env=env)
+    out = r.stdout.strip().splitlines()
+    for line in out[:-1]:
+        print(line)
+    if r.returncode != 0 or not out or out[-1] != "missing 0":
+        sys.exit(f"Hugging Face upload failed: {(r.stderr or r.stdout).strip()[-400:]}")
 
 
 def folder_exists(folder):

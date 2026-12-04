@@ -135,3 +135,17 @@ repository; `switcher/patches/host_installd.txt` and the probe fixtures under
 `app-android/core/model/src/test/resources/` list interface facts (method
 names, transaction codes, build properties) read from phones for
 interoperability.
+
+## Nothing OS on the Galaxy S22 series, by ItsJustJoshDev
+
+<https://github.com/ItsJustJoshDev>, [pull request #416](https://github.com/fahadalijaved/OneOS/pull/416)
+
+Nothing OS 5 on the S22 phones held on One UI 8: the Android 17 modules One UI 8 cannot lend, the IMS/LTE fix in
+telephony-common, Samsung IMS without overlayfs, tested on the S22 (S901E). In OneOS 0.5.60 as the set nothing-a-a16.
+
+## New look interface, by wr3cckl3ss
+
+<https://github.com/wr3cckl3ss>, [pull request #449](https://github.com/fahadalijaved/OneOS/pull/449)
+
+The turning systems carousel, the setup screen with its overall ring and timeline, and the system page with its
+summary and settings grid. In OneOS 0.5.60 as Settings › Appearance › Interface style › New look.
