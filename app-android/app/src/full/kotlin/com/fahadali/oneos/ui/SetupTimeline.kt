@@ -54,6 +54,11 @@ internal class SetupTimeline(private val host: LinearLayout) {
     private val ctx: Context = host.context
     private val density = ctx.resources.displayMetrics.density
     private fun dp(v: Float) = (v * density).toInt()
+    /** Rows grow to fill the card's height when there is room (0.5.58: no empty space under the list). */
+    private var scale = 1f
+    private var available = 0
+    private fun sdp(v: Float) = (v * scale * density).toInt()
+    private fun sp(v: Float) = v * (1f + (scale - 1f) * 0.35f)
     private val accent = ctx.getColor(R.color.oneos_primary_text)
     private val ok = ctx.getColor(R.color.oneos_ok)
     private val warn = ctx.getColor(R.color.oneos_warn)
@@ -95,7 +100,33 @@ internal class SetupTimeline(private val host: LinearLayout) {
         return if (item.state == State.DONE) strips.getOrNull(index)?.view else rows.getOrNull(index)?.view
     }
 
+    /** The height the list may use; rows grow (up to half again) to fill it. Call when the page's size is known. */
+    fun fitTo(heightPx: Int) {
+        if (heightPx == available) return
+        available = heightPx
+        if (lastItems.isNotEmpty()) update(lastItems)
+    }
+
+    /** The list's height at its smallest, in dp, for [items]. */
+    private fun naturalDp(items: List<Item>): Float {
+        val shown = items.filter { it.visible }
+        val done = shown.count { it.state == State.DONE }
+        val active = shown.count { it.state == State.CURRENT || it.state == State.FAILED }
+        val pending = shown.size - done - active
+        val stack = when {
+            done == 0 -> 0f
+            open -> done * (STRIP_DP + 4f)
+            else -> STRIP_DP + (done - 1) * PEEK_DP
+        } + if (done > 0 && done < shown.size) 8f else 0f
+        return 22f + stack + active * 62f + pending * 34f
+    }
+
     fun update(items: List<Item>) {
+        if (available > 0) {
+            val fit = (available / density / naturalDp(items)).coerceIn(1f, 1.5f)
+            // Small steps only, so a new number does not make the rows jump.
+            if (kotlin.math.abs(fit - scale) > 0.02f) scale = fit
+        } else scale = 1f
         while (strips.size < items.size) strips += Strip().also { stack.addView(it.view) }
         while (rows.size < items.size) rows += Row().also { main.addView(it.view) }
         // Animate only when steps move between groups or the stack opens, not on every new number.
@@ -170,23 +201,23 @@ internal class SetupTimeline(private val host: LinearLayout) {
             val lp = (view.layoutParams as? LinearLayout.LayoutParams)
                 ?: LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(STRIP_DP))
             lp.width = ViewGroup.LayoutParams.MATCH_PARENT
-            lp.height = dp(STRIP_DP)
+            lp.height = sdp(STRIP_DP)
             if (open) {
-                lp.topMargin = if (first) 0 else dp(4f)
+                lp.topMargin = if (first) 0 else sdp(4f)
                 lp.marginStart = 0; lp.marginEnd = 0
                 view.gravity = Gravity.CENTER_VERTICAL
                 view.setPadding(dp(12f), 0, dp(14f), 0)
                 view.background = GradientDrawable().apply { cornerRadius = dp(14f).toFloat(); setColor(card) }
                 view.alpha = 1f
-                title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                title.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp(14f))
                 took.visibility = View.VISIBLE
             } else {
                 // Each card sits on the one before it, showing only its top edge; the older, the narrower.
-                lp.topMargin = if (first) 0 else -dp(STRIP_DP - PEEK_DP)
+                lp.topMargin = if (first) 0 else -(sdp(STRIP_DP) - sdp(PEEK_DP))
                 val inset = dp((fromNewest * 7f).coerceAtMost(28f))
                 lp.marginStart = inset; lp.marginEnd = inset
                 view.gravity = if (front) Gravity.CENTER_VERTICAL else Gravity.TOP
-                view.setPadding(dp(12f), if (front) 0 else dp(2f), dp(14f), 0)
+                view.setPadding(dp(12f), if (front) 0 else sdp(2f), dp(14f), 0)
                 val shade = (fromNewest * 0.14f).coerceAtMost(0.5f)
                 view.background = GradientDrawable().apply {
                     cornerRadius = dp(14f).toFloat()
@@ -194,7 +225,7 @@ internal class SetupTimeline(private val host: LinearLayout) {
                     setStroke(dp(1f), withAlpha(ok, if (front) 0.45f else 0.18f))
                 }
                 view.alpha = 1f - (fromNewest * 0.12f).coerceAtMost(0.45f)
-                title.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (front) 14f else 12f)
+                title.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp(if (front) 14f else 12f))
                 took.visibility = if (front) View.VISIBLE else View.GONE
                 (check.layoutParams as LinearLayout.LayoutParams).apply {
                     width = dp(if (front) 22f else 16f); height = dp(if (front) 22f else 16f)
@@ -258,16 +289,16 @@ internal class SetupTimeline(private val host: LinearLayout) {
                     view.background = GradientDrawable().apply {
                         cornerRadius = dp(16f).toFloat(); setColor(withAlpha(tint, 0.10f)); setStroke(dp(1f), withAlpha(tint, 0.40f))
                     }
-                    view.minimumHeight = dp(54f)
-                    view.setPadding(dp(4f), dp(10f), dp(14f), dp(10f))
+                    view.minimumHeight = sdp(54f)
+                    view.setPadding(dp(4f), sdp(10f), dp(14f), sdp(10f))
                     lp.topMargin = if (first) 0 else dp(4f)
                     lp.bottomMargin = if (hasNext) dp(4f) else 0
                     rail.node = if (failed) RailView.Node.FAILED else RailView.Node.CURRENT
-                    rail.nodeRadius = 10f
+                    rail.nodeRadius = 10f * (1f + (scale - 1f) * 0.5f)
                     rail.fraction = item.fraction
                     rail.lineIn = RailView.Line.NONE
                     rail.lineOut = RailView.Line.NONE
-                    title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                    title.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp(16f))
                     title.setTypeface(null, Typeface.BOLD)
                     if (failed) title.setTextColor(warn) else primary?.let { title.setTextColor(it) }
                     title.alpha = 1f
@@ -282,16 +313,16 @@ internal class SetupTimeline(private val host: LinearLayout) {
                 }
                 State.PENDING, State.DONE -> {
                     view.background = null
-                    view.minimumHeight = dp(34f)
-                    view.setPadding(dp(4f), dp(4f), dp(14f), dp(4f))
+                    view.minimumHeight = sdp(34f)
+                    view.setPadding(dp(4f), sdp(4f), dp(14f), sdp(4f))
                     lp.topMargin = 0
                     lp.bottomMargin = 0
                     rail.node = RailView.Node.PENDING
-                    rail.nodeRadius = 6f
+                    rail.nodeRadius = 6f * (1f + (scale - 1f) * 0.5f)
                     rail.fraction = null
                     rail.lineIn = if (first) RailView.Line.NONE else RailView.Line.DASHED
                     rail.lineOut = if (hasNext) RailView.Line.DASHED else RailView.Line.NONE
-                    title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                    title.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp(14f))
                     title.setTypeface(null, Typeface.NORMAL)
                     primary?.let { title.setTextColor(it) }
                     title.alpha = 0.55f

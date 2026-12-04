@@ -112,6 +112,18 @@ class EnvironmentActivity : EdgeToEdgeActivity() {
                 scroll.seslSetFadingEdgeEnabled(true, dp(24), fadeHeight)
             }
         }
+        // 0.5.58 (owner: empty space under the tiles, and the banner cropped the artwork too much): the banner takes
+        // whatever height the page leaves free, between a short banner and the old poster height.
+        val banner = findViewById<View>(R.id.environment_artwork).parent as View
+        scroll.viewTreeObserver.addOnGlobalLayoutListener {
+            val content = scroll.getChildAt(0) ?: return@addOnGlobalLayoutListener
+            if (scroll.height == 0 || banner.height == 0 || isDestroyed) return@addOnGlobalLayoutListener
+            val free = scroll.height - scroll.paddingTop - scroll.paddingBottom - content.height
+            val target = (banner.height + free).coerceIn(dp(200), maxOf(dp(200), minOf(dp(380), (scroll.height * .46f).toInt())))
+            if (kotlin.math.abs(target - banner.height) > dp(2)) {
+                banner.layoutParams = banner.layoutParams.apply { height = target }
+            }
+        }
         render()
         ArtworkTransitions.bindTarget(this, findViewById(R.id.environment_artwork))
         if (!preview) io.execute {
@@ -280,6 +292,20 @@ class EnvironmentActivity : EdgeToEdgeActivity() {
 
         // 0.5.58 (owner: no scrolling, everything in front of you): one card with the summary and the four checks
         // in a row, then every setting as a tile in a grid.
+        // A check with a problem opens its fix, as the summary does (0.5.58: the Screen lock tile did nothing).
+        fun fixFor(index: Int): (() -> Unit)? {
+            if (preview || levels[index] != Level.WARN && levels[index] != Level.BLOCK) return null
+            val gates = tileReport ?: return null
+            val gate = gates.find(tileGates[index]) ?: return null
+            val facts = currentFacts ?: return null
+            val plain = Plain.of(gate.finding, gates, facts)
+            return {
+                if (plain.actionLabel == null || plain.action == FixAction.NONE || plain.action == FixAction.ACKNOWLEDGE)
+                    AlertDialog.Builder(this).setTitle(plain.title).setMessage(plain.line).setPositiveButton(android.R.string.ok, null).show()
+                else FixActions.run(this, plain.action, image)
+            }
+        }
+        val firstFix = levels.indices.firstNotNullOfOrNull { fixFor(it) }
         val checks = PrebootCards.section(column)
         checks.setPadding(dp(10), dp(10), dp(10), dp(10))
         SystemPage.status(checks, status,
@@ -298,11 +324,11 @@ class EnvironmentActivity : EdgeToEdgeActivity() {
                     ?: tiles.withIndex().firstOrNull { levels[it.index] == Level.WARN || levels[it.index] == Level.BLOCK }?.value?.let { "${it.second}: ${it.third}" }
             },
             passed = passed, total = tileGates.size,
-            onClick = blockedRow?.let { plain -> { FixActions.run(this, plain.action, image); Unit } })
+            onClick = blockedRow?.let { plain -> { FixActions.run(this, plain.action, image); Unit } } ?: firstFix)
         val checkRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false }
         checks.addView(checkRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         tiles.forEachIndexed { index, tile ->
-            checkRow.addView(SystemPage.check(this, tile.first, tile.second, tile.third, levels[index]),
+            checkRow.addView(SystemPage.check(this, tile.first, tile.second, tile.third, levels[index], fixFor(index)),
                 LinearLayout.LayoutParams(0, -1, 1f).apply { if (index > 0) marginStart = dp(6) })
         }
 

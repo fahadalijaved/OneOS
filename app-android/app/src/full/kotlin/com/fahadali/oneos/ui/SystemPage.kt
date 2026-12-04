@@ -152,7 +152,8 @@ internal object SystemPage {
      * One check in the row of four (0.5.58, compact so the page needs no scrolling): its icon in a badge of its
      * state's colour, the check's name small, and its value bold on up to two lines.
      */
-    fun check(ctx: Context, @DrawableRes icon: Int, label: CharSequence, value: CharSequence, level: Level): View {
+    fun check(ctx: Context, @DrawableRes icon: Int, label: CharSequence, value: CharSequence, level: Level,
+        onClick: (() -> Unit)? = null): View {
         val color = levelColor(ctx, level.takeIf { it != Level.INFO })
         val attention = level == Level.WARN || level == Level.BLOCK
         return LinearLayout(ctx).apply {
@@ -165,6 +166,12 @@ internal object SystemPage {
             }
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
             contentDescription = "$label: $value"
+            if (onClick != null) {
+                isClickable = true; isFocusable = true
+                foreground = ripple(ctx)
+                clipToOutline = true
+                setOnClickListener { onClick() }
+            }
             val top = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
             top.addView(ImageView(ctx).apply {
                 setImageDrawable(badge(ctx, icon, color))

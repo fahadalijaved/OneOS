@@ -154,6 +154,14 @@ class SetupProgressFragment : Fragment() {
         val steps = view.findViewById<LinearLayout>(R.id.setup_steps)
         Cards.round(steps)
         timeline = SetupTimeline(steps)
+        // 0.5.58: the steps fill the rest of the screen (rows grow) instead of leaving it empty.
+        val scroll = view.findViewById<androidx.core.widget.NestedScrollView>(R.id.setup_scroll)
+        val column = view.findViewById<LinearLayout>(R.id.setup_column)
+        scroll.viewTreeObserver.addOnGlobalLayoutListener {
+            if (!isAdded || timeline == null || scroll.height == 0) return@addOnGlobalLayoutListener
+            val lp = steps.layoutParams as ViewGroup.MarginLayoutParams
+            timeline?.fitTo(scroll.height - steps.top - column.paddingBottom - lp.bottomMargin)
+        }
         if (previewImage != null) (activity as? SetupProgressActivity)?.setExpandedSubtitle(getString(R.string.setup_preview_badge))
     }
 
@@ -328,7 +336,10 @@ class SetupProgressFragment : Fragment() {
                 PrepareJob.Phase.STOPPED -> R.string.setup_preview_cancelled
                 else -> R.string.setup_preview_finished
             }))
-            if (phase == PrepareJob.Phase.STOPPED) titleView.setText(R.string.setup_preview_cancelled_title)
+            if (phase == PrepareJob.Phase.STOPPED) {
+                titleView.setText(R.string.setup_preview_cancelled_title)
+                (activity as? SetupProgressActivity)?.setBarTitle(titleView.text)
+            }
         }
     }
 

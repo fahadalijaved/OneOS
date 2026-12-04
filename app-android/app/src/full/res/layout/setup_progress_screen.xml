@@ -5,12 +5,13 @@
      The scroll view stays only for very small screens and large font sizes. -->
 <androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/setup_scroll" android:layout_width="match_parent" android:layout_height="match_parent" android:fillViewport="true">
     <LinearLayout android:id="@+id/setup_column" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingHorizontal="12dp" android:paddingBottom="12dp" android:clipChildren="false">
+        <!-- 0.5.58: the title is the toolbar's alone (it showed twice); setup_title stays for the code that sets it. -->
         <!-- The shared element of the return to Home (ArtworkTransitions); never shown here. -->
         <com.fahadali.oneos.ui.OsArtworkView android:id="@+id/setup_artwork" android:layout_width="1dp" android:layout_height="1dp" android:visibility="invisible" android:importantForAccessibility="no" />
-        <androidx.appcompat.widget.AppCompatTextView android:id="@+id/setup_title" style="@style/OneOS.Setup.Title" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:textSize="24sp" android:maxLines="2" android:accessibilityHeading="true" android:accessibilityLiveRegion="polite" />
+        <androidx.appcompat.widget.AppCompatTextView android:id="@+id/setup_title" style="@style/OneOS.Setup.Title" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:visibility="gone" android:textSize="24sp" android:maxLines="2" android:accessibilityHeading="true" android:accessibilityLiveRegion="polite" />
         <androidx.appcompat.widget.AppCompatTextView android:id="@+id/setup_subtitle" style="@style/OneOS.Text.Caption" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:gravity="center" android:visibility="gone" />
 
-        <dev.oneuiproject.oneui.widget.RoundedLinearLayout android:id="@+id/setup_now_card" style="@style/OneOS.Card" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:orientation="vertical" android:paddingHorizontal="16dp" android:paddingVertical="14dp" android:animateLayoutChanges="true">
+        <dev.oneuiproject.oneui.widget.RoundedLinearLayout android:id="@+id/setup_now_card" style="@style/OneOS.Card" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:orientation="vertical" android:paddingHorizontal="16dp" android:paddingVertical="14dp" android:animateLayoutChanges="true">
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
                 <!-- The whole setup: percent and the time so far inside a ring that glides to each value. -->
                 <FrameLayout android:id="@+id/setup_ring_box" android:layout_width="92dp" android:layout_height="92dp">
