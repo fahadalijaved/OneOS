@@ -666,7 +666,10 @@ Same phone and image as the section above; each item was staged by hand and run 
   `switcher/apps/mic_tile` is its switch: a control centre tile (one tap steps through the modes of the running
   call) and a long-press panel with one row per kind of call and the helper's report
   (`debug.oneos.mic.state`). The choice is kept in the tile app's own file, which the helper reads every second
-  (unset: Voice focus); the settings provider refuses a process started by `app_process`, so it is not in Settings. Not heard yet: the difference on the other side, cellular calls, the third mode.
+  (unset: Voice focus); the settings provider refuses a process started by `app_process`, so it is not in Settings. In a call on
+  2026-12-04 the tile stepped through all three modes and the HAL followed each one
+  (`set voip_isolation_mode as 2`, `SetVoipMicModeEffect set mode as 2`, then 1, 0, 1 ...). Cellular calls have not
+  been tried.
 - **Echo on internet calls.** In an Instagram call on the speaker the far end heard himself (2026-11-29): the mic
   ran on `VOIP_TX` with echo cancel and noise suppression, but HyperOS played the far end on its FAST output, and
   Samsung's HAL takes the echo reference from the VoIP output only (One UI puts the same track on `VOIP_RX`).
