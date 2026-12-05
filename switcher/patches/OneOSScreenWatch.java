@@ -3,6 +3,7 @@ import android.os.SystemClock;
 import android.system.ErrnoException;
 import android.system.Os;
 import android.system.OsConstants;
+import android.system.StructPollfd;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -44,8 +45,10 @@ public final class OneOSScreenWatch implements Runnable {
  private static final Object TSP_LOCK = new Object();
  private static final String[] BL_NODES = {
   "/sys/class/backlight/panel/brightness",
-  "/sys/class/backlight/panel0-backlight/brightness"
+  "/sys/class/backlight/panel0-backlight/brightness",
+  "/sys/class/backlight/panel0/brightness"
  };
+ private static volatile File sBlNode;
  private static final String[] TSP_DIRS = {
   "/sys/class/sec/tsp",
   "/sys/class/sec/tsp1"
@@ -63,6 +66,8 @@ public final class OneOSScreenWatch implements Runnable {
  private static final int NETLINK_KOBJECT_UEVENT = 15;
  private static final long LPWG_DELAY_MS = 5500L;
  private static final long SYNTH_FOD_MAX_MS = 3000L;
+ private static final long REAL_LIFT_DEBOUNCE_MS = 60L;
+ private static final long PANEL_ON_GRACE_MS = 800L;
 
  private static volatile int sGuestPid;
  private static volatile boolean sAwake = true;
@@ -72,6 +77,8 @@ public final class OneOSScreenWatch implements Runnable {
  private static volatile boolean sSynthDown = false;
  private static volatile long sSynthDownAt = 0L;
  private static int sSynthTid = 65000;
+ private static volatile int sSynthGen = 0;
+ private static final SynthFodState sSynthState = new SynthFodState();
  private static volatile long sSleepAt = 0L;
  private static volatile boolean sDt2wEnabled = true;
  private static volatile File sFodTspDir;
@@ -114,6 +121,30 @@ public final class OneOSScreenWatch implements Runnable {
  public static void main(String[] args) throws Exception {
   final int guest = Integer.parseInt(args[0]);
   sGuestPid = guest;
+  sAwake = true;
+  sLpwgActive = false;
+  sLpwgWatchReady = false;
+  sLiveTouchActive = false;
+  sSynthDown = false;
+  sSynthDownAt = 0L;
+  sSynthTid = 65000;
+  sSynthGen = 0;
+  sSynthState.reset();
+  sSleepAt = 0L;
+  sDt2wEnabled = true;
+  sFodTspDir = null;
+  sBlNode = null;
+  sHasFodRectCmd = false;
+  sHasFodLpCmd = false;
+  sSkippedFodLogs = 0;
+  sPm = null;
+  sInteractive = null;
+  sWakeUp = null;
+  sGetService = null;
+  sAudioBinder = null;
+  sAudioSvc = null;
+  sAudioGetMode = null;
+  sWatch = null;
   final boolean isNothingOs = new File("/system_ext/framework/nt-telephony-common.jar").exists();
   final boolean hasOpticalUdfps = new File("/data/system/oneos_fp_touch").isFile();
   final boolean hasHwFodLpwg = hasOpticalUdfps && hasHardwareFodLpwg();
@@ -167,22 +198,29 @@ public final class OneOSScreenWatch implements Runnable {
    }
    wasAwake = awake;
 
+   boolean dark = awake && panelDark();
+   if (sSynthDown) {
+    int synthGen = sSynthGen;
+    String relReason = sSynthState.evaluateReleaseReason(awake, dark, justSlept, now);
+    if (relReason != null) {
+     OneOSScreenWatch w = sWatch;
+     if (w != null) w.releaseSynthFod(relReason, synthGen);
+    }
+   }
+
    if (awake) {
     sLpwgActive = false;
-    if (sSynthDown) {
-     OneOSScreenWatch w = sWatch;
-     if (w != null) w.releaseSynthFod("awake");
-    }
     // While interactive with the panel darkened (PROXIMITY_SCREEN_OFF during calls or voice messages),
     // hold FLAG = 2 so dt2w never drops /sys/class/sec/tsp/enabled into LPWG (1,0), which would trigger
     // a 255 TouchPocket reset and flicker the screen while held to the ear.
-    int av = panelDark() ? 2 : 0;
+    // Keep SYNTH_SLOT 9 held across awake && panelDark() -> panel-on -> dt2w 1,0->2,1 handoff.
+    int av = dark ? 2 : 0;
     if (av != last || (av == 2 && readFlag() != 2)) {
      write(av);
      if (av != last && changes++ < 60) log("awake(proxOff=" + (av == 2) + "): " + FLAG + " = " + av);
      last = av;
     }
-    Thread.sleep(av == 2 ? 150 : 200);
+    Thread.sleep(sSynthDown ? 40 : (av == 2 ? 150 : 200));
     continue;
    }
 
@@ -205,11 +243,6 @@ public final class OneOSScreenWatch implements Runnable {
     }
     Thread.sleep(300);
     continue;
-   }
-
-   if (sSynthDown && (now - sSynthDownAt >= SYNTH_FOD_MAX_MS)) {
-    OneOSScreenWatch w = sWatch;
-    if (w != null) w.releaseSynthFod("timeout");
    }
 
    // On Samsung optical-UDFPS hosts with hardware FOD LPWG uevents (fod_enable in tsp/cmd_list),
@@ -268,7 +301,7 @@ public final class OneOSScreenWatch implements Runnable {
   }
   if (sSynthDown) {
    OneOSScreenWatch w = sWatch;
-   if (w != null) w.releaseSynthFod("exit");
+   if (w != null) w.releaseSynthFod("exit", -1);
   }
   write(0);
   synchronized (TAP_LOCK) { TAP_LOCK.notifyAll(); }
@@ -489,7 +522,15 @@ public final class OneOSScreenWatch implements Runnable {
    }
   } else if ("16".equals(gesture) || "17".equals(gesture)) {
    if (sSynthDown) {
-    releaseSynthFod("gesture=" + gesture);
+    int synthGen = sSynthGen;
+    boolean awakeNow = sAwake || isInteractiveNow();
+    boolean darkNow = awakeNow && panelDark();
+    if (sSynthState.shouldReleaseOnGesture(gesture, awakeNow, sLpwgActive, darkNow)) {
+     releaseSynthFod("gesture=" + gesture, synthGen);
+    } else if (sSkippedFodLogs < 20) {
+     sSkippedFodLogs++;
+     log("lpwg fod: GESTURE=" + gesture + " ignored during wake handoff (awake=" + awakeNow + " lpwg=" + sLpwgActive + " dark=" + darkNow + ")");
+    }
    }
   }
  }
@@ -506,7 +547,20 @@ public final class OneOSScreenWatch implements Runnable {
   pkt[off + 23] = (byte) ((val >> 24) & 0xff);
  }
 
+ public static byte[] buildSynthDownPacket(int tid, int rx, int ry) {
+  byte[] pkt = new byte[24 * 6];
+  putInputEvent(pkt, 0, EV_ABS, ABS_MT_SLOT, SYNTH_SLOT);
+  putInputEvent(pkt, 24, EV_ABS, ABS_MT_TRACKING_ID, tid);
+  putInputEvent(pkt, 48, EV_ABS, ABS_MT_POSITION_X, rx);
+  putInputEvent(pkt, 72, EV_ABS, ABS_MT_POSITION_Y, ry);
+  // Restore ABS_MT_SLOT 0 before EV_SYN so kernel slot 0 reports after 1,0->2,1 never collide onto slot 9.
+  putInputEvent(pkt, 96, EV_ABS, ABS_MT_SLOT, 0);
+  putInputEvent(pkt, 120, EV_SYN, 0, 0);
+  return pkt;
+ }
+
  private void pressSynthFod() {
+  int gen = 0;
   synchronized (SYNTH_LOCK) {
    long now = SystemClock.uptimeMillis();
    if (sSynthDown) {
@@ -518,35 +572,38 @@ public final class OneOSScreenWatch implements Runnable {
    // Alternate by 1 raw touch unit (<0.3 px) so Linux input_handle_event never suppresses X/Y via absinfo dedup.
    int rx = ((tid & 1) == 0 || mRawCx <= 0) ? mRawCx : (mRawCx - 1);
    int ry = ((tid & 1) == 0 || mRawCy <= 0) ? mRawCy : (mRawCy - 1);
-   byte[] pkt = new byte[24 * 5];
-   putInputEvent(pkt, 0, EV_ABS, ABS_MT_SLOT, SYNTH_SLOT);
-   putInputEvent(pkt, 24, EV_ABS, ABS_MT_TRACKING_ID, tid);
-   putInputEvent(pkt, 48, EV_ABS, ABS_MT_POSITION_X, rx);
-   putInputEvent(pkt, 72, EV_ABS, ABS_MT_POSITION_Y, ry);
-   putInputEvent(pkt, 96, EV_SYN, 0, 0);
+   byte[] pkt = buildSynthDownPacket(tid, rx, ry);
    try (FileOutputStream out = new FileOutputStream(mDev)) {
     out.write(pkt);
     out.flush();
     sSynthDown = true;
     sSynthDownAt = now;
+    gen = ++sSynthGen;
+    sSynthState.onSynthDown(now);
     log("lpwg fod: GESTURE=15 -> synth slot " + SYNTH_SLOT + " down (" + rx + "," + ry + ")");
    } catch (Throwable t) {
     log("lpwg fod: synth down failed on " + mDev + ": " + t);
+    return;
    }
   }
+  startSynthFodWatch(gen);
  }
 
- private void releaseSynthFod(String reason) {
+ boolean releaseSynthFod(String reason, int expectedGen) {
   synchronized (SYNTH_LOCK) {
-   if (!sSynthDown) return;
+   if (!sSynthDown) return false;
+   if (expectedGen >= 0 && sSynthGen != expectedGen) return false;
    writeSynthUpLocked();
    log("lpwg fod: synth slot " + SYNTH_SLOT + " up (" + reason + ")");
+   return true;
   }
  }
 
  private void writeSynthUpLocked() {
   sSynthDown = false;
   sSynthDownAt = 0L;
+  sSynthGen++;
+  sSynthState.reset();
   byte[] pkt = new byte[24 * 4];
   putInputEvent(pkt, 0, EV_ABS, ABS_MT_SLOT, SYNTH_SLOT);
   putInputEvent(pkt, 24, EV_ABS, ABS_MT_TRACKING_ID, -1);
@@ -558,6 +615,258 @@ public final class OneOSScreenWatch implements Runnable {
   } catch (Throwable t) {
    log("lpwg fod: synth up failed on " + mDev + ": " + t);
   }
+ }
+
+ private void startSynthFodWatch(final int gen) {
+  Thread th = new Thread(new Runnable() {
+   @Override
+   public void run() {
+    runSynthFodWatch(gen);
+   }
+  }, "OneOSSynthFodWatch");
+  th.setDaemon(true);
+  th.start();
+ }
+
+ private void runSynthFodWatch(int gen) {
+  FileDescriptor fd = null;
+  try {
+   fd = Os.open(mDev, OsConstants.O_RDONLY | OsConstants.O_NONBLOCK, 0);
+   StructPollfd pfd = new StructPollfd();
+   pfd.fd = fd;
+   pfd.events = (short) OsConstants.POLLIN;
+   StructPollfd[] pfds = new StructPollfd[] { pfd };
+   EvdevSlotTracker tracker = new EvdevSlotTracker(mSx, mSy, mCx, mCy, mR);
+   byte[] buf = new byte[24 * 32];
+   int rem = 0;
+
+   while (sSynthDown && sSynthGen == gen && alive(sGuestPid)) {
+    pfd.revents = 0;
+    int pr;
+    try {
+     pr = Os.poll(pfds, 40);
+    } catch (ErrnoException ee) {
+     if (ee.errno == OsConstants.EINTR) continue;
+     break;
+    }
+    if (!sSynthDown || sSynthGen != gen) break;
+    if (pr > 0) {
+     if ((pfd.revents & (OsConstants.POLLERR | OsConstants.POLLHUP | OsConstants.POLLNVAL)) != 0) {
+      break;
+     }
+     if ((pfd.revents & OsConstants.POLLIN) != 0) {
+      while (sSynthDown && sSynthGen == gen) {
+       int got;
+       try {
+        got = Os.read(fd, buf, rem, buf.length - rem);
+       } catch (ErrnoException ee) {
+        if (ee.errno == OsConstants.EAGAIN) break;
+        if (ee.errno == OsConstants.EINTR) continue;
+        got = -1;
+       }
+       if (got <= 0) break;
+       int total = rem + got;
+       int full = total - (total % 24);
+       for (int off = 0; off < full && sSynthDown && sSynthGen == gen; off += 24) {
+        EvdevSlotTracker.SynResult syn = tracker.feedPacket(buf, off);
+        if (syn != null) {
+         long now = SystemClock.uptimeMillis();
+         sSynthState.onSynReport(syn, sAwake, sLpwgActive, now);
+         boolean awakeNow = sAwake;
+         String rel = sSynthState.evaluateReleaseReason(awakeNow, awakeNow && panelDark(), false, now);
+         if (rel != null) {
+          releaseSynthFod(rel, gen);
+          break;
+         }
+        }
+       }
+       rem = total - full;
+       if (rem > 0) System.arraycopy(buf, full, buf, 0, rem);
+      }
+     }
+    }
+    if (!sSynthDown || sSynthGen != gen) break;
+    long now = SystemClock.uptimeMillis();
+    boolean awakeNow = sAwake;
+    String rel = sSynthState.evaluateReleaseReason(awakeNow, awakeNow && panelDark(), false, now);
+    if (rel != null) {
+     releaseSynthFod(rel, gen);
+     break;
+    }
+   }
+  } catch (Throwable t) {
+   log("lpwg fod: synth watch err: " + t);
+  } finally {
+   if (fd != null) {
+    try { Os.close(fd); } catch (Throwable ignored) { }
+   }
+  }
+ }
+
+ public static final class EvdevSlotTracker {
+  public static final class SynResult {
+   public final int realCount;
+   public final int inFodCount;
+   public final boolean movedOutOfFod;
+
+   public SynResult(int realCount, int inFodCount, boolean movedOutOfFod) {
+    this.realCount = realCount;
+    this.inFodCount = inFodCount;
+    this.movedOutOfFod = movedOutOfFod;
+   }
+  }
+
+  private final float mSx;
+  private final float mSy;
+  private final int mCx;
+  private final int mCy;
+  private final int mR;
+  private final long mFodReach;
+  private final int[] mRawX = new int[SLOTS];
+  private final int[] mRawY = new int[SLOTS];
+  private final int[] mId = new int[SLOTS];
+  private int mSlot;
+
+  public EvdevSlotTracker(float sx, float sy, int cx, int cy, int r) {
+   mSx = sx;
+   mSy = sy;
+   mCx = cx;
+   mCy = cy;
+   mR = r;
+   mFodReach = r > 0 ? (long) (r + 40) * (r + 40) : 0L;
+   reset();
+  }
+
+  public void reset() {
+   for (int i = 0; i < SLOTS; i++) {
+    mId[i] = -1;
+    mRawX[i] = 0;
+    mRawY[i] = 0;
+   }
+   mSlot = 0;
+  }
+
+  public SynResult feedPacket(byte[] buf, int off) {
+   int type = (buf[off + 16] & 0xff) | ((buf[off + 17] & 0xff) << 8);
+   int code = (buf[off + 18] & 0xff) | ((buf[off + 19] & 0xff) << 8);
+   int val = (buf[off + 20] & 0xff) | ((buf[off + 21] & 0xff) << 8)
+       | ((buf[off + 22] & 0xff) << 16) | ((buf[off + 23] & 0xff) << 24);
+   return feedEvent(type, code, val);
+  }
+
+  public SynResult feedEvent(int type, int code, int val) {
+   if (type == EV_ABS) {
+    if (code == ABS_MT_SLOT) {
+     mSlot = (val >= 0 && val < SLOTS) ? val : 0;
+    } else if (mSlot >= 0 && mSlot < SYNTH_SLOT) {
+     if (code == ABS_MT_POSITION_X) {
+      mRawX[mSlot] = val;
+     } else if (code == ABS_MT_POSITION_Y) {
+      mRawY[mSlot] = val;
+     } else if (code == ABS_MT_TRACKING_ID) {
+      mId[mSlot] = val;
+     }
+    }
+    return null;
+   }
+   if (type != EV_SYN || code != 0) return null;
+   int realCount = 0;
+   int inFodCount = 0;
+   for (int i = 0; i < SYNTH_SLOT; i++) {
+    if (mId[i] >= 0) {
+     realCount++;
+     if (mR > 0) {
+      int px = (int) (mRawX[i] * mSx);
+      int py = (int) (mRawY[i] * mSy);
+      long dx = px - mCx;
+      long dy = py - mCy;
+      if (dx * dx + dy * dy <= mFodReach) {
+       inFodCount++;
+      }
+     }
+    }
+   }
+   return new SynResult(realCount, inFodCount, realCount > 0 && inFodCount == 0);
+  }
+ }
+
+ public static final class SynthFodState {
+  private boolean mSynthDown;
+  private long mSynthDownAt;
+  private long mPanelOnAt;
+  private boolean mRealFodSeen;
+  private boolean mRealFodActive;
+  private long mRealFodLostAt;
+  private boolean mRealFodMovedOut;
+
+  public synchronized void reset() {
+   mSynthDown = false;
+   mSynthDownAt = 0L;
+   mPanelOnAt = 0L;
+   mRealFodSeen = false;
+   mRealFodActive = false;
+   mRealFodLostAt = 0L;
+   mRealFodMovedOut = false;
+  }
+
+  public synchronized void onSynthDown(long now) {
+   mSynthDown = true;
+   mSynthDownAt = now;
+   mPanelOnAt = 0L;
+   mRealFodSeen = false;
+   mRealFodActive = false;
+   mRealFodLostAt = 0L;
+   mRealFodMovedOut = false;
+  }
+
+  public synchronized void onSynReport(EvdevSlotTracker.SynResult syn, boolean awake, boolean lpwgActive, long now) {
+   if (!mSynthDown || syn == null) return;
+   if (!awake && lpwgActive) return;
+   if (syn.inFodCount > 0) {
+    mRealFodSeen = true;
+    mRealFodActive = true;
+    mRealFodLostAt = 0L;
+    mRealFodMovedOut = false;
+   } else if (syn.movedOutOfFod) {
+    if (mRealFodSeen) {
+     mRealFodActive = false;
+     mRealFodMovedOut = true;
+    }
+   } else if (mRealFodSeen && mRealFodActive) {
+    mRealFodActive = false;
+    mRealFodLostAt = now;
+   }
+  }
+
+  public synchronized String evaluateReleaseReason(boolean awake, boolean panelDark, boolean justSlept, long now) {
+   if (!mSynthDown) return null;
+   if (justSlept) return "slept";
+   if (now - mSynthDownAt >= SYNTH_FOD_MAX_MS) return "timeout";
+   if (mRealFodMovedOut) return "real-move-out";
+   if (mRealFodSeen && !mRealFodActive && mRealFodLostAt > 0L && (now - mRealFodLostAt >= REAL_LIFT_DEBOUNCE_MS)) {
+    return "real-lift";
+   }
+   if (awake && !panelDark) {
+    if (mPanelOnAt == 0L) mPanelOnAt = now;
+    if (!mRealFodSeen && (now - mPanelOnAt >= PANEL_ON_GRACE_MS)) {
+     return "panel-on-grace";
+    }
+   } else {
+    mPanelOnAt = 0L;
+   }
+   return null;
+  }
+
+  public synchronized boolean shouldReleaseOnGesture(String gesture, boolean awake, boolean lpwgActive, boolean panelDark) {
+   if (!mSynthDown) return false;
+   if (!"16".equals(gesture) && !"17".equals(gesture)) return false;
+   if (!awake && lpwgActive) return true;
+   return awake && !mRealFodSeen && !panelDark;
+  }
+
+  public synchronized boolean isSynthDown() { return mSynthDown; }
+  public synchronized boolean isRealFodSeen() { return mRealFodSeen; }
+  public synchronized boolean isRealFodActive() { return mRealFodActive; }
  }
 
  @Override
@@ -779,26 +1088,67 @@ public final class OneOSScreenWatch implements Runnable {
   }
  }
 
- /** True only when a panel backlight node exists and explicitly reads 0 (dark / PROXIMITY_SCREEN_OFF). */
+ /** True only when at least one readable panel backlight node is 0 and no readable node is > 0. */
  private static boolean panelDark() {
   byte[] buf = new byte[16];
+  File cached = sBlNode;
+  if (cached != null && cached.isFile()) {
+   Boolean r = readBacklightDark(cached, buf);
+   if (Boolean.FALSE.equals(r)) return false;
+   if (r == null) sBlNode = null;
+  }
+  boolean sawZero = false;
+  File blDir = new File("/sys/class/backlight");
+  File[] dirs = blDir.listFiles();
+  if (dirs != null) {
+   java.util.Arrays.sort(dirs, new java.util.Comparator<File>() {
+    @Override
+    public int compare(File a, File b) {
+     return a.getName().compareTo(b.getName());
+    }
+   });
+   for (int i = 0; i < dirs.length; i++) {
+    File f = new File(dirs[i], "brightness");
+    if (!f.isFile()) continue;
+    Boolean r = readBacklightDark(f, buf);
+    if (Boolean.FALSE.equals(r)) {
+     sBlNode = f;
+     return false;
+    }
+    if (Boolean.TRUE.equals(r)) {
+     sawZero = true;
+    }
+   }
+  }
   for (int i = 0; i < BL_NODES.length; i++) {
    File f = new File(BL_NODES[i]);
    if (!f.isFile()) continue;
-   try (FileInputStream in = new FileInputStream(f)) {
-    int n = in.read(buf);
-    if (n <= 0) continue;
-    int val = 0;
-    boolean any = false;
-    for (int j = 0; j < n; j++) {
-     byte c = buf[j];
-     if (c >= '0' && c <= '9') { val = val * 10 + (c - '0'); any = true; }
-     else if (any) break;
-    }
-    if (any) return val == 0;
-   } catch (Throwable t) { }
+   Boolean r = readBacklightDark(f, buf);
+   if (Boolean.FALSE.equals(r)) {
+    sBlNode = f;
+    return false;
+   }
+   if (Boolean.TRUE.equals(r)) {
+    sawZero = true;
+   }
   }
-  return false;
+  return sawZero;
+ }
+
+ private static Boolean readBacklightDark(File f, byte[] buf) {
+  try (FileInputStream in = new FileInputStream(f)) {
+   int n = in.read(buf);
+   if (n <= 0) return null;
+   int val = 0;
+   boolean any = false;
+   for (int j = 0; j < n; j++) {
+    byte c = buf[j];
+    if (c >= '0' && c <= '9') { val = val * 10 + (c - '0'); any = true; }
+    else if (any) break;
+   }
+   if (any) return val == 0;
+  } catch (Throwable t) { }
+  return null;
  }
 
  private static int readFlag() {

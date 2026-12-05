@@ -164,6 +164,8 @@ public final class OneOSUrccBridge {
     private boolean hasTaBoost;
     private boolean hasHintHrr;
     private final long[] tierDeadlines = new long[6]; // indexed 1..5
+    private long directCpuMinKhz = 0L;
+    private long directGpuMinKhz = 0L;
     private long lastScreenReadMs = 0L;
     private boolean cachedBacklightOn = true;
     private long lastTempReadMs = 0L;
@@ -175,6 +177,8 @@ public final class OneOSUrccBridge {
     private int lastLhbmVal = 0;
     private boolean screenRecActive = false;
     private long lastScreenRecLogMs = 0L;
+    private long lastDisplayPollMs = 0L;
+    private volatile long lastRecorderEventMs = 0L;
     private IBinder cachedDisplayBinder;
     private Object cachedDisplayMgr;
     private Method mGetDisplayIdsBool;
@@ -306,8 +310,10 @@ public final class OneOSUrccBridge {
                 long now = SystemClock.uptimeMillis();
                 bridge.refreshHostFlagsOnWorker(now);
                 bridge.pollScreenRecordingOnWorker(now);
+                boolean activeHandlesNonEmpty = !bridge.isActiveHandlesEmpty();
+                boolean recentRecorder = bridge.lastRecorderEventMs > 0L && (now - bridge.lastRecorderEventMs <= 12000L);
                 boolean asleepIdle = (!bridge.screenOn || bridge.backlightOff)
-                        && !bridge.screenRecActive && bridge.isActiveHandlesEmpty();
+                        && !bridge.screenRecActive && !activeHandlesNonEmpty;
                 if (asleepIdle || (tick % 5 == 0)) {
                     try {
                         if (check.invoke(null, SERVICE_NAME) == null) {
@@ -322,7 +328,10 @@ public final class OneOSUrccBridge {
                         log("recheck failed: " + t);
                     }
                 }
-                h.postDelayed(this, asleepIdle ? 10000L : 2000L);
+                long nextDelayMs = asleepIdle
+                        ? 30000L
+                        : ((bridge.screenRecActive || activeHandlesNonEmpty || recentRecorder) ? 2000L : 5000L);
+                h.postDelayed(this, nextDelayMs);
             }
         };
         bridge.housekeepingTask = housekeeping;
@@ -455,14 +464,18 @@ public final class OneOSUrccBridge {
                         return true;
                     }
                     case TX_GET_INTERFACE_VERSION:
-                        data.enforceInterface(DESCRIPTOR);
+                        if (data != null && data.dataAvail() > 0) {
+                            data.enforceInterface(DESCRIPTOR);
+                        }
                         if (reply != null) {
                             reply.writeNoException();
                             reply.writeInt(INTERFACE_VERSION);
                         }
                         return true;
                     case TX_GET_INTERFACE_HASH:
-                        data.enforceInterface(DESCRIPTOR);
+                        if (data != null && data.dataAvail() > 0) {
+                            data.enforceInterface(DESCRIPTOR);
+                        }
                         if (reply != null) {
                             reply.writeNoException();
                             reply.writeString(INTERFACE_HASH);
@@ -484,7 +497,9 @@ public final class OneOSUrccBridge {
                     return true;
                 }
                 if (code == TX_GET_INTERFACE_VERSION) {
-                    data.enforceInterface(CHARGER_DESCRIPTOR);
+                    if (data != null && data.dataAvail() > 0) {
+                        data.enforceInterface(CHARGER_DESCRIPTOR);
+                    }
                     if (reply != null) {
                         reply.writeNoException();
                         reply.writeInt(CHARGER_INTERFACE_VERSION);
@@ -492,7 +507,9 @@ public final class OneOSUrccBridge {
                     return true;
                 }
                 if (code == TX_GET_INTERFACE_HASH) {
-                    data.enforceInterface(CHARGER_DESCRIPTOR);
+                    if (data != null && data.dataAvail() > 0) {
+                        data.enforceInterface(CHARGER_DESCRIPTOR);
+                    }
                     if (reply != null) {
                         reply.writeNoException();
                         reply.writeString(CHARGER_INTERFACE_HASH);
@@ -913,7 +930,11 @@ public final class OneOSUrccBridge {
 
     private ParsedRequest readRequestParcel(Parcel data) {
         ParsedRequest out = new ParsedRequest();
-        if (data.readInt() == 0) {
+        if (data.dataAvail() < 4 || data.readInt() == 0) {
+            return out;
+        }
+        if (data.dataAvail() < 4) {
+            data.setDataPosition(data.dataSize());
             return out;
         }
         int start = data.dataPosition();
@@ -921,18 +942,24 @@ public final class OneOSUrccBridge {
         if (size < 4) {
             return out;
         }
-        int end = Math.min(start + size, data.dataSize());
+        int dataSize = data.dataSize();
+        long endL = (long) start + (long) size;
+        int end = (endL >= (long) dataSize) ? dataSize : (int) endL;
+        if (end < start) end = dataSize;
         try {
             out.parcelType = data.readInt();
             int count = data.readInt();
             if (count > 0 && count <= 256) {
                 for (int i = 0; i < count; i++) {
-                    if (data.dataPosition() >= end) break;
+                    if (data.dataPosition() + 4 > end) break;
                     if (data.readInt() == 0) continue;
+                    if (data.dataPosition() + 4 > end) break;
                     int dStart = data.dataPosition();
                     int dSize = data.readInt();
                     if (dSize < 4) break;
-                    int dEnd = Math.min(dStart + dSize, end);
+                    long dEndL = (long) dStart + (long) dSize;
+                    int dEnd = (dEndL >= (long) end) ? end : (int) dEndL;
+                    if (dEnd < dStart) dEnd = end;
                     try {
                         int resId = data.readInt();
                         int eventId = data.readInt();
@@ -979,11 +1006,23 @@ public final class OneOSUrccBridge {
     }
 
     private void skipTypedObject(Parcel data) {
+        if (data.dataAvail() < 4) {
+            data.setDataPosition(data.dataSize());
+            return;
+        }
         if (data.readInt() == 0) return;
+        if (data.dataAvail() < 4) {
+            data.setDataPosition(data.dataSize());
+            return;
+        }
         int start = data.dataPosition();
         int size = data.readInt();
         if (size >= 4) {
-            data.setDataPosition(Math.min(start + size, data.dataSize()));
+            int dataSize = data.dataSize();
+            long endL = (long) start + (long) size;
+            int end = (endL >= (long) dataSize) ? dataSize : (int) endL;
+            if (end < start) end = dataSize;
+            data.setDataPosition(end);
         }
     }
 
@@ -1117,6 +1156,9 @@ public final class OneOSUrccBridge {
     }
 
     private int handleRequest(final ParsedRequest req, final boolean oneway) {
+        if (req.eventId == 446) {
+            lastRecorderEventMs = SystemClock.uptimeMillis();
+        }
         final Handler wh = workerHandler;
         if ((req.rawEventCount > 0 || req.rawResCount > 0)
                 && (seenEventsSize < 40 || seenResourcesSize < 20)
@@ -1206,10 +1248,32 @@ public final class OneOSUrccBridge {
         }
 
         int remMs = (int) Math.min(timeoutMs, Math.max(80L, expiresAtMs - now));
-        if (req.tier == TIER_DIRECT || expiresAtMs > tierDeadlines[req.tier] + 40L) {
-            int[] list = buildHyPerListFor(req.tier, remMs, req, temp, cpuTable, gpuTable, busTable, hasTaBoost);
+        boolean isDirect = (req.tier == TIER_DIRECT);
+        if (isDirect && tierDeadlines[TIER_DIRECT] <= now) {
+            directCpuMinKhz = 0L;
+            directGpuMinKhz = 0L;
+        }
+        boolean higherDirectFloor = isDirect && (req.cpuMinKhz > directCpuMinKhz || req.gpuMinKhz > directGpuMinKhz);
+        if (higherDirectFloor || expiresAtMs > tierDeadlines[req.tier] + 40L) {
+            long targetDeadline = Math.max(expiresAtMs, tierDeadlines[req.tier]);
+            int effRemMs = isDirect ? (int) Math.min(480L, Math.max(80L, targetDeadline - now)) : remMs;
+            ParsedRequest effReq = req;
+            if (isDirect && (req.cpuMinKhz < directCpuMinKhz || req.gpuMinKhz < directGpuMinKhz)) {
+                ParsedRequest merged = new ParsedRequest();
+                merged.tier = req.tier;
+                merged.cpuMinKhz = Math.max(req.cpuMinKhz, directCpuMinKhz);
+                merged.gpuMinKhz = Math.max(req.gpuMinKhz, directGpuMinKhz);
+                merged.isWakeEvent = req.isWakeEvent;
+                merged.isFodBoost = req.isFodBoost;
+                effReq = merged;
+            }
+            int[] list = buildHyPerListFor(req.tier, effRemMs, effReq, temp, cpuTable, gpuTable, busTable, hasTaBoost);
             if (list != null && acquireHyPer(TOKEN_BASE + req.tier, HINT_NONE, list)) {
-                tierDeadlines[req.tier] = expiresAtMs;
+                tierDeadlines[req.tier] = targetDeadline;
+                if (isDirect) {
+                    directCpuMinKhz = Math.max(directCpuMinKhz, effReq.cpuMinKhz);
+                    directGpuMinKhz = Math.max(directGpuMinKhz, effReq.gpuMinKhz);
+                }
             }
         }
         if ((req.tier == TIER_LAUNCH || req.tier == TIER_ANIM) && hasHintHrr) {
@@ -1382,6 +1446,10 @@ public final class OneOSUrccBridge {
         }
         if (!sameTierLeft && tierDeadlines[tier] > now) {
             tierDeadlines[tier] = 0L;
+            if (tier == TIER_DIRECT) {
+                directCpuMinKhz = 0L;
+                directGpuMinKhz = 0L;
+            }
             releaseHyPer(TOKEN_BASE + tier);
         }
         if ((tier == TIER_LAUNCH || tier == TIER_ANIM) && !hrrTierLeft && tierDeadlines[5] > now) {
@@ -1408,6 +1476,8 @@ public final class OneOSUrccBridge {
             activeHandles.clear();
         }
         screenRecActive = false;
+        directCpuMinKhz = 0L;
+        directGpuMinKhz = 0L;
         for (int i = 1; i < tierDeadlines.length; i++) tierDeadlines[i] = 0L;
         for (int t = TOKEN_BASE + 1; t <= TOKEN_SCREENREC; t++) {
             releaseHyPer(t);
@@ -1447,6 +1517,11 @@ public final class OneOSUrccBridge {
             }
             return;
         }
+        boolean recentRecorder = lastRecorderEventMs > 0L && (now - lastRecorderEventMs <= 12000L);
+        if (!screenRecActive && !recentRecorder && lastDisplayPollMs != 0L && (now - lastDisplayPollMs < 6000L)) {
+            return;
+        }
+        lastDisplayPollMs = now;
         boolean active = hasActiveVirtualDisplay();
         if (active) {
             int temp = cachedTempDeciC;

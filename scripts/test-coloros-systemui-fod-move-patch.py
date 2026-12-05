@@ -6,6 +6,9 @@ import importlib.util
 from io import BytesIO
 from pathlib import Path
 import struct
+import subprocess
+import sys
+import tempfile
 import unittest
 import zipfile
 import zlib
@@ -293,6 +296,62 @@ class ColorOSSystemUiFodMovePatchTest(unittest.TestCase):
         self.assertIn("1ac8d5cbce34666ca67fc5ec669fe4fdfe527718c4a25ac8345cab52f4082e8d", sh)
         self.assertIn("063d53b8c71fbb155478f97d437449d9ea9a1026fa784e94a0bed7d0054c9b33", sh)
         self.assertIn("ColorOS wallpaper AOD: on (Bound ColorPanoramicSystemUI.apk -> $PAPK)", sh)
+
+
+    def test_find_string_id_mutf8_and_surrogate_order(self):
+        entries = [b"", b"\xc0\x80sentinel", b"2", "\U0001F600".encode("utf-8"), "\ufffd".encode("utf-8")]
+        entries_sorted = sorted(entries, key=fod_mod._mutf8_sort_key)
+        dex = bytearray(4096)
+        dex[:8] = b"dex\n039\x00"
+        cur = 256
+        offs = []
+        for raw in entries_sorted:
+            u = encode_uleb128(1)
+            offs.append(cur)
+            dex[cur:cur + len(u) + len(raw) + 1] = u + raw + b"\x00"
+            cur += len(u) + len(raw) + 1
+        sid_off = (cur + 3) & ~3
+        for i, soff in enumerate(offs):
+            struct.pack_into("<I", dex, sid_off + i * 4, soff)
+        struct.pack_into("<I", dex, 32, len(dex))
+        struct.pack_into("<II", dex, 56, len(entries_sorted), sid_off)
+        self.assertEqual(fod_mod.find_string_id(bytes(dex), "2"), entries_sorted.index(b"2"))
+        self.assertEqual(fod_mod.find_string_id(bytes(dex), "\U0001F600"), entries_sorted.index("\U0001F600".encode("utf-8")))
+        self.assertEqual(fod_mod.find_string_id(bytes(dex), "\ufffd"), entries_sorted.index("\ufffd".encode("utf-8")))
+
+
+    def test_zip_comment_bounds_zip64_and_cli_argparser(self):
+        apk = build_minimal_APK_for_fod_patch()
+        comment = b"systemui-zip-comment"
+        eocd_orig = len(apk) - 22
+        apk_c = bytearray(apk)
+        struct.pack_into("<H", apk_c, eocd_orig + 20, len(comment))
+        apk_commented = bytes(apk_c) + comment
+
+        patched, _ = fod_mod.patch(apk_commented)
+        self.assertEqual(len(apk_commented), len(patched))
+        self.assertIn(b"APK Sig Block 42" * 4, patched)
+        with zipfile.ZipFile(BytesIO(apk_commented)) as zf_in:
+            entry = zf_in.getinfo("classes3.dex")
+        with zipfile.ZipFile(BytesIO(patched)) as zf:
+            self.assertIsNone(zf.testzip())
+            self.assertEqual(comment, zf.comment)
+
+        with self.assertRaisesRegex(ValueError, "Truncated ZIP archive"):
+            fod_mod.locate_stored_dex_in_apk(apk_commented[:10], entry)
+        bad_bounds = bytearray(apk_commented)
+        struct.pack_into("<I", bad_bounds, eocd_orig + 12, 0x7FFF0000)
+        with self.assertRaisesRegex(ValueError, "central directory bounds"):
+            fod_mod.locate_stored_dex_in_apk(bytes(bad_bounds), entry)
+        bad_zip64 = bytearray(apk_commented)
+        struct.pack_into("<H", bad_zip64, eocd_orig + 10, 0xFFFF)
+        with self.assertRaisesRegex(ValueError, "Multi-disk or ZIP64"):
+            fod_mod.locate_stored_dex_in_apk(bytes(bad_zip64), entry)
+
+        res = subprocess.run([sys.executable, str(MOD_PATH)], capture_output=True, text=True)
+        self.assertEqual(1, res.returncode)
+        self.assertIn("coloros-systemui-fod-move-patch:", res.stderr)
+        self.assertNotIn("Traceback", res.stdout + res.stderr)
 
 
 if __name__ == "__main__":

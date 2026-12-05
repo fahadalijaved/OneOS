@@ -211,7 +211,7 @@ if [ -n "$BB" ] && [ -n "$gp" ] && [ ! -L "$DR" ] && rm -rf "$DR" 2>/dev/null &&
     # Screen timeout (0.5.57, A26 Nothing OS/LineageOS: the picker could lower it once, then not change it; two
     # reports had nothing after the taps): the settings history's screen_off_timeout writes (value, package,
     # time) and the power service's timeout state. Only those lines: the full settings dump holds personal values.
-    { gd settings | "$BB" grep -i 'screen_off_timeout\|adaptive_sleep'
+    { gd settings | "$BB" grep -iE 'screen_off_timeout|adaptive_sleep'
       echo "== power"
       gd power | "$BB" grep -E 'mScreenOffTimeoutSetting|MaximumScreenOffTimeout|mAttentive|mSleepTimeout|Screen off timeout|mUserActivityTimeoutOverride|mIsSettingEnabled|mMaxExtensionMillis|BatterySaverEnabled|Battery Saver is currently'
     } > "$DR/screen_timeout.txt" 2>&1 &
@@ -350,6 +350,19 @@ if [ -f $S/heat_cap.active ]; then
     done
     rm -f $S/heat_cap.active
     echo "Heat cap: stopped, CPU policies at full clock:$hc"
+fi
+if [ -f "$S/policy0_scaling_min_freq.before" ] && [ ! -L "$S/policy0_scaling_min_freq.before" ]; then
+    p0_min_orig=$(cat "$S/policy0_scaling_min_freq.before" 2>/dev/null)
+    case "$p0_min_orig" in
+        ''|*[!0-9]*) ;;
+        *)
+            if [ -w /sys/devices/system/cpu/cpufreq/policy0/scaling_min_freq ]; then
+                echo "$p0_min_orig" > /sys/devices/system/cpu/cpufreq/policy0/scaling_min_freq 2>/dev/null &&
+                    echo "Heat cap: restored policy0 scaling_min_freq=$p0_min_orig"
+            fi
+            ;;
+    esac
+    rm -f "$S/policy0_scaling_min_freq.before"
 fi
 if [ -f $S/charge_bridge.active ]; then
     pkill -9 -f oneos_heat_cap 2>/dev/null

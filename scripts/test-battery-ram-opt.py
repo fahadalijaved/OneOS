@@ -1554,11 +1554,13 @@ public class TestVendorSlice {
     def test_0560_hybrid_merges_and_r21_freezer_fallback(self):
         r21_src = 'f025a06d1c99809129ea56643825e3a002d159e7cc149843563b03908ee594ae'
         self.assertIn(f'{r21_src}:1:0)', GUEST_PREPARE)
-        self.assertIn('26132857dfab871519d490fdc96216b2255756c93be7b929d290609eda192cd0', GUEST_PREPARE)
+        self.assertIn('7ff3b994ba194b457b6d712c55d2d9462f6f8ea772c7cfb0489cb327650570c6', GUEST_PREPARE)
         self.assertIn(f'{r21_src}:0:1)', GUEST_PREPARE)
         self.assertIn('9a9773d50dff21135d1654b8045ef0d27d29e18e2740a2568e8e37353db52305', GUEST_PREPARE)
         self.assertIn(f'{r21_src}:1:1)', GUEST_PREPARE)
-        self.assertIn('edd8ec3ecfcebafd586fb8a622c4367207f2f54535e7ce7176df958ab18b1005', GUEST_PREPARE)
+        self.assertIn('74a986df75e9df6f53b55e6da54bc3a8265f13623b3906104d3b0a2275c1a072', GUEST_PREPARE)
+        self.assertIn('coloros_face_enroll_expected()', GUEST_PREPARE)
+        self.assertIn('5706321bcf2542cfbd86d976a3b4c49a21337a5aa8f1f8c14c318f2d64682902', GUEST_PREPARE)
         self.assertIn('mkdir -p /data/vendor_de/90/facedata /data/vendor_de/90/fpdata', GUEST_PREPARE)
         self.assertIn('if [ -z "$SRV_EXP_SHA" ] && [ "$SRV_DO_FOD" = 1 ] && [ "$SRV_DO_FRZ" = 1 ]; then', GUEST_PREPARE)
         self.assertIn('1ac8d5cbce34666ca67fc5ec669fe4fdfe527718c4a25ac8345cab52f4082e8d', GUEST_PREPARE)
@@ -1620,6 +1622,316 @@ public class TestVendorSlice {
             ], param_log.read_text().splitlines())
             if 'Auto as Music' in dolby_block:
                 self.assertIn('enable=1\nprofile=2\n', dolby_conf.read_text())
+
+
+
+    def test_urcc_overflow_sehtouch_disarm_and_cfms_interface_version(self):
+        ur_src = (PATCHES / 'OneOSUrccBridge.java').read_text(encoding='utf-8')
+        st_src = (PATCHES / 'OneOSSehTouch.java').read_text(encoding='utf-8')
+        cf_src = (PATCHES / 'OneOSCfmsStub.java').read_text(encoding='utf-8')
+        self.assertIn('(long) start + (long) size', ur_src)
+        self.assertIn('lastRecorderEventMs > 0L', ur_src)
+        self.assertIn('RECHECK_LOCK', st_src)
+        self.assertIn('if (data != null && data.dataAvail() > 0)', cf_src)
+        self.assertIn('reply.writeNoException()', cf_src)
+
+
+class M1RuntimeAndTrimRegressionTest(unittest.TestCase):
+    def test_host_perfsdk_suppressor_stops_running_and_restarting_perfsdkserver(self):
+        psdk_init = slice_block(
+            ONEOS_SWITCH,
+            'ZS2=0; [ -n "$(getprop init.svc.zygote_secondary)" ] && ZS2=1\n',
+            '\n# Adaptive throttle',
+        )
+        self.assertIn('PSDK=0;', psdk_init)
+        self.assertIn('init.svc.perfsdkserver', psdk_init)
+        sup_line = slice_block(
+            ONEOS_SWITCH,
+            'nohup $BB sh -c "ticks=0; n=0; while true; do hit=0;',
+            '\nsleep 1\nif [ "${ONEOS_GUEST_RESET_SAMSUNG_HYPER:-1}" = 1 ];',
+        )
+        self.assertIn('ctl.stop zygote', sup_line)
+        self.assertIn('ctl.stop perfsdkserver', sup_line)
+        self.assertIn('$STAGE/perfsdk_stopped', sup_line)
+        if not shutil.which('sh'):
+            self.skipTest('sh not in PATH')
+
+        with tempfile.TemporaryDirectory() as td:
+            r = Path(td)
+            stage = r / 'stage'
+            stage.mkdir()
+            calls = r / 'calls.log'
+            calls.write_text('')
+            cmd_txt = sup_line.split('nohup $BB sh -c "', 1)[1].rsplit('" </dev/null', 1)[0]
+            inner = (
+                cmd_txt
+                .replace('\\"', '"')
+                .replace('\\$', '$')
+                .replace('ticks=0; n=0;', 'ticks=150; n=5;')
+            )
+            test_inner = (
+                f'STAGE="{stage}"; PSDK=1; ZS2=0\n'
+                f'getprop() {{\n'
+                f'  case "$1" in\n'
+                f'    init.svc.perfsdkserver) echo "restarting" ;;\n'
+                f'    *) echo "stopped" ;;\n'
+                f'  esac\n'
+                f'}}\n'
+                f'setprop() {{ echo "$1=$2" >> "{calls}"; }}\n'
+                f'sleep() {{ exit 0; }}\n'
+                + inner
+            )
+            subprocess.run(['sh', '-c', test_inner], check=False, capture_output=True, text=True)
+            self.assertIn('ctl.stop=perfsdkserver', calls.read_text().splitlines())
+            self.assertTrue((stage / 'perfsdk_stopped').exists())
+
+    def test_guest_qti_and_oplus_trim_behavior_on_non_qti_vs_qti(self):
+        if not shutil.which('sh'):
+            self.skipTest('sh not in PATH')
+        trim_blk = slice_block(
+            ONEOS_SWITCH,
+            '            # QTI-only services inside ColorOS guests:',
+            '\n            # ColorOS Settings Quick look',
+        )
+        all_qti = [
+            'com.qti.dpmserviceapp', 'com.qualcomm.qti.xrcb', 'com.qualcomm.qti.xrvd.service',
+            'com.qti.dcf', 'vendor.qti.data.ntnsatapp', 'com.qualcomm.qti.powersavemode',
+            'vendor.qti.frameworks.utils', 'vendor.qti.imsdatachannel', 'com.qualcomm.wfd.service',
+        ]
+        safe_oplus = [
+            'com.oplus.olc', 'com.oplus.sau', 'com.oplus.sauhelper',
+            'com.oplus.romupdate', 'com.oplus.powermonitor',
+        ]
+        kept_oplus = [
+            'com.oplus.athena', 'com.oplus.deepthinker', 'com.coloros.colorfulengine',
+            'com.oplus.aiunit', 'com.oplus.metis', 'com.oplus.pantanal.ums',
+            'com.oplus.obrain', 'com.oplus.cosa', 'com.qti.qualcomm.qcabt',
+        ]
+        heytap_opt = ['com.heytap.htms', 'com.heytap.cloud', 'com.heytap.accessory']
+        pkgs_str = '\n'.join('package:' + p for p in (all_qti + safe_oplus + kept_oplus + heytap_opt))
+
+        def run_trim(soc='S.LSI', guest_oplus=1, env_over=None):
+            with tempfile.TemporaryDirectory() as td:
+                r = Path(td)
+                bin_dir = r / 'bin'
+                bin_dir.mkdir()
+                calls = r / 'pm_calls.log'
+                calls.write_text('')
+                (bin_dir / 'bb').write_text(
+                    '#!/bin/sh\n'
+                    '[ "$1" = "timeout" ] && shift 2\n'
+                    '[ "$1" = "nsenter" ] && shift 4\n'
+                    '[ "$1" = "/system/bin/sh" ] && shift 2\n'
+                    'exec "$@"\n'
+                )
+                (bin_dir / 'fake_pm').write_text(f'#!/bin/sh\necho "pm $*" >> "{calls}"\n')
+                (bin_dir / 'fake_am').write_text(f'#!/bin/sh\necho "am $*" >> "{calls}"\n')
+                for p in (bin_dir / 'bb', bin_dir / 'fake_pm', bin_dir / 'fake_am'):
+                    p.chmod(0o755)
+                inner = trim_blk.replace('\\"', '"').replace('\\$', '$').replace('/system/bin/pm', 'fake_pm').replace('/system/bin/am', 'fake_am')
+                harness = (
+                    f'export PATH="{bin_dir}:{os.environ.get("PATH", "")}"\n'
+                    f'BB=bb; PID=99; GUEST_OPLUS={guest_oplus}\n'
+                    f'uia_pkgs={__import__("shlex").quote(pkgs_str)}\n'
+                    f'getprop() {{ [ "$1" = "ro.soc.manufacturer" ] && echo "{soc}"; }}\n'
+                    + inner + '\n'
+                )
+                env = {**os.environ, **(env_over or {})}
+                subprocess.run(['sh', '-ec', harness], env=env, check=True, capture_output=True, text=True)
+                return calls.read_text().splitlines()
+
+        lines_non_qti = run_trim(soc='S.LSI', guest_oplus=1)
+        for qp in all_qti:
+            self.assertIn(f'pm disable-user --user 0 {qp}', lines_non_qti)
+        self.assertIn('am force-stop com.qti.dpmserviceapp', lines_non_qti)
+        for op in safe_oplus:
+            self.assertIn(f'pm disable-user --user 0 {op}', lines_non_qti)
+        for kp in kept_oplus + heytap_opt:
+            self.assertFalse(any(kp in ln for ln in lines_non_qti), f'{kp} must stay enabled by default')
+
+        lines_heytap = run_trim(soc='S.LSI', guest_oplus=1, env_over={'ONEOS_GUEST_TRIM_HEYTAP': '1'})
+        for hp in heytap_opt:
+            self.assertIn(f'pm disable-user --user 0 {hp}', lines_heytap)
+
+        lines_qti = run_trim(soc='QTI', guest_oplus=1)
+        for qp in all_qti:
+            self.assertFalse(any(qp in ln for ln in lines_qti), f'{qp} must stay enabled on QTI host')
+
+    def test_guest_props_non_qti_dpm_and_hwui_adpf_guards(self):
+        if not shutil.which('sh'):
+            self.skipTest('sh not in PATH')
+        block = slice_block(
+            GUEST_PROPS,
+            '    # Non-QTI session hygiene: disable Qualcomm DPM feature bits (restored via OVR)\n',
+            '\n    rm -f "$HOST" "$NEW"',
+        )
+        self.assertIn('persist.vendor.dpm.feature', block)
+        self.assertIn('debug.hwui.use_hint_manager', block)
+        self.assertIn('persist.vendor.dpm.feature', slice_block(GUEST_PROPS, 'function guest(k) {', '\n        function kept(k)'))
+
+        def run_gp(soc='S.LSI'):
+            with tempfile.TemporaryDirectory() as td:
+                r = Path(td)
+                host = r / 'host'
+                ovr = r / 'ovr'
+                added = r / 'added'
+                calls = r / 'rp.log'
+                host.write_text('persist.vendor.dpm.feature\ndebug.hwui.use_hint_manager\n')
+                ovr.write_text('')
+                added.write_text('')
+                calls.write_text('')
+                rp = r / 'rp'
+                rp.write_text(f'#!/bin/sh\necho "$1 $2 $3" >> "{calls}"\n')
+                rp.chmod(0o755)
+                harness = (
+                    f'HOST="{host}"; OVR="{ovr}"; ADDED="{added}"; RP="{rp}"\n'
+                    f'getprop() {{\n'
+                    f'  case "$1" in\n'
+                    f'    ro.soc.manufacturer) echo "{soc}" ;;\n'
+                    f'    persist.vendor.dpm.feature) echo "11" ;;\n'
+                    f'    debug.hwui.use_hint_manager) echo "true" ;;\n'
+                    f'  esac\n'
+                    f'}}\n'
+                    + block + '\n'
+                )
+                subprocess.run(['sh', '-ec', harness], check=True, capture_output=True, text=True)
+                return ovr.read_text().splitlines(), calls.read_text().splitlines()
+
+        ovr_exynos, calls_exynos = run_gp('S.LSI')
+        self.assertEqual(['persist.vendor.dpm.feature=11', 'debug.hwui.use_hint_manager=true'], ovr_exynos)
+        self.assertEqual(['-n persist.vendor.dpm.feature 0', '-n debug.hwui.use_hint_manager false'], calls_exynos)
+        ovr_qti, calls_qti = run_gp('QTI')
+        self.assertEqual([], ovr_qti)
+        self.assertEqual([], calls_qti)
+
+    def test_vintf_perf_hal_and_trafficstats_silence_and_dex_symbols(self):
+        self.assertIn('OplusTrafficStats', ONEOS_SWITCH)
+        self.assertIn('vendor.oplus.hardware.performance', ONEOS_SWITCH)
+        self.assertIn('IPerformance/default', ONEOS_SWITCH)
+        urcc_java = (ROOT / 'switcher/patches/OneOSUrccBridge.java').read_text()
+        for tok in ('lastRecorderEventMs', 'lastDisplayPollMs', '6000L', '30000L', '5000L', 'req.eventId == 446'):
+            self.assertIn(tok, urcc_java)
+
+        dex_bytes = (ASSETS / 'OneOSEdmStub.dex').read_bytes()
+        for needle in (
+            b'--multi',
+            b'--screenwatch',
+            b'android.cotaservice.ICotaService',
+            b'android.net.IOplusNetd',
+            b'vendor.oplus.hardware.performance.IPerformance',
+        ):
+            self.assertIn(needle, dex_bytes, f'missing {needle!r} in OneOSEdmStub.dex')
+
+        sdk = os.environ.get('ANDROID_HOME') or '/opt/android-sdk'
+        ajs = sorted(glob.glob(os.path.join(sdk, 'platforms', '*', 'android.jar')))
+        if not ajs:
+            self.skipTest(f'no android.jar under {sdk}')
+        aj = ajs[-1]
+        harness = """
+public class TestM1StubAbi {
+    public static void main(String[] args) {
+        if (!"CustomFrequencyManagerService".equals(OneOSCfmsStub.NAME_CFMS)) throw new AssertionError("cfms");
+        if (!"vendor.oplus.hardware.performance.IPerformance/default".equals(OneOSCfmsStub.NAME_PERF)) throw new AssertionError("perf");
+        if (!"cotaservice".equals(OneOSCfmsStub.NAME_COTA)) throw new AssertionError("cota");
+        if (!"android.cotaservice.ICotaService".equals(OneOSCfmsStub.DESC_COTA)) throw new AssertionError("desc cota");
+        if (!"oplusnetd".equals(OneOSCfmsStub.NAME_OPLUSNETD)) throw new AssertionError("netd");
+        if (!"android.net.IOplusNetd".equals(OneOSCfmsStub.DESC_OPLUSNETD)) throw new AssertionError("desc netd");
+    }
+}
+"""
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            (d / 'TestM1StubAbi.java').write_text(harness)
+            srcs = [
+                str(ROOT / 'switcher/patches/OneOSEdmStub.java'),
+                str(ROOT / 'switcher/patches/OneOSCfmsStub.java'),
+                str(ROOT / 'switcher/patches/OneOSCameraWorker.java'),
+                str(ROOT / 'switcher/patches/OneOSSoundFx.java'),
+                str(ROOT / 'switcher/patches/OneOSScreenWatch.java'),
+                str(ROOT / 'switcher/patches/OneOSAudioParam.java'),
+                str(ROOT / 'switcher/patches/OneOSNtColor.java'),
+                str(ROOT / 'switcher/patches/OneOSUrccBridge.java'),
+                str(ROOT / 'switcher/patches/OneOSAppFeatureSeed.java'),
+                str(d / 'TestM1StubAbi.java'),
+            ]
+            subprocess.run(['javac', '-nowarn', '--release', '17', '-cp', aj, '-d', td] + srcs, check=True)
+            subprocess.run(['java', '-cp', td, 'TestM1StubAbi'], check=True)
+
+    def test_multi_running_without_soundfx_or_screenwatch_launches_standalone_fallbacks(self):
+        if not shutil.which('sh'):
+            self.skipTest('sh not in PATH')
+        multi_to_sw_raw = slice_block(
+            ONEOS_SWITCH,
+            '            MULTI_SFX=0\n',
+            '\n            # HeyTap store kept off the CPU',
+        )
+        expanded = expand_sh_quoted(
+            multi_to_sw_raw,
+            {
+                'ONEOS_GUEST_EDM_STUB': '1',
+                'ONEOS_GUEST_CFMS_STUB': '1',
+                'ONEOS_GUEST_PERF_STUB': '1',
+                'ONEOS_GUEST_COTA_STUB': '1',
+                'ONEOS_GUEST_OPLUSNETD_STUB': '1',
+                'GUEST_OPLUS': '1',
+                'GUEST_FOLD_FORM': '0',
+                'ONEOS_GUEST_DOLBY': '1',
+                'HOST_TAB_S9_FE': '0',
+                'GUEST_ONEUI': '0',
+                'ONEOS_GUEST_SCREEN_WATCH': '1',
+                'ONEOS_GUEST_DISABLE_MUSICFX': '0',
+                'ONEOS_GUEST_DISABLE_AUDIOX_RETRY': '0',
+                'STAGE': '/tmp/nonexistent_stage',
+                'BB': 'bb',
+            },
+        )
+
+        def run_case(ps_out):
+            with tempfile.TemporaryDirectory() as td:
+                r = Path(td)
+                stage = r / 'stage'
+                (stage / 'rootfs/system_ext/framework').mkdir(parents=True)
+                (stage / 'OneOSEdmStub.dex').write_text('dex')
+                launches = r / 'launches.log'
+                launches.write_text('')
+                script = (
+                    f'PID=99\n'
+                    f'ps() {{ printf "%s\n" {subprocess.list2cmdline([ps_out])}; }}\n'
+                    f'sleep() {{ :; }}\n'
+                    f'pidof() {{ :; }}\n'
+                    f'timeout() {{ shift 1; "$@"; }}\n'
+                    f'service() {{ echo "Service $2: found"; return 0; }}\n'
+                    f'bb() {{\n'
+                    f'  [ "$1" = "nohup" ] && {{ echo "$*" >> "{launches}"; return 0; }}\n'
+                    f'  exec "$@"\n'
+                    f'}}\n'
+                    + expanded.replace('/tmp/nonexistent_stage', str(stage)) + '\n'
+                )
+                subprocess.run(['sh', '-ec', script], check=True, capture_output=True, text=True)
+                return launches.read_text().splitlines()
+
+        # 1) --multi already running WITHOUT --soundfx or --screenwatch -> launches BOTH standalone fallbacks.
+        l_neither = run_case('ARGS\napp_process /system/bin OneOSEdmStub --multi 99 --edm --cfms --perf --cota --netd --camera')
+        self.assertFalse(any('OneOSEdmStub --multi' in ln for ln in l_neither))
+        self.assertTrue(any('OneOSSoundFx 99' in ln for ln in l_neither), l_neither)
+        self.assertTrue(any('OneOSScreenWatch 99' in ln for ln in l_neither), l_neither)
+
+        # 2) --multi already running WITH --soundfx ONLY -> launches standalone OneOSScreenWatch ONLY.
+        l_sfx_only = run_case('ARGS\napp_process /system/bin OneOSEdmStub --multi 99 --edm --cfms --soundfx')
+        self.assertFalse(any('OneOSEdmStub --multi' in ln for ln in l_sfx_only))
+        self.assertFalse(any('OneOSSoundFx' in ln for ln in l_sfx_only), l_sfx_only)
+        self.assertTrue(any('OneOSScreenWatch 99' in ln for ln in l_sfx_only), l_sfx_only)
+
+        # 3) --multi already running WITH both --soundfx and --screenwatch -> 0 launches.
+        l_both = run_case('ARGS\napp_process /system/bin OneOSEdmStub --multi 99 --edm --soundfx --screenwatch')
+        self.assertEqual([], l_both)
+
+        # 4) Fresh start (no --multi running) -> launches --multi with --soundfx --screenwatch, 0 standalone fallbacks.
+        l_fresh = run_case('ARGS')
+        self.assertEqual(1, len(l_fresh), l_fresh)
+        self.assertIn('OneOSEdmStub --multi 99', l_fresh[0])
+        self.assertIn('--soundfx', l_fresh[0])
+        self.assertIn('--screenwatch', l_fresh[0])
 
 
 if __name__ == '__main__':

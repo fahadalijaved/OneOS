@@ -8,6 +8,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import json
 import unittest
 import xml.etree.ElementTree as ET
 
@@ -24,6 +25,9 @@ SAMPLE_CONFIG_XML = """\
   <item package="com.example.low60" rateId="2-1-2-3" />
   <item package="com.example.high144" rateId="4-1-2-4" />
   <item package="com.example.floatwin" rateId="3-1-2-3" floatWinRateId="1" />
+  <item package="com.android.launcher" rateId="3-1-2-3" />
+  <item package="com.android.settings" rateId="3-1-2-3" />
+  <item package="com.oplus.wirelesssettings" rateId="3-1-2-3" />
 </refresh_rate_config>
 """
 
@@ -109,27 +113,31 @@ class ColorosVrrAutoConfigTests(unittest.TestCase):
             )
             return (dst.read_text(encoding="utf-8") if dst.exists() else None), res.stdout
 
-    def test_discrete_60_120_remaps_auto90_and_144_while_preserving_60(self):
+    def test_discrete_60_120_remaps_auto_to_0_and_high_to_3_while_preserving_standard(self):
         out_xml, stdout = self.run_block(DUMP_DISCRETE_60_120)
         self.assertIsNotNone(out_xml)
-        self.assertIn("remapped 90Hz->120Hz", stdout)
+        self.assertIn("remapped Auto->dynamic(0) and High 90Hz->120Hz", stdout)
         self.assertIn("cap144=1", stdout)
 
         root = ET.fromstring(out_xml)
         self.assertEqual("20991231", root.attrib["version"])
-        self.assertEqual("3-1-2-3", root.find("config").attrib["defaultRateId"])
+        self.assertEqual("0-1-2-3", root.find("config").attrib["defaultRateId"])
         by_pkg = {item.attrib["package"]: item.attrib for item in root.findall("item")}
-        self.assertEqual("3-1-2-3", by_pkg["com.example.auto90"]["rateId"])
-        self.assertEqual("3-2-2-3", by_pkg["com.example.both90"]["rateId"])
+        self.assertEqual("0-1-2-3", by_pkg["com.example.auto90"]["rateId"])
+        self.assertEqual("0-2-2-3", by_pkg["com.example.both90"]["rateId"])
         self.assertEqual("2-1-2-3", by_pkg["com.example.low60"]["rateId"])
-        self.assertEqual("3-1-2-3", by_pkg["com.example.high144"]["rateId"])
+        self.assertEqual("0-1-2-3", by_pkg["com.example.high144"]["rateId"])
+        self.assertEqual("3-1-2-3", by_pkg["com.example.floatwin"]["rateId"])
         self.assertEqual("3", by_pkg["com.example.floatwin"]["floatWinRateId"])
+        self.assertEqual("0-1-2-3", by_pkg["com.android.launcher"]["rateId"])
+        self.assertEqual("0-1-2-3", by_pkg["com.android.settings"]["rateId"])
+        self.assertEqual("0-1-2-3", by_pkg["com.oplus.wirelesssettings"]["rateId"])
 
     def test_display_mode_record_multiline_detected(self):
         out_xml, _ = self.run_block(DUMP_MODEREG_60_120)
         self.assertIsNotNone(out_xml)
         root = ET.fromstring(out_xml)
-        self.assertEqual("3-1-2-3", root.find("config").attrib["defaultRateId"])
+        self.assertEqual("0-1-2-3", root.find("config").attrib["defaultRateId"])
 
     def test_90hz_capable_panel_skips_remap_and_cleans_stale_file(self):
         out_xml, stdout = self.run_block(DUMP_LTPO_60_90_120, stale_xml=True)
@@ -142,7 +150,8 @@ class ColorosVrrAutoConfigTests(unittest.TestCase):
         self.assertIn("cap144=0", stdout)
         root = ET.fromstring(out_xml)
         by_pkg = {item.attrib["package"]: item.attrib for item in root.findall("item")}
-        self.assertEqual("3-1-2-3", by_pkg["com.example.auto90"]["rateId"])
+        self.assertEqual("0-1-2-3", by_pkg["com.example.auto90"]["rateId"])
+        self.assertEqual("0-2-2-3", by_pkg["com.example.both90"]["rateId"])
         self.assertEqual("4-1-2-4", by_pkg["com.example.high144"]["rateId"])
 
     def test_60hz_only_missing_dump_and_opt_out(self):
@@ -152,6 +161,39 @@ class ColorosVrrAutoConfigTests(unittest.TestCase):
             self.run_block(DUMP_DISCRETE_60_120, extra_env={"ONEOS_GUEST_REFRESH_CONFIG_REMAP": "0"}, stale_xml=True)[0]
         )
 
+
+    def test_vrr_oti_nested_arrays_malformed_json_and_display_host_external_filter(self):
+        sh_exe = shutil.which("dash") or shutil.which("sh")
+        if not sh_exe:
+            self.skipTest("no POSIX sh")
+        prep = PREPARE_SH.read_text(encoding="utf-8")
+        # 1. Nested array + malformed JSON validation
+        s0 = prep.index('if [ -f "$VRRCFG" ] && { [ "$VRR_OTI_OFF" = 1 ]')
+        s1 = prep.index('unexpected oplus_vrr_config.json)"\n    fi\nfi', s0) + len('unexpected oplus_vrr_config.json)"\n    fi\nfi')
+        vrr_blk = prep[s0:s1]
+        with tempfile.TemporaryDirectory() as td:
+            tp = Path(td)
+            vi = tp / "in.json"
+            vo = tp / "out.json"
+            vi.write_text('{"version": 1, "hw_nit_lower_limit": [1, [2, 3]], "touch_idle": true}\n', encoding="utf-8")
+            scr = f"VRRCFG={vi}\nVRRDATA={vo}\nVRR_OTI_OFF=0\nVRR_OTI_AUTO=1\nVRR_SR_CAP=0\nBB=\n{vrr_blk}\n"
+            subprocess.run([sh_exe, "-e"], input=scr, check=True, capture_output=True, text=True)
+            parsed = json.loads(vo.read_text(encoding="utf-8"))
+            self.assertTrue(parsed["darkmode_enable"])
+            self.assertEqual([], parsed["hw_nit_lower_limit"])
+            vo.unlink()
+            vi.write_text('{"version": 1, "broken": [1, 2\n', encoding="utf-8")
+            res_bad = subprocess.run([sh_exe, "-e"], input=scr, check=True, capture_output=True, text=True)
+            self.assertFalse(vo.exists())
+            self.assertIn("WARNING: guest VRR config not staged", res_bad.stdout)
+        # 2. EXTERNAL/VIRTUAL display ignored in OPLUS_RR_RATES
+        dump = (
+            'DisplayDeviceInfo{"HDMI", type EXTERNAL, supportedModes=[{id=1, fps=90.0}]}\n'
+            'DisplayDeviceInfo{"Virtual", type VIRTUAL, supportedModes=[{id=2, fps=75.0}]}\n'
+            'DisplayDeviceInfo{"Built-in Screen", uniqueId="local:0", type INTERNAL, supportedModes=[{id=3, fps=120.0}, {id=4, fps=60.0}]}\n'
+        )
+        r = self.run_block(dump)
+        self.assertIsNotNone(r[0])
 
 if __name__ == "__main__":
     unittest.main()

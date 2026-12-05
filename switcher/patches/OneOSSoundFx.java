@@ -152,9 +152,13 @@ public final class OneOSSoundFx {
  public static void main(String[] args) throws Exception {
   final int guest = Integer.parseInt(args[0]);
   final UUID singleType = args.length > 1 ? UUID.fromString(args[1]) : null;
-  final UUID implNull = UUID.fromString(TYPE_NULL);
-
   Looper.prepareMainLooper();
+  runLoop(guest, singleType);
+ }
+
+ public static void runLoop(final int guest, final UUID singleType) throws Exception {
+  final UUID implNull = UUID.fromString(TYPE_NULL);
+  if (Looper.myLooper() == null) Looper.prepare();
   Class<?> c = Class.forName("android.media.audiofx.AudioEffect");
   Constructor<?> ctor = c.getDeclaredConstructor(UUID.class, UUID.class, int.class, int.class);
   ctor.setAccessible(true);

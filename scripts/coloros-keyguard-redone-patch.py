@@ -24,6 +24,7 @@ import hashlib
 from io import BytesIO
 from pathlib import Path
 import struct
+import sys
 import zipfile
 import zlib
 
@@ -89,21 +90,56 @@ def locate_stored_dex_in_apk(apk: bytes, entry: zipfile.ZipInfo) -> tuple[int, i
     def word(offset: int) -> int:
         return struct.unpack_from("<I", apk, offset)[0]
 
-    local = entry.header_offset
-    flags, method = struct.unpack_from("<HH", apk, local + 6)
-    if (flags & 8) or method != zipfile.ZIP_STORED or word(local + 14) != entry.CRC:
-        raise ValueError(f"Expected a stored {entry.filename} with its CRC in the local header")
-    name_bytes, extra_bytes = struct.unpack_from("<HH", apk, local + 26)
-    dex_start = local + 30 + name_bytes + extra_bytes
+    if len(apk) < 22:
+        raise ValueError("Truncated ZIP archive")
+    try:
+        local = entry.header_offset
+        if local < 0 or local + 30 > len(apk) or apk[local:local + 4] != b"PK\x03\x04":
+            raise ValueError(f"Invalid local header offset for {entry.filename}")
+        flags, method = struct.unpack_from("<HH", apk, local + 6)
+        if (flags & 8) or method != zipfile.ZIP_STORED or word(local + 14) != entry.CRC:
+            raise ValueError(f"Expected a stored {entry.filename} with its CRC in the local header")
+        name_bytes, extra_bytes = struct.unpack_from("<HH", apk, local + 26)
+        dex_start = local + 30 + name_bytes + extra_bytes
+        if dex_start > len(apk):
+            raise ValueError(f"Truncated local entry data for {entry.filename}")
 
-    eocd = len(apk) - 22
-    if apk[eocd:eocd + 4] != b"PK\x05\x06":
-        raise ValueError("Expected a ZIP with no comment")
-    central = word(eocd + 16)
-    while central < eocd and apk[central:central + 4] == b"PK\x01\x02":
-        if word(central + 42) == local:
-            return local, dex_start, central
-        central += 46 + sum(struct.unpack_from("<HHH", apk, central + 28))
+        search_start = max(0, len(apk) - 65557)
+        pos = len(apk)
+        eocd = -1
+        while True:
+            cand = apk.rfind(b"PK\x05\x06", search_start, pos)
+            if cand < 0:
+                break
+            if cand + 22 <= len(apk):
+                cand_comment_len = struct.unpack_from("<H", apk, cand + 20)[0]
+                if cand + 22 + cand_comment_len == len(apk):
+                    eocd = cand
+                    break
+            pos = cand + 3
+        if eocd < 0:
+            raise ValueError("Missing or malformed ZIP end-of-central-directory record")
+        disk, cd_disk, disk_entries, total_entries, cd_size, cd_off, comment_len = struct.unpack_from("<HHHHIIH", apk, eocd + 4)
+        if (
+            disk != 0
+            or cd_disk != 0
+            or disk_entries == 0xFFFF
+            or total_entries == 0xFFFF
+            or cd_off == 0xFFFFFFFF
+            or cd_size == 0xFFFFFFFF
+        ):
+            raise ValueError("Multi-disk or ZIP64 archive is not supported")
+        if eocd + 22 + comment_len != len(apk) or cd_off + cd_size > eocd:
+            raise ValueError("Malformed ZIP central directory bounds")
+
+        central = cd_off
+        cd_end = cd_off + cd_size
+        while central < cd_end and central + 46 <= eocd and apk[central:central + 4] == b"PK\x01\x02":
+            if word(central + 42) == local:
+                return local, dex_start, central
+            central += 46 + sum(struct.unpack_from("<HHH", apk, central + 28))
+    except struct.error as exc:
+        raise ValueError(f"Malformed ZIP structure for {entry.filename}: {exc}") from exc
     raise ValueError(f"{entry.filename} is missing from the central directory")
 
 
@@ -113,6 +149,8 @@ def patch_dex_bytes(
     dex: bytearray,
     sites: tuple[tuple[str, bytes, int, bytes], ...],
 ) -> list[tuple[int, bytes]]:
+    if len(dex) < 112:
+        raise ValueError(f"Unexpected {entry.filename} container length")
     if dex[:4] != b"dex\n" or dex[7:8] != b"\x00":
         raise ValueError(f"Unexpected {entry.filename} header magic")
     size = struct.unpack_from("<I", dex, 32)[0]
@@ -164,6 +202,9 @@ def patch(apk: bytes) -> tuple[bytes, list[tuple[int, bytes]]]:
             if dex_name not in names:
                 raise ValueError(f"APK does not contain {dex_name}")
             entry = archive.getinfo(dex_name)
+            if entry.compress_type != zipfile.ZIP_STORED:
+                raise ValueError(f"Expected a stored {entry.filename} with its CRC in the local header")
+            locate_stored_dex_in_apk(apk, entry)
             loaded.append((entry, bytearray(archive.read(entry)), sites))
 
     all_edits: list[tuple[int, bytes]] = []
@@ -190,12 +231,21 @@ def print_shell_case(source_sha256: str, patched_sha256: str, edits: list[tuple[
     print("                ;;")
 
 
+class _ArgParser(argparse.ArgumentParser):
+    def error(self, message: str) -> None:
+        self.print_usage(sys.stderr)
+        sys.exit(f"coloros-keyguard-redone-patch: {message}")
+
+
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = _ArgParser(description=__doc__)
     parser.add_argument("input", type=Path)
     parser.add_argument("output", type=Path, nargs="?")
     parser.add_argument("--shell", action="store_true", help="Print the guest_prepare.sh dd case")
     args = parser.parse_args()
+
+    if not args.output and not args.shell:
+        raise ValueError("Specify an output path or --shell")
 
     source = args.input.read_bytes()
     patched, edits = patch(source)
@@ -211,4 +261,7 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (ValueError, KeyError, IndexError, struct.error, OSError, EOFError, zipfile.BadZipFile, zlib.error) as exc:
+        sys.exit(f"coloros-keyguard-redone-patch: {exc}")

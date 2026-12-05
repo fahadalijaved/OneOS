@@ -7,6 +7,9 @@ from io import BytesIO
 from pathlib import Path
 import re
 import struct
+import subprocess
+import sys
+import tempfile
 import unittest
 import zipfile
 import zlib
@@ -27,6 +30,7 @@ def build_synthetic_apk(
     draw_slice=sr_gl_patch.ORIG_DRAW_BIND_SLICE,
     compress_type=zipfile.ZIP_STORED,
     bad_gate_insns=False,
+    comment=b"",
 ):
     body = bytearray(256)
     # Method 1: h.l()Z with 4-byte insns_size header preceding code
@@ -60,12 +64,14 @@ def build_synthetic_apk(
 
     buf = BytesIO()
     with zipfile.ZipFile(buf, "w") as zf:
+        if comment:
+            zf.comment = comment
         zf.writestr("classes.dex", b"dex\n039\x00" + b"\x00" * 104, compress_type=zipfile.ZIP_STORED)
         zf.writestr("classes2.dex", bytes(dex), compress_type=compress_type)
     raw = buf.getvalue()
 
     # Splice a synthetic APK Signing Block right before Central Directory to verify offset preservation
-    eocd = raw.rfind(b"PK\x05\x06")
+    eocd = len(raw) - 22 - len(comment)
     cd_size, cd_off = struct.unpack_from("<II", raw, eocd + 12)
     sig_payload = b"OPPO_PLATFORM_CERT_TEST_PAYLOAD_"
     blk_size = len(sig_payload) + 24
@@ -146,6 +152,89 @@ class ColorOSScreenRecorderGlPatchTest(unittest.TestCase):
         self.assertEqual(sr_gl_patch.NEW_USE_GL_GATE, decoded_payloads[2])
         self.assertEqual(sr_gl_patch.NEW_DRAW_BIND_SLICE, decoded_payloads[3])
         self.assertEqual(sr_gl_patch.NEW_CREATE_OES_TEX, decoded_payloads[4])
+
+    def test_locate_stored_dex_in_apk_and_zip_comment_preservation(self):
+        comment = b"OneOS-SR-comment-tail"
+        apk, (off_gate, off_draw, off_create), (sig_off, sig_block) = build_synthetic_apk(comment=comment)
+        with zipfile.ZipFile(BytesIO(apk)) as zf:
+            entry = zf.getinfo("classes2.dex")
+            local, dex_start, central = sr_gl_patch.locate_stored_dex_in_apk(apk, entry)
+            self.assertEqual(b"PK\x03\x04", apk[local:local + 4])
+            self.assertEqual(b"dex\n", apk[dex_start:dex_start + 4])
+            self.assertEqual(b"PK\x01\x02", apk[central:central + 4])
+
+            with self.assertRaisesRegex(ValueError, "Truncated ZIP archive"):
+                sr_gl_patch.locate_stored_dex_in_apk(apk[:10], entry)
+            bad_bounds = bytearray(apk)
+            eocd = len(bad_bounds) - 22 - len(comment)
+            struct.pack_into("<I", bad_bounds, eocd + 12, 0x7FFF0000)
+            with self.assertRaisesRegex(ValueError, "central directory bounds"):
+                sr_gl_patch.locate_stored_dex_in_apk(bytes(bad_bounds), entry)
+            bad_zip64 = bytearray(apk)
+            struct.pack_into("<H", bad_zip64, eocd + 10, 0xFFFF)
+            with self.assertRaisesRegex(ValueError, "Multi-disk or ZIP64"):
+                sr_gl_patch.locate_stored_dex_in_apk(bytes(bad_zip64), entry)
+
+        patched, edits = sr_gl_patch.patch(apk)
+        self.assertEqual(len(apk), len(patched))
+        self.assertEqual(6, len(edits))
+        self.assertEqual(sig_block, patched[sig_off:sig_off + len(sig_block)])
+        with zipfile.ZipFile(BytesIO(patched)) as zf:
+            self.assertIsNone(zf.testzip())
+            self.assertEqual(comment, zf.comment)
+            dex = zf.read("classes2.dex")
+            self.assertEqual(sr_gl_patch.NEW_USE_GL_GATE, dex[off_gate:off_gate + len(sr_gl_patch.NEW_USE_GL_GATE)])
+            self.assertEqual(sr_gl_patch.NEW_DRAW_BIND_SLICE, dex[off_draw:off_draw + len(sr_gl_patch.NEW_DRAW_BIND_SLICE)])
+            self.assertEqual(sr_gl_patch.NEW_CREATE_OES_TEX, dex[off_create:off_create + len(sr_gl_patch.NEW_CREATE_OES_TEX)])
+
+    def test_cli_roundtrip_and_error_paths_without_traceback(self):
+        self.assertEqual(0, PATCH_SCRIPT.read_bytes().count(b"\r"))
+        self.assertEqual(0, Path(__file__).read_bytes().count(b"\r"))
+
+        comment = b"sr-cli-comment"
+        apk, _, (sig_off, sig_block) = build_synthetic_apk(comment=comment)
+        with tempfile.TemporaryDirectory(prefix="t_srgl_") as td:
+            t = Path(td)
+            in_apk = t / "in.apk"
+            out_apk = t / "out.apk"
+            in_apk.write_bytes(apk)
+
+            res_ok = subprocess.run([sys.executable, str(PATCH_SCRIPT), str(in_apk), str(out_apk)], capture_output=True, text=True)
+            self.assertEqual(0, res_ok.returncode, res_ok.stdout + res_ok.stderr)
+            self.assertEqual(sig_block, out_apk.read_bytes()[sig_off:sig_off + len(sig_block)])
+            with zipfile.ZipFile(out_apk) as zf:
+                self.assertIsNone(zf.testzip())
+                self.assertEqual(comment, zf.comment)
+
+            non_zip = t / "nonzip.apk"
+            non_zip.write_bytes(b"NOT_A_ZIP_ARCHIVE")
+            trunc = t / "trunc.apk"
+            trunc.write_bytes(b"PK\x05\x06\x00")
+            deflate_apk, _, _ = build_synthetic_apk(compress_type=zipfile.ZIP_DEFLATED)
+            raw_def = bytearray(deflate_apk)
+            idx2 = raw_def.find(b"PK\x03\x04", raw_def.find(b"PK\x03\x04") + 4)
+            nlen, elen = struct.unpack_from("<HH", raw_def, idx2 + 26)
+            doff = idx2 + 30 + nlen + elen
+            raw_def[doff] ^= 0xFF
+            corrupt_def = t / "corrupt_deflate.apk"
+            corrupt_def.write_bytes(bytes(raw_def))
+            missing_dex = t / "missing_dex.apk"
+            with zipfile.ZipFile(missing_dex, "w") as zf:
+                zf.writestr("classes.dex", b"dex\n039\x00" + b"\x00" * 104, compress_type=zipfile.ZIP_STORED)
+
+            for cli_args in (
+                [],
+                [str(in_apk)],
+                [str(t / "does_not_exist.apk"), str(out_apk)],
+                [str(non_zip), str(out_apk)],
+                [str(trunc), str(out_apk)],
+                [str(corrupt_def), str(out_apk)],
+                [str(missing_dex), str(out_apk)],
+            ):
+                res = subprocess.run([sys.executable, str(PATCH_SCRIPT), *cli_args], capture_output=True, text=True)
+                self.assertEqual(1, res.returncode, f"args={cli_args} out={res.stdout} err={res.stderr}")
+                self.assertIn("coloros-screenrecorder-gl-patch:", res.stderr, f"args={cli_args}")
+                self.assertNotIn("Traceback", res.stdout + res.stderr, f"args={cli_args}")
 
 
 if __name__ == "__main__":

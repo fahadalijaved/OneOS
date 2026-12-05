@@ -1695,5 +1695,237 @@ class SessionWatcherLogcatBoundTest(unittest.TestCase):
         self.assertEqual(['-d -b main -s SurfaceFlinger:E -T 1700000010.000'], args_idle_60)
 
 
+
+class HeatCapThrottleAndMultiStubTest(unittest.TestCase):
+    def test_heat_cap_throttles_dumpsys_and_clamps_restores_policy0_min_freq(self):
+        hc_outer = slice_block(
+            ONEOS_SWITCH,
+            '    lvl=0; chl=0; chbl=0; slvl=0; llcd=-1; first=1; sfirst=1; tl=-1; lp=\'\'; htick=0; prev_on=-1; p0_saved=\'\'\n',
+            '\n" </dev/null >/dev/null 2>&1 &',
+        )
+        with tempfile.TemporaryDirectory() as td:
+            r = Path(td)
+            stage = r / 'stage'
+            (stage / 'data').mkdir(parents=True)
+            (stage / 'guest_mntns').write_text('mnt:[1]\n')
+            p0 = r / 'policy0'
+            p0.mkdir()
+            (p0 / 'cpuinfo_min_freq').write_text('400000\n')
+            (p0 / 'cpuinfo_max_freq').write_text('2000000\n')
+            (p0 / 'scaling_min_freq').write_text('864000\n')
+            (p0 / 'scaling_max_freq').write_text('2000000\n')
+            bl = r / 'bl'
+            bl.write_text('0\n')
+            bt = r / 'btemp'
+            bt.write_text('300\n')
+            dumpsys_calls = r / 'dumpsys_calls.log'
+            dumpsys_calls.write_text('')
+            observed_min = r / 'observed_min.log'
+            observed_min.write_text('')
+            tick_count = r / 'ticks.cnt'
+            tick_count.write_text('0')
+            local = (
+                hc_outer
+                .replace('/sys/devices/system/cpu/cpufreq/policy0', str(p0))
+                .replace('/sys/devices/system/cpu/cpufreq/policy*', str(p0))
+                .replace('/sys/class/backlight/*/brightness', str(bl))
+                .replace('/sys/class/power_supply/battery/temp', str(bt))
+                .replace('/sys/class/power_supply/battery/status', str(r / 'bstatus'))
+                .replace('/sys/class/power_supply/usb/type', str(r / 'usbtype'))
+                .replace('\\"', '"')
+                .replace('\\$', '$')
+            )
+            script = (
+                f'F="{stage / "heat.log"}"\n'
+                f'STAGE="{stage}"\n'
+                f'BB=bb\n'
+                f'CHARGE_BRIDGE=0; HOST_LOW_POWER=0; GUEST_THERMAL_MAP=0; HEAT_CAP=1\n'
+                f'ONEOS_GUEST_EXYNOS_PERF=1; ONEOS_GUEST_POLICY0_MIN_CLAMP=1\n'
+                f'CFL="{r / "none1"}"; OVER="{r / "none2"}"; BLCD="{r / "none3"}"; BSIOP="{r / "none4"}"\n'
+                f'full() {{ :; }}\n'
+                f'pidof() {{ [ "$1" = system_server ] && echo 1234; }}\n'
+                f'timeout() {{\n'
+                f'  shift 1\n'
+                f'  echo "dumpsys_call" >> "{dumpsys_calls}"\n'
+                f'  echo "Current temperatures from HAL"\n'
+                f'  echo "mValue=35.0, mType=0, mName=SKIN,"\n'
+                f'}}\n'
+                f'sleep() {{\n'
+                f'  cat "{p0 / "scaling_min_freq"}" >> "{observed_min}"\n'
+                f'  c=$(cat "{tick_count}")\n'
+                f'  c=$((c + 1))\n'
+                f'  echo "$c" > "{tick_count}"\n'
+                f'  [ "$c" -eq 6 ] && echo "128" > "{bl}"\n'
+                f'  [ "$c" -ge 10 ] && : > "{stage / "data/oneos_rec_stop"}" || true\n'
+                f'  return 0\n'
+                f'}}\n'
+                + local + '\n'
+            )
+            subprocess.run(['sh', '-ec', script], check=True, capture_output=True, text=True)
+            self.assertIn('400000', observed_min.read_text().splitlines())
+            self.assertEqual('864000', (p0 / 'scaling_min_freq').read_text().strip())
+            n_dumpsys = len(dumpsys_calls.read_text().splitlines())
+            self.assertLess(n_dumpsys, 6, f'expected throttled dumpsys calls, got {n_dumpsys}')
+            self.assertGreaterEqual(n_dumpsys, 3)
+
+    def test_heat_cap_disabled_with_thermal_map_and_charge_bridge_throttles_dumpsys(self):
+        hc_outer = slice_block(
+            ONEOS_SWITCH,
+            '    lvl=0; chl=0; chbl=0; slvl=0; llcd=-1; first=1; sfirst=1; tl=-1; lp=\'\'; htick=0; prev_on=-1; p0_saved=\'\'\n',
+            '\n" </dev/null >/dev/null 2>&1 &',
+        )
+        for label, heat_cap, charge_bridge, skin_val in (
+            ('heat_cap_0_map_1_bridge_1', '0', '1', '35.0'),
+            ('heat_cap_1_empty_skin', '1', '0', ''),
+        ):
+            with self.subTest(case=label), tempfile.TemporaryDirectory() as td:
+                r = Path(td)
+                stage = r / 'stage'
+                (stage / 'data').mkdir(parents=True)
+                (stage / 'guest_mntns').write_text('mnt:[1]\n')
+                p0 = r / 'policy0'
+                p0.mkdir()
+                (p0 / 'cpuinfo_min_freq').write_text('400000\n')
+                (p0 / 'cpuinfo_max_freq').write_text('2000000\n')
+                (p0 / 'scaling_min_freq').write_text('864000\n')
+                (p0 / 'scaling_max_freq').write_text('2000000\n')
+                bl = r / 'bl'
+                bl.write_text('0\n')
+                bt = r / 'btemp'
+                bt.write_text('300\n')
+                blcd = r / 'blcd'
+                blcd.write_text('1\n')
+                bsiop = r / 'bsiop'
+                bsiop.write_text('100\n')
+                dumpsys_calls = r / 'dumpsys_calls.log'
+                dumpsys_calls.write_text('')
+                cmd_calls = r / 'cmd_calls.log'
+                cmd_calls.write_text('')
+                tick_count = r / 'ticks.cnt'
+                tick_count.write_text('0')
+                local = (
+                    hc_outer
+                    .replace('/sys/devices/system/cpu/cpufreq/policy0', str(p0))
+                    .replace('/sys/devices/system/cpu/cpufreq/policy*', str(p0))
+                    .replace('/sys/class/backlight/*/brightness', str(bl))
+                    .replace('/sys/class/power_supply/battery/temp', str(bt))
+                    .replace('/sys/class/power_supply/battery/status', str(r / 'bstatus'))
+                    .replace('/sys/class/power_supply/usb/type', str(r / 'usbtype'))
+                    .replace('\\"', '"')
+                    .replace('\\$', '$')
+                )
+                therm_reply = (
+                    f'echo "Current temperatures from HAL"\n  echo "mValue={skin_val}, mType=0, mName=SKIN,"'
+                    if skin_val else 'true'
+                )
+                script = (
+                    f'F="{stage / "heat.log"}"\n'
+                    f'STAGE="{stage}"\n'
+                    f'BB=bb\n'
+                    f'CHARGE_BRIDGE={charge_bridge}; HOST_LOW_POWER=0; GUEST_THERMAL_MAP=1; HEAT_CAP={heat_cap}\n'
+                    f'ONEOS_GUEST_EXYNOS_PERF=1; ONEOS_GUEST_POLICY0_MIN_CLAMP=1\n'
+                    f'CFL="{r / "none1"}"; OVER="{r / "none2"}"; BLCD="{blcd}"; BSIOP="{bsiop}"\n'
+                    f'full() {{ :; }}\n'
+                    f'pidof() {{ [ "$1" = system_server ] && echo 1234; }}\n'
+                    f'timeout() {{\n'
+                    f'  shift 1\n'
+                    f'  case "$*" in\n'
+                    f'    *dumpsys*thermalservice*)\n'
+                    f'      echo "dumpsys_call" >> "{dumpsys_calls}"\n'
+                    f'      {therm_reply}\n'
+                    f'      ;;\n'
+                    f'    *cmd*thermalservice*)\n'
+                    f'      echo "$*" >> "{cmd_calls}"\n'
+                    f'      ;;\n'
+                    f'  esac\n'
+                    f'}}\n'
+                    f'sleep() {{\n'
+                    f'  c=$(cat "{tick_count}")\n'
+                    f'  c=$((c + 1))\n'
+                    f'  echo "$c" > "{tick_count}"\n'
+                    f'  [ "$c" -ge 12 ] && : > "{stage / "data/oneos_rec_stop"}" || true\n'
+                    f'  return 0\n'
+                    f'}}\n'
+                    + local + '\n'
+                )
+                subprocess.run(['sh', '-ec', script], check=True, capture_output=True, text=True)
+                n_dumpsys = len(dumpsys_calls.read_text().splitlines())
+                self.assertEqual(3, n_dumpsys, f'{label}: expected 3/12 throttled dumpsys calls, got {n_dumpsys}')
+                self.assertEqual('864000', (p0 / 'scaling_min_freq').read_text().strip())
+                if charge_bridge == '1':
+                    self.assertEqual('1', blcd.read_text().strip())
+                if skin_val:
+                    self.assertEqual(1, len(cmd_calls.read_text().splitlines()))
+
+    def test_multi_stub_flags_and_soundfx_dedup(self):
+        multi_blk = slice_block(
+            ONEOS_SWITCH,
+            '            MULTI_SFX=0\n',
+            '\n            # Samsung\'s speaker tuning',
+        )
+        self.assertIn('--edm', multi_blk)
+        self.assertIn('--cfms', multi_blk)
+        self.assertIn('--perf', multi_blk)
+        self.assertIn('--cota', multi_blk)
+        self.assertIn('--netd', multi_blk)
+        self.assertIn('--camera', multi_blk)
+        self.assertIn('--soundfx', multi_blk)
+        self.assertIn('--screenwatch', multi_blk)
+
+        expanded = expand_sh_quoted(
+            'SFX_MULTI_RUNNING=0\n' + UIA_SOUNDFX_RAW,
+            {
+                'ONEOS_GUEST_DOLBY': '1',
+                'HOST_TAB_S9_FE': '0',
+                'GUEST_ONEUI': '0',
+                'GUEST_OPLUS': '1',
+                'ONEOS_GUEST_DISABLE_MUSICFX': '1',
+                'ONEOS_GUEST_DISABLE_AUDIOX_RETRY': '1',
+                'STAGE': '/tmp/nonexistent_stage',
+                'BB': 'bb',
+            },
+        )
+        with tempfile.TemporaryDirectory() as td:
+            r = Path(td)
+            stage = r / 'stage'
+            stage.mkdir()
+            (stage / 'OneOSEdmStub.dex').write_text('dex')
+            calls = r / 'calls.log'
+            calls.write_text('')
+            script = (
+                f'PID=99; MULTI_SFX=1; SFX_MULTI_RUNNING=0\n'
+                f'ps() {{ printf "ARGS\\n"; }}\n'
+                f'sleep() {{ :; }}\n'
+                f'pidof() {{ :; }}\n'
+                f'bb() {{\n'
+                f'  [ "$1" = "nohup" ] && {{ echo "nohup $*" >> "{calls}"; return 0; }}\n'
+                f'  [ "$1" = "timeout" ] && shift 2\n'
+                f'  [ "$1" = "bb" ] && shift\n'
+                f'  [ "$1" = "nsenter" ] && shift 4\n'
+                f'  [ "$1" = "/system/bin/sh" ] && shift 2\n'
+                f'  cmd="$1"; shift\n'
+                f'  case "$cmd" in\n'
+                f'    /system/bin/dumpsys) echo "SoundEffectsActivity AudioxService" ;;\n'
+                f'    /system/bin/pm) [ "$1" = "list" ] && printf "package:com.android.musicfx\\npackage:com.oplus.audio.effectcenter\\n" || echo "pm $*" >> "{calls}" ;;\n'
+                f'    /system/bin/am) echo "am $*" >> "{calls}" ;;\n'
+                f'  esac\n'
+                f'}}\n'
+                + expanded.replace('/tmp/nonexistent_stage', str(stage)) + '\n'
+            )
+            subprocess.run(['sh', '-ec', script], check=True, capture_output=True, text=True)
+            logged = calls.read_text().splitlines()
+            self.assertFalse(any('OneOSSoundFx' in ln for ln in logged))
+            self.assertIn('pm disable-user --user 0 com.android.musicfx', logged)
+            self.assertIn('pm disable --user 0 com.oplus.audio.effectcenter/.service.AudioxService', logged)
+
+    def test_policy0_min_freq_before_restore_and_negative_bt_and_bt_offload_cap(self):
+        sw = (ROOT / 'switcher' / 'assets' / 'oneos_switch.sh').read_text(encoding='utf-8')
+        ret = (ROOT / 'switcher' / 'assets' / 'return_to_oneui.sh').read_text(encoding='utf-8')
+        gp = (ROOT / 'switcher' / 'assets' / 'guest_props.sh').read_text(encoding='utf-8')
+        self.assertIn('policy0_scaling_min_freq.before', sw)
+        self.assertIn('policy0_scaling_min_freq.before', ret)
+        self.assertIn('_bt_abs=\\$((-bt))', sw)
+        self.assertIn('persist.bluetooth.a2dp_offload.cap', gp)
+
 if __name__ == '__main__':
     unittest.main()

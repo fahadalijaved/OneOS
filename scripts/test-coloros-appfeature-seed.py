@@ -28,11 +28,13 @@ class ColorOsAppFeatureSeedTest(unittest.TestCase):
     def setUpClass(cls):
         cls.sdk = find_sdk()
         platforms = sorted(cls.sdk.glob("platforms/*/android.jar"))
-        assert platforms, f"no android.jar under {cls.sdk}"
+        if not platforms:
+            raise unittest.SkipTest(f"no android.jar under {cls.sdk}")
         cls.android_jar = platforms[-1]
 
         dexdumps = sorted(cls.sdk.glob("build-tools/*/dexdump*"))
-        assert dexdumps, f"no dexdump under {cls.sdk}"
+        if not dexdumps:
+            raise unittest.SkipTest(f"no dexdump under {cls.sdk}")
         cls.dexdump = dexdumps[-1]
 
         cls.tmp_ctx = tempfile.TemporaryDirectory()

@@ -73,6 +73,7 @@ import hashlib
 from io import BytesIO
 from pathlib import Path
 import struct
+import sys
 import zipfile
 import zlib
 
@@ -156,30 +157,87 @@ def sha256(data: bytes) -> str:
 
 
 def read_uleb128(buf: bytes, pos: int) -> tuple[int, int]:
+    if pos < 0 or pos >= len(buf):
+        raise ValueError(f"ULEB128 offset {pos} out of bounds (len={len(buf)})")
     result = 0
     shift = 0
     while True:
+        if pos >= len(buf):
+            raise ValueError("Truncated ULEB128 in DEX")
         b = buf[pos]
         pos += 1
         result |= (b & 0x7F) << shift
         if (b & 0x80) == 0:
             return result, pos
         shift += 7
+        if shift >= 35:
+            raise ValueError("Malformed ULEB128 in DEX")
+
+
+def _validate_dex_section(
+    dex: bytes, name: str, count: int, off: int, elem_size: int, filename: str = "classes.dex"
+) -> None:
+    if count == 0:
+        return
+    if off < 112 or off + count * elem_size > len(dex):
+        raise ValueError(
+            f"Out-of-bounds {filename} {name} table (size={count}, off={off}, dex_len={len(dex)})"
+        )
+
+
+def validate_dex_tables(dex: bytes, filename: str = "classes.dex") -> None:
+    if len(dex) < 112:
+        raise ValueError(f"Unexpected {filename} container length")
+    for name, hdr_off, elem_size in (
+        ("string_ids", 56, 4),
+        ("type_ids", 64, 4),
+        ("proto_ids", 72, 12),
+        ("field_ids", 80, 8),
+        ("method_ids", 88, 8),
+        ("class_defs", 96, 32),
+    ):
+        count, off = struct.unpack_from("<II", dex, hdr_off)
+        _validate_dex_section(dex, name, count, off, elem_size, filename)
+
+
+def validate_dex_header(dex: bytes, filename: str = "classes.dex") -> int:
+    if len(dex) < 112:
+        raise ValueError(f"Unexpected {filename} container length")
+    if dex[:4] != b"dex\n" or dex[7:8] != b"\x00":
+        raise ValueError(f"Unexpected {filename} header magic")
+    size = struct.unpack_from("<I", dex, 32)[0]
+    if size != len(dex):
+        raise ValueError(f"Unexpected {filename} container length")
+    validate_dex_tables(dex, filename)
+    return size
+
+
+def _mutf8_sort_key(raw: bytes) -> bytes:
+    return (
+        raw.replace(b"\xc0\x80", b"\x00")
+        .decode("utf-8", errors="surrogatepass")
+        .encode("utf-16-be", errors="surrogatepass")
+    )
 
 
 def find_string_id(dex: bytes, target: str) -> int:
+    validate_dex_tables(dex)
     string_ids_size, string_ids_off = struct.unpack_from("<II", dex, 56)
-    target_bytes = target.encode("utf-8")
+    target_key = _mutf8_sort_key(target.encode("utf-8", errors="surrogatepass"))
     lo, hi = 0, string_ids_size - 1
     while lo <= hi:
         mid = (lo + hi) // 2
         soff = struct.unpack_from("<I", dex, string_ids_off + mid * 4)[0]
+        if soff < 112 or soff >= len(dex):
+            raise ValueError(f"Out-of-bounds DEX string offset {soff}")
         _, start = read_uleb128(dex, soff)
-        end = dex.index(0, start)
-        cur = dex[start:end]
-        if cur == target_bytes:
+        end = dex.find(0, start)
+        if end < 0:
+            raise ValueError("Unterminated DEX string")
+        cur_key = _mutf8_sort_key(dex[start:end])
+        if cur_key == target_key:
             return mid
-        if cur < target_bytes:
+        if cur_key < target_key:
             lo = mid + 1
         else:
             hi = mid - 1
@@ -245,21 +303,56 @@ def locate_stored_dex_in_apk(apk: bytes, entry: zipfile.ZipInfo) -> tuple[int, i
     def word(offset: int) -> int:
         return struct.unpack_from("<I", apk, offset)[0]
 
-    local = entry.header_offset
-    flags, method = struct.unpack_from("<HH", apk, local + 6)
-    if (flags & 8) or method != zipfile.ZIP_STORED or word(local + 14) != entry.CRC:
-        raise ValueError(f"Expected a stored {entry.filename} with its CRC in the local header")
-    name_bytes, extra_bytes = struct.unpack_from("<HH", apk, local + 26)
-    dex_start = local + 30 + name_bytes + extra_bytes
+    if len(apk) < 22:
+        raise ValueError("Truncated ZIP archive")
+    try:
+        local = entry.header_offset
+        if local < 0 or local + 30 > len(apk) or apk[local:local + 4] != b"PK\x03\x04":
+            raise ValueError(f"Invalid local header offset for {entry.filename}")
+        flags, method = struct.unpack_from("<HH", apk, local + 6)
+        if (flags & 8) or method != zipfile.ZIP_STORED or word(local + 14) != entry.CRC:
+            raise ValueError(f"Expected a stored {entry.filename} with its CRC in the local header")
+        name_bytes, extra_bytes = struct.unpack_from("<HH", apk, local + 26)
+        dex_start = local + 30 + name_bytes + extra_bytes
+        if dex_start > len(apk):
+            raise ValueError(f"Truncated local entry data for {entry.filename}")
 
-    eocd = len(apk) - 22
-    if apk[eocd:eocd + 4] != b"PK\x05\x06":
-        raise ValueError("Expected a ZIP with no comment")
-    central = word(eocd + 16)
-    while central < eocd and apk[central:central + 4] == b"PK\x01\x02":
-        if word(central + 42) == local:
-            return local, dex_start, central
-        central += 46 + sum(struct.unpack_from("<HHH", apk, central + 28))
+        search_start = max(0, len(apk) - 65557)
+        pos = len(apk)
+        eocd = -1
+        while True:
+            cand = apk.rfind(b"PK\x05\x06", search_start, pos)
+            if cand < 0:
+                break
+            if cand + 22 <= len(apk):
+                cand_comment_len = struct.unpack_from("<H", apk, cand + 20)[0]
+                if cand + 22 + cand_comment_len == len(apk):
+                    eocd = cand
+                    break
+            pos = cand + 3
+        if eocd < 0:
+            raise ValueError("Missing or malformed ZIP end-of-central-directory record")
+        disk, cd_disk, disk_entries, total_entries, cd_size, cd_off, comment_len = struct.unpack_from("<HHHHIIH", apk, eocd + 4)
+        if (
+            disk != 0
+            or cd_disk != 0
+            or disk_entries == 0xFFFF
+            or total_entries == 0xFFFF
+            or cd_off == 0xFFFFFFFF
+            or cd_size == 0xFFFFFFFF
+        ):
+            raise ValueError("Multi-disk or ZIP64 archive is not supported")
+        if eocd + 22 + comment_len != len(apk) or cd_off + cd_size > eocd:
+            raise ValueError("Malformed ZIP central directory bounds")
+
+        central = cd_off
+        cd_end = cd_off + cd_size
+        while central < cd_end and central + 46 <= eocd and apk[central:central + 4] == b"PK\x01\x02":
+            if word(central + 42) == local:
+                return local, dex_start, central
+            central += 46 + sum(struct.unpack_from("<HHH", apk, central + 28))
+    except struct.error as exc:
+        raise ValueError(f"Malformed ZIP structure for {entry.filename}: {exc}") from exc
     raise ValueError(f"{entry.filename} is missing from the central directory")
 
 
@@ -609,10 +702,14 @@ def patch(apk: bytes) -> tuple[bytes, list[tuple[int, bytes]]]:
         e2 = archive.getinfo("classes2.dex")
         e3 = archive.getinfo("classes3.dex")
         e7 = archive.getinfo("classes7.dex")
+        for info in (e1, e2, e3, e7):
+            locate_stored_dex_in_apk(apk, info)
         d1 = bytearray(archive.read(e1))
         d2 = bytearray(archive.read(e2))
         d3 = bytearray(archive.read(e3))
         d7 = bytearray(archive.read(e7))
+        for fn, db in (("classes.dex", d1), ("classes2.dex", d2), ("classes3.dex", d3), ("classes7.dex", d7)):
+            validate_dex_header(db, fn)
 
     edits1 = finalize_dex_edits(apk, e1, d1, patch_classes_doze(d1))
     edits2 = finalize_dex_edits(apk, e2, d2, patch_classes2_red_one(d2))
@@ -643,8 +740,14 @@ def print_shell_case(source_sha256: str, patched_sha256: str, edits: list[tuple[
     print("            ;;")
 
 
+class _ArgParser(argparse.ArgumentParser):
+    def error(self, message: str) -> None:
+        self.print_usage(sys.stderr)
+        sys.exit(f"coloros-systemui-fod-move-patch: {message}")
+
+
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = _ArgParser(description=__doc__)
     parser.add_argument("input", type=Path)
     parser.add_argument("output", type=Path, nargs="?")
     parser.add_argument("--shell", action="store_true", help="Print the guest_prepare.sh dd case")
@@ -661,4 +764,7 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (ValueError, KeyError, IndexError, struct.error, OSError, EOFError, zipfile.BadZipFile, zlib.error) as exc:
+        sys.exit(f"coloros-systemui-fod-move-patch: {exc}")

@@ -600,5 +600,63 @@ class Coloros5gNrPatchTests(unittest.TestCase):
             self.assertTrue((art_dir / "boot.art").exists())
 
 
+    def test_find_string_id_mutf8_and_surrogate_order(self):
+        entries = [b"", b"\xc0\x80sentinel", b"2", "\U0001F600".encode("utf-8"), "\ufffd".encode("utf-8")]
+        entries_sorted = sorted(entries, key=mod._mutf8_sort_key)
+        dex = bytearray(4096)
+        dex[:8] = b"dex\n039\x00"
+        cur = 256
+        offs = []
+        for raw in entries_sorted:
+            u = encode_uleb128(1)
+            offs.append(cur)
+            dex[cur:cur + len(u) + len(raw) + 1] = u + raw + b"\x00"
+            cur += len(u) + len(raw) + 1
+        sid_off = (cur + 3) & ~3
+        for i, soff in enumerate(offs):
+            struct.pack_into("<I", dex, sid_off + i * 4, soff)
+        struct.pack_into("<I", dex, 32, len(dex))
+        struct.pack_into("<II", dex, 56, len(entries_sorted), sid_off)
+        self.assertEqual(mod.find_string_id(bytes(dex), "2"), entries_sorted.index(b"2"))
+        self.assertEqual(mod.find_string_id(bytes(dex), "\U0001F600"), entries_sorted.index("\U0001F600".encode("utf-8")))
+        self.assertEqual(mod.find_string_id(bytes(dex), "\ufffd"), entries_sorted.index("\ufffd".encode("utf-8")))
+
+
+    def test_zip_comment_bounds_zip64_and_cli_argparser(self):
+        comment = b"telephony-nr-zip-comment"
+        for kind, raw_jar in (
+            ("telephony-common", build_synthetic_telephony_common_jar()[0]),
+            ("oplus-telephony-common", build_synthetic_oplus_telephony_jar()[0]),
+        ):
+            eocd_orig = len(raw_jar) - 22
+            jar_c = bytearray(raw_jar)
+            struct.pack_into("<H", jar_c, eocd_orig + 20, len(comment))
+            jar_commented = bytes(jar_c) + comment
+            patched, _ = mod.patch_jar(jar_commented, kind)
+            self.assertEqual(len(jar_commented), len(patched))
+            with zipfile.ZipFile(BytesIO(jar_commented)) as zf_in:
+                entry = zf_in.getinfo("classes.dex")
+            with zipfile.ZipFile(BytesIO(patched)) as zf:
+                self.assertIsNone(zf.testzip())
+                self.assertEqual(comment, zf.comment)
+
+            with self.assertRaisesRegex(ValueError, "Truncated ZIP archive"):
+                mod.locate_stored_dex_in_zip(jar_commented[:10], entry)
+            bad_bounds = bytearray(jar_commented)
+            struct.pack_into("<I", bad_bounds, eocd_orig + 12, 0x7FFF0000)
+            with self.assertRaisesRegex(ValueError, "central directory bounds"):
+                mod.locate_stored_dex_in_zip(bytes(bad_bounds), entry)
+            bad_zip64 = bytearray(jar_commented)
+            struct.pack_into("<H", bad_zip64, eocd_orig + 10, 0xFFFF)
+            with self.assertRaisesRegex(ValueError, "Multi-disk or ZIP64"):
+                mod.locate_stored_dex_in_zip(bytes(bad_zip64), entry)
+
+        for args in ([], ["--shell"]):
+            res = subprocess.run([sys.executable, str(PATCHER_PATH), *args], capture_output=True, text=True)
+            self.assertEqual(1, res.returncode)
+            self.assertIn("coloros-telephony-nr-patch:", res.stderr)
+            self.assertNotIn("Traceback", res.stdout + res.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -749,7 +749,16 @@ add)
                 echo "$ks=false" >> "$NEW"
                 echo "guest_props: $ks=false for the session (Exynos AIDL software A2DP)"
             fi
-            sed -i "/^persist\.bluetooth\.a2dp_offload\.cap=/d" "$NEW"
+            kc=persist.bluetooth.a2dp_offload.cap
+            if grep -qxF "$kc" "$HOST"; then
+                hv=$(getprop "$kc")
+                if [ -n "$hv" ] && "$RP" -n "$kc" "" 2>/dev/null; then
+                    echo "$kc=$hv" >> "$OVR"
+                    echo "guest_props: $kc=$hv cleared for the session (Exynos AIDL software A2DP)"
+                fi
+            else
+                sed -i "/^persist\.bluetooth\.a2dp_offload\.cap=/d" "$NEW"
+            fi
         fi
     fi
     # Exynos (0.5.10): One UI describes its A2DP offload only in Samsung's own
@@ -2038,6 +2047,41 @@ ro.miui.backdrop_sampling_enabled=true"
     fi
     echo "guest_props add: batch done $(date +%T)"
     echo "guest_props: added $(wc -l < "$ADDED") props from the guest's build.prop files"
+    # Non-QTI session hygiene: disable Qualcomm DPM feature bits (restored via OVR)
+    # and gate HWUI RenderThread ADPF hint spam when not on QTI SoC.
+    case "$(getprop ro.soc.manufacturer)" in
+        QTI|qti|Qualcomm) ;;
+        *)
+            if [ "${ONEOS_GUEST_DISABLE_QTI_DPM:-1}" = 1 ]; then
+                key=persist.vendor.dpm.feature
+                hv=$(getprop "$key")
+                if [ -n "$hv" ] && [ "$hv" != 0 ]; then
+                    if grep -qxF "$key" "$HOST"; then
+                        "$RP" -n "$key" 0 2>/dev/null && echo "$key=$hv" >> "$OVR" &&
+                            echo "guest_props: $key=0 for the session (host: $hv)"
+                    else
+                        "$RP" -n "$key" 0 2>/dev/null &&
+                            { grep -qxF "$key" "$ADDED" || echo "$key" >> "$ADDED"; } &&
+                            echo "guest_props: $key=0 for the session"
+                    fi
+                fi
+            fi
+            if [ "${ONEOS_GUEST_DISABLE_HWUI_ADPF:-1}" = 1 ]; then
+                key=debug.hwui.use_hint_manager
+                hv=$(getprop "$key")
+                if [ "$hv" != false ]; then
+                    if grep -qxF "$key" "$HOST"; then
+                        "$RP" -n "$key" false 2>/dev/null && echo "$key=$hv" >> "$OVR" &&
+                            echo "guest_props: $key=false for the session (non-QTI HWUI ADPF off; host: $hv)"
+                    else
+                        "$RP" -n "$key" false 2>/dev/null &&
+                            { grep -qxF "$key" "$ADDED" || echo "$key" >> "$ADDED"; } &&
+                            echo "guest_props: $key=false for the session (non-QTI HWUI ADPF off)"
+                    fi
+                fi
+            fi
+            ;;
+    esac
     rm -f "$HOST" "$NEW"
     # ColorOS's default sounds. One UI defines ro.config.ringtone,
     # notification_sound and alarm_alert, so the guest read Samsung's names (run
@@ -2675,7 +2719,8 @@ restore-persist)
                    index(k, "persist.vendor.vivo.") == 1 ||
                    index(k, "persist.sys.audio.vapc.") == 1 ||
                    k == "persist.sys.horae.enable" ||
-                   k == "persist.vendor.softdog"
+                   k == "persist.vendor.softdog" ||
+                   k == "persist.vendor.dpm.feature"
         }
         function kept(k) { return keep != "" && index(k, keep) == 1 }
         BEGIN {

@@ -1399,7 +1399,7 @@ for t in CaptureStateTracker libbinder.Parcel Parcel ResourcesManager MediaCodec
          UserAwareMgr OplusUIFirst_TS ANDR-PERF-CLIENT-SYS URCCFramework-lib-vendor UrccFramework-lib-vendor OplusBatteryServiceFeature \
          UAH-UahAdaptHelper OplusGcSupressionHelper OplusOptimizeRUSHelper QosScheduler AEC.AudioxService OplusUIFirst OplusUIFirst_TPD OplusUIFirst_FBA \
          NullBinder HoraeProxyUtil OplusGcSupressionExtImpl \
-         DatabaseUtils System.err SemCarrierFeature OplusStorageManagerFeature OplusGtxController; do
+         DatabaseUtils System.err SemCarrierFeature OplusStorageManagerFeature OplusGtxController OplusTrafficStats; do
     setprop "log.tag.$t" SILENT 2>/dev/null
 done
 # 0.5.57: the guest inherits every log.tag.<tag> the phone's firmware set, and an AOSP framework at D or V for
@@ -1640,9 +1640,10 @@ rm -f "$STAGE/data/guest_audio.flag" "$STAGE/guest_boot_done"
 # (zygote_secondary)". Checked once a second while "running" only, it was missed between crashes
 # (init's state is "restarting" there). Now every 0.2 s, "restarting" too, on phones that have it.
 ZS2=0; [ -n "$(getprop init.svc.zygote_secondary)" ] && ZS2=1
+PSDK=0; [ "${ONEOS_GUEST_RESET_SAMSUNG_HYPER:-1}" = 1 ] && [ -n "$(getprop init.svc.perfsdkserver)" ] && PSDK=1
 # Adaptive throttle (0.5.61 + screen-off deep sleep reduction): every 0.2 s while booting and for 30 s after
 # guest_boot_done (or on any stopped hit), then 1 s screen-on / 3 s screen-off to avoid unnecessary getprop forks.
-nohup $BB sh -c "ticks=0; n=0; while true; do hit=0; case \"\$(getprop init.svc.zygote)\" in running|restarting) setprop ctl.stop zygote; hit=1 ;; esac; if [ $ZS2 = 1 ]; then case \"\$(getprop init.svc.zygote_secondary)\" in running|restarting) setprop ctl.stop zygote_secondary; hit=1 ;; esac; fi; [ ! -f $STAGE/data/oneos_host_sf_frozen ] && [ \"\$(getprop init.svc.surfaceflinger)\" = \"running\" ] && { setprop ctl.stop surfaceflinger; hit=1; }; [ \$hit = 1 ] && ticks=0; n=\$((n + 1)); if [ \$ticks -ge 150 ] || [ \$n -ge 5 ]; then n=0; [ \"\$(getprop init.svc.bootanim)\" = \"running\" ] && setprop ctl.stop bootanim; [ -f $STAGE/data/guest_audio.flag ] && [ \"\$(getprop init.svc.audioserver)\" = \"running\" ] && setprop ctl.stop audioserver; for s in dumpstate dumpstatez bugreport bugreportd; do [ \"\$(getprop init.svc.\$s)\" = \"running\" ] && setprop ctl.stop \$s; done; fi; if [ ! -f $STAGE/guest_boot_done ]; then ticks=0; sleep 0.2; elif [ \$ticks -lt 150 ]; then ticks=\$((ticks + 1)); sleep 0.2; else on=0; for b in /sys/class/backlight/*/brightness; do [ -r \"\$b\" ] || continue; bv=0; read -r bv < \"\$b\" 2>/dev/null; case \"\$bv\" in ''|0|*[!0-9]*) ;; *) on=1; break ;; esac; done; if [ \$on = 1 ]; then sleep 1; else sleep 3; fi; fi; done" </dev/null >/dev/null 2>&1 &
+nohup $BB sh -c "ticks=0; n=0; while true; do hit=0; case \"\$(getprop init.svc.zygote)\" in running|restarting) setprop ctl.stop zygote; hit=1 ;; esac; if [ $ZS2 = 1 ]; then case \"\$(getprop init.svc.zygote_secondary)\" in running|restarting) setprop ctl.stop zygote_secondary; hit=1 ;; esac; fi; [ ! -f $STAGE/data/oneos_host_sf_frozen ] && [ \"\$(getprop init.svc.surfaceflinger)\" = \"running\" ] && { setprop ctl.stop surfaceflinger; hit=1; }; [ \$hit = 1 ] && ticks=0; n=\$((n + 1)); if [ \$ticks -ge 150 ] || [ \$n -ge 5 ]; then n=0; [ \"\$(getprop init.svc.bootanim)\" = \"running\" ] && setprop ctl.stop bootanim; [ -f $STAGE/data/guest_audio.flag ] && [ \"\$(getprop init.svc.audioserver)\" = \"running\" ] && setprop ctl.stop audioserver; for s in dumpstate dumpstatez bugreport bugreportd; do [ \"\$(getprop init.svc.\$s)\" = \"running\" ] && setprop ctl.stop \$s; done; if [ $PSDK = 1 ]; then case \"\$(getprop init.svc.perfsdkserver)\" in running|restarting) setprop ctl.stop perfsdkserver; : > $STAGE/perfsdk_stopped ;; esac; fi; fi; if [ ! -f $STAGE/guest_boot_done ]; then ticks=0; sleep 0.2; elif [ \$ticks -lt 150 ]; then ticks=\$((ticks + 1)); sleep 0.2; else on=0; for b in /sys/class/backlight/*/brightness; do [ -r \"\$b\" ] || continue; bv=0; read -r bv < \"\$b\" 2>/dev/null; case \"\$bv\" in ''|0|*[!0-9]*) ;; *) on=1; break ;; esac; done; if [ \$on = 1 ]; then sleep 1; else sleep 3; fi; fi; done" </dev/null >/dev/null 2>&1 &
 sleep 1
 if [ "${ONEOS_GUEST_RESET_SAMSUNG_HYPER:-1}" = 1 ]; then
     [ -w /sys/devices/system/cpu/cpufreq_limit/cpufreq_min_limit ] && echo -1 > /sys/devices/system/cpu/cpufreq_limit/cpufreq_min_limit 2>/dev/null || true
@@ -2406,6 +2407,11 @@ if [ "${ONEOS_GUEST_CHARGER_BRIDGE:-1}" = 1 ] &&
    ! $BB grep -qF "vendor.oplus.hardware.charger" /vendor/etc/vintf/manifest.xml /vendor/etc/vintf/manifest/*.xml /odm/etc/vintf/manifest.xml /odm/etc/vintf/manifest/*.xml 2>/dev/null; then
     CHARGER_VINTF=1
 fi
+PERF_VINTF=0
+if [ $GUEST_OPLUS = 1 ] && [ "${ONEOS_GUEST_PERF_STUB:-1}" = 1 ] &&
+   ! $BB grep -qF "vendor.oplus.hardware.performance" /vendor/etc/vintf/manifest.xml /vendor/etc/vintf/manifest/*.xml /odm/etc/vintf/manifest.xml /odm/etc/vintf/manifest/*.xml 2>/dev/null; then
+    PERF_VINTF=1
+fi
 if [ -n "$URCC_WHY" ]; then
     echo "URCC bridge: $URCC_WHY"
 else
@@ -2424,6 +2430,15 @@ else
         }
     } { print }' "$URCC_FRAG" > "$URCC_COPY"
     chmod 644 "$URCC_COPY"
+    if [ "$PERF_VINTF" = 1 ]; then
+        $BB awk '/<\/manifest>/ {
+            print "    <hal format=\"aidl\">"
+            print "        <name>vendor.oplus.hardware.performance</name>"
+            print "        <version>1</version>"
+            print "        <fqname>IPerformance/default</fqname>"
+            print "    </hal>"
+        } { print }' "$URCC_COPY" > "$URCC_COPY.tmp" && mv -f "$URCC_COPY.tmp" "$URCC_COPY" && chmod 644 "$URCC_COPY"
+    fi
     chcon u:object_r:vendor_configs_file:s0 "$URCC_COPY" 2>/dev/null || true
     if grep -q "IUrcc/default" "$URCC_COPY" && $BB mount -o bind,ro "$URCC_COPY" "$URCC_FRAG"; then
         echo "$URCC_FRAG" > "$STAGE/urcc_bridge_vintf"
@@ -3801,7 +3816,7 @@ while true; do
             # Seed once per stage so any later user toggle in Settings is preserved.
             if [ $GUEST_OPLUS = 1 ] && [ \"${ONEOS_GUEST_FOD_MOVE:-1}\" = 1 ] &&
                [ ! -e $STAGE/data/oneos_fod_offscreen_default ] && [ ! -L $STAGE/data/oneos_fod_offscreen_default ] &&
-               [ -f $STAGE/data/oneos_fp_lhbm ] &&
+               [ -f $STAGE/data/system/oneos_fp_lhbm ] &&
                grep -q '<fingerprint ' $STAGE/data/system/users/0/settings_fingerprint.xml 2>/dev/null; then
                 timeout 10 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings put secure show_fingerprint_when_screen_off 1 >/dev/null 2>&1
                 FPUS=\$($BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings get secure oplus_customize_fingerprint_unlock_switch 2>/dev/null)
@@ -4124,45 +4139,39 @@ while true; do
             # camera open in the 0.4.32 reports waited the 5 s (Infinity-X, Pixel
             # and ColorOS on the S23, S24/S25 Ultra, A56, A57, Z Flip5) and
             # CameraX apps gave up with ERROR_CAMERA_OPEN_TIMEOUT.
+            MULTI_SFX=0
+            MULTI_SW=0
             if [ \"${ONEOS_GUEST_EDM_STUB:-0}\" = 1 ] && [ -f $STAGE/OneOSEdmStub.dex ] && [ ! -L $STAGE/OneOSEdmStub.dex ]; then
-                # Inside the guest like the worker below: started on One UI's side
-                # (uid system) it was gone 45 s after HOME on the Fold8 Ultra and
-                # every open waited the 5 s again (run 22), while the worker in the
-                # guest stayed. It also registers itself again if the name goes.
-                ($BB nohup $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/env CLASSPATH=/data/oneos_edm_stub.dex /system/bin/app_process /system/bin OneOSEdmStub \$PID > $STAGE/edm_stub.log 2>&1 </dev/null &)
-                sleep 2
-                echo \"[UI Activator] Knox edm stub: \$(head -n 1 $STAGE/edm_stub.log 2>/dev/null | tr -d '\n' || true); \$(timeout 10 service check edmnativehelper 2>&1 | tr -d '\n')\"
-                # CFMS stand-in (0.5.17, patches/OneOSCfmsStub.java): One UI's libgui in the shared
-                # cameraserver waited 5 s for CustomFrequencyManagerService on every camera Surface
-                # (Galaxy S26 Exynos: 23 waits a session, Samsung Camera timed out). Registered only
-                # when One UI's own is not there; exits with the guest. ONEOS_GUEST_CFMS_STUB=0: off.
-                if [ \"${ONEOS_GUEST_CFMS_STUB:-1}\" = 1 ]; then
-                    ($BB nohup $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/env CLASSPATH=/data/oneos_edm_stub.dex /system/bin/app_process /system/bin OneOSCfmsStub \$PID > $STAGE/cfms_stub.log 2>&1 </dev/null &)
-                    sleep 1
-                    echo \"[UI Activator] CFMS stub: \$(head -n 1 $STAGE/cfms_stub.log 2>/dev/null | tr -d '\n' || true)\"
+                # Consolidated guest binder stub + worker JVM (edmnativehelper, CFMS, IPerformance,
+                # cotaservice, oplusnetd, media.camera.worker, OneOSSoundFx, OneOSScreenWatch).
+                MULTI_FLAGS=\"--edm\"
+                [ \"${ONEOS_GUEST_CFMS_STUB:-1}\" = 1 ] && MULTI_FLAGS=\"\$MULTI_FLAGS --cfms\"
+                if [ $GUEST_OPLUS = 1 ]; then
+                    [ \"${ONEOS_GUEST_PERF_STUB:-1}\" = 1 ] && MULTI_FLAGS=\"\$MULTI_FLAGS --perf\"
+                    [ \"${ONEOS_GUEST_COTA_STUB:-1}\" = 1 ] && MULTI_FLAGS=\"\$MULTI_FLAGS --cota\"
+                    [ \"${ONEOS_GUEST_OPLUSNETD_STUB:-1}\" = 1 ] && MULTI_FLAGS=\"\$MULTI_FLAGS --netd\"
                 fi
-                # OPPO performance stand-in (0.5.49, the same class under another name): ColorOS's codecs
-                # and audioserver waited 2 x 5 s for vendor.oplus.hardware.performance.IPerformance/default
-                # on every sound start, so notification sounds, ringtones and alarms came 10 s late or not
-                # at all (Fold5 3e146336, S23 fb94d2c9). ColorOS/OxygenOS guests; ONEOS_GUEST_PERF_STUB=0: off.
-                if [ $GUEST_OPLUS = 1 ] && [ \"${ONEOS_GUEST_PERF_STUB:-1}\" = 1 ]; then
-                    ($BB nohup $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/env CLASSPATH=/data/oneos_edm_stub.dex /system/bin/app_process /system/bin OneOSCfmsStub \$PID vendor.oplus.hardware.performance.IPerformance/default vendor.oplus.hardware.performance.IPerformance > $STAGE/perf_stub.log 2>&1 </dev/null &)
-                    sleep 1
-                    echo \"[UI Activator] OPPO performance stub: \$(head -n 1 $STAGE/perf_stub.log 2>/dev/null | tr -d '\n' || true)\"
-                fi
-                # The Samsung camera service worker (patches/OneOSCameraWorker.java, in
-                # the same dex), which the One UI cameraserver also asks on every open:
-                # on the S25 Ultra firmware each connect waited 5 s for it and then
-                # refused the guest app (has been restricted, report 04857daa).
-                # Inside the guest, which knows the packages of its own apps; only
-                # while nothing serves the name. The fold posture it sends the HAL
-                # only on a fold (ONEOS_CAMERA_POSTURE=1): a bar phone's one device
-                # state is 0, which would read as folded.
                 if ! timeout 10 service check media.camera.worker 2>/dev/null | grep -q ': found'; then
-                    ($BB nohup $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/env CLASSPATH=/data/oneos_edm_stub.dex ONEOS_CAMERA_POSTURE=$GUEST_FOLD_FORM /system/bin/app_process /system/bin OneOSCameraWorker \$PID > $STAGE/camera_worker.log 2>&1 </dev/null &)
+                    MULTI_FLAGS=\"\$MULTI_FLAGS --camera\"
+                fi
+                WANT_SFX=0
+                WANT_SW=0
+                if [ \"${ONEOS_GUEST_DOLBY:-1}\" = 1 ] && { [ ${HOST_TAB_S9_FE:-0} = 0 ] || [ -n \"${ONEOS_GUEST_DOLBY:-}\" ] || [ $GUEST_ONEUI = 0 ]; }; then
+                    MULTI_FLAGS=\"\$MULTI_FLAGS --soundfx\"
+                    WANT_SFX=1
+                fi
+                if { [ -e $STAGE/rootfs/system_ext/framework/nt-telephony-common.jar ] || [ $GUEST_OPLUS = 1 ]; } && [ \"${ONEOS_GUEST_SCREEN_WATCH:-1}\" = 1 ]; then
+                    MULTI_FLAGS=\"\$MULTI_FLAGS --screenwatch\"
+                    WANT_SW=1
+                fi
+                MULTI_RUNNING=\$(ps -A -o ARGS 2>/dev/null | awk -v p=\"\$PID\" '\$1 == \"app_process\" && \$3 == \"OneOSEdmStub\" && \$4 == \"--multi\" && \$5 == p { n++ } END { print n + 0 }')
+                if [ \"\$MULTI_RUNNING\" = 0 ]; then
+                    ($BB nohup $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/env CLASSPATH=/data/oneos_edm_stub.dex ONEOS_CAMERA_POSTURE=$GUEST_FOLD_FORM /system/bin/app_process /system/bin OneOSEdmStub --multi \$PID \$MULTI_FLAGS > $STAGE/edm_stub.log 2>&1 </dev/null &)
+                    [ \"\$WANT_SFX\" = 1 ] && MULTI_SFX=1
+                    [ \"\$WANT_SW\" = 1 ] && MULTI_SW=1
                     sleep 2
                 fi
-                echo \"[UI Activator] camera worker: \$(head -n 1 $STAGE/camera_worker.log 2>/dev/null | tr -d '\n' || true); \$(timeout 10 service check media.camera.worker 2>&1 | tr -d '\n')\"
+                echo \"[UI Activator] multi stub (\$MULTI_FLAGS): \$(head -n 3 $STAGE/edm_stub.log 2>/dev/null | tr '\n' '; ' || true); edm=\$(timeout 10 service check edmnativehelper 2>&1 | tr -d '\n'); cam=\$(timeout 10 service check media.camera.worker 2>&1 | tr -d '\n')\"
             fi
             # Samsung's speaker tuning (experiment, 0.4.58). One UI's audioserver
             # runs Dolby (DAX3 with Samsung's speaker endpoint tuning), SoundBooster
@@ -4181,11 +4190,14 @@ while true; do
             # 0.5.57: one per guest system_server. A second activator run in the same session (A36 ColorOS 12-02: 12:07 and
             # 13:13, both for system_server 16836) started a second copy; the two kept re-creating the Dolby chain (~45
             # AudioEffect log lines a second, logd at 14% CPU). Exact argv match, never a pattern the activator itself holds.
+            SFX_MULTI_RUNNING=\$(ps -A -o ARGS 2>/dev/null | awk -v p=\"\$PID\" '\$1 == \"app_process\" && \$3 == \"OneOSEdmStub\" && \$4 == \"--multi\" && \$5 == p && index(\$0, \"--soundfx\") > 0 { n++ } END { print n + 0 }')
             SFX_RUNNING=\$(ps -A -o ARGS 2>/dev/null | awk -v p=\"\$PID\" '\$1 == \"app_process\" && \$3 == \"OneOSSoundFx\" && \$4 == p { n++ } END { print n + 0 }')
-            if [ \"${ONEOS_GUEST_DOLBY:-1}\" = 1 ] && [ \"\$SFX_RUNNING\" = 0 ] && { [ ${HOST_TAB_S9_FE:-0} = 0 ] || [ -n \"${ONEOS_GUEST_DOLBY:-}\" ] || [ $GUEST_ONEUI = 0 ]; } && [ -f $STAGE/OneOSEdmStub.dex ] && [ ! -L $STAGE/OneOSEdmStub.dex ]; then
-                ($BB nohup $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/env CLASSPATH=/data/oneos_edm_stub.dex /system/bin/app_process /system/bin OneOSSoundFx \$PID > $STAGE/sound_fx.log 2>&1 </dev/null &)
-                sleep 3
-                echo \"[UI Activator] sound fx: \$(head -n 3 $STAGE/sound_fx.log 2>/dev/null | tr '\n' ' ' || true)\"
+            if [ \"${ONEOS_GUEST_DOLBY:-1}\" = 1 ] && [ \"\$SFX_RUNNING\" = 0 ] && { [ \"\$MULTI_SFX\" = 1 ] || [ \"\${SFX_MULTI_RUNNING:-0}\" = 0 ]; } && { [ ${HOST_TAB_S9_FE:-0} = 0 ] || [ -n \"${ONEOS_GUEST_DOLBY:-}\" ] || [ $GUEST_ONEUI = 0 ]; } && [ -f $STAGE/OneOSEdmStub.dex ] && [ ! -L $STAGE/OneOSEdmStub.dex ]; then
+                if [ \"\${MULTI_SFX:-0}\" != 1 ]; then
+                    ($BB nohup $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/env CLASSPATH=/data/oneos_edm_stub.dex /system/bin/app_process /system/bin OneOSSoundFx \$PID > $STAGE/sound_fx.log 2>&1 </dev/null &)
+                    sleep 3
+                    echo \"[UI Activator] sound fx: \$(head -n 3 $STAGE/sound_fx.log 2>/dev/null | tr '\n' ' ' || true)\"
+                fi
                 # Disable AOSP MusicFX when OneOS SoundEffectsActivity handles Dolby Atmos & SoundAlive;
                 # ONEOS_GUEST_DISABLE_MUSICFX=0 leaves MusicFX enabled.
                 if [ \"${ONEOS_GUEST_DISABLE_MUSICFX:-1}\" = 1 ] &&
@@ -4216,7 +4228,8 @@ while true; do
             # Screen watch (0.5.15): Nothing OS writes no power_screen_state events after boot, and ColorOS/Oplus
             # needs /data/oneos_dt2w_aod=2 during its 5 s off-screen UDFPS ring window so sec_tsp stays in live
             # touch mode (2,1) for OneOSFpTouch before returning to LPWG (1,0) for double tap to wake.
-            if { [ -e $STAGE/rootfs/system_ext/framework/nt-telephony-common.jar ] || [ $GUEST_OPLUS = 1 ]; } && [ \"${ONEOS_GUEST_SCREEN_WATCH:-1}\" = 1 ] && [ -f $STAGE/OneOSEdmStub.dex ] && [ ! -L $STAGE/OneOSEdmStub.dex ]; then
+            SW_MULTI_RUNNING=\$(ps -A -o ARGS 2>/dev/null | awk -v p=\"\$PID\" '\$1 == \"app_process\" && \$3 == \"OneOSEdmStub\" && \$4 == \"--multi\" && \$5 == p && index(\$0, \"--screenwatch\") > 0 { n++ } END { print n + 0 }')
+            if [ \"\${MULTI_SW:-0}\" != 1 ] && [ \"\$SW_MULTI_RUNNING\" = 0 ] && { [ -e $STAGE/rootfs/system_ext/framework/nt-telephony-common.jar ] || [ $GUEST_OPLUS = 1 ]; } && [ \"${ONEOS_GUEST_SCREEN_WATCH:-1}\" = 1 ] && [ -f $STAGE/OneOSEdmStub.dex ] && [ ! -L $STAGE/OneOSEdmStub.dex ]; then
                 ($BB nohup $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/env CLASSPATH=/data/oneos_edm_stub.dex /system/bin/app_process /system/bin OneOSScreenWatch \$PID > $STAGE/screen_watch.log 2>&1 </dev/null &)
                 sleep 1
                 echo \"[UI Activator] screen watch: \$(head -n 1 $STAGE/screen_watch.log 2>/dev/null || true)\"
@@ -4297,6 +4310,39 @@ while true; do
                printf '%s\n' \"\$uia_pkgs\" | grep -qx 'package:com.qualcomm.qti.workloadclassifier'; then
                 $BB timeout 15 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/pm disable-user --user 0 com.qualcomm.qti.workloadclassifier >/dev/null 2>&1 &&
                     echo '[UI Activator] workloadclassifier: disabled com.qualcomm.qti.workloadclassifier (non-QTI host)'
+            fi
+            # QTI-only services inside ColorOS guests: useless on non-Qualcomm hosts (avoid missing QMI/DPM IPC and RAM waste).
+            # Host QCA BT/Wi-Fi packages are never touched. ONEOS_GUEST_DISABLE_QTI_PKGS=0 keeps them.
+            if [ \"\$(getprop ro.soc.manufacturer)\" != QTI ] && [ \"${ONEOS_GUEST_DISABLE_QTI_PKGS:-1}\" = 1 ]; then
+                for qp in com.qti.dpmserviceapp com.qualcomm.qti.xrcb com.qualcomm.qti.xrvd.service com.qti.dcf vendor.qti.data.ntnsatapp com.qualcomm.qti.powersavemode vendor.qti.frameworks.utils vendor.qti.imsdatachannel com.qualcomm.wfd.service; do
+                    if printf '%s\n' \"\$uia_pkgs\" | grep -qx \"package:\$qp\"; then
+                        $BB timeout 15 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/pm disable-user --user 0 \"\$qp\" >/dev/null 2>&1 && {
+                            if [ \"\$qp\" = com.qti.dpmserviceapp ]; then
+                                $BB timeout 15 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/am force-stop com.qti.dpmserviceapp >/dev/null 2>&1 || true
+                                $BB timeout 15 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/am stopservice com.qti.dpmserviceapp/.dataservices >/dev/null 2>&1 || true
+                            fi
+                            echo \"[UI Activator] qti trim: disabled \$qp (non-QTI host)\"
+                        }
+                    fi
+                done
+            fi
+            # Safe Oplus telemetry/OTA background services; keeps athena/deepthinker/colorfulengine/aiunit/metis/pantanal.ums/obrain/cosa intact.
+            # ONEOS_GUEST_TRIM_OPLUS_BLOAT=0 keeps them; ONEOS_GUEST_TRIM_HEYTAP=1 also trims HeyTap telemetry/cloud/accessory.
+            if [ $GUEST_OPLUS = 1 ] && [ \"${ONEOS_GUEST_TRIM_OPLUS_BLOAT:-1}\" = 1 ]; then
+                for op in com.oplus.olc com.oplus.sau com.oplus.sauhelper com.oplus.romupdate com.oplus.powermonitor; do
+                    if printf '%s\n' \"\$uia_pkgs\" | grep -qx \"package:\$op\"; then
+                        $BB timeout 15 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/pm disable-user --user 0 \"\$op\" >/dev/null 2>&1 &&
+                            echo \"[UI Activator] oplus trim: disabled \$op\"
+                    fi
+                done
+            fi
+            if [ $GUEST_OPLUS = 1 ] && [ \"${ONEOS_GUEST_TRIM_HEYTAP:-0}\" = 1 ]; then
+                for hp in com.heytap.htms com.heytap.cloud com.heytap.accessory; do
+                    if printf '%s\n' \"\$uia_pkgs\" | grep -qx \"package:\$hp\"; then
+                        $BB timeout 15 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/pm disable-user --user 0 \"\$hp\" >/dev/null 2>&1 &&
+                            echo \"[UI Activator] heytap trim: disabled \$hp\"
+                    fi
+                done
             fi
             # ColorOS Settings Quick look / Bystryi prosmotr intro card (tips_os_introduction):
             # OplusOperationManual's OSEventReceiver inserts tips_os_introduction into Settings'
@@ -5807,7 +5853,7 @@ while true; do
 
             # Pixel Fold8 / Fold8 Ultra: start the system-UID sensor reader in the guest namespace
             # (fold8_pixel.sh prepare made runtime.sh only for those two sets).
-            if { [ \"${ONEOS_PROFILE:-}\" = f8 ] || [ \"${ONEOS_PROFILE:-}\" = f8u ]; } && grep -q '\"set\": \"\\(pixel-f8u\\{0,1\\}\\|lineage\\|infinityx\\)\",' \"$STAGE/.oneos_stage\" && [ -f \"$STAGE/data/oneos_pixel_hinge/runtime.sh\" ]; then
+            if { [ \"${ONEOS_PROFILE:-}\" = f8 ] || [ \"${ONEOS_PROFILE:-}\" = f8u ]; } && grep -qE '\"set\": \"(pixel-f8u?|lineage|infinityx)\",' \"$STAGE/.oneos_stage\" && [ -f \"$STAGE/data/oneos_pixel_hinge/runtime.sh\" ]; then
                 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/sh /data/oneos_pixel_hinge/runtime.sh runtime >\"$STAGE/pixel_hinge_runtime.log\" 2>&1 || echo '[UI Activator] Pixel hinge relay unavailable; native sensor fallback active'
             fi
 
@@ -6053,7 +6099,7 @@ rm -f "$STAGE/heat_cap.active" "$STAGE/charge_bridge.active"
 HEAT_CAP=0; [ "${ONEOS_HEAT_CAP:-1}" = 1 ] && HEAT_CAP=1
 GUEST_THERMAL_MAP=0
 # 0.5.56: Evolution X (evox17-*) too, the same Pixel framework and JobScheduler (EvoX audit, 12-01).
-[ "${ONEOS_GUEST_THERMAL_MAP:-1}" = 1 ] && grep -q '^  "image": "\(pixel\|evox\)' "$STAGE/.oneos_stage" 2>/dev/null && GUEST_THERMAL_MAP=1
+[ "${ONEOS_GUEST_THERMAL_MAP:-1}" = 1 ] && grep -qE '^  "image": "(pixel|evox)' "$STAGE/.oneos_stage" 2>/dev/null && GUEST_THERMAL_MAP=1
 # ColorOS too (0.5.20): Samsung's HAL says SEVERE from 45 C skin, and ColorOS throttles its frames and
 # animations at SEVERE (A36 11-17, charging at 43-45 C: "superrrr laggy"; status NONE live: smooth again).
 [ "${ONEOS_GUEST_THERMAL_MAP:-1}" = 1 ] && [ "$GUEST_OPLUS" = 1 ] && GUEST_THERMAL_MAP=1
@@ -6069,7 +6115,7 @@ if [ "${ONEOS_CHARGE_BRIDGE:-1}" = 1 ] &&
 fi
 if [ $HEAT_CAP = 1 ] || [ $GUEST_THERMAL_MAP = 1 ] || [ $CHARGE_BRIDGE = 1 ]; then
     [ $HEAT_CAP = 1 ] && : > "$STAGE/heat_cap.active"
-    rm -f "$STAGE/cpufreq_max_limit.released"
+    rm -f "$STAGE/cpufreq_max_limit.released" "$STAGE/policy0_scaling_min_freq.before"
     $BB sh -c "
     : oneos_heat_cap
     echo \$\$ > /sys/fs/cgroup/cgroup.procs 2>/dev/null
@@ -6105,10 +6151,17 @@ if [ $HEAT_CAP = 1 ] || [ $GUEST_THERMAL_MAP = 1 ] || [ $CHARGE_BRIDGE = 1 ]; th
         done
         echo \"\$(date +%T) \$1: full clock:\$c\" >> \$F
     }
-    lvl=0; chl=0; chbl=0; slvl=0; llcd=-1; first=1; sfirst=1; tl=-1; lp=''
+    lvl=0; chl=0; chbl=0; slvl=0; llcd=-1; first=1; sfirst=1; tl=-1; lp=''; htick=0; prev_on=-1; p0_saved=''
     while true; do
         if [ -f $STAGE/data/oneos_rec_stop ] || [ ! -s $STAGE/guest_mntns ]; then
             [ \$lvl = 0 ] || full stopped
+            if [ -z \"\$p0_saved\" ] && [ -f $STAGE/policy0_scaling_min_freq.before ] && [ ! -L $STAGE/policy0_scaling_min_freq.before ]; then
+                p0_saved=\$(cat $STAGE/policy0_scaling_min_freq.before 2>/dev/null)
+            fi
+            if [ -n \"\$p0_saved\" ] && [ -w /sys/devices/system/cpu/cpufreq/policy0/scaling_min_freq ]; then
+                echo \"\$p0_saved\" > /sys/devices/system/cpu/cpufreq/policy0/scaling_min_freq 2>/dev/null
+            fi
+            rm -f $STAGE/policy0_scaling_min_freq.before
             if [ $CHARGE_BRIDGE = 1 ]; then
                 [ -w \$BLCD ] && echo 1 > \$BLCD 2>/dev/null
                 [ -w \$BSIOP ] && echo 100 > \$BSIOP 2>/dev/null
@@ -6135,15 +6188,45 @@ if [ $HEAT_CAP = 1 ] || [ $GUEST_THERMAL_MAP = 1 ] || [ $CHARGE_BRIDGE = 1 ]; th
                 if [ \"\$cur_siop\" != \"\$wsiop\" ] || [ \$sfirst = 1 ]; then
                     if [ \"\$cur_siop\" != \"\$wsiop\" ]; then
                         echo \$wsiop > \$BSIOP 2>/dev/null
-                        echo \"\$(date +%T) battery \$((bt / 10)).\$((bt % 10)) C: siop_level \${cur_siop:-?} -> \$(cat \$BSIOP 2>/dev/null) (lcd=\$on)\" >> \$F
+                        if [ \"\$bt\" -lt 0 ] 2>/dev/null; then _bt_abs=\$((-bt)); _bt_s=\"-\$((_bt_abs / 10)).\$((_bt_abs % 10))\"; else _bt_s=\"\$((bt / 10)).\$((bt % 10))\"; fi
+                        echo \"\$(date +%T) battery \$_bt_s C: siop_level \${cur_siop:-?} -> \$(cat \$BSIOP 2>/dev/null) (lcd=\$on)\" >> \$F
                     fi
                     sfirst=0
                 fi
             fi
         fi
-        P=\$(pidof system_server | awk '{print \$1}')
+        if [ \"${ONEOS_GUEST_EXYNOS_PERF:-1}\" = 1 ] && [ \"${ONEOS_GUEST_POLICY0_MIN_CLAMP:-1}\" = 1 ] && [ -r /sys/devices/system/cpu/cpufreq/policy0/cpuinfo_min_freq ] && [ -w /sys/devices/system/cpu/cpufreq/policy0/scaling_min_freq ]; then
+            if [ \$first = 1 ] || [ \"\$on\" != \"\$prev_on\" ]; then
+                p0_hw_min=\$(cat /sys/devices/system/cpu/cpufreq/policy0/cpuinfo_min_freq 2>/dev/null)
+                p0_cur_min=\$(cat /sys/devices/system/cpu/cpufreq/policy0/scaling_min_freq 2>/dev/null)
+                case \"\$p0_hw_min:\$p0_cur_min\" in
+                    *[!0-9:]*|:*) ;;
+                    *) if [ \"\$p0_cur_min\" -gt \"\$p0_hw_min\" ] 2>/dev/null; then
+                           if [ -z \"\$p0_saved\" ]; then
+                               p0_saved=\"\$p0_cur_min\"
+                               [ ! -e $STAGE/policy0_scaling_min_freq.before ] && [ ! -L $STAGE/policy0_scaling_min_freq.before ] &&
+                                   echo \"\$p0_cur_min\" > $STAGE/policy0_scaling_min_freq.before 2>/dev/null
+                           fi
+                           echo \"\$p0_hw_min\" > /sys/devices/system/cpu/cpufreq/policy0/scaling_min_freq 2>/dev/null
+                       fi ;;
+                esac
+            fi
+        fi
+        htick=\$((htick + 1))
+        sample_therm=0
+        if [ \$first = 1 ] || [ \"\$on\" != \"\$prev_on\" ] || [ \$lvl -gt 0 ] || [ \$tl -gt 0 ] || [ \$chl -gt 0 ] || [ \$chbl -gt 0 ]; then
+            sample_therm=1
+        elif [ \$on = 0 ]; then
+            if [ \$bt -ge 390 ] 2>/dev/null || [ \$((htick % 6)) = 0 ]; then sample_therm=1; fi
+        else
+            if [ \$bt -ge 370 ] 2>/dev/null || [ \$((htick % 2)) = 0 ]; then sample_therm=1; fi
+        fi
+        prev_on=\$on
         sk=''
-        [ -n \"\$P\" ] && sk=\$(timeout 10 $BB nsenter -t \$P -m /system/bin/sh /data/oneos_genv.sh /system/bin/dumpsys thermalservice 2>/dev/null | sed -n '/^Current temperatures from HAL/,/^[^[:space:]]/p' | sed -n 's/.*mValue=\([-0-9.]*\), mType=[0-9]*, mName=SKIN,.*/\1/p' | head -n 1)
+        if [ \$sample_therm = 1 ]; then
+            P=\$(pidof system_server | awk '{print \$1}')
+            [ -n \"\$P\" ] && sk=\$(timeout 10 $BB nsenter -t \$P -m /system/bin/sh /data/oneos_genv.sh /system/bin/dumpsys thermalservice 2>/dev/null | sed -n '/^Current temperatures from HAL/,/^[^[:space:]]/p' | sed -n 's/.*mValue=\([-0-9.]*\), mType=[0-9]*, mName=SKIN,.*/\1/p' | head -n 1)
+        fi
         if [ -n \"\$sk\" ] && [ $GUEST_THERMAL_MAP = 1 ]; then
             [ \"\$P\" = \"\$lp\" ] || tl=-1
             lp=\$P
@@ -6220,8 +6303,9 @@ if [ $HEAT_CAP = 1 ] || [ $GUEST_THERMAL_MAP = 1 ] || [ $CHARGE_BRIDGE = 1 ]; th
                 done
                 echo \"\$(date +%T) skin \$sk C, level \$lvl to \$new: \$pct%:\$c\" >> \$F
             fi
-            lvl=\$new; first=0
+            lvl=\$new
         fi
+        first=0
         sleep 10
     done
 " </dev/null >/dev/null 2>&1 &
