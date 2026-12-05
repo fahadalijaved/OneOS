@@ -47,23 +47,43 @@ def guard_end(lines, start):
     sys.exit("guest_fp_own_cleanup: guard has no return-void")
 
 
+def _is_stripped_guard_span(lines, s, e, mark):
+    if e - s > 25:
+        return False
+    span = "\n".join(lines[s:e + 1])
+    if ".end method" in span:
+        return False
+    if "->onClientFinished(Lcom/android/server/biometrics/sensors/BaseClientMonitor;Z)V" not in span:
+        return False
+    if "Landroid/util/Slog;->w(Ljava/lang/String;Ljava/lang/String;)I" not in span:
+        return False
+    if "mUnknownHALTemplates" in mark[1] and "Ljava/util/ArrayList;->clear()V" not in span:
+        return False
+    return True
+
+
 def patch(path, mark, pre, tag, method):
     lines = open(path, encoding="utf-8").read().split("\n")
     if any(f"{FP}->on()Z" in l for l in lines):
         return False
     # The guard's comment in a fresh build; its first instruction in a rebuilt + re-decoded jar (comments are gone).
     idx = [k for k, l in enumerate(lines) if l == mark[0]]
+    stripped_fallback = False
     if len(idx) != 1:
         # First match after the guarded method's header (the method's own code uses the same instruction later).
         h = [k for k, l in enumerate(lines) if l.startswith(".method") and method in l]
-        idx = [k for k, l in enumerate(lines) if h and k > h[0] and l.strip() == mark[1]][:1]
+        end_m = next((k for k in range(h[0] + 1, len(lines)) if lines[k].strip() == ".end method"), len(lines)) if h else 0
+        idx = [k for k, l in enumerate(lines) if h and h[0] < k < end_m and l.strip() == mark[1]][:1]
+        stripped_fallback = True
     if len(idx) != 1:
         sys.exit(f"guest_fp_own_cleanup: guard not found once in {path}")
     s = idx[0]
     e = guard_end(lines, s)
+    if stripped_fallback and not _is_stripped_guard_span(lines, s, e, mark):
+        sys.exit(f"guest_fp_own_cleanup: stripped guard signature mismatch in {path}")
     lines[e + 1:e + 1] = ["", f"    :oneos_fp_own_{tag}_skip"]
     lines[s:s] = pre + [f"    :oneos_fp_own_{tag}_guard"]
-    open(path, "w", encoding="utf-8").write("\n".join(lines))
+    open(path, "w", encoding="utf-8", newline="\n").write("\n".join(lines))
     return True
 
 

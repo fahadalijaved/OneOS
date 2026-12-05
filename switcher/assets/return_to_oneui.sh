@@ -211,7 +211,7 @@ if [ -n "$BB" ] && [ -n "$gp" ] && [ ! -L "$DR" ] && rm -rf "$DR" 2>/dev/null &&
     # Screen timeout (0.5.57, A26 Nothing OS/LineageOS: the picker could lower it once, then not change it; two
     # reports had nothing after the taps): the settings history's screen_off_timeout writes (value, package,
     # time) and the power service's timeout state. Only those lines: the full settings dump holds personal values.
-    { gd settings | "$BB" grep -i 'screen_off_timeout\|adaptive_sleep'
+    { gd settings | "$BB" grep -iE 'screen_off_timeout|adaptive_sleep'
       echo "== power"
       gd power | "$BB" grep -E 'mScreenOffTimeoutSetting|MaximumScreenOffTimeout|mAttentive|mSleepTimeout|Screen off timeout|mUserActivityTimeoutOverride|mIsSettingEnabled|mMaxExtensionMillis|BatterySaverEnabled|Battery Saver is currently'
     } > "$DR/screen_timeout.txt" 2>&1 &
@@ -222,6 +222,7 @@ if [ -n "$BB" ] && [ -n "$gp" ] && [ ! -L "$DR" ] && rm -rf "$DR" 2>/dev/null &&
         timeout 3 cat "$t/get_lp_dump" 2>&1
     done > "$DR/tsp_lp_dump.txt" 2>&1
     { for k in bluetooth.sco.managed_by_audio persist.bluetooth.a2dp_offload.disabled ro.bluetooth.a2dp_offload.supported \
+               persist.bluetooth.a2dp_offload.cap persist.bluetooth.samsung.a2dp_offload.cap \
                persist.bluetooth.leaudio_offload.disabled ro.bluetooth.leaudio_offload.supported; do
           echo "$k=$(getprop "$k")"
       done
@@ -330,10 +331,16 @@ if [ -f $S/heat_cap.active ]; then
     # last vote kept the phone at 2.2 of 3.5 GHz after the return until power
     # saving went on and off (0.4.34 report bdbb0509).
     CFL=/sys/devices/system/cpu/cpufreq_limit/cpufreq_max_limit
+    OVER=/sys/devices/system/cpu/cpufreq_limit/over_limit
     if [ -f $S/cpufreq_max_limit.released ] && [ -w $CFL ]; then
         echo -1 > $CFL 2>/dev/null
         hc=" cpufreq_max_limit=$(cat $CFL 2>/dev/null) (One UI's was $(cat $S/cpufreq_max_limit.released))"
         rm -f $S/cpufreq_max_limit.released
+    fi
+    if { [ -f "$S/hyper_reset" ] || [ -n "$hc" ]; } && [ -w "$OVER" ] && [ "$(cat "$OVER" 2>/dev/null)" != -1 ]; then
+        ov=$(cat "$OVER" 2>/dev/null)
+        echo -1 > "$OVER" 2>/dev/null
+        hc="$hc over_limit=${ov}->$(cat "$OVER" 2>/dev/null)"
     fi
     for p in /sys/devices/system/cpu/cpufreq/policy*; do
         hw=$(cat "$p/cpuinfo_max_freq" 2>/dev/null)
@@ -343,6 +350,48 @@ if [ -f $S/heat_cap.active ]; then
     done
     rm -f $S/heat_cap.active
     echo "Heat cap: stopped, CPU policies at full clock:$hc"
+fi
+if [ -f "$S/policy0_scaling_min_freq.before" ] && [ ! -L "$S/policy0_scaling_min_freq.before" ]; then
+    p0_min_orig=$(cat "$S/policy0_scaling_min_freq.before" 2>/dev/null)
+    case "$p0_min_orig" in
+        ''|*[!0-9]*) ;;
+        *)
+            if [ -w /sys/devices/system/cpu/cpufreq/policy0/scaling_min_freq ]; then
+                echo "$p0_min_orig" > /sys/devices/system/cpu/cpufreq/policy0/scaling_min_freq 2>/dev/null &&
+                    echo "Heat cap: restored policy0 scaling_min_freq=$p0_min_orig"
+            fi
+            ;;
+    esac
+    rm -f "$S/policy0_scaling_min_freq.before"
+fi
+if [ -f $S/charge_bridge.active ]; then
+    pkill -9 -f oneos_heat_cap 2>/dev/null
+    [ -w /sys/class/power_supply/battery/lcd ] && echo 1 > /sys/class/power_supply/battery/lcd 2>/dev/null
+    [ -w /sys/class/power_supply/battery/siop_level ] && echo 100 > /sys/class/power_supply/battery/siop_level 2>/dev/null
+    rm -f $S/charge_bridge.active
+    echo "Charging bridge: restored battery lcd=1 siop_level=100"
+fi
+if [ -f $S/exynos_perf.before ]; then
+    if [ -n "$(cat $S/exynos_perf.boot 2>/dev/null)" ] &&
+        [ "$(cat $S/exynos_perf.boot 2>/dev/null)" = "$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)" ]; then
+        ep_restored=""
+        TAB=$(printf '\t')
+        "$BB" awk '{a[NR]=$0} END {for (i=NR; i>=1; i--) print a[i]}' $S/exynos_perf.before > $S/exynos_perf.rev 2>/dev/null || cp -f $S/exynos_perf.before $S/exynos_perf.rev
+        while IFS="$TAB" read -r ep_f ep_v; do
+            [ -n "$ep_f" ] && [ -n "$ep_v" ] && [ -w "$ep_f" ] || continue
+            if echo "$ep_v" > "$ep_f" 2>/dev/null; then
+                case "$ep_f" in
+                    */reset) ep_restored="$ep_restored reset=$ep_v" ;;
+                    *) ep_restored="$ep_restored ${ep_f##*/}=$(cat "$ep_f" 2>/dev/null | head -n 1 | sed 's/[[:space:]]*$//')" ;;
+                esac
+            fi
+        done < $S/exynos_perf.rev
+        rm -f $S/exynos_perf.rev
+        echo "Exynos perf: restored:$ep_restored"
+    else
+        echo "Exynos perf: skipped restore (stale boot_id)"
+    fi
+    rm -f $S/exynos_perf.before $S/exynos_perf.boot
 fi
 
 # Every process still in the container's mount namespace (recorded by
@@ -475,6 +524,41 @@ if [ -n "$BT_FRAG" ]; then
     else
         rm -f $S/bt_bridge_vintf $S/oneos_bt_vintf.xml
         echo "Bluetooth audio bridge: stopped, $BT_FRAG is the vendor's again ($([ -x $S/oneos_btaudio ] && $S/oneos_btaudio --check 2>&1))"
+    fi
+fi
+
+pkill -9 -f "OneOSUrccBridge" 2>/dev/null || true
+rm -f $S/guest_boot_done
+URCC_FRAG=$(cat $S/urcc_bridge_vintf 2>/dev/null)
+if [ -n "$URCC_FRAG" ]; then
+    n=0
+    while [ $n -lt 5 ] && awk -v m="$URCC_FRAG" '$5 == m { f = 1 } END { exit !f }' /proc/1/mountinfo 2>/dev/null; do
+        if [ -n "$BB" ]; then in_init_ns "$BB" umount -l "$URCC_FRAG" 2>/dev/null; else in_init_ns umount -D -l "$URCC_FRAG" 2>/dev/null; fi
+        n=$((n + 1))
+    done
+    in_init_ns touch /apex/apex-info-list.xml
+    if awk -v m="$URCC_FRAG" '$5 == m { f = 1 } END { exit !f }' /proc/1/mountinfo 2>/dev/null; then
+        echo "!!! URCC bridge: $URCC_FRAG still bound; rebooting"
+        ONEOS_RETURN_MODE=reboot
+    else
+        rm -f $S/urcc_bridge_vintf $S/oneos_urcc_vintf.xml
+        echo "URCC bridge: stopped, $URCC_FRAG is the vendor's again"
+    fi
+fi
+
+EX_A2DP_XML=$(cat $S/exynos_a2dp_sw_xml 2>/dev/null)
+if [ -n "$EX_A2DP_XML" ]; then
+    n=0
+    while [ $n -lt 5 ] && awk -v m="$EX_A2DP_XML" '$5 == m { f = 1 } END { exit !f }' /proc/1/mountinfo 2>/dev/null; do
+        if [ -n "$BB" ]; then in_init_ns "$BB" umount -l "$EX_A2DP_XML" 2>/dev/null; else in_init_ns umount -D -l "$EX_A2DP_XML" 2>/dev/null; fi
+        n=$((n + 1))
+    done
+    if awk -v m="$EX_A2DP_XML" '$5 == m { f = 1 } END { exit !f }' /proc/1/mountinfo 2>/dev/null; then
+        echo "!!! Audio policy (Exynos AIDL): $EX_A2DP_XML still bound; rebooting"
+        ONEOS_RETURN_MODE=reboot
+    else
+        rm -f $S/exynos_a2dp_sw_xml $S/oneos_primary_a2dp_sw.xml
+        echo "Audio policy (Exynos AIDL): $EX_A2DP_XML is the vendor's again"
     fi
 fi
 
@@ -830,6 +914,8 @@ restore_hover_prox_patch() {
     # The touch panel's ear detection only if this session's proximity patch was in place (it turns it on).
     if [ -f "$S/session/prox_patch.active" ]; then
         [ -w /sys/class/sec/tsp/cmd ] && echo "ear_detect_enable,0" > /sys/class/sec/tsp/cmd 2>/dev/null || true
+        [ -w /sys/class/sec/tsp1/cmd ] && echo "ear_detect_enable,0" > /sys/class/sec/tsp1/cmd 2>/dev/null || true
+        [ -w /sys/class/sec/tsp/ear_detect_enable ] && echo "0" > /sys/class/sec/tsp/ear_detect_enable 2>/dev/null || true
     fi
     rm -f "$S/session/sensors.inputvirtual.session.so" "$S/session/prox_patch.active"
 }
@@ -875,8 +961,18 @@ restore_cam_sensors_patch() {
 restore_hover_prox_patch >>"$IPLOG" 2>&1 || true
 restore_cam_sensors_patch >>"$IPLOG" 2>&1 || true
 if [ "$SENSORS_HAL_RESTORED" = 1 ]; then
-    /system/bin/setprop ctl.restart vendor.sensors-hal-multihal 2>/dev/null || true
-    say "Sensors HAL: vendor.sensors-hal-multihal restarted after removing session sensor patches" >>"$IPLOG" 2>&1
+    SENSORS_SVC=""
+    for _ss in vendor.sensors-hal-multihal vendor.sensors-hal-2-1-multihal vendor.sensors-hal-2-0-multihal vendor.sensors-multihal android.hardware.sensors-service.samsung-multihal android.hardware.sensors-service.multihal; do
+        [ -n "$(getprop "init.svc.$_ss")" ] && { SENSORS_SVC=$_ss; break; }
+    done
+    [ -n "$SENSORS_SVC" ] || SENSORS_SVC=$(getprop | "$BB" sed -n 's/^\[init\.svc\.\([^]]*\)\]: \[running\]$/\1/p' | "$BB" grep -m1 -E 'sensors.*multihal')
+    [ -n "$SENSORS_SVC" ] || SENSORS_SVC=$(getprop | "$BB" sed -n 's/^\[init\.svc\.\([^]]*\)\]: \[running\]$/\1/p' | "$BB" grep -m1 -E 'sensors-hal|hardware\.sensors')
+    if [ -n "$SENSORS_SVC" ]; then
+        /system/bin/setprop ctl.restart "$SENSORS_SVC" 2>/dev/null || true
+        say "Sensors HAL: $SENSORS_SVC restarted after removing session sensor patches" >>"$IPLOG" 2>&1
+    else
+        say "!!! Sensors HAL: no running sensors HAL init service found after removing session sensor patches" >>"$IPLOG" 2>&1
+    fi
 fi
 sleep 0.5
 # Stage mounts another mount namespace still holds (run 45): Android's bootstrap
@@ -1298,6 +1394,17 @@ if [ -n "$zn" ] && [ "$(base_prop init.svc.zygote_next)" = running ]; then
     kids=$(ps -A -o PPID,PID,NAME 2>/dev/null | "$BB" awk -v p="$zn" 'NR > 1 && $1 == p {printf "%s:%s ", $2, $3}')
     say "One UI's zygote_next $zn at the return, children: ${kids:-none}; restarting it"
     setprop ctl.restart zygote_next
+fi
+if [ -f "$S/hyper_reset" ]; then
+    [ "$(getprop init.svc.vendor.samsung.hardware.hyper-default)" = running ] && setprop ctl.restart vendor.samsung.hardware.hyper-default 2>/dev/null || true
+    [ "$(getprop init.svc.vendor.samsung.power-default)" = running ] && setprop ctl.restart vendor.samsung.power-default 2>/dev/null || true
+    rm -f "$S/hyper_reset"
+    say "Samsung HyPer/Power HAL restarted for One UI return"
+fi
+if [ -f "$S/perfsdk_stopped" ]; then
+    setprop ctl.start perfsdkserver 2>/dev/null || true
+    rm -f "$S/perfsdk_stopped"
+    say "Samsung perfsdkserver restarted for One UI return"
 fi
 setprop ctl.restart netd
 n=0

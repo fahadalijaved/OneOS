@@ -14,7 +14,8 @@ javac=${JAVA_HOME:+$JAVA_HOME/bin/}javac
 jar=$(find "$sdk/platforms" -name android.jar | sort -V | tail -1)
 d8=$(find "$sdk/build-tools" -name d8 | sort -V | tail -1)
 apktool=${APKTOOL:-$(ls mysticgsi/tools/apktool/*.jar 2>/dev/null | head -1)}
-[ -n "$jar" ] && [ -n "$d8" ] && [ -n "$apktool" ]
+baksmali_jar=$(find "$sdk/cmdline-tools" -name "smali-baksmali-*.jar" 2>/dev/null | sort -V | tail -1)
+[ -n "$jar" ] && [ -n "$d8" ] && { [ -n "$apktool" ] || [ -n "$baksmali_jar" ]; }
 name=${1:-OneOSUdfps}
 case $name in OneOSUdfps|OneOSSehTouch|OneOSFpTouch) ;; *) echo "usage: $0 [OneOSUdfps|OneOSSehTouch|OneOSFpTouch]" >&2; exit 2 ;; esac
 src=switcher/patches/$name.java
@@ -25,9 +26,16 @@ mkdir "$tmp/cls" "$tmp/dex"
 "$javac" --release 17 -Xlint:all -Werror -classpath "$jar" -d "$tmp/cls" "$src"
 [ "$(find "$tmp/cls" -name '*.class' | wc -l)" = 1 ] || { echo "$src must stay one class (no inner classes or lambdas)" >&2; exit 1; }
 "$d8" --release --min-api 31 --lib "$jar" --output "$tmp/dex" "$tmp/cls/com/android/server/biometrics/sensors/fingerprint/aidl/$name.class"
-(cd "$tmp/dex" && python3 -c 'import zipfile; z = zipfile.ZipFile("../helper.jar", "w", zipfile.ZIP_STORED); z.write("classes.dex"); z.close()')
-java -jar "$apktool" d -q -f -r -o "$tmp/src" "$tmp/helper.jar"
-got="$tmp/src/smali/com/android/server/biometrics/sensors/fingerprint/aidl/$name.smali"
+if [ -n "$apktool" ]; then
+    (cd "$tmp/dex" && python3 -c 'import zipfile; z = zipfile.ZipFile("../helper.jar", "w", zipfile.ZIP_STORED); z.write("classes.dex"); z.close()')
+    java -jar "$apktool" d -q -f -r -o "$tmp/src" "$tmp/helper.jar"
+    got="$tmp/src/smali/com/android/server/biometrics/sensors/fingerprint/aidl/$name.smali"
+else
+    ext=$(dirname "$(dirname "$(dirname "$(dirname "$(dirname "$(dirname "$baksmali_jar")")")")")")
+    cp=$(find "$ext" -name "*.jar" | paste -sd: -)
+    java -cp "$cp" com.android.tools.smali.baksmali.Main d -l --sequential-labels -o "$tmp/src/smali" "$tmp/dex/classes.dex"
+    got="$tmp/src/smali/com/android/server/biometrics/sensors/fingerprint/aidl/$name.smali"
+fi
 [ -f "$got" ]
 if grep -q -E 'invoke-custom|invoke-polymorphic|const-method-handle' "$got"; then
     echo "$src compiles to instructions the patched jars do not use" >&2; exit 1
