@@ -94,8 +94,11 @@ public final class OneOSCfmsStub {
     if (code < Binder.FIRST_CALL_TRANSACTION || code > Binder.LAST_CALL_TRANSACTION) {
      return super.onTransact(code, data, reply, flags);
     }
-    if (data != null && data.dataAvail() > 0) {
-     data.enforceInterface(descriptor);
+    if (!DESC_CFMS.equals(descriptor) && data != null && data.dataAvail() > 0) {
+     try {
+      data.enforceInterface(descriptor);
+     } catch (SecurityException ignored) {
+     }
     }
     if (code == TX_GET_INTERFACE_VERSION) {
      if (reply != null) {
@@ -128,9 +131,6 @@ public final class OneOSCfmsStub {
    }
   };
   b.attachInterface(null, descriptor);
-  if (DESC_PERF.equals(descriptor)) {
-   markVintfStability(b);
-  }
   return b;
  }
 

@@ -2655,11 +2655,11 @@ coloros_services_fod_wake_expected() {
         091bb1664c3057e0b60ae656a2160e74528f1443c1e288fa19b23cdbeba1e5d9:1:1)
             echo 8b8f1462337da7e92ec84d2e7767fb2dbc696c5dd31e7feabc1297624daac3df ;;
         f025a06d1c99809129ea56643825e3a002d159e7cc149843563b03908ee594ae:1:0)
-            echo 7ff3b994ba194b457b6d712c55d2d9462f6f8ea772c7cfb0489cb327650570c6 ;;
+            echo 26132857dfab871519d490fdc96216b2255756c93be7b929d290609eda192cd0 ;;
         f025a06d1c99809129ea56643825e3a002d159e7cc149843563b03908ee594ae:0:1)
             echo 9a9773d50dff21135d1654b8045ef0d27d29e18e2740a2568e8e37353db52305 ;;
         f025a06d1c99809129ea56643825e3a002d159e7cc149843563b03908ee594ae:1:1)
-            echo 74a986df75e9df6f53b55e6da54bc3a8265f13623b3906104d3b0a2275c1a072 ;;
+            echo edd8ec3ecfcebafd586fb8a622c4367207f2f54535e7ce7176df958ab18b1005 ;;
         *) return 1 ;;
     esac
 }
@@ -2683,23 +2683,18 @@ coloros_services_fod_wake_patch() ( # <pinned services_patched.jar> <temporary J
             printf '\237\331\372\261' | $BB dd of="$2" bs=1 seek=4438 conv=notrunc 2>/dev/null &&
             printf '\134\057\007\215\076\275\047\255\330\363\005\343\027\146\223\114\230\265\166\362\123\071\165\056' | $BB dd of="$2" bs=1 seek=4501 conv=notrunc 2>/dev/null &&
             printf '\026\004\210\023\161\040\221\107\124\000\000\000\000\000\156\020\110\340\006\000\014\003\022\004\162\060\064\341\143\004\016\000' | $BB dd of="$2" bs=1 seek=11446701 conv=notrunc 2>/dev/null &&
-            printf '\163\061\237\225' | $BB dd of="$2" bs=1 seek=12173375 conv=notrunc 2>/dev/null &&
-            printf '\165\033\050\374\377\203\166\264\312\152\236\205\001\050\377\220\234\146\264\365\304\054\100\372' | $BB dd of="$2" bs=1 seek=12173437 conv=notrunc 2>/dev/null &&
+            printf '\123\334\320\077' | $BB dd of="$2" bs=1 seek=12173375 conv=notrunc 2>/dev/null &&
+            printf '\041\115\344\304\122\063\306\365\304\356\136\346\355\001\021\072\317\202\264\152\362\036\106\116' | $BB dd of="$2" bs=1 seek=12173437 conv=notrunc 2>/dev/null &&
             printf '\016\000\000\000' | $BB dd of="$2" bs=1 seek=17928125 conv=notrunc 2>/dev/null &&
-            printf '\070\013\006\000\125\240\132\005\070\000\003\000\016\000\016\000\000\000\000\000\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=17928289 conv=notrunc 2>/dev/null &&
-            printf '\070\013\041\000\075\002\004\000\016\000\000\000\125\240\132\005\071\000\374\377\016\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=17928457 conv=notrunc 2>/dev/null &&
-            printf '\022\060\023\001\012\000\022\002\063\012\050\000\023\012\057\000\063\253\013\000\072\014\005\000\065\034\003\000\050\002\001\054\131\234\144\005\016\000\023\012\065\000\063\253\005\000\124\232\146\005\050\016\023\012\066\000\063\253\005\000\124\232\147\005\050\007\023\012\071\000\063\253\251\000\124\232\133\005\122\231\144\005\113\014\012\011\016\000\071\012\240\000\071\013\236\000\125\232\130\005\070\012\015\000\122\233\131\005\072\013\026\000\124\232\133\005\104\012\012\013\072\012\020\000\016\000\122\232\134\005\072\012\013\000\124\233\133\005\104\012\013\012\073\012\005\000\022\372\131\232\134\005\122\233\140\005\262\273\260\273\001\052\065\032\142\000\124\220\133\005\104\000\000\012\072\000\131\000\122\220\134\005\062\012\125\000\124\220\146\005\104\000\000\012\202\000\122\223\142\005\310\060\001\006\207\003\122\220\125\005\261\003\124\220\147\005\104\000\000\012\202\000\122\224\143\005\310\100\001\007\207\004\122\220\126\005\261\004\262\063\262\104\260\103\066\263\066\000\125\233\130\005\070\013\005\000\131\232\131\005\016\000\023\005\013\000\160\020\002\045\011\000\012\013\071\013\017\000\330\005\005\377\075\005\010\000\026\003\024\000\161\040\355\027\103\000\050\361\131\232\134\005\016\000\022\360\131\220\134\005\131\232\131\005\022\033\160\040\371\044\271\000\160\100\376\044\271\166\012\013\134\233\130\005\071\013\045\000\160\040\371\044\051\000\160\020\377\044\011\000\016\000\330\012\012\001\050\237\125\232\130\005\070\012\027\000\125\232\132\005\070\012\015\000\122\232\131\005\072\012\005\000\022\312\131\232\131\005\125\232\132\005\071\012\010\000\134\222\130\005\022\372\131\232\131\005\050\336\016\000' | $BB dd of="$2" bs=1 seek=17928629 conv=notrunc 2>/dev/null &&
-            printf '\160\040\375\044\103\000\160\040\367\044\103\000\032\000\232\044\161\020\004\045\000\000\000\000' | $BB dd of="$2" bs=1 seek=17929061 conv=notrunc 2>/dev/null &&
-            printf '\004\000' | $BB dd of="$2" bs=1 seek=17929197 conv=notrunc 2>/dev/null &&
-            printf '\032\005\232\044\022\001\001\022\125\143\132\005\070\003\104\000\330\002\002\001\334\004\002\005\122\143\131\005\073\003\010\000\330\003\003\001\073\003\057\000\131\143\131\005\071\004\024\000\160\020\002\045\006\000\012\004\071\004\016\000\134\141\132\005\133\141\135\005\122\143\131\005\072\003\035\000\160\020\374\044\006\000\016\000\161\020\004\045\005\000\161\000\000\045\000\000\026\003\020\000\161\040\256\347\103\000\050\317\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\134\141\130\005\134\141\132\005\133\141\135\005\160\100\376\044\026\021\016\000' | $BB dd of="$2" bs=1 seek=17929209 conv=notrunc 2>/dev/null &&
-            printf '\016\000\000\000\037\000\001\000\055\000\000\000\011\000\001\000' | $BB dd of="$2" bs=1 seek=17929361 conv=notrunc 2>/dev/null &&
-            printf '\002\020\006\000\051\000\251\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=17930393 conv=notrunc 2>/dev/null &&
+            printf '\070\013\041\000\075\002\004\000\016\000\000\000\125\240\132\005\071\000\374\377\022\020\063\013\007\000\160\040\375\044\272\000\023\013\032\000\330\013\013\377\066\013\003\000\050\356\026\000\017\000\161\040\256\347\020\000\022\002\050\322\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=17928457 conv=notrunc 2>/dev/null &&
+            printf '\160\020\377\044\011\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=17929019 conv=notrunc 2>/dev/null &&
+            printf '\160\040\367\044\103\000\032\000\232\044\161\020\004\045\000\000\161\000\000\045\000\000\000\000' | $BB dd of="$2" bs=1 seek=17929061 conv=notrunc 2>/dev/null &&
             printf '\016\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=17932881 conv=notrunc 2>/dev/null &&
             printf '\032\001\204\044\161\020\017\045\001\000\014\002\032\000\232\044\156\040\135\347\040\000\012\000\071\000\051\000\026\002\030\000\000\000\000\000\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=17933287 conv=notrunc 2>/dev/null &&
             printf '\032\001\211\044\161\040\022\045\020\000' | $BB dd of="$2" bs=1 seek=17934193 conv=notrunc 2>/dev/null &&
             printf '\237\331\372\261' | $BB dd of="$2" bs=1 seek=44782871 conv=notrunc 2>/dev/null &&
-            printf '\163\061\237\225' | $BB dd of="$2" bs=1 seek=44782952 conv=notrunc 2>/dev/null || return 1
-            expected=7ff3b994ba194b457b6d712c55d2d9462f6f8ea772c7cfb0489cb327650570c6
+            printf '\123\334\320\077' | $BB dd of="$2" bs=1 seek=44782952 conv=notrunc 2>/dev/null || return 1
+            expected=26132857dfab871519d490fdc96216b2255756c93be7b929d290609eda192cd0
             ;;
         *) return 1 ;;
     esac
@@ -2732,12 +2727,12 @@ coloros_face_enroll_expected() {
     case "$1" in
         f025a06d1c99809129ea56643825e3a002d159e7cc149843563b03908ee594ae)
             echo cac7331e6933fce7335d85fad156987739623ce197c1a69102718bf461572722 ;;
-        7ff3b994ba194b457b6d712c55d2d9462f6f8ea772c7cfb0489cb327650570c6)
-            echo 6133bddff7068800e6214361545993bac67bc8b769e4fafec17c9076decc11fa ;;
+        26132857dfab871519d490fdc96216b2255756c93be7b929d290609eda192cd0)
+            echo 14c71e9afffa33c7bcfc05078fe21fff049769951921592fed129ad0e5bd88cb ;;
         9a9773d50dff21135d1654b8045ef0d27d29e18e2740a2568e8e37353db52305)
             echo 5f36fb7d1beb512b5e5c1e63b68be059f5c26cc7e6e3cf228f110df61374003d ;;
-        74a986df75e9df6f53b55e6da54bc3a8265f13623b3906104d3b0a2275c1a072)
-            echo 5706321bcf2542cfbd86d976a3b4c49a21337a5aa8f1f8c14c318f2d64682902 ;;
+        edd8ec3ecfcebafd586fb8a622c4367207f2f54535e7ce7176df958ab18b1005)
+            echo 3902c9e97ac8fa1ede2821095a44b9f3d7774d75aec741952b5d2f362d395f87 ;;
         *) return 1 ;;
     esac
 }
@@ -2751,13 +2746,13 @@ coloros_face_enroll_patch() ( # <source services jar> <temporary JAR>
             printf '\150\274\276\115' | $BB dd of="$2" bs=1 seek=44782871 conv=notrunc 2>/dev/null || return 1
             expected=cac7331e6933fce7335d85fad156987739623ce197c1a69102718bf461572722
             ;;
-        7ff3b994ba194b457b6d712c55d2d9462f6f8ea772c7cfb0489cb327650570c6)
+        26132857dfab871519d490fdc96216b2255756c93be7b929d290609eda192cd0)
             { [ "$1" = "$2" ] || cp "$1" "$2"; } &&
             printf '\215\224\030\205' | $BB dd of="$2" bs=1 seek=4438 conv=notrunc 2>/dev/null &&
             printf '\364\044\357\310\220\373\115\067\062\346\370\042\351\214\252\373\011\156\327\102\175\340\004\307' | $BB dd of="$2" bs=1 seek=4501 conv=notrunc 2>/dev/null &&
             printf '\071\004\020\000\161\000\146\365\000\000\012\004\070\004\036\000\023\004\026\000\063\102\032\000\023\004\350\003\064\103\026\000\016\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=11420037 conv=notrunc 2>/dev/null &&
             printf '\215\224\030\205' | $BB dd of="$2" bs=1 seek=44782871 conv=notrunc 2>/dev/null || return 1
-            expected=6133bddff7068800e6214361545993bac67bc8b769e4fafec17c9076decc11fa
+            expected=14c71e9afffa33c7bcfc05078fe21fff049769951921592fed129ad0e5bd88cb
             ;;
         9a9773d50dff21135d1654b8045ef0d27d29e18e2740a2568e8e37353db52305)
             { [ "$1" = "$2" ] || cp "$1" "$2"; } &&
@@ -2767,13 +2762,13 @@ coloros_face_enroll_patch() ( # <source services jar> <temporary JAR>
             printf '\102\033\237\216' | $BB dd of="$2" bs=1 seek=44782871 conv=notrunc 2>/dev/null || return 1
             expected=5f36fb7d1beb512b5e5c1e63b68be059f5c26cc7e6e3cf228f110df61374003d
             ;;
-        74a986df75e9df6f53b55e6da54bc3a8265f13623b3906104d3b0a2275c1a072)
+        edd8ec3ecfcebafd586fb8a622c4367207f2f54535e7ce7176df958ab18b1005)
             { [ "$1" = "$2" ] || cp "$1" "$2"; } &&
             printf '\102\033\237\216' | $BB dd of="$2" bs=1 seek=4438 conv=notrunc 2>/dev/null &&
             printf '\026\025\274\321\076\320\375\217\200\241\265\107\064\355\010\316\131\265\261\010\156\167\045\046' | $BB dd of="$2" bs=1 seek=4501 conv=notrunc 2>/dev/null &&
             printf '\071\004\020\000\161\000\146\365\000\000\012\004\070\004\036\000\023\004\026\000\063\102\032\000\023\004\350\003\064\103\026\000\016\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=11420037 conv=notrunc 2>/dev/null &&
             printf '\102\033\237\216' | $BB dd of="$2" bs=1 seek=44782871 conv=notrunc 2>/dev/null || return 1
-            expected=5706321bcf2542cfbd86d976a3b4c49a21337a5aa8f1f8c14c318f2d64682902
+            expected=3902c9e97ac8fa1ede2821095a44b9f3d7774d75aec741952b5d2f362d395f87
             ;;
         *) return 1 ;;
     esac
@@ -3064,184 +3059,10 @@ if [ -f "$STAGE/OplusGestureUI_patched.apk" ] && [ -f "$OGU" ] && [ ! -L "$OGU" 
         fi
     fi
 fi
-# ColorOS oplus-services.jar runtime VRR Auto-select patch (scripts/coloros-vrr-auto-runtime-patch.py):
-# On discrete 60/120 Hz panels without 90 Hz (e.g. Samsung S24 FE), unpatched OplusRefreshRatePolicyImpl
-# clamps rateId=0 to 2 (60 Hz), hardcodes allowGroupSwitching=false in lambda$setDisplayConfigSpecs$5,
-# and pins SurfaceFlinger to [120, 120] via direct setDisplayConfigSpecs() in startAppSwitchBoost().
-# ONEOS_GUEST_VRR_AUTO_FIX=0 skips this runtime patch and binds $STAGE/oplus-services_patched.jar directly.
-coloros_oplus_services_vrr_expected() {
-    case "$1" in
-        bc361030f848a47726992089f63c166afe7e8ee6f5462af31c66c5d0692a012c)
-            echo 6ffb4081fe1008b6478bbe22091f67bcaacd906daf61eaf6850d8b8447efbbd7 ;;
-        16c683ddec05962514205f35581b46ee05eb08afb026b2f0ab25e9a05001a6bc)
-            echo 66c81c2fe0ae9223503ff7a50bdda5eeb87204aeec377b6ad1f47be1aa190617 ;;
-        *) return 1 ;;
-    esac
-}
-coloros_oplus_services_vrr_patch() ( # <source oplus-services jar> <temporary JAR>
-    case "$($BB sha256sum "$1" | cut -d' ' -f1)" in
-        bc361030f848a47726992089f63c166afe7e8ee6f5462af31c66c5d0692a012c)
-            { [ "$1" = "$2" ] || cp "$1" "$2"; } &&
-            printf '\124\251\010\360' | $BB dd of="$2" bs=1 seek=19461241 conv=notrunc 2>/dev/null &&
-            printf '\301\206\345\062\206\143\007\017\021\360\270\171\234\301\156\250\271\140\363\233\266\240\371\037' | $BB dd of="$2" bs=1 seek=19461305 conv=notrunc 2>/dev/null &&
-            printf '\022\026' | $BB dd of="$2" bs=1 seek=28255873 conv=notrunc 2>/dev/null &&
-            printf '\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=28259513 conv=notrunc 2>/dev/null &&
-            printf '\000\000\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=28263139 conv=notrunc 2>/dev/null &&
-            printf '\124\251\010\360' | $BB dd of="$2" bs=1 seek=30796460 conv=notrunc 2>/dev/null || return 1
-            expected=6ffb4081fe1008b6478bbe22091f67bcaacd906daf61eaf6850d8b8447efbbd7
-            ;;
-        16c683ddec05962514205f35581b46ee05eb08afb026b2f0ab25e9a05001a6bc)
-            { [ "$1" = "$2" ] || cp "$1" "$2"; } &&
-            printf '\124\251\010\360' | $BB dd of="$2" bs=1 seek=19494978 conv=notrunc 2>/dev/null &&
-            printf '\301\206\345\062\206\143\007\017\021\360\270\171\234\301\156\250\271\140\363\233\266\240\371\037' | $BB dd of="$2" bs=1 seek=19495016 conv=notrunc 2>/dev/null &&
-            printf '\022\026' | $BB dd of="$2" bs=1 seek=28289584 conv=notrunc 2>/dev/null &&
-            printf '\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=28293224 conv=notrunc 2>/dev/null &&
-            printf '\000\000\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=28296850 conv=notrunc 2>/dev/null &&
-            printf '\124\251\010\360' | $BB dd of="$2" bs=1 seek=30830123 conv=notrunc 2>/dev/null || return 1
-            expected=66c81c2fe0ae9223503ff7a50bdda5eeb87204aeec377b6ad1f47be1aa190617
-            ;;
-        *) return 1 ;;
-    esac
-    [ "$($BB sha256sum "$2" | cut -d' ' -f1)" = "$expected" ]
-)
-guarded_oplus_services="$STAGE/oplus-services_patched.jar"
-OPLUS_DO_VRR=0
-if [ "${ONEOS_GUEST_VRR_AUTO_FIX:-1}" = 1 ] &&
-   [ -f "$guarded_oplus_services" ] && [ ! -L "$guarded_oplus_services" ] &&
-   [ -f "$ROOTFS/system/framework/oplus-services.jar" ] && [ ! -L "$ROOTFS/system/framework/oplus-services.jar" ] &&
-   [ -f "$STAGE/display_host.txt" ] && [ ! -L "$STAGE/display_host.txt" ]; then
-    OPLUS_RR_RATES=$(awk '
-        function scan_fps(seg,    num) {
-            while (match(seg, /fps=[0-9]+(\.[0-9]+)?/)) {
-                num = substr(seg, RSTART + 4, RLENGTH - 4) + 0
-                if (num >= 59 && num <= 61) has60 = 1
-                else if (num >= 89 && num <= 91) has90 = 1
-                else if (num >= 119 && num <= 121) has120 = 1
-                seg = substr(seg, RSTART + RLENGTH)
-            }
-        }
-        function is_non_internal(txt) {
-            if (txt ~ /type (VIRTUAL|EXTERNAL|WIFI|OVERLAY|UNKNOWN)/) return 1
-            if (txt ~ /uniqueId="(virtual|overlay|wifi):/) return 1
-            if (txt ~ /(VirtualDisplay|HDMI|External Display)/ && txt !~ /type INTERNAL/ && txt !~ /uniqueId="local:0"/) return 1
-            return 0
-        }
-        function scan_supported_modes(line,    i, n, c) {
-            while (length(line) > 0) {
-                if (!in_sm) {
-                    if (!match(line, /supportedModes[ \t=]*\[/)) break
-                    in_sm = 1; depth = 0; sm_seg = ""
-                    line = substr(line, RSTART + RLENGTH - 1)
-                }
-                i = 1; n = length(line)
-                while (i <= n) {
-                    c = substr(line, i, 1); sm_seg = sm_seg c
-                    if (c == "[") depth++
-                    else if (c == "]") {
-                        depth--
-                        if (depth == 0) {
-                            scan_fps(sm_seg); in_sm = 0; sm_seg = ""
-                            line = substr(line, i + 1); break
-                        }
-                    }
-                    i++
-                }
-                if (i > n) line = ""
-            }
-        }
-        function count_braces(s,    i, n, c, d) {
-            d = 0; n = length(s)
-            for (i = 1; i <= n; i++) {
-                c = substr(s, i, 1)
-                if (c == "{") d++
-                else if (c == "}") d--
-            }
-            return d
-        }
-        {
-            if ($0 ~ /(VirtualDisplayAdapter|WifiDisplayAdapter|OverlayDisplayAdapter)/) {
-                skip_disp = 1
-            } else if ($0 ~ /LocalDisplayAdapter/) {
-                skip_disp = 0
-            }
-            if (in_dev_blk) {
-                dev_blk = dev_blk "\n" $0
-                dev_depth += count_braces($0)
-                if (dev_depth <= 0) {
-                    in_dev_blk = 0; dev_depth = 0
-                    if (is_non_internal(dev_blk)) {
-                        skip_disp = 1
-                    } else {
-                        skip_disp = 0
-                        split(dev_blk, blines, "\n")
-                        for (bi = 1; bi in blines; bi++) scan_supported_modes(blines[bi])
-                    }
-                    dev_blk = ""
-                }
-                next
-            }
-            if ($0 ~ /(DisplayDeviceInfo|mBaseDisplayInfo=DisplayInfo|DisplayInfo)\{/) {
-                d0 = count_braces($0)
-                if (d0 > 0) {
-                    in_dev_blk = 1; dev_depth = d0; dev_blk = $0
-                    next
-                }
-                if (is_non_internal($0)) {
-                    skip_disp = 1; next
-                }
-                skip_disp = 0
-            }
-            if ($0 ~ /DisplayModeRecord/) {
-                if (!skip_disp) scan_fps($0)
-                next
-            }
-            if (!skip_disp) scan_supported_modes($0)
-        }
-        END {
-            if (in_dev_blk && !is_non_internal(dev_blk)) {
-                split(dev_blk, blines, "\n")
-                for (bi = 1; bi in blines; bi++) scan_supported_modes(blines[bi])
-            }
-            if (in_sm && length(sm_seg) > 0) scan_fps(sm_seg)
-            printf "%d %d %d\n", has60 + 0, has90 + 0, has120 + 0
-        }
-    ' "$STAGE/display_host.txt" 2>/dev/null || true)
-    set -- $OPLUS_RR_RATES
-    [ "${1:-0}" = 1 ] && [ "${2:-0}" = 0 ] && [ "${3:-0}" = 1 ] && OPLUS_DO_VRR=1
-fi
-if [ "$OPLUS_DO_VRR" = 1 ]; then
-    OPLUS_SRC_SHA=$($BB sha256sum "$guarded_oplus_services" 2>/dev/null | cut -d' ' -f1)
-    OPLUS_SRV_EXP_SHA=$(coloros_oplus_services_vrr_expected "$OPLUS_SRC_SHA" 2>/dev/null || true)
-    if [ -n "$OPLUS_SRV_EXP_SHA" ]; then
-        OPLUS_SRV_OUT="$STAGE/oneos_oplus_services_patched.jar"
-        OPLUS_FRESH=0
-        if [ ! -f "$OPLUS_SRV_OUT" ] || [ -L "$OPLUS_SRV_OUT" ] ||
-           [ "$($BB sha256sum "$OPLUS_SRV_OUT" 2>/dev/null | cut -d' ' -f1)" != "$OPLUS_SRV_EXP_SHA" ]; then
-            rm -f "$OPLUS_SRV_OUT"
-            OPLUS_TMP=$($BB mktemp "$STAGE/.oneos-oplus-srv-vrr.XXXXXX")
-            if [ -n "$OPLUS_TMP" ] && coloros_oplus_services_vrr_patch "$guarded_oplus_services" "$OPLUS_TMP" &&
-               [ "$($BB sha256sum "$OPLUS_TMP" 2>/dev/null | cut -d' ' -f1)" = "$OPLUS_SRV_EXP_SHA" ]; then
-                mv -f "$OPLUS_TMP" "$OPLUS_SRV_OUT" && OPLUS_FRESH=1
-            else
-                [ -z "$OPLUS_TMP" ] || rm -f "$OPLUS_TMP"
-            fi
-        fi
-        if [ -f "$OPLUS_SRV_OUT" ] && [ ! -L "$OPLUS_SRV_OUT" ]; then
-            chmod 644 "$OPLUS_SRV_OUT"
-            $BB chcon u:object_r:system_file:s0 "$OPLUS_SRV_OUT" 2>/dev/null || true
-            if [ "$OPLUS_FRESH" = 1 ]; then
-                rm -f "$STAGE"/data/dalvik-cache/*/*oplus-services* \
-                      "$STAGE"/data/misc/apexdata/com.android.art/dalvik-cache/*/*oplus-services* 2>/dev/null || true
-            fi
-            guarded_oplus_services="$OPLUS_SRV_OUT"
-            echo "ColorOS oplus-services.jar: VRR Auto-select 60<->120 Hz runtime patch bound"
-        fi
-    fi
-fi
-if [ -f "$guarded_oplus_services" ] && [ -f "$ROOTFS/system/framework/oplus-services.jar" ]; then
+if [ -f "$STAGE/oplus-services_patched.jar" ] && [ -f "$ROOTFS/system/framework/oplus-services.jar" ]; then
     $BB umount -l "$ROOTFS/system/framework/oplus-services.jar" 2>/dev/null || true
-    $BB mount --bind "$guarded_oplus_services" "$ROOTFS/system/framework/oplus-services.jar"
-    echo "Bound ${guarded_oplus_services#"$STAGE/"} -> $ROOTFS/system/framework/oplus-services.jar"
+    $BB mount --bind "$STAGE/oplus-services_patched.jar" "$ROOTFS/system/framework/oplus-services.jar"
+    echo "Bound oplus-services_patched.jar -> $ROOTFS/system/framework/oplus-services.jar"
 fi
 # OneOS: checked like services.jar. This jar carries guards too (storage,
 # installd callers, sysrq; scripts/make-overlays.sh), and a failed bind used
@@ -3249,7 +3070,7 @@ fi
 # OPPO framework to guard.
 if [ -e "$ROOTFS/system/framework/oplus-services.jar" ] || [ -L "$ROOTFS/system/framework/oplus-services.jar" ]; then
     OSJ=$(stat -c %d:%i "$ROOTFS/system/framework/oplus-services.jar" 2>/dev/null)
-    if [ -z "$OSJ" ] || [ "$OSJ" != "$(stat -c %d:%i "$guarded_oplus_services" 2>/dev/null)" ] ||
+    if [ -z "$OSJ" ] || [ "$OSJ" != "$(stat -c %d:%i "$STAGE/oplus-services_patched.jar" 2>/dev/null)" ] ||
         ! awk '$2 == "oplus-services_patched.jar" { f = 1 } END { exit !f }' "$STAGE/guards.txt"; then
         echo "ERROR: the guarded oplus-services.jar is not in place; not starting the guest"
         exit 3
@@ -7276,12 +7097,8 @@ fi
 # Discrete 60/120 Hz panel Auto-select fix (e.g. Samsung S24 FE: 60 and 120 Hz only, no 90 Hz):
 # ColorOS /my_product/etc/refresh_rate_config.xml defaults Auto-select (mode_auto, pos 0)
 # to rateId=1 (90 Hz) in defaultRateId="1-1-2-3" and ~1,220 app entries, plus 49 entries
-# at 144 Hz (rateId=4), and pins system UI packages (e.g. Launcher/Settings) to rateId=3.
-# Paired with coloros_oplus_services_vrr_patch (so rateId=0 returns modeId=0 instead of
-# clamping to 60 Hz and allowGroupSwitching=true), mapping pos 0 (Auto) 1/4->0 (plus
-# defaultRateId and non-game system UI pos 0 3->0) lets Auto switch 60<->120 Hz dynamically,
-# while mapping pos 3 (High) & floatWinRateId 1/4->3 keeps High locked at 120 Hz and
-# pos 2 (Standard) stays 2 (60 Hz).
+# at 144 Hz (rateId=4). On panels without 90 Hz, OplusRefreshRateCore.getDisplayModeId(90)
+# returns modeId=0 so Auto-select never switches cleanly between 60 and 120 Hz.
 # OplusRefreshRateConfigs loads /data/system/refresh_rate_config.xml when version > image.
 # ONEOS_GUEST_REFRESH_CONFIG_REMAP=0 keeps the image table.
 RRDATA="$STAGE/data/system/refresh_rate_config.xml"
@@ -7301,28 +7118,31 @@ if [ "${ONEOS_GUEST_REFRESH_CONFIG_REMAP:-1}" = 1 ] &&
                 seg = substr(seg, RSTART + RLENGTH)
             }
         }
-        function is_non_internal(txt) {
-            if (txt ~ /type (VIRTUAL|EXTERNAL|WIFI|OVERLAY|UNKNOWN)/) return 1
-            if (txt ~ /uniqueId="(virtual|overlay|wifi):/) return 1
-            if (txt ~ /(VirtualDisplay|HDMI|External Display)/ && txt !~ /type INTERNAL/ && txt !~ /uniqueId="local:0"/) return 1
-            return 0
-        }
-        function scan_supported_modes(line,    i, n, c) {
+        {
+            if ($0 ~ /DisplayModeRecord/) scan_fps($0)
+            line = $0
             while (length(line) > 0) {
                 if (!in_sm) {
                     if (!match(line, /supportedModes[ \t=]*\[/)) break
-                    in_sm = 1; depth = 0; sm_seg = ""
+                    in_sm = 1
+                    depth = 0
+                    seg = ""
                     line = substr(line, RSTART + RLENGTH - 1)
                 }
-                i = 1; n = length(line)
+                i = 1
+                n = length(line)
                 while (i <= n) {
-                    c = substr(line, i, 1); sm_seg = sm_seg c
+                    c = substr(line, i, 1)
+                    seg = seg c
                     if (c == "[") depth++
                     else if (c == "]") {
                         depth--
                         if (depth == 0) {
-                            scan_fps(sm_seg); in_sm = 0; sm_seg = ""
-                            line = substr(line, i + 1); break
+                            scan_fps(seg)
+                            in_sm = 0
+                            seg = ""
+                            line = substr(line, i + 1)
+                            break
                         }
                     }
                     i++
@@ -7330,60 +7150,8 @@ if [ "${ONEOS_GUEST_REFRESH_CONFIG_REMAP:-1}" = 1 ] &&
                 if (i > n) line = ""
             }
         }
-        function count_braces(s,    i, n, c, d) {
-            d = 0; n = length(s)
-            for (i = 1; i <= n; i++) {
-                c = substr(s, i, 1)
-                if (c == "{") d++
-                else if (c == "}") d--
-            }
-            return d
-        }
-        {
-            if ($0 ~ /(VirtualDisplayAdapter|WifiDisplayAdapter|OverlayDisplayAdapter)/) {
-                skip_disp = 1
-            } else if ($0 ~ /LocalDisplayAdapter/) {
-                skip_disp = 0
-            }
-            if (in_dev_blk) {
-                dev_blk = dev_blk "\n" $0
-                dev_depth += count_braces($0)
-                if (dev_depth <= 0) {
-                    in_dev_blk = 0; dev_depth = 0
-                    if (is_non_internal(dev_blk)) {
-                        skip_disp = 1
-                    } else {
-                        skip_disp = 0
-                        split(dev_blk, blines, "\n")
-                        for (bi = 1; bi in blines; bi++) scan_supported_modes(blines[bi])
-                    }
-                    dev_blk = ""
-                }
-                next
-            }
-            if ($0 ~ /(DisplayDeviceInfo|mBaseDisplayInfo=DisplayInfo|DisplayInfo)\{/) {
-                d0 = count_braces($0)
-                if (d0 > 0) {
-                    in_dev_blk = 1; dev_depth = d0; dev_blk = $0
-                    next
-                }
-                if (is_non_internal($0)) {
-                    skip_disp = 1; next
-                }
-                skip_disp = 0
-            }
-            if ($0 ~ /DisplayModeRecord/) {
-                if (!skip_disp) scan_fps($0)
-                next
-            }
-            if (!skip_disp) scan_supported_modes($0)
-        }
         END {
-            if (in_dev_blk && !is_non_internal(dev_blk)) {
-                split(dev_blk, blines, "\n")
-                for (bi = 1; bi in blines; bi++) scan_supported_modes(blines[bi])
-            }
-            if (in_sm && length(sm_seg) > 0) scan_fps(sm_seg)
+            if (in_sm && length(seg) > 0) scan_fps(seg)
             printf "%d %d %d %d\n", has60 + 0, has90 + 0, has120 + 0, hasgt120 + 0
         }
     ' "$STAGE/display_host.txt" 2>/dev/null || true)
@@ -7393,96 +7161,45 @@ if [ "${ONEOS_GUEST_REFRESH_CONFIG_REMAP:-1}" = 1 ] &&
         RR_CAP144=1
         [ "$RR_HASGT120" = 1 ] && RR_CAP144=0
         awk -v cap144="$RR_CAP144" '
-            BEGIN { sq = sprintf("%c", 39); dq = sprintf("%c", 34); in_tag = 0; buf = ""; pre_out = "" }
-            function is_sys_ui_pkg(tag,    p) {
-                p = "(^|[ \t\n\r])package=[\"" sq "](com\\.android\\.|com\\.oplus\\.|com\\.coloros\\.|com\\.google\\.android\\.|com\\.heytap\\.|com\\.nearme\\.)"
-                return (tag ~ p)
-            }
-            function map_auto_id(v, is_sys) {
-                if (v == "1") return "0"
-                if (cap144 == 1 && v == "4") return "0"
-                if (is_sys && v == "3") return "0"
-                return v
-            }
-            function map_high_id(v) {
+            function map_id(v) {
                 if (v == "1") return "3"
                 if (cap144 == 1 && v == "4") return "3"
                 return v
             }
-            function remap_quad(q, is_sys,    n, p) {
+            function remap_quad(q,    n, p) {
                 n = split(q, p, "-")
                 if (n != 4) return q
-                return map_auto_id(p[1], is_sys) "-" p[2] "-" p[3] "-" map_high_id(p[4])
+                return map_id(p[1]) "-" p[2] "-" p[3] "-" map_id(p[4])
             }
-            function remap_attr(seg, attr, is_quad, is_sys,    pat, out, hit, q1, qc, val) {
-                pat = "(^|[ \t\n\r])" attr "=(" dq "[^" dq "]*" dq "|" sq "[^" sq "]*" sq ")"
-                out = ""
-                while (match(seg, pat)) {
-                    out = out substr(seg, 1, RSTART - 1)
-                    hit = substr(seg, RSTART, RLENGTH)
-                    seg = substr(seg, RSTART + RLENGTH)
-                    q1 = index(hit, "=") + 1
-                    qc = substr(hit, q1, 1)
-                    out = out substr(hit, 1, q1)
-                    val = substr(hit, q1 + 1, length(hit) - q1 - 1)
-                    if (is_quad) val = remap_quad(val, is_sys)
-                    else val = map_high_id(val)
-                    out = out val qc
-                }
-                return out seg
-            }
-            function process_tag(tag,    is_sys, vp) {
-                if (tag ~ /^<!--/ || tag ~ /^<\?/) return tag
-                if (tag ~ /^<refresh_rate_config([ \t\n\r>]|$)/) {
-                    vp = "version=(" dq "[0-9]+" dq "|" sq "[0-9]+" sq ")"
-                    sub(vp, "version=\"20991231\"", tag)
-                }
-                is_sys = is_sys_ui_pkg(tag)
-                tag = remap_attr(tag, "defaultRateId", 1, 1)
-                tag = remap_attr(tag, "rateId", 1, is_sys)
-                tag = remap_attr(tag, "floatWinRateId", 0, 0)
-                return tag
+            function remap_attr(line, attr, is_quad,    pat, pre, hit, rest, q1, val) {
+                pat = "(^|[ \t])" attr "=\"[^\"]*\""
+                if (!match(line, pat)) return line
+                pre = substr(line, 1, RSTART - 1)
+                hit = substr(line, RSTART, RLENGTH)
+                rest = substr(line, RSTART + RLENGTH)
+                q1 = index(hit, "\"")
+                pre = pre substr(hit, 1, q1)
+                val = substr(hit, q1 + 1, length(hit) - q1 - 1)
+                if (is_quad) val = remap_quad(val)
+                else val = map_id(val)
+                return pre val "\"" rest
             }
             {
-                rest = $0
-                out = ""
-                if (in_tag) {
-                    gt = index(rest, ">")
-                    if (gt == 0) {
-                        buf = buf "\n" rest
-                        next
-                    }
-                    buf = buf "\n" substr(rest, 1, gt)
-                    out = pre_out process_tag(buf)
-                    pre_out = ""
-                    buf = ""
-                    in_tag = 0
-                    rest = substr(rest, gt + 1)
+                line = $0
+                if (line ~ /<refresh_rate_config/) {
+                    sub(/version="[0-9]+"/, "version=\"20991231\"", line)
                 }
-                while (match(rest, /<[^>]+>/)) {
-                    out = out substr(rest, 1, RSTART - 1)
-                    tag = substr(rest, RSTART, RLENGTH)
-                    rest = substr(rest, RSTART + RLENGTH)
-                    out = out process_tag(tag)
-                }
-                lt = index(rest, "<")
-                if (lt > 0) {
-                    pre_out = out substr(rest, 1, lt - 1)
-                    buf = substr(rest, lt)
-                    in_tag = 1
-                    next
-                }
-                print out rest
-            }
-            END {
-                if (in_tag) print pre_out buf
+                line = remap_attr(line, "defaultRateId", 1)
+                line = remap_attr(line, "rateId", 1)
+                line = remap_attr(line, "floatWinRateId", 0)
+                print line
             }
         ' "$RRCFG" > "$RRDATA" 2>/dev/null || rm -f "$RRDATA"
-        if grep -qE "version=[\"']20991231[\"']" "$RRDATA" 2>/dev/null && grep -q 'defaultRateId=' "$RRDATA" 2>/dev/null; then
+        if grep -q 'version="20991231"' "$RRDATA" 2>/dev/null && grep -q 'defaultRateId=' "$RRDATA" 2>/dev/null; then
             chown 1000:1000 "$RRDATA" 2>/dev/null || true
             chmod 644 "$RRDATA" 2>/dev/null || true
             ${BB:-busybox} chcon u:object_r:system_data_file:s0 "$RRDATA" 2>/dev/null || true
-            echo "Guest refresh rate config: remapped Auto->dynamic(0) and High 90Hz->120Hz on discrete 60/120 Hz panel (cap144=$RR_CAP144)"
+            echo "Guest refresh rate config: remapped 90Hz->120Hz for Auto-select on discrete 60/120 Hz panel (cap144=$RR_CAP144)"
         else
             rm -f "$RRDATA"
             echo "WARNING: guest refresh_rate_config.xml not staged (unexpected format)"

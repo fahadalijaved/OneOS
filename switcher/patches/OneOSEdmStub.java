@@ -109,19 +109,26 @@ public final class OneOSEdmStub {
 
  private static void addMultiService(
    List<ServiceEntry> entries, Method add, Method check,
-   int guest, String name, Binder binder, boolean skipIfPresent) throws Exception {
-  if (skipIfPresent && check.invoke(null, name) != null) {
-   System.out.println(name + " already registered; nothing to do");
+   int guest, String name, Binder binder, boolean skipIfPresent) {
+  try {
+   if (skipIfPresent && check.invoke(null, name) != null) {
+    System.out.println(name + " already registered; nothing to do");
+    System.out.flush();
+    return;
+   }
+   add.invoke(null, name, binder, Boolean.FALSE, Integer.valueOf(1));
+   if (check.invoke(null, name) == null) {
+    System.out.println("WARN addService " + name + " did not take");
+    System.out.flush();
+    return;
+   }
+   System.out.println("READY " + name + " uid=" + android.os.Process.myUid() + " guest=" + guest);
    System.out.flush();
-   return;
+   entries.add(new ServiceEntry(name, binder));
+  } catch (Throwable t) {
+   System.out.println("WARN addService " + name + " failed: " + t);
+   System.out.flush();
   }
-  add.invoke(null, name, binder, Boolean.FALSE, Integer.valueOf(1));
-  if (check.invoke(null, name) == null) {
-   throw new IllegalStateException("addService " + name + " did not take");
-  }
-  System.out.println("READY " + name + " uid=" + android.os.Process.myUid() + " guest=" + guest);
-  System.out.flush();
-  entries.add(new ServiceEntry(name, binder));
  }
 
  private static void runMulti(String[] args) throws Exception {
@@ -156,18 +163,6 @@ public final class OneOSEdmStub {
   if (wantCfms) {
    addMultiService(watched, add, check, guest, OneOSCfmsStub.NAME_CFMS,
      OneOSCfmsStub.createBinder(OneOSCfmsStub.DESC_CFMS), true);
-  }
-  if (wantPerf) {
-   addMultiService(watched, add, check, guest, OneOSCfmsStub.NAME_PERF,
-     OneOSCfmsStub.createBinder(OneOSCfmsStub.DESC_PERF), true);
-  }
-  if (wantCota) {
-   addMultiService(watched, add, check, guest, OneOSCfmsStub.NAME_COTA,
-     OneOSCfmsStub.createBinder(OneOSCfmsStub.DESC_COTA), true);
-  }
-  if (wantNetd) {
-   addMultiService(watched, add, check, guest, OneOSCfmsStub.NAME_OPLUSNETD,
-     OneOSCfmsStub.createBinder(OneOSCfmsStub.DESC_OPLUSNETD), true);
   }
   if (wantCamera) {
    addMultiService(watched, add, check, guest, "media.camera.worker",
@@ -206,6 +201,18 @@ public final class OneOSEdmStub {
    }, "oneos-screenwatch");
    swThread.setDaemon(true);
    swThread.start();
+  }
+  if (wantPerf) {
+   addMultiService(watched, add, check, guest, OneOSCfmsStub.NAME_PERF,
+     OneOSCfmsStub.createBinder(OneOSCfmsStub.DESC_PERF), true);
+  }
+  if (wantCota) {
+   addMultiService(watched, add, check, guest, OneOSCfmsStub.NAME_COTA,
+     OneOSCfmsStub.createBinder(OneOSCfmsStub.DESC_COTA), true);
+  }
+  if (wantNetd) {
+   addMultiService(watched, add, check, guest, OneOSCfmsStub.NAME_OPLUSNETD,
+     OneOSCfmsStub.createBinder(OneOSCfmsStub.DESC_OPLUSNETD), true);
   }
   h.postDelayed(new Runnable() {
    @Override public void run() {

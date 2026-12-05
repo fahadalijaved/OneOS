@@ -4167,9 +4167,12 @@ while true; do
                 MULTI_RUNNING=\$(ps -A -o ARGS 2>/dev/null | awk -v p=\"\$PID\" '\$1 == \"app_process\" && \$3 == \"OneOSEdmStub\" && \$4 == \"--multi\" && \$5 == p { n++ } END { print n + 0 }')
                 if [ \"\$MULTI_RUNNING\" = 0 ]; then
                     ($BB nohup $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/env CLASSPATH=/data/oneos_edm_stub.dex ONEOS_CAMERA_POSTURE=$GUEST_FOLD_FORM /system/bin/app_process /system/bin OneOSEdmStub --multi \$PID \$MULTI_FLAGS > $STAGE/edm_stub.log 2>&1 </dev/null &)
-                    [ \"\$WANT_SFX\" = 1 ] && MULTI_SFX=1
-                    [ \"\$WANT_SW\" = 1 ] && MULTI_SW=1
                     sleep 2
+                    MULTI_ALIVE=\$(ps -A -o ARGS 2>/dev/null | awk -v p=\"\$PID\" '\$1 == \"app_process\" && \$3 == \"OneOSEdmStub\" && \$4 == \"--multi\" && \$5 == p { n++ } END { print n + 0 }')
+                    if [ \"\${MULTI_ALIVE:-0}\" -gt 0 ]; then
+                        [ \"\$WANT_SFX\" = 1 ] && MULTI_SFX=1
+                        [ \"\$WANT_SW\" = 1 ] && MULTI_SW=1
+                    fi
                 fi
                 echo \"[UI Activator] multi stub (\$MULTI_FLAGS): \$(head -n 3 $STAGE/edm_stub.log 2>/dev/null | tr '\n' '; ' || true); edm=\$(timeout 10 service check edmnativehelper 2>&1 | tr -d '\n'); cam=\$(timeout 10 service check media.camera.worker 2>&1 | tr -d '\n')\"
             fi
