@@ -151,7 +151,19 @@ export TMPDIR=/data/local/tmp
 DERIVE=/apex/com.android.sdkext/bin/derive_classpath
 CLASSPATH_FILE=/data/system/environ/classpath
 mkdir -p /data/system/environ
-if [ -x "$DERIVE" ] && "$DERIVE" "$CLASSPATH_FILE" > /data/derive_classpath.log 2>&1; then
+# A preview image (the Android 18 Developer Preview: codename DEV, platform jars with min_sdk_version DEV) gets
+# its own version for the decision, through derive_classpath's override flags: with One UI's REL and known
+# codenames (up to CinnamonBun) it left framework-location and the others out and the zygote died preloading.
+DERIVE_ARGS=""
+DV_CODE=$(sed -n 's/^ro.build.version.codename=//p' /system/build.prop 2>/dev/null | tail -n 1)
+DV_SDK=$(sed -n 's/^ro.build.version.sdk=//p' /system/build.prop 2>/dev/null | tail -n 1)
+DV_KNOWN=$(sed -n 's/^ro.build.version.known_codenames=//p' /system/build.prop 2>/dev/null | tail -n 1)
+if [ -n "$DV_CODE" ] && [ "$DV_CODE" != REL ] && [ -n "$DV_SDK" ] && [ -n "$DV_KNOWN" ]; then
+    DERIVE_ARGS="--override-device-sdk-version=$DV_SDK --override-device-codename=$DV_CODE --override-device-known-codenames=$DV_KNOWN"
+    echo "[Pivoted Root] derive_classpath: the image's version (SDK $DV_SDK, codename $DV_CODE)"
+fi
+# shellcheck disable=SC2086
+if [ -x "$DERIVE" ] && "$DERIVE" $DERIVE_ARGS "$CLASSPATH_FILE" > /data/derive_classpath.log 2>&1; then
     while read -r kw name value; do
         [ "$kw" = "export" ] && [ -n "$name" ] && export "$name=$value"
     done < "$CLASSPATH_FILE"
@@ -2212,13 +2224,30 @@ fi
 # OneOS: the guest's own idmap2d for the whole session (its overlay manager no
 # longer asks host init to start One UI's, which cannot see the guest's
 # partitions; switcher/patches/guest_own_idmap.py).
-/system/bin/idmap2d > /data/idmap2d.log 2>&1 &
-IDMAP_PID=$!
+# idmap2d is lazy like artd (below): it exits when idle, and the next overlay request then had servicemanager
+# ask One UI's init, which started One UI's idmap2d in One UI's namespace and /data. Android 18 preview on the A36
+# (12-05): "service 'idmap' died", then the guest's own idmaps unreadable ("failed to parse idmap header"), no
+# themes, and the face HAL camera overlay never applied (Settings opened the camera itself, face enrolment broke).
+# So it runs again 0.2 s after every exit, for the whole session, as artd does. The idmaps a One UI daemon may
+# have left in the guest's resource cache go first; the overlay manager makes them again at boot (the overlays,
+# .frro files included, stay). ONEOS_GUEST_IDMAP_KEEP=0: the single start of before.
+rm -f /data/oneos_idmap_stop
+find /data/resource-cache -maxdepth 1 -name '*@idmap' -delete 2>/dev/null
+if [ "${ONEOS_GUEST_IDMAP_KEEP:-1}" = 1 ]; then
+    $BB sh -c '
+        while [ ! -f /data/oneos_idmap_stop ]; do
+            /system/bin/idmap2d
+            sleep 0.2
+        done' </dev/null >> /data/idmap2d.log 2>&1 &
+else
+    /system/bin/idmap2d > /data/idmap2d.log 2>&1 &
+fi
 n=0
-while [ $n -lt 25 ] && [ "$(dumpsys --pid idmap 2>/dev/null | tr -dc 0-9)" != "$IDMAP_PID" ]; do
+while [ $n -lt 25 ] && [ -z "$(dumpsys --pid idmap 2>/dev/null | tr -dc 0-9)" ]; do
     n=$((n + 1)); sleep 0.2
 done
-echo "[Pivoted Root] idmap2d PID: $IDMAP_PID, servicemanager's idmap: $(dumpsys --pid idmap 2>/dev/null | tr -dc 0-9)"
+IDMAP_PID=$(dumpsys --pid idmap 2>/dev/null | tr -dc 0-9)
+echo "[Pivoted Root] idmap2d: the guest's, kept running (servicemanager's idmap: ${IDMAP_PID:-none yet}, $(readlink /proc/${IDMAP_PID:-0}/exe 2>/dev/null || echo 'exe unknown'))"
 # The guest's own artd (guest_prepare.sh: whenever the guest's ART payload is mounted).
 # artd is lazy: it exits when nothing holds it, so it runs again 0.2 s later,
 # before servicemanager would ask init for One UI's. The loop ends with the guest
@@ -2605,6 +2634,24 @@ fi
 # and every guest sleep arms the IC in use, panel lit or not, as on a vivo
 # image. On a fold a panel is off by its dpms alone, and the lid switch tells
 # which panel is in use after a fold made with the screen off.
+# 0.5.62: One UI's Dolby choice for OneOSSoundFx on every phone, not only those with Samsung's amplifier node (the
+# block below needs it; S25 EvoX davide 128107 on 0.5.61: still Auto and pumping). Auto becomes Music; One UI's off
+# stays off. The OneOS app's Sound page (its own file) and a hand-written /data/oneos_dolby.conf win.
+# Without a recorded One UI choice (oneos_host_dolby not written): on, Music, never Auto.
+if [ "${ONEOS_GUEST_SAMSUNG_AUDIO:-1}" = 1 ]; then
+    he=$(sed -n 's/.*dolby_enable=\([0-9]*\).*/\1/p' /data/oneos_host_dolby 2>/dev/null | head -n 1)
+    hp=$(sed -n 's/.*dolby_profile=\([0-9]*\).*/\1/p' /data/oneos_host_dolby 2>/dev/null | head -n 1)
+    { [ -z "$hp" ] || [ "$hp" = 0 ]; } && hp=2
+    [ "$he" = 0 ] || he=1
+    if [ ! -f /data/user/0/com.fahadali.oneos.guest/files/oneos_sound.conf ] &&
+       { [ ! -f /data/oneos_dolby.conf ] || grep -q "^# OneOS: One UI" /data/oneos_dolby.conf; }; then
+        printf '# OneOS: One UI s Dolby (Auto as Music)\nenable=%s\nprofile=%s\n' "$he" "$hp" > /data/oneos_dolby.conf
+        chmod 644 /data/oneos_dolby.conf
+        echo "[Pivoted Root] Dolby for OneOSSoundFx: enable=$he profile=$hp (One UI's choice, Auto as Music)"
+    else
+        echo "[Pivoted Root] Dolby: the OneOS app's Sound page or a hand-written file decides, left as it is"
+    fi
+fi
 # Samsung's audio settings that One UI's sound service sends and no other system knows (0.5.21; A36
 # ColorOS 11-18: the speaker "70 % of One UI" with them, quieter and duller without): Samsung's Dolby
 # on with the Auto profile and its volume leveler (g_effect_dolby_*, as One UI sends them), and the

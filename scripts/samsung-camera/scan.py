@@ -15,9 +15,13 @@ def uleb(b, o):
 
 
 class Dex:
-    def __init__(self, b):
+    # h: the section's header offset in a dex container (format 041: several sections in one classes.dex, each
+    # with its own header; their table offsets count from the start of the container, so they are used as they
+    # are). Android 18 preview's framework.jar is one such file: reading only the first header made most of the
+    # platform look missing (16140 compat classes, the compat dex past 65536 methods).
+    def __init__(self, b, h=0):
         self.b = b
-        u = lambda o: struct.unpack_from("<I", b, o)[0]
+        u = lambda o: struct.unpack_from("<I", b, h + o)[0]
         self.nstr, self.ostr = u(0x38), u(0x3C)
         self.ntyp, self.otyp = u(0x40), u(0x44)
         self.nproto, self.oproto = u(0x48), u(0x4C)
@@ -88,7 +92,17 @@ def dexes_of(path):
     with zipfile.ZipFile(path) as z:
         for n in sorted(z.namelist()):
             if n.startswith("classes") and n.endswith(".dex"):
-                yield Dex(z.read(n))
+                b = z.read(n)
+                if b[4:7] == b"041":
+                    h = 0
+                    while h + 0x70 <= len(b):
+                        size = struct.unpack_from("<I", b, h + 0x20)[0]
+                        if size < 0x70:
+                            break
+                        yield Dex(b, h)
+                        h += size
+                else:
+                    yield Dex(b)
 
 
 def load(paths):

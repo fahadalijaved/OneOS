@@ -164,7 +164,7 @@ INSTALLD_OK_36="a7c17883707d9b0b85e3f75f6d83cb4522ba1d120026d29308b69da968945977
 INSTALLD_SHA_95=86a30991dbd5d91aeda1726ec860b12a2d057dd7b9ca3872f32376478078a23c
 RUNTIME_CODES="# installd and IOemNetd codes read on the phone at runtime (OneOSInstalldCodes, OneOSOemNetdCodes): One UI 9.0 and 9.5 phones"
 # Session scripts from switcher/assets plus the expected installd table.
-SCRIPTS="guest_runtime.sh guest_root guest_zygiskd guest_zygisk_ptrace guest_zygisk.so guest_vector.bundle guest_manager.apk oneos_switch.sh boot_status.sh OneOSBootStatus.dex oneos_boot_icon.png guest_prepare.sh guest_start.sh guest_props.sh return_to_oneui.sh libsec-ril-patch.sh check_host_apex.sh bridges.sh fold8_coloros.sh OneOSFold8Geometry.dex fold8_pixel.sh guest_google.sh zygote_exec OneOSEdmStub.dex oneos_btaudio oneos_essential_key oneos_bpf_ringbuf OneOSOverlayDimen.dex OneOSPixelCorners.apk OneOSEvoxCorners.apk OneOSDefaultRefresh.apk oneos_devices.tsv oneos_devpics.tar OneOSGalleryStub.apk OneOSRcdCorners.apk OneOSTabS9FeBrightness.apk OneOSTabS9FeCamCompat.jar host_installd.txt"
+SCRIPTS="guest_runtime.sh guest_root guest_zygiskd guest_zygisk_ptrace guest_zygisk.so guest_vector.bundle guest_manager.apk oneos_switch.sh boot_status.sh OneOSBootStatus.dex oneos_boot_icon.png guest_prepare.sh guest_start.sh guest_props.sh return_to_oneui.sh libsec-ril-patch.sh check_host_apex.sh bridges.sh fold8_coloros.sh OneOSFold8Geometry.dex fold8_pixel.sh guest_google.sh zygote_exec OneOSEdmStub.dex oneos_btaudio oneos_essential_key oneos_bpf_ringbuf OneOSOverlayDimen.dex OneOSAmbientTrigger.dex OneOSPixelCorners.apk OneOSEvoxCorners.apk OneOSPixel18Corners.apk OneOSGsi18Corners.apk OneOSPixel18Display.apk OneOSDefaultRefresh.apk oneos_devices.tsv oneos_devpics.tar OneOSGalleryStub.apk oneos_c2nrect.so OneOSRcdCorners.apk OneOSTabS9FeBrightness.apk OneOSTabS9FeCamCompat.jar host_installd.txt"
 SET_COMMON="services_patched.jar oplus-services_patched.jar vold_patched service.incremental_patched.so OneOSGuest.apk ims-ext-common_patched.jar oplus-telephony-common_patched.jar surfaceflinger_patched guards.txt art_payload.img i18n_payload.img runtime_payload.img sdkext_payload.img crashrecovery_payload.img extservices_payload.img permission_payload.img wifi_payload.img appsearch_payload.img mediaprovider_payload.img adservices_payload.img rkpd_payload.img healthfitness_payload.img ondevicepersonalization_payload.img configinfrastructure_payload.img"
 # The Pixel sets (the Fold's 0.3.7, the S26 Ultra's 0.4.10, the Pixel 9 Pro XL's 0.4.22): services.jar with the guest vold as gvld, the signal
 # poll, Pixel's status bar RRO, the in-guest OneOS app and its own payloads.
@@ -179,6 +179,8 @@ SET_LINEAGE="services_patched.jar framework_patched.jar vold_patched service.inc
 SET_PIXELOS="services_patched.jar framework_patched.jar vold_patched service.incremental_patched.so libcamera_client_patched.so telephony-common_patched.jar guards.txt ims-ext-common_patched.jar oneos-telephony.jar oneos-telephony.sha256 OneOSPhoneInjection.apk OneOSGuest.apk OneOSPixelDoze.apk OneOSBrightnessRange.apk OneOSBrightnessRange34.apk OneOSPixelStatusBar.apk OneOSFoldCutout.apk OneOSTabletQs.apk oneos-apex-requires.txt art_payload.img i18n_payload.img runtime_payload.img sdkext_payload.img crashrecovery_payload.img extservices_payload.img permission_payload.img wifi_payload.img appsearch_payload.img mediaprovider_payload.img adservices_payload.img rkpd_payload.img healthfitness_payload.img ondevicepersonalization_payload.img configinfrastructure_payload.img bt_payload.img nfcservices_payload.img telephonycore_payload.img conscrypt_payload.img profiling_payload.img gmssystem_payload.img"
 # Evolution X 12.4 (0.5.56, Redmi Note 13 Pro 5G build, testing on the A36): the PixelOS set from its own image.
 SET_EVOX="services_patched.jar framework_patched.jar vold_patched service.incremental_patched.so libcamera_client_patched.so telephony-common_patched.jar guards.txt ims-ext-common_patched.jar oneos-telephony.jar oneos-telephony.sha256 OneOSPhoneInjection.apk OneOSGuest.apk OneOSPixelDoze.apk OneOSBrightnessRange.apk OneOSBrightnessRange34.apk OneOSPixelStatusBar.apk OneOSFoldCutout.apk OneOSTabletQs.apk oneos-apex-requires.txt art_payload.img i18n_payload.img runtime_payload.img sdkext_payload.img crashrecovery_payload.img extservices_payload.img permission_payload.img wifi_payload.img appsearch_payload.img mediaprovider_payload.img adservices_payload.img rkpd_payload.img healthfitness_payload.img ondevicepersonalization_payload.img configinfrastructure_payload.img bt_payload.img nfcservices_payload.img telephonycore_payload.img conscrypt_payload.img profiling_payload.img gmssystem_payload.img samcam_a.tar samcam_bar.tar"
+# Android 18 Developer Preview (testing on the A36): Google's GSI; the Evolution X set's files from its own image.
+SET_ANDROIDPREVIEW="services_patched.jar framework_patched.jar vold_patched service.incremental_patched.so libcamera_client_patched.so telephony-common_patched.jar guards.txt oneos-telephony.jar oneos-telephony.sha256 OneOSPhoneInjection.apk OneOSGuest.apk OneOSPixelDoze.apk OneOSBrightnessRange.apk OneOSBrightnessRange34.apk OneOSPixelStatusBar.apk OneOSFoldCutout.apk OneOSTabletQs.apk oneos-apex-requires.txt art_payload.img i18n_payload.img runtime_payload.img sdkext_payload.img crashrecovery_payload.img extservices_payload.img permission_payload.img wifi_payload.img appsearch_payload.img mediaprovider_payload.img adservices_payload.img rkpd_payload.img healthfitness_payload.img ondevicepersonalization_payload.img configinfrastructure_payload.img bt_payload.img nfcservices_payload.img telephonycore_payload.img conscrypt_payload.img profiling_payload.img samcam_a.tar samcam_bar.tar libcameracompatbilityinfo_patched.so libbootanimation_preapex_patched.so os.statsd_payload.img uprobestats_payload.img"
 # The HyperOS set (docs/hyperos.md; every phone from 0.4.31): services.jar and Xiaomi's two guarded jars, the signal poll, the
 # QTI IMS backoff, the in-guest OneOS app and the image's payloads. No gvld pins yet.
 SET_HYPEROS="services_patched.jar miui-services_patched.jar apprecovery.proinstaller_patched.jar framework_patched.jar miui-wifi-service_patched.jar miui-telephony-common_patched.jar vold_patched service.incremental_patched.so libcamera_client_patched.so guards.txt oneos-telephony.jar oneos-telephony.sha256 OneOSPhoneInjection.apk ims-ext-common_patched.jar OneOSGuest.apk socket_exec libaudiohal_aidl_patched.so MiWallpaper_patched.apk art_payload.img i18n_payload.img runtime_payload.img sdkext_payload.img crashrecovery_payload.img extservices_payload.img permission_payload.img wifi_payload.img appsearch_payload.img mediaprovider_payload.img adservices_payload.img rkpd_payload.img healthfitness_payload.img ondevicepersonalization_payload.img configinfrastructure_payload.img bt_payload.img libsurfaceflinger_patched.so telephony-common_patched.jar samcam.tar samcam_bar.tar xiaomi-opt-telephony_patched.jar"
@@ -208,7 +210,7 @@ ENV_KEYS="ONEOS_APP ONEOS_PROFILE ONEOS_SPLASH_COMPONENT ONEOS_WALLPAPER_PROBE O
 # ImageRef.gmsHideable): the Find X9 Ultra IN build (again from 0.4.11) and
 # the Find N6 global build (0.4.38). The Pixel images have them too, but their
 # sessions present their own GmsCore, and oneos_switch.sh refuses to hide that.
-IMAGES_GMS="coloros17-findn6 coloros17-findx9u-in-1105 nothingos5-metroid oxygenos16-cph2745 oxygenos17-opd2514 lineage24-infiniti"
+IMAGES_GMS="coloros17-findn6 coloros17-findx9u-in-1105 nothingos5-metroid oxygenos16-cph2745 oxygenos17-opd2514 lineage24-infiniti android18-gsi"
 
 # <id>: <model prefix> <codename> <SoC> <form>. Enabled profiles only (the
 # S25 Ultra from 0.3.1, the Galaxy S25 from 0.3.4, the Z Fold7 from 0.4.8,
@@ -346,6 +348,8 @@ profile_set() {
         "a36 lineage24-infiniti") echo lineage ;;
         "a36 pixelos17-onyx") echo pixelos ;;
         "a36 evox17-garnet") echo evox ;;
+        "a36 android18-gsi") echo android18 ;;
+        "a36 pixel18-panther") echo pixel18 ;;
         "a36 oneui95-s948b") echo oneui95 ;;
         "a36 hyperos-lhasa") echo hyper-f8u ;;
         "a36 hyperos-hongkong") echo hyper-hk ;;
@@ -355,41 +359,60 @@ profile_set() {
         "a27 lineage24-infiniti") echo lineage ;;
         "a27 pixelos17-onyx") echo pixelos ;;
         "a27 evox17-garnet") echo evox ;;
-        # 0.5.35: PixelOS on every bar phone on One UI 9 (owner), untested beyond the A36.
+        "a27 android18-gsi") echo android18 ;;
+        "a27 pixel18-panther") echo pixel18 ;;
+        # 0.5.35: PixelOS on every bar phone on One UI 9 (owner), untested beyond the A36. 0.5.61: Pixel 18 too (owner 12-06).
         "s-ultra-8850 pixelos17-onyx") echo pixelos ;;
         "s-ultra-8850 evox17-garnet") echo evox ;;
+        "s-ultra-8850 pixel18-panther") echo pixel18 ;;
         "s-ultra-8750 pixelos17-onyx") echo pixelos ;;
         "s-ultra-8750 evox17-garnet") echo evox ;;
+        "s-ultra-8750 pixel18-panther") echo pixel18 ;;
         "s-8750 pixelos17-onyx") echo pixelos ;;
         "s-8750 evox17-garnet") echo evox ;;
+        "s-8750 pixel18-panther") echo pixel18 ;;
         "s-8750-jp pixelos17-onyx") echo pixelos ;;
         "s-8750-jp evox17-garnet") echo evox ;;
+        "s-8750-jp pixel18-panther") echo pixel18 ;;
         "s-plus-8750 pixelos17-onyx") echo pixelos ;;
         "s-plus-8750 evox17-garnet") echo evox ;;
+        "s-plus-8750 pixel18-panther") echo pixel18 ;;
         "s-8850 pixelos17-onyx") echo pixelos ;;
         "s-8850 evox17-garnet") echo evox ;;
+        "s-8850 pixel18-panther") echo pixel18 ;;
         "s-8850-jp pixelos17-onyx") echo pixelos ;;
         "s-8850-jp evox17-garnet") echo evox ;;
+        "s-8850-jp pixel18-panther") echo pixel18 ;;
         "s-ultra-8650 pixelos17-onyx") echo pixelos ;;
         "s-ultra-8650 evox17-garnet") echo evox ;;
+        "s-ultra-8650 pixel18-panther") echo pixel18 ;;
         "s-8650 pixelos17-onyx") echo pixelos ;;
         "s-8650 evox17-garnet") echo evox ;;
+        "s-8650 pixel18-panther") echo pixel18 ;;
         "s-8550 pixelos17-onyx") echo pixelos ;;
         "s-8550 evox17-garnet") echo evox ;;
+        "s-8550 pixel18-panther") echo pixel18 ;;
         "s-plus-8550 pixelos17-onyx") echo pixelos ;;
         "s-plus-8550 evox17-garnet") echo evox ;;
+        "s-plus-8550 pixel18-panther") echo pixel18 ;;
         "s-plus-8850 pixelos17-onyx") echo pixelos ;;
         "s-plus-8850 evox17-garnet") echo evox ;;
+        "s-plus-8850 pixel18-panther") echo pixel18 ;;
         "s-plus-9965 pixelos17-onyx") echo pixelos ;;
         "s-plus-9965 evox17-garnet") echo evox ;;
+        "s-plus-9965 pixel18-panther") echo pixel18 ;;
         "a56 pixelos17-onyx") echo pixelos ;;
         "a56 evox17-garnet") echo evox ;;
+        "a56 pixel18-panther") echo pixel18 ;;
         "a57 pixelos17-onyx") echo pixelos ;;
         "a57 evox17-garnet") echo evox ;;
+        "a57 pixel18-panther") echo pixel18 ;;
         "a07 pixelos17-onyx") echo pixelos ;;
         "a07 evox17-garnet") echo evox ;;
+        "a07 pixel18-panther") echo pixel18 ;;
         "s-ultra-8550 pixelos17-onyx") echo pixelos ;;
         "s-ultra-8550 evox17-garnet") echo evox ;;
+        "s-ultra-8550 pixel18-panther") echo pixel18 ;;
         "flip5 pixelos17-onyx") echo pixelos ;;
         "f5 evox17-garnet") echo evox ;;
         "f6 evox17-garnet") echo evox ;;
@@ -403,50 +426,73 @@ profile_set() {
         "flip8 evox17-garnet") echo evox ;;
         "s-9945 pixelos17-onyx") echo pixelos ;;
         "s-9945 evox17-garnet") echo evox ;;
+        "s-9945 pixel18-panther") echo pixel18 ;;
         "s-edge-8750 pixelos17-onyx") echo pixelos ;;
         "s-edge-8750 evox17-garnet") echo evox ;;
+        "s-edge-8750 pixel18-panther") echo pixel18 ;;
         "s-fe-9945 pixelos17-onyx") echo pixelos ;;
         "s-fe-9945 evox17-garnet") echo evox ;;
+        "s-fe-9945 pixel18-panther") echo pixel18 ;;
         "a26 pixelos17-onyx") echo pixelos ;;
         "a26 evox17-garnet") echo evox ;;
+        "a26 pixel18-panther") echo pixel18 ;;
         "a17 pixelos17-onyx") echo pixelos ;;
         "a17 evox17-garnet") echo evox ;;
+        "a17 pixel18-panther") echo pixel18 ;;
         "a16 pixelos17-onyx") echo pixelos ;;
         "a16 evox17-garnet") echo evox ;;
+        "a16 pixel18-panther") echo pixel18 ;;
         "s-9965 pixelos17-onyx") echo pixelos ;;
         "s-9965 evox17-garnet") echo evox ;;
+        "s-9965 pixel18-panther") echo pixel18 ;;
         "a16-4g pixelos17-onyx") echo pixelos ;;
         "a16-4g evox17-garnet") echo evox ;;
+        "a16-4g pixel18-panther") echo pixel18 ;;
         "a16-s166 pixelos17-onyx") echo pixelos ;;
         "a16-s166 evox17-garnet") echo evox ;;
+        "a16-s166 pixel18-panther") echo pixel18 ;;
         "a35 pixelos17-onyx") echo pixelos ;;
         "a35 evox17-garnet") echo evox ;;
+        "a35 pixel18-panther") echo pixel18 ;;
         "a54 pixelos17-onyx") echo pixelos ;;
         "a54 evox17-garnet") echo evox ;;
+        "a54 pixel18-panther") echo pixel18 ;;
         "a17-5g pixelos17-onyx") echo pixelos ;;
         "a17-5g evox17-garnet") echo evox ;;
+        "a17-5g pixel18-panther") echo pixel18 ;;
         "a15 pixelos17-onyx") echo pixelos ;;
         "a15 evox17-garnet") echo evox ;;
+        "a15 pixel18-panther") echo pixel18 ;;
         "a34 pixelos17-onyx") echo pixelos ;;
         "a34 evox17-garnet") echo evox ;;
+        "a34 pixel18-panther") echo pixel18 ;;
         "a55 pixelos17-onyx") echo pixelos ;;
         "a55 evox17-garnet") echo evox ;;
+        "a55 pixel18-panther") echo pixel18 ;;
         "s25-fe pixelos17-onyx") echo pixelos ;;
         "s25-fe evox17-garnet") echo evox ;;
+        "s25-fe pixel18-panther") echo pixel18 ;;
         "s-plus-9945 pixelos17-onyx") echo pixelos ;;
         "s-plus-9945 evox17-garnet") echo evox ;;
+        "s-plus-9945 pixel18-panther") echo pixel18 ;;
         "s-ultra-8550-jp pixelos17-onyx") echo pixelos ;;
         "s-ultra-8550-jp evox17-garnet") echo evox ;;
+        "s-ultra-8550-jp pixel18-panther") echo pixel18 ;;
         "s-8550-jp pixelos17-onyx") echo pixelos ;;
         "s-8550-jp evox17-garnet") echo evox ;;
+        "s-8550-jp pixel18-panther") echo pixel18 ;;
         "m35 pixelos17-onyx") echo pixelos ;;
         "m35 evox17-garnet") echo evox ;;
+        "m35 pixel18-panther") echo pixel18 ;;
         "m36 pixelos17-onyx") echo pixelos ;;
         "m36 evox17-garnet") echo evox ;;
+        "m36 pixel18-panther") echo pixel18 ;;
         "s-plus-8650 pixelos17-onyx") echo pixelos ;;
         "s-plus-8650 evox17-garnet") echo evox ;;
+        "s-plus-8650 pixel18-panther") echo pixel18 ;;
         "s26-fe pixelos17-onyx") echo pixelos ;;
         "s26-fe evox17-garnet") echo evox ;;
+        "s26-fe pixel18-panther") echo pixel18 ;;
         "a27 oneui95-s948b") echo oneui95 ;;
         "a27 hyperos-lhasa") echo hyper-f8u ;;
         "a27 hyperos-hongkong") echo hyper-hk ;;
@@ -952,6 +998,8 @@ image_raw() {
         lineage24-infiniti) echo "2327068672 f1ce7c1add2dae73c681b29ccb86068864d5f42886bc1c22d249891f3bdf6261" ;;
         pixelos17-onyx) echo "5046312960 7913053cc74036ad5df18d188c4b47411856e4ea1b2b94389ce567f15489cdf3" ;;
         evox17-garnet) echo "6170165248 1e6b04abd7bfcc6b5bc56171cc17f5f98f70db016f96eaa7118060ece3b8845b" ;;
+        android18-gsi) echo "4274835456 276649ea4a7af0c2dc8bf540dc5c59eb130592601ae244eda170a5b4fdcbfa22" ;;
+        pixel18-panther) echo "6322204672 8c3185baffaba2844286de8d9c8a1aaf5d7da3685b48abfb3a4bc866d68bc0e1" ;;
         oxygenos16-cph2745) echo "12273344512 dafbb026f97692b7d59b8f4ae2f46773e88e0d5bf0e1fee46b3636ff56b06e90" ;;
         oxygenos17-opd2514) echo "11920068608 3fd6ea6021333e942c985067e8d2fdf4ce6f28494cdfb182b07a76b07233c81c" ;;
         originos7-pd2609ma) echo "15998222336 9eab3c6de0938a8f31a96be0bfdc9d2c511198aa40704e0206bd633becfdd8ee" ;;
@@ -973,7 +1021,7 @@ set_files() {
         nothing-a) echo "$SET_NOTHINGA" ;;
         # Nothing OS 5 on One UI 8 (0.5.59, pull request #416, the S22s): the nothing-a files, the image's Android 17
         # modules One UI 8 cannot lend, its connectivity_native and qti-telephony-utils with ims-ext-common's classes.
-        nothing-a-a16) echo "$SET_NOTHINGA conscrypt_payload.img profiling_payload.img os.statsd_payload.img media_payload.img media.swcodec_payload.img resolv_payload.img ipsec_payload.img uwb_payload.img devicelock_payload.img scheduling_payload.img neuralnetworks_payload.img tzdata_payload.img uprobestats_payload.img npumanager_payload.img telephonycore_payload.img webapp_payload.img tethering_connectivity_native_a17.so qti-telephony-utils_patched.jar" ;;
+        nothing-a-a16) echo "$SET_NOTHINGA conscrypt_payload.img profiling_payload.img os.statsd_payload.img media_payload.img media.swcodec_payload.img resolv_payload.img ipsec_payload.img uwb_payload.img devicelock_payload.img scheduling_payload.img neuralnetworks_payload.img tzdata_payload.img uprobestats_payload.img npumanager_payload.img telephonycore_payload.img webapp_payload.img tethering_connectivity_native_a17.so qti-telephony-utils_patched.jar framework_patched_oneui8.jar framework_patched_oneui85.jar" ;;
         oneui95) echo "$SET_ONEUI framework_patched_oneui95.jar" ;;
         oneui95-f8) echo "$SET_FOLDONEUI" ;;
         oneui95-a16) echo "$SET_ONEUIEIGHT" ;;
@@ -985,6 +1033,8 @@ set_files() {
         lineage) echo "$SET_LINEAGE framework_patched_oneui95.jar libcamera_client_patched_oneui95.so" ;;
         pixelos) echo "$SET_PIXELOS framework_patched_oneui95.jar libcamera_client_patched_oneui95.so" ;;
         evox) echo "$SET_EVOX framework_patched_oneui95.jar libcamera_client_patched_oneui95.so" ;;
+        android18) echo "$SET_ANDROIDPREVIEW" ;;
+        pixel18) echo "$SET_ANDROIDPREVIEW gmssystem_payload.img OneOSPixelSystemUI.apk OneOSPixelLauncher.apk SettingsGoogle_patched.apk SettingsGoogle_patched.apk.src_sha256 framework_patched_oneui95.jar libcamera_client_patched_oneui95.so" ;;
         # 0.5.57 testing APK: Evolution X on One UI 8 (the S22s): the evox files without the One UI 9.5 camera, the image's
         # Android 17 modules One UI 8 cannot lend, its connectivity_native, One UI 8 / 8.5 camera jars.
         evox-a16) echo "$SET_EVOX os.statsd_payload.img media_payload.img media.swcodec_payload.img resolv_payload.img ipsec_payload.img uwb_payload.img devicelock_payload.img scheduling_payload.img neuralnetworks_payload.img tzdata_payload.img uprobestats_payload.img npumanager_payload.img webapp_payload.img tethering_connectivity_native_a17.so framework_patched_oneui8.jar framework_patched_oneui85.jar" ;;
@@ -1017,6 +1067,8 @@ set_image() {
         lineage) echo lineage24-infiniti ;;
         pixelos) echo pixelos17-onyx ;;
         evox) echo evox17-garnet ;;
+        android18) echo android18-gsi ;;
+        pixel18) echo pixel18-panther ;;
         evox-a16) echo evox17-garnet ;;
         oxygen16) echo oxygenos16-cph2745 ;;
         oxygen17pad) echo oxygenos17-opd2514 ;;
@@ -1034,7 +1086,7 @@ set_image() {
 image_family() {
     case "$1" in
         coloros17-findn6|coloros17-findx9u|coloros17-findx9u-in|coloros17-findx9u-in-1105) echo coloros ;;
-        pixel11fold-yogi|pixel11pro-kodiak|pixel9proxl-komodo|evox17-garnet) echo pixel ;;
+        pixel11fold-yogi|pixel11pro-kodiak|pixel9proxl-komodo|evox17-garnet|android18-gsi|pixel18-panther) echo pixel ;;
         pixelos17-onyx) echo pixelos ;;
         infinityx41-findx9u) echo infinityx ;;
         lineage24-infiniti) echo lineage ;;
@@ -1725,8 +1777,8 @@ switch_verdict() {
 }
 
 do_launch() {
-    [ $# -ge 7 ] && [ $# -le 11 ] || usage "launch <session|dry> <versionCode> <sessionId> <hideGms> <heatCap> <secIms> <edmStub> [verboseBoot [fullLogs [shareFiles [mediaChip]]]]"
-    mode=$1 code=$2 sid=$3 gms=$4 heat=$5 secims=$6 edmstub=$7 verbose=${8:-0} fulllogs=${9:-1} sharefiles=${10:-0} mediachip=${11:-1}
+    [ $# -ge 7 ] && [ $# -le 12 ] || usage "launch <session|dry> <versionCode> <sessionId> <hideGms> <heatCap> <secIms> <edmStub> [verboseBoot [fullLogs [shareFiles [mediaChip [nowPlaying]]]]]"
+    mode=$1 code=$2 sid=$3 gms=$4 heat=$5 secims=$6 edmstub=$7 verbose=${8:-0} fulllogs=${9:-1} sharefiles=${10:-0} mediachip=${11:-1} nowplaying=${12:-0}
     case "$mode" in session|dry) ;; *) usage "launch mode $mode" ;; esac
     is_dec "$code" || usage "launch versionCode $code"
     case "$sid" in *[!0-9a-f]*|'') usage "launch session id" ;; esac
@@ -1739,6 +1791,7 @@ do_launch() {
     case "$fulllogs" in 0|1) ;; *) usage "launch fullLogs $fulllogs" ;; esac
     case "$sharefiles" in 0|1) ;; *) usage "launch shareFiles $sharefiles" ;; esac
     case "$mediachip" in 0|1) ;; *) usage "launch mediaChip $mediachip" ;; esac
+    case "$nowplaying" in 0|1) ;; *) usage "launch nowPlaying $nowplaying" ;; esac
     [ -n "$T" ] || [ "$(id -u)" = 0 ] || refuse "not root"
     step "checks"
     [ ! -e "$STAGE/.oneos_update" ] || refuse "the installed system update did not finish: retry the update"
@@ -1751,6 +1804,8 @@ do_launch() {
     [ "$gms" = 0 ] || in_list "$M_IMAGE" "$IMAGES_GMS" || refuse "$M_IMAGE has no Google services a session may hide"
     [ "$mediachip" = 1 ] || [ "$M_IMAGE" = oneui95-s948b ] ||
         refuse "the media chip option is unavailable for this system"
+    [ "$nowplaying" = 0 ] || [ "$M_IMAGE" = pixel18-panther ] ||
+        refuse "the Now Playing option is unavailable for this system"
     set -- $pinfo
     form=$4
     model=$(getprop ro.product.model)
@@ -1855,8 +1910,8 @@ do_launch() {
     [ "$mode" = dry ] && export ONEOS_PREPARE_ONLY=1
     "$BB" nsenter -t 1 -m -- "$BB" setsid /system/bin/sh -c \
         'set -a; . "$1/session.env"; set +a
-         export ONEOS_ONEUI95_MEDIA_CHIP="$2"
-         exec /system/bin/sh "$1/oneos_switch.sh"' oneos-session "$STAGE" "$mediachip" \
+         export ONEOS_ONEUI95_MEDIA_CHIP="$2" ONEOS_GUEST_NOW_PLAYING="$3"
+         exec /system/bin/sh "$1/oneos_switch.sh"' oneos-session "$STAGE" "$mediachip" "$nowplaying" \
         </dev/null >>"$STAGE/takeover_app.log" 2>&1 &
     # The switch checks once more by itself before it changes anything and can
     # still refuse there, with its reason only in takeover_app.log. Up to 0.4.95

@@ -184,6 +184,8 @@ object PackageSets {
     const val ID_OXYGEN17_PAD = "oxygen17pad"
     const val ID_PIXELOS = "pixelos"
     const val ID_EVOX = "evox"
+    const val ID_ANDROID18 = "android18"
+    const val ID_PIXEL18 = "pixel18"
     const val ID_EVOX_A16 = "evox-a16"
 
     /** Never mounted (guest_prepare.sh only keeps the host module); left out of every set. */
@@ -1209,20 +1211,71 @@ object PackageSets {
      * modules One UI 8 cannot lend ([A16_EXTRA_PAYLOADS] and npumanager, telephonycore, webapp), its connectivity_native
      * ([A17_CONNECTIVITY_NATIVE]) and qti-telephony-utils_patched.jar (the image's qti-telephony-utils.jar with
      * ims-ext-common_patched.jar's dex as classes2.dex, bound read-only by guest_prepare.sh only in such a session).
-     * guest_prepare.sh runs it as A17_ON_A16 (uprobestats_payload.img staged) with NT_A16's own steps. No One UI 8
+     * guest_prepare.sh runs it as A17_ON_A16 (uprobestats_payload.img staged) with NT_A16's own steps. r3 adds the One UI 8
      * camera jars. Tethering stays One UI's.
      */
     val NOTHING_A16_OWN_PAYLOADS: List<String> = listOf("npumanager", "telephonycore", "webapp")
 
     val NOTHING_A_A16 = NOTHING_A.copy(
         id = ID_NOTHING_A_A16,
-        sourceDir = "out/overlays_nothing_a_a16_r1",
+        sourceDir = "out/overlays_nothing_a_a16_r3",
         files = NOTHING_A.files + (A16_EXTRA_PAYLOADS + NOTHING_A16_OWN_PAYLOADS).map { PackageFile("${it}_payload.img", FileRole.APEX_PAYLOAD) } +
-            PackageFile(A17_CONNECTIVITY_NATIVE, FileRole.GUEST_FIX) + PackageFile("qti-telephony-utils_patched.jar", FileRole.FRAMEWORK_JAR),
-        approxBytes = 1_017_051_221L,
+            PackageFile(A17_CONNECTIVITY_NATIVE, FileRole.GUEST_FIX) + PackageFile("qti-telephony-utils_patched.jar", FileRole.FRAMEWORK_JAR) +
+            // r3: One UI 8 and 8.5 camera codes (a16_camera.py), as evox-a16 (S22U R1931: camera off without them).
+            PackageFile("framework_patched_oneui8.jar", FileRole.GUARD_JAR) + PackageFile("framework_patched_oneui85.jar", FileRole.GUARD_JAR),
+        approxBytes = 1_116_616_019L,
     )
 
-    val ALL: List<PackageSet> = listOf(N6_GLOBAL_F8, N6_F8U, X9U_IN_1105_SULTRA, PIXEL_F8U, PIXEL_SULTRA, PIXEL_F8, PIXEL9_SULTRA, INFINITYX, HYPER_F8U, HYPER_HK, NOTHING_F8U, NOTHING_A, OXYGEN16, OXYGEN17_PAD, ORIGINOS, LINEAGE, ONEUI95, ONEUI95_F8, ONEUI95_A16, X9U_IN_1105_A16, NOTHING_A_A16, PIXELOS, EVOX, EVOX_A16)
+    /**
+     * Android 18 Developer Preview for the Galaxy A36 (testing, owner 12-05): [Images.ANDROID18_GSI], Google's GSI with
+     * Google's apps. make-overlays.sh on that image (r1) with its vold build pinned (gvld at 0xe15e, try_start 0x6bd20,
+     * service.incremental 0x9b0b), ONEOS_GUEST_FP_CHAIN=1 (One UI's enrolments kept, sensor place, optical touch, the
+     * guest's own fingerprint) and its 22 APEX payloads from Google's .capex files (tethering and cellbroadcast left to
+     * the host, as PixelOS); its framework_patched.jar with One UI 9.0's camera codes and the native camera client and
+     * CameraCompatibilityInfo libraries. Generic files from [EVOX] (AOD, brightness range, Samsung Camera tars). No
+     * ims-ext-common (the GSI has none), no gmssystem module (Google's apps are in its product partition) and no
+     * One UI 9.5 camera variants (the A36 is on One UI 9).
+     */
+    val ANDROID18 = EVOX.copy(
+        id = ID_ANDROID18,
+        imageId = Images.ID_ANDROID18_GSI,
+        // r2: the image's os.statsd and uprobestats (guest_prepare.sh mounts them for a preview image). r3: CameraStatus
+        // without its sixth field (clientUserId) in framework_patched.jar and libcamera_client_patched.so (One UI 9.0 writes five).
+        // r4: guest_face_own and the fingerprint chain named in guards.txt (fingerprint and face under uid 90).
+        sourceDir = "out/overlays_android18_r5",
+        files = EVOX.files.filter {
+            it.name != "ims-ext-common_patched.jar" && it.name != "gmssystem_payload.img" && it !in CAM95
+        } + PackageFile("libcameracompatbilityinfo_patched.so", FileRole.GUARD_LIBRARY) +
+            PackageFile("libbootanimation_preapex_patched.so", FileRole.GUEST_FIX) +
+            listOf("os.statsd", "uprobestats").map { PackageFile("${it}_payload.img", FileRole.APEX_PAYLOAD) },
+        approxBytes = 590_495_296L,
+    )
+
+    /**
+     * Android 18 Developer Preview, Pixel 7 build, for the Galaxy A36 (testing): [Images.PIXEL18_PANTHER]. make-overlays.sh
+     * with its vold build pinned (try_start 0x6a054) and ONEOS_GUEST_FP_CHAIN=1, as [ANDROID18]; Evolution X r6's
+     * generic files. Its Google apps live in its product partition (no gmssystem module).
+     */
+    val PIXEL18 = ANDROID18.copy(
+        id = ID_PIXEL18,
+        imageId = Images.ID_PIXEL18_PANTHER,
+        // r2: its Google Play services module staged (gmssystem_payload.img; PrebuiltGmsCore with m only): without it
+        // the package manager died on the unactivated /product/apex/com.google.android.gmssystem APEX.
+        // r4: services_patched.jar with the face feature guard and Now Playing on the fake sound-trigger module; double tap
+        // to sleep and the Now Playing line above the fingerprint circle (PIXEL_DT2S, fold8_pixel.sh); face enrolment
+        // progress in Google's Settings (SettingsGoogle_patched.apk, pixel_face_enroll_pct.py, bound by guest_prepare.sh).
+        // r5: the fake module keeps listening after a forced recognition (ASI's state check on screen wake stopped Now
+        // Playing); the Now Playing line's lift added to Google's burn-in offset, per view (test14: still at the bottom).
+        // r6: SystemUI without the AOD dimming (it made locking slow). r7 (0.5.62, Pixel 18 on every One UI 9 bar phone): One UI
+        // 9.5 phones' camera codes (CAM95, as Evolution X r5) and the SystemUI-only restart (guest_sysui_restart.py).
+        sourceDir = "out/overlays_pixel18_panther_r7",
+        files = ANDROID18.files + PackageFile("gmssystem_payload.img", FileRole.APEX_PAYLOAD) + PIXEL_DT2S +
+            PackageFile("SettingsGoogle_patched.apk", FileRole.GUEST_FIX) +
+            PackageFile("SettingsGoogle_patched.apk.src_sha256", FileRole.GUEST_FIX) + CAM95,
+        approxBytes = 986_019_809L,
+    )
+
+    val ALL: List<PackageSet> = listOf(N6_GLOBAL_F8, N6_F8U, X9U_IN_1105_SULTRA, PIXEL_F8U, PIXEL_SULTRA, PIXEL_F8, PIXEL9_SULTRA, INFINITYX, HYPER_F8U, HYPER_HK, NOTHING_F8U, NOTHING_A, OXYGEN16, OXYGEN17_PAD, ORIGINOS, LINEAGE, ONEUI95, ONEUI95_F8, ONEUI95_A16, X9U_IN_1105_A16, NOTHING_A_A16, PIXELOS, EVOX, ANDROID18, PIXEL18, EVOX_A16)
 
     fun byId(id: String, sets: List<PackageSet> = ALL): PackageSet? = sets.firstOrNull { it.id == id }
 }

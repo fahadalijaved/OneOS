@@ -55,7 +55,9 @@ GUEST_ONLY_VOID = {
 }
 # Guest-only methods with a result whose Bp returns transact's error status as it is (HyperOS; vivo;
 # One UI 8.0/8.5 hosts lack Android 17's ICameraDeviceUser.configureStreams, whose Bp branches on cbnz w0 to Status::setFromStatusT before reading a reply).
-GUEST_ONLY_STATUS = {"addFaceListener", "removeFaceListener", "setVersionName", "configureStreams"}
+# The Android 18 preview adds ICameraService.isFallbackRotateAndCropEnabled (28); the Java side answers it with a
+# RemoteException (pixel_camera_abi.py), here the transact error comes back as the status.
+GUEST_ONLY_STATUS = {"addFaceListener", "removeFaceListener", "setVersionName", "configureStreams", "isFallbackRotateAndCropEnabled"}
 # One UI 9.5: same signature as One UI 9.0's, contents its cameraserver crashes on (pixel_camera_abi.py).
 NOT_TO_HOST = {"notifyPkgListParamChange"}
 # A One UI 9.5 host (0.5.37, ONEOS_CAMERA_KEEP_COMPAT=1 builds) parses One UI 9.5's lists itself.
@@ -445,7 +447,10 @@ def patch_compat(elf, changed):
         if len(fs) != 1:
             die(f"CameraCompatibilityInfo::{kind}ToParcel: {len(fs)} definitions")
         ws = elf.words(*fs[0][1][0])
-        bls = [i for i, (_, _, w) in enumerate(ws) if (w & 0xFC000000) == 0x94000000]
+        # The stack protector's __stack_chk_fail call after the return (the Android 18 preview's readFromParcel)
+        # is not one of the reads.
+        chk = elf.sym_to_plt.get("__stack_chk_fail")
+        bls = [i for i, (pc, _, w) in enumerate(ws) if (w & 0xFC000000) == 0x94000000 and (chk is None or decode_bl(pc, w) != chk)]
         if kind == "write":
             at = [i for i, (_, _, w) in enumerate(ws) if (w & 0xFFC0001F) == 0x39400001 and (w >> 10) & 0xFFF == off]
         else:
@@ -462,6 +467,30 @@ def patch_compat(elf, changed):
                        .replace("writen", "written").replace("readn", "read"))
         n += 1
     return n
+
+
+def patch_camera_status(elf, changed):
+    """The Android 18 preview's CameraStatus::readFromParcel reads a sixth field, clientUserId (a third readInt32,
+    after status and deviceId); One UI 9.0's cameraserver writes five, so a CameraStatus vector was read an int off
+    from its second element on (pixel_camera_abi.py does the same for the Java CameraStatus). That last readInt32
+    becomes mov w0, wzr: the read reports OK and clientUserId keeps its constructor's 0. Two readInt32 calls (Android
+    17): nothing to do. ONEOS_CAMERA_KEEP_STATUS_USER=1 leaves it (a host that writes it)."""
+    if os.environ.get("ONEOS_CAMERA_KEEP_STATUS_USER") == "1":
+        return 0
+    fs = elf.find(r"^_ZN7android8hardware12CameraStatus14readFromParcelEPKNS_6ParcelE$")
+    if len(fs) != 1:
+        return 0
+    ws = elf.words(*fs[0][1][0])
+    r32 = elf.sym_to_plt.get("_ZNK7android6Parcel9readInt32EPi")
+    calls = [i for i, (pc, _, w) in enumerate(ws) if (w & 0xFC000000) == 0x94000000 and decode_bl(pc, w) == r32]
+    if len(calls) == 2:
+        return 0
+    if len(calls) != 3:
+        die(f"CameraStatus::readFromParcel: {len(calls)} readInt32 calls (two or three expected)")
+    pc, o, _ = ws[calls[-1]]
+    elf.put(o, 0x2A1F03E0)  # mov w0, wzr
+    changed.append(f"CameraStatus::readFromParcel: sixth field (clientUserId) not read (readInt32 at {pc:#x} -> mov w0, wzr)")
+    return 1
 
 
 def patch_capture_result_extras(elf, host, changed):
@@ -533,7 +562,7 @@ def main():
     elf = Elf(sys.argv[2])
     changed = []
     if elf.find(r"^_ZN7android8hardware15BpCameraService"):
-        n = patch_bp(elf, host, changed) + patch_bn(elf, host, changed) + patch_capture_result_extras(elf, host, changed)
+        n = patch_bp(elf, host, changed) + patch_bn(elf, host, changed) + patch_capture_result_extras(elf, host, changed) + patch_camera_status(elf, changed)
     elif elf.find(r"^_ZNK?7android7content3res23CameraCompatibilityInfo"):
         # ONEOS_CAMERA_KEEP_COMPAT=1: a One UI 9.5 host reads the sixth field too (see pixel_camera_abi.py).
         n = 0 if os.environ.get("ONEOS_CAMERA_KEEP_COMPAT") == "1" else patch_compat(elf, changed)

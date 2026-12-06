@@ -1010,6 +1010,31 @@ samcam_libs() {
         samcam_extra_libs
     } | sort -u
 }
+# Android 18 (the preview images) dropped android::Rect::EMPTY_RECT from libui, and
+# One UI's libcore2nativeutil needs it: "cannot locate symbol _ZN7android4Rect10EMPTY_RECTE",
+# then "surfaceNativeUtil is null" and a black preview (Pixel 18 on the A36, 12-05). A copy of
+# it names libc2nrect.so (oneos_c2nrect.so, scripts/samsung-camera/c2nrect: only that symbol,
+# and it needs libcamera_metadata.so) in place of libcamera_metadata.so, the same length with
+# NUL padding; libcamera_client still brings libcamera_metadata in. Only where the image's libui
+# lacks the symbol and One UI's library names libcamera_metadata.so exactly once.
+SAMCAM_C2N="$STAGE/samcam_c2n"
+samcam_c2n() {
+    c2n=/system/lib64/libcore2nativeutil.camera.samsung.so
+    rm -rf "$SAMCAM_C2N"
+    [ -f "$c2n" ] && [ -f "$ROOTFS/system/lib64/libui.so" ] && [ -s "$STAGE/oneos_c2nrect.so" ] || return 0
+    $BB grep -aqF _ZN7android4Rect10EMPTY_RECTE "$ROOTFS/system/lib64/libui.so" && return 0
+    $BB grep -aqF _ZN7android4Rect10EMPTY_RECTE "$c2n" || return 0
+    g=/system/bin/grep; [ -x "$g" ] || g=grep
+    off=$(LC_ALL=C "$g" -aobF libcamera_metadata.so "$c2n" 2>/dev/null | cut -d: -f1)
+    case "$off" in ''|*[!0-9]*) echo "Samsung Camera: EMPTY_RECT shim skipped (libcamera_metadata.so at '$off')"; return 0 ;; esac
+    mkdir -p "$SAMCAM_C2N" && cp "$c2n" "$SAMCAM_C2N/" &&
+        printf 'libc2nrect.so\000\000\000\000\000\000\000\000' | $BB dd of="$SAMCAM_C2N/${c2n##*/}" bs=1 seek="$off" count=21 conv=notrunc 2>/dev/null &&
+        [ "$($BB dd if="$SAMCAM_C2N/${c2n##*/}" bs=1 skip="$off" count=13 2>/dev/null)" = libc2nrect.so ] || {
+        echo "Samsung Camera: EMPTY_RECT shim failed"; rm -rf "$SAMCAM_C2N"; return 0; }
+    chmod 644 "$SAMCAM_C2N/${c2n##*/}" "$STAGE/oneos_c2nrect.so" 2>/dev/null
+    $BB chcon u:object_r:system_lib_file:s0 "$SAMCAM_C2N/${c2n##*/}" "$STAGE/oneos_c2nrect.so" 2>/dev/null || true
+    echo "Samsung Camera: libcore2nativeutil linked to the EMPTY_RECT shim (image libui lacks it)"
+}
 samcam_files() {
     # "<sys|sysext> <path under the guest's /system or system_ext> <source>".
     # Native code opens One UI's own paths (/system/cameradata, /system/saiv,
@@ -1056,8 +1081,13 @@ samcam_files() {
         esac
     done < "$SAMCAM_SRC/libs.txt"
     samcam_extra_libs | while read -r lib; do
-        echo "sys lib64/$lib /system/lib64/$lib"
+        if [ "$lib" = libcore2nativeutil.camera.samsung.so ] && [ -s "$SAMCAM_C2N/$lib" ]; then
+            echo "sys lib64/$lib $SAMCAM_C2N/$lib"
+        else
+            echo "sys lib64/$lib /system/lib64/$lib"
+        fi
     done
+    if [ -s "$SAMCAM_C2N/libcore2nativeutil.camera.samsung.so" ]; then echo "sys lib64/libc2nrect.so $STAGE/oneos_c2nrect.so"; fi
     echo "sys etc/floating_feature.xml ${SAMCAM_FF:-/system/etc/floating_feature.xml}"
     for f in "$SAMCAM_SRC"/public.libraries-*.txt; do
         [ -f "$f" ] && echo "sys etc/${f##*/} $f"
@@ -1179,6 +1209,7 @@ samcam_prepare() {
             echo "Samsung Camera: SELinux labels not applied; retrying next start"
         fi
     fi
+    samcam_c2n
     samcam_files > "$SAMCAM_LIST"
     [ -s "$SAMCAM_LIST" ] || return 1
     while read -r k t s; do
@@ -1566,6 +1597,27 @@ if [ "${ONEOS_GUEST_PRODUCT_APEX:-1}" = 1 ] && [ -d /product/apex ] && [ ! -e "$
         echo "Host APEX files: One UI's /product/apex bound on ${GUEST_PRODUCT#$ROOTFS/}/apex (the image has none; its product top level bound into a copy with that mount point)"
     else
         echo "!!! WARNING: One UI's /product/apex not bound in the guest; PackageManagerService will fail on One UI's product APEXes"
+    fi
+fi
+# An image whose product/apex holds only Google's Play services module under another name (the Pixel 7's Android 18
+# preview: com.google.android.gmssystem.prodvic.prebuilt.apex; One UI lists /product/apex/com.google.android.gmssystem
+# .prodvic.apex): One UI's file is missing there, and the preview's package manager threw on it at the APEX scan
+# ("Unable to parse", system_server dead at every start; A36 12-05). Its own module is staged as gmssystem_payload.img
+# anyway, so One UI's /product/apex is bound over it, as for an image without the folder. Only when every file in the
+# image's folder is a gmssystem module and One UI's folder has a file the image's lacks.
+if [ "${ONEOS_GUEST_PRODUCT_APEX:-1}" = 1 ] && [ -d /product/apex ] && [ -d "$GUEST_PRODUCT/apex" ] && [ ! -L "$GUEST_PRODUCT/apex" ] &&
+   ! awk -v m="$GUEST_PRODUCT/apex" '$2 == m { f = 1 } END { exit !f }' /proc/mounts; then
+    pa_own=$(ls "$GUEST_PRODUCT/apex" 2>/dev/null)
+    pa_other=$(printf '%s\n' $pa_own | grep -v '^com\.google\.android\.gmssystem.*\.apex$')
+    pa_missing=""
+    for f in $(ls /product/apex 2>/dev/null); do [ -e "$GUEST_PRODUCT/apex/$f" ] || pa_missing="$pa_missing $f"; done
+    if [ -n "$pa_own" ] && [ -z "$pa_other" ] && [ -n "$pa_missing" ]; then
+        if $BB mount --bind /product/apex "$GUEST_PRODUCT/apex"; then
+            $BB mount --make-rslave "$GUEST_PRODUCT/apex" 2>/dev/null || true
+            echo "Host APEX files: One UI's /product/apex bound over the image's ($pa_own; One UI lists$pa_missing)"
+        else
+            echo "!!! WARNING: One UI's /product/apex not bound over the image's; PackageManagerService may fail on$pa_missing"
+        fi
     fi
 fi
 # The camera's working folder /data/sec/camera, which One UI's init makes
@@ -2906,7 +2958,7 @@ apm_include() {
 # images that play A2DP only through the vendor's Bluetooth module (see above).
 apm_s24u_module() {
     case "$(getprop ro.product.model):$(getprop ro.soc.model)" in SM-S928*:SM8650) ;; *) return 1 ;; esac
-    $BB grep -qs -E '^  "image": "(pixel9proxl-komodo|pixelos17-onyx|lineage24-infiniti|infinityx41-findx9u|evox17-garnet)",$' "$STAGE/.oneos_stage"
+    $BB grep -qs -E '^  "image": "(pixel9proxl-komodo|pixelos17-onyx|lineage24-infiniti|infinityx41-findx9u|evox17-garnet|pixel18-panther)",$' "$STAGE/.oneos_stage"
 }
 
 # apm_a2dp <vendor file> <copy>: the Bluetooth A2DP outputs, see above.
@@ -3719,6 +3771,31 @@ if [ -f "$STAGE/MiWallpaper_patched.apk" ] && [ -f "$MIWP_APK" ] && [ "${ONEOS_G
     fi
 fi
 
+# Google's face enrolment progress with Samsung's face HAL (scripts/make-overlays.sh,
+# patches/pixel_face_enroll_pct.py): the HAL sends no head poses, so Google's ring
+# never filled and the screen never said how far it was (A36 Pixel 18, 12-06). Only
+# over the very APK it was made from (SettingsGoogle_patched.apk.src_sha256).
+# ONEOS_GUEST_FACE_ENROLL_PCT=0 keeps the image's own.
+SGP_APK="$GUEST_SYSTEM_EXT/priv-app/SettingsGoogle/SettingsGoogle.apk"
+if [ -f "$STAGE/SettingsGoogle_patched.apk" ] && [ -f "$SGP_APK" ] && [ ! -L "$SGP_APK" ] && [ "${ONEOS_GUEST_FACE_ENROLL_PCT:-1}" = 1 ]; then
+    $BB umount -l "$SGP_APK" 2>/dev/null || true
+    SGP_SUM=$(sha256sum "$SGP_APK" 2>/dev/null | cut -d' ' -f1)
+    SGP_SRC=$(cat "$STAGE/SettingsGoogle_patched.apk.src_sha256" 2>/dev/null)
+    if [ -z "$SGP_SUM" ] || [ "$SGP_SRC" != "$SGP_SUM" ]; then
+        echo "Face enrolment progress: the staged SettingsGoogle_patched.apk was made from another SettingsGoogle.apk (${SGP_SRC:-no .src_sha256}); the image's own stays"
+    else
+        chmod 644 "$STAGE/SettingsGoogle_patched.apk"
+        $BB chcon u:object_r:system_file:s0 "$STAGE/SettingsGoogle_patched.apk" 2>/dev/null || true
+        $BB mount --bind "$STAGE/SettingsGoogle_patched.apk" "$SGP_APK" &&
+            $BB mount -o remount,bind,ro "$STAGE/SettingsGoogle_patched.apk" "$SGP_APK" 2>/dev/null
+        if [ "$(stat -c %d:%i "$SGP_APK" 2>/dev/null)" = "$(stat -c %d:%i "$STAGE/SettingsGoogle_patched.apk")" ]; then
+            echo "Bound SettingsGoogle_patched.apk -> $SGP_APK (face enrolment progress)"
+        else
+            echo "!!! WARNING: SettingsGoogle_patched.apk is not in place; face enrolment shows no progress"
+        fi
+    fi
+fi
+
 # HyperOS's preinstalled data apps (product/data-app: Weather, Downloads, Game
 # Center, WPS, ...) load their native libraries from /data/app-lib/<app>/arm64,
 # which Xiaomi's preinstaller fills on a Xiaomi phone's first boot. Its
@@ -4287,12 +4364,18 @@ fi
 # without them its A36 corners showed the panel's colour fringes (owner: "weird rainbow colors on the corners").
 PIXEL_CORNERS_FWR=e109f04ce984cf39f398669551ef9af3e9dadf953e65bb03a21ebefc931b1aab
 EVOX_CORNERS_FWR=1874664e79948591cad3747ca85a279579ee9321f88243382439c09c03b29cfb
+# Android 18 previews (pixel18 panther DP21, Google's GSI DP21): the same overlay against their framework-res.apk;
+# without it the A36's Pixel 18 corners showed the panel's colour fringes again (owner 12-06: "rainbow effect").
+PIXEL18_CORNERS_FWR=75439622d707ad35aca5ae3bb75cef2a65e99f4872c9af493775b258ef577872
+GSI18_CORNERS_FWR=7070bd8131128931e6b0eb72b7db95901e8beceeb477b7f20f8aafdd66a2aeeb
 CORNERS_FWR_NOW=""
 [ -f "$ROOTFS/system/framework/framework-res.apk" ] &&
     CORNERS_FWR_NOW=$($BB sha256sum "$ROOTFS/system/framework/framework-res.apk" 2>/dev/null | cut -d' ' -f1)
 case "$CORNERS_FWR_NOW" in
     "$PIXEL_CORNERS_FWR") CORNERS_APK=OneOSPixelCorners.apk ;;
     "$EVOX_CORNERS_FWR") CORNERS_APK=OneOSEvoxCorners.apk ;;
+    "$PIXEL18_CORNERS_FWR") CORNERS_APK=OneOSPixel18Corners.apk ;;
+    "$GSI18_CORNERS_FWR") CORNERS_APK=OneOSGsi18Corners.apk ;;
     *) CORNERS_APK="" ;;
 esac
 # Evolution X ships Pixel's SystemUIGoogle (same package, com.android.systemui), not SystemUI/SystemUI.apk.
@@ -4306,6 +4389,22 @@ if [ -n "$CORNERS_APK" ] && [ -f "$STAGE/$CORNERS_APK" ] && [ ! -L "$STAGE/$CORN
             chmod 755 "$STAGE/oem" "$STAGE/oem/overlay" && chmod 644 "$STAGE/oem/overlay/OneOSPixelCorners.apk" &&
             OEM_FILES="$OEM_FILES overlay/OneOSPixelCorners.apk" &&
             echo "Screen corners at this phone's radius ($CORNERS_APK)"
+    fi
+fi
+# Night Light and Display > Colors for Pixel 18 (switcher/overlays/pixel18_display, 12-06): Google's preview takes
+# both from the panther vendor overlay a Galaxy has not (config_nightDisplayAvailable false, no colour modes: A36).
+# Static: the colour service reads them at boot. Only on Pixel 18 (the GSIs bring their own treble NightMode overlay,
+# guest_props.sh). ONEOS_GUEST_P18_DISPLAY=0 leaves it out.
+if [ -f "$STAGE/OneOSPixel18Display.apk" ] && [ ! -L "$STAGE/OneOSPixel18Display.apk" ] &&
+   grep -q '^  "image": "pixel18-' "$STAGE/.oneos_stage" 2>/dev/null; then
+    if [ "${ONEOS_GUEST_P18_DISPLAY:-1}" = 1 ]; then
+        mkdir -p "$STAGE/oem/overlay" &&
+            cp "$STAGE/OneOSPixel18Display.apk" "$STAGE/oem/overlay/" &&
+            chmod 755 "$STAGE/oem" "$STAGE/oem/overlay" && chmod 644 "$STAGE/oem/overlay/OneOSPixel18Display.apk" &&
+            OEM_FILES="$OEM_FILES overlay/OneOSPixel18Display.apk" &&
+            echo "Night Light and Colors: Pixel 18 display overlay (OneOSPixel18Display.apk)"
+    else
+        echo "Pixel 18 display overlay left out (ONEOS_GUEST_P18_DISPLAY=0)"
     fi
 fi
 # Quick settings on a tablet-width panel: the split (two column) shade in
@@ -4504,6 +4603,24 @@ if [ "${ONEOS_GUEST_APP:-1}" = 1 ]; then
     else
         echo "No guest OneOS APK: Volume Up + Volume Down still return"
     fi
+fi
+# The phone's biometric features where the image declares none of its own (the Android 18 preview's generic GSI;
+# device builds such as Evolution X ship them): SystemServer starts FingerprintService and FaceService only when
+# the package manager has android.hardware.fingerprint / android.hardware.biometrics.face, and One UI keeps those
+# files in its own /system/etc/permissions, which the guest does not see (A36 12-05: "Fingerprint configuration
+# exists, but FingerprintService is null", no fingerprint or face). /oem/etc/permissions is read for features.
+# ONEOS_GUEST_BIO_FEATURES=0 leaves them out.
+if [ "${ONEOS_GUEST_BIO_FEATURES:-1}" = 1 ]; then
+    for feat in android.hardware.fingerprint android.hardware.biometrics.face; do
+        src="/system/etc/permissions/$feat.xml"
+        [ -f "$src" ] || continue
+        grep -l -s -F "\"$feat\"" "$ROOTFS"/system/etc/permissions/*.xml "$ROOTFS"/system/system_ext/etc/permissions/*.xml \
+            "$ROOTFS"/system/product/etc/permissions/*.xml "$ROOTFS"/system_ext/etc/permissions/*.xml \
+            "$ROOTFS"/product/etc/permissions/*.xml >/dev/null 2>&1 && continue
+        mkdir -p "$STAGE/oem/etc/permissions" && cp "$src" "$STAGE/oem/etc/permissions/$feat.xml" &&
+            chmod 755 "$STAGE/oem" "$STAGE/oem/etc" "$STAGE/oem/etc/permissions" &&
+            chmod 644 "$STAGE/oem/etc/permissions/$feat.xml" && OEM_FILES="$OEM_FILES etc/permissions/$feat.xml"
+    done
 fi
 if [ -n "$OEM_FILES" ]; then
     # A stage copy, not a bind of host data: safe to label like a system file.
@@ -4705,6 +4822,21 @@ if [ $FPO_JAR = 1 ] && [ "${ONEOS_GUEST_FP_OWN:-$FPO_DEF}" = 1 ]; then
             rm -f "$STAGE"/data/system/users/0/settings_fingerprint*.xml
             [ "$fpo_old" -gt 0 ] && echo "Guest biometrics: One UI's borrowed fingerprint list removed ($fpo_old file(s)); add fingerprints in the guest"
         fi
+    fi
+    # Samsung's biometric HALs run in One UI's mount namespace and store the throwaway user's data in
+    # /data/vendor_de/90/{facedata,fpdata}, which no one creates for a user One UI does not have: face-service failed
+    # setStorePath with ENOENT and FaceStartUserClient spun the BiometricScheduler ~1600 times a second (ColorOS, the
+    # S25 Ultra/S26 Ultra/S24 FE heat: ~17k FaceStartUserClient lines in 90 s; PR #456, Energobro). Made like
+    # One UI's own /data/vendor_de/0.
+    if [ -d /data/vendor_de/0 ] && { [ ! -d /data/vendor_de/90/facedata ] || [ ! -d /data/vendor_de/90/fpdata ]; }; then
+        mkdir -p /data/vendor_de/90/facedata /data/vendor_de/90/fpdata 2>/dev/null &&
+            chown 0:0 /data/vendor_de/90 && chmod 771 /data/vendor_de/90 &&
+            chown 1000:1000 /data/vendor_de/90/facedata /data/vendor_de/90/fpdata &&
+            chmod 700 /data/vendor_de/90/facedata /data/vendor_de/90/fpdata
+        $BB chcon u:object_r:vendor_data_file:s0 /data/vendor_de/90 2>/dev/null
+        $BB chcon u:object_r:face_vendor_data_file:s0 /data/vendor_de/90/facedata 2>/dev/null
+        $BB chcon u:object_r:fingerprint_vendor_data_file:s0 /data/vendor_de/90/fpdata 2>/dev/null
+        echo "Guest biometrics: /data/vendor_de/90 made for the throwaway user ($(ls -d /data/vendor_de/90/* 2>/dev/null | tr '\n' ' '))"
     fi
     echo "Guest biometrics: the guest enrols its own fingerprints (throwaway secure user; ONEOS_GUEST_FP_OWN=0: One UI's)"
 elif [ ! -L "$FPO_FLAG" ]; then
@@ -8006,6 +8138,30 @@ if [ "$A17_ON_A16" = 1 ]; then
     done
     echo "Experimental One UI 9.5 on One UI 8: the image's own modules:${A16M:- none staged} (and conscrypt, profiling above when staged)"
 fi
+# A preview image (the Android 18 Developer Preview, codename DEV, SDK 37.2 on One UI 9's 37.0): its framework's
+# statsd calls are newer than One UI's module (A36 third run 12-05: system_server died loading libstatshidl.so,
+# "cannot locate symbol AStatsEvent_setTimestampNanos"), so the image's own statsd and uprobestats (statsd needs
+# that module's libuprobestats_client.so), when the set stages them, as for One UI 9.5 on One UI 8 above.
+PV_CODE=$(sed -n 's/^ro.build.version.codename=//p' "$ROOTFS/system/build.prop" 2>/dev/null | tail -n 1)
+if [ "$A17_ON_A16" != 1 ] && [ -n "$PV_CODE" ] && [ "$PV_CODE" != REL ]; then
+    PVM=""
+    for m in os.statsd uprobestats; do
+        [ -f "$STAGE/${m}_payload.img" ] && mount_payload "$m" "com.android.$m" && PVM="$PVM $m"
+    done
+    echo "Preview image ($PV_CODE): the image's own modules:${PVM:- none staged}"
+    # Its libnetd_client speaks a newer fwmark protocol than One UI's netd (FwmarkClient::send(int, CmdId, ...) against
+    # One UI's send(FwmarkCommand*, int, FwmarkConnectInfo*)): netd could not read its requests and every marked
+    # socket failed with EBADMSG (A36 12-05: DhcpClient "connect failed: EBADMSG" right after each ACK, Wi-Fi lost in
+    # a second, saved networks disabled as no internet). One UI's own, which only needs libc, libc++, libm and libdl,
+    # is bound over it. ONEOS_GUEST_HOST_NETD_CLIENT=0 keeps the image's.
+    if [ "${ONEOS_GUEST_HOST_NETD_CLIENT:-1}" = 1 ]; then
+        for lib in lib64 lib; do
+            [ -f "/system/$lib/libnetd_client.so" ] && [ -f "$ROOTFS/system/$lib/libnetd_client.so" ] || continue
+            $BB mount --bind "/system/$lib/libnetd_client.so" "$ROOTFS/system/$lib/libnetd_client.so" &&
+                echo "Preview image: One UI's $lib/libnetd_client.so (its netd's fwmark protocol)"
+        done
+    fi
+fi
 # One UI 9.5 on One UI 9: Samsung's shell module of the image, when the set stages it. One UI 9's puts its
 # service-samsung-shell.jar on the guest's system server class path, and beta 2 (S948BXXU6ZZKU) moved a call it
 # makes: its preload controller called IActivityManager.preloadBoosterAppsFromIpm, which beta 2 only has on
@@ -8655,9 +8811,20 @@ bind_host_app() {
     # and SystemUI crash-looped (no status bar, quick settings or navigation).
     # Then One UI's updated copy (/data/app, the same package and signer), bound
     # over the system one in a private folder.
-    a=$(ls "$1"/*.apk 2>/dev/null | head -n 1)
+    # 0.5.62: every APK there, the base first. One UI ships splits beside it (NetworkStackGoogle-arm64_v8a.apk,
+    # CaptivePortalLoginGoogle-hdpi.apk ...) and "ls | head -1" checked only the first split: A36 PixelOS 4495dad3
+    # (R2013) passed with a readable split while the base gave "Invalid file" (no Network Stack, no Wi-Fi, no data).
+    a="$1/$(basename "$1").apk"
+    [ -f "$a" ] || a=$(ls "$1"/*.apk 2>/dev/null | head -n 1)
+    ok=0
     if [ -n "$a" ] && [ "$($BB head -c 2 "$a" 2>/dev/null)" = PK ] && [ "$($BB stat -c %s "$a" 2>/dev/null || echo 0)" -gt 65536 ] &&
        $BB unzip -l "$a" AndroidManifest.xml >/dev/null 2>&1; then
+        ok=1
+        for x in "$1"/*.apk; do
+            [ "$($BB head -c 2 "$x" 2>/dev/null)" = PK ] && $BB unzip -l "$x" AndroidManifest.xml >/dev/null 2>&1 || { ok=0; a=$x; break; }
+        done
+    fi
+    if [ $ok = 1 ]; then
         $BB mount --bind "$1" "$2" && echo "Host $(basename "$1") -> $2"
         return 0
     fi
@@ -9677,7 +9844,8 @@ if [ "$GMS_WANT" = 1 ]; then
         GMS_SUB="$GMS_SUB $g_s"
     done
     case "${GMS_DIR##*/}:$GMS_SUB" in
-        "PrebuiltGmsCore: app_chimera m"|"GmsCore: m") ;;
+        # The Pixel 7's Android 18 preview: PrebuiltGmsCore with m only.
+        "PrebuiltGmsCore: app_chimera m"|"PrebuiltGmsCore: m"|"GmsCore: m") ;;
         *) gms_refuse "${GMS_DIR#$ROOTFS} has [${GMS_SUB# }] (Pixel's PrebuiltGmsCore has app_chimera and m, vivo's GmsCore m)" ;;
     esac
     for g_a in "$GMS_DIR"/*.apk; do

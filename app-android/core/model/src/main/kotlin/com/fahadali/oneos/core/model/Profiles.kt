@@ -807,9 +807,12 @@ object Profiles {
         // 0.5.15: Nothing OS for the A series (the Phone (3a) build, plain ARMv8 code, its own brightness range), untested, last.
         // 0.5.35: PixelOS 17 (the POCO F7 build), the Pixel-style system these CPUs can run, untested.
         // 0.5.56: Evolution X 12.4 (the Redmi Note 13 Pro 5G build, same CPU cores), testing (owner).
+        // Android 18 Developer Preview (Google's GSI with Google's apps), testing (owner 12-05).
         choices = listOf(X9U_IN_1105_CHOICE, INFINITYX_CHOICE, LINEAGE_CHOICE, HYPEROS_CHOICE, HYPEROS_HK_CHOICE, NOTHING_A_CHOICE,
             ImageChoice(Images.ID_PIXELOS_ONYX, PackageSets.ID_PIXELOS, tested = false),
-            ImageChoice(Images.ID_EVOX_GARNET, PackageSets.ID_EVOX, tested = false)) + ONEUI95_CHOICE,
+            ImageChoice(Images.ID_EVOX_GARNET, PackageSets.ID_EVOX, tested = false),
+            ImageChoice(Images.ID_ANDROID18_GSI, PackageSets.ID_ANDROID18, tested = false),
+            ImageChoice(Images.ID_PIXEL18_PANTHER, PackageSets.ID_PIXEL18, tested = false)) + ONEUI95_CHOICE,
         notes = listOf(OLDER_VENDOR),
     ))
 
@@ -1647,6 +1650,12 @@ object Profiles {
         if (c.none { it.imageId == Images.ID_EVOX_GARNET }) {
             val i = c.indexOfFirst { it.imageId == Images.ID_PIXELOS_ONYX } + 1
             c = c.subList(0, i) + ImageChoice(Images.ID_EVOX_GARNET, PackageSets.ID_EVOX, tested = false) + c.subList(i, c.size)
+        }
+        // 0.5.61 (owner 12-06: "Build for publishing all bar devices"): Google's Pixel 18 (Android 18 preview, Pixel 7
+        // build) after Evolution X on the same bar phones, untested beyond the A36.
+        if (c.none { it.imageId == Images.ID_PIXEL18_PANTHER }) {
+            val i = c.indexOfFirst { it.imageId == Images.ID_EVOX_GARNET } + 1
+            c = c.subList(0, i) + ImageChoice(Images.ID_PIXEL18_PANTHER, PackageSets.ID_PIXEL18, tested = false) + c.subList(i, c.size)
         }
         return if (c == p.choices) p else p.copy(choices = c)
     }
