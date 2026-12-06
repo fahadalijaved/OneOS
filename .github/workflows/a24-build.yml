@@ -2,6 +2,7 @@ name: A24 build (OneOS full APK, debug)
 
 on:
   workflow_dispatch:
+  push:
 
 permissions:
   contents: read
@@ -25,6 +26,15 @@ jobs:
         run: |
           SDKM=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | head -1)
           yes | "$SDKM" --licenses > /dev/null || true
+      - name: Fixed debug signing key (so future updates install over this one)
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: a24-debug-keystore
+      - name: Create the debug keystore if the cache was empty
+        run: |
+          mkdir -p ~/.android
+          [ -f ~/.android/debug.keystore ] || keytool -genkey -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
       - uses: gradle/actions/setup-gradle@v4
       - name: Permissions
         run: chmod +x app-android/gradlew scripts/*.sh
