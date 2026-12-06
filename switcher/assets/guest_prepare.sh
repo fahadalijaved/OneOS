@@ -1525,8 +1525,8 @@ NEED_VK=0
 NEED_SB=0
 SB_HIDE_EQ=0
 HSB_VER=""
-if [ "$TAB_S9_FE_HOST" = 1 ] && grep -q '^ro.build.version.oneui=' "$ROOTFS/system/build.prop" 2>/dev/null; then
-    if [ "${ONEOS_ONEUI_HOST_VKMANAGER:-1}" = 1 ] &&
+if grep -q '^ro.build.version.oneui=' "$ROOTFS/system/build.prop" 2>/dev/null; then
+    if [ "$TAB_S9_FE_HOST" = 1 ] && [ "${ONEOS_ONEUI_HOST_VKMANAGER:-1}" = 1 ] &&
        [ -f "$ROOTFS/system/lib64/libvkmanager.so" ] && [ -f /system/lib64/libvkmanager.so ] &&
        [ -f /system/lib64/vendor.samsung.hardware.security.vaultkeeper@2.0.so ] &&
        grep -q 'ISehVaultKeeper/default' "$ROOTFS/system/lib64/libvkmanager.so" 2>/dev/null &&
@@ -1555,7 +1555,7 @@ if [ "$NEED_VK" = 1 ] || [ "$NEED_SB" = 1 ]; then
     VKO="$STAGE/vk_lib64_ov"
     if [ ! -L "$VKO" ]; then
         mkdir -p "$VKO"
-        mount | grep -q " $VKO " || { $BB mount -t tmpfs -o size=4m,mode=755 tmpfs "$VKO" && $BB mount --make-private "$VKO" 2>/dev/null; }
+        mount | grep -q " $VKO " || { $BB mount -t tmpfs -o size=8m,mode=755 tmpfs "$VKO" && $BB mount --make-private "$VKO" 2>/dev/null; }
         if rm -rf "$VKO/up" && mkdir -p "$VKO/up" &&
            { [ "$NEED_VK" = 0 ] || cp /system/lib64/libvkmanager.so /system/lib64/vendor.samsung.hardware.security.vaultkeeper@2.0.so "$VKO/up/"; } &&
            { [ "$NEED_SB" = 0 ] || cp /system/lib64/libsamsungSoundbooster_plus_legacy.so "$HSB_VER" "$VKO/up/"; } &&
@@ -1571,7 +1571,48 @@ if [ "$NEED_VK" = 1 ] || [ "$NEED_SB" = 1 ]; then
                 [ "$NEED_SB" = 1 ] &&
                     echo "Audio: supplied One UI's libsamsungSoundbooster_plus_legacy.so + ${HSB_VER##*/} in /system/lib64$([ "$SB_HIDE_EQ" = 1 ] && echo ' (hid guest libsoundboostereq_legacy.so)')"
             else
-                echo "!!! /system/lib64 overlay refused; keeping guest libraries"
+                # Kernel 5.10 (no overlayfs on /system/lib64): farm /system/lib64 privately and bind the host libraries.
+                vk_extra=""
+                for vfile in "$VKO/up/"*.so; do
+                    [ -f "$vfile" ] && [ ! -L "$vfile" ] || continue
+                    vb=${vfile##*/}
+                    [ -e "$ROOTFS/system/lib64/$vb" ] || vk_extra="$vk_extra $vb"
+                done
+                VKF="$STAGE/vk_lib64_farm"
+                vk_ok=0
+                # shellcheck disable=SC2086
+                if farm_dir "$ROOTFS/system/lib64" "$VKF" $vk_extra; then
+                    vk_ok=1
+                    for vfile in "$VKO/up/"*.so; do
+                        [ -f "$vfile" ] && [ ! -L "$vfile" ] || continue
+                        vb=${vfile##*/}
+                        $BB umount -l "$ROOTFS/system/lib64/$vb" 2>/dev/null || true
+                        if $BB mount --bind "$vfile" "$ROOTFS/system/lib64/$vb"; then
+                            $BB mount --make-rslave "$ROOTFS/system/lib64/$vb" 2>/dev/null || true
+                            $BB mount -o remount,bind,ro "$ROOTFS/system/lib64/$vb" 2>/dev/null || true
+                        else
+                            vk_ok=0; break
+                        fi
+                    done
+                    if [ "$vk_ok" = 1 ] && [ "$SB_HIDE_EQ" = 1 ] && [ -e "$ROOTFS/system/lib64/libsoundboostereq_legacy.so" ]; then
+                        $BB umount -l "$ROOTFS/system/lib64/libsoundboostereq_legacy.so" 2>/dev/null || true
+                        $BB mount -o remount,rw "$VKF/farm" 2>/dev/null || $BB mount -o remount,bind,rw "$VKF/farm" 2>/dev/null || true
+                        rm -f "$VKF/farm/libsoundboostereq_legacy.so" 2>/dev/null || true
+                        $BB mount -o remount,ro "$VKF/farm" 2>/dev/null || true
+                    fi
+                fi
+                if [ "$vk_ok" = 1 ]; then
+                    [ "$NEED_VK" = 1 ] && VK_HIDL_OV=1 &&
+                        echo "VaultKeeper: supplied One UI's HIDL libvkmanager.so + vaultkeeper@2.0.so in /system/lib64 (no overlayfs)"
+                    [ "$NEED_SB" = 1 ] &&
+                        echo "Audio: supplied One UI's libsamsungSoundbooster_plus_legacy.so + ${HSB_VER##*/} in /system/lib64 (no overlayfs$([ "$SB_HIDE_EQ" = 1 ] && echo ', hid guest libsoundboostereq_legacy.so'))"
+                else
+                    awk -v r="$ROOTFS/system/lib64/" 'index($2, r) == 1 {print $2}' /proc/mounts | sort -r | while read -r m; do $BB umount -l "$m" 2>/dev/null || true; done
+                    grep -q " $ROOTFS/system/lib64 tmpfs " /proc/mounts && $BB umount -l "$ROOTFS/system/lib64" 2>/dev/null || true
+                    $BB umount -l "$VKF/orig" 2>/dev/null || true
+                    $BB umount -l "$VKF/farm" 2>/dev/null || true
+                    echo "!!! /system/lib64 overlay and non-overlayfs farm refused; keeping guest libraries"
+                fi
             fi
         fi
     fi
@@ -9735,8 +9776,10 @@ fi
 # ColorOS 17 on One UI 8 (A17_ON_A16, 0.5.51 testing): no Samsung Camera in that set, and OPPO's camera crashed at
 # every start on the same SDK class (abhera, S22 Ultra, coloros22test6 logs-e99d05d4: 10 times in 11 minutes). Hidden
 # there too; a camera2 app (Open Camera) from the store is the camera.
-if [ "${ONEOS_GUEST_OEM_CAMERA:-0}" != 1 ] && { [ -d "$GUEST_PRODUCT/app/Aperture" ] || [ -d "$GUEST_SYSTEM_EXT/app/Aperture" ] || [ "$SAMCAM" = 1 ] || [ "$A17_ON_A16" = 1 ]; }; then
-    if [ "$SAMCAM" = 1 ]; then OCWHY="Samsung Camera is the camera"; elif [ "$A17_ON_A16" = 1 ]; then OCWHY="One UI 8 phone: a camera2 app from the store is the camera"; else OCWHY="Aperture is the camera"; fi
+GUEST_OXYGEN_IMG=0
+grep -q '^  "image": "oxygenos' "$STAGE/.oneos_stage" 2>/dev/null && GUEST_OXYGEN_IMG=1
+if [ "${ONEOS_GUEST_OEM_CAMERA:-0}" != 1 ] && { [ -d "$GUEST_PRODUCT/app/Aperture" ] || [ -d "$GUEST_SYSTEM_EXT/app/Aperture" ] || [ "$SAMCAM" = 1 ] || [ "$A17_ON_A16" = 1 ] || [ "$GUEST_OXYGEN_IMG" = 1 ]; }; then
+    if [ "$SAMCAM" = 1 ]; then OCWHY="Samsung Camera is the camera"; elif [ "$A17_ON_A16" = 1 ] || [ "$GUEST_OXYGEN_IMG" = 1 ]; then OCWHY="a camera2 app from the store is the camera"; else OCWHY="Aperture is the camera"; fi
     for d in "$GUEST_SYSTEM_EXT"/priv-app/OplusCamera "$ROOTFS"/system/priv-app/OplusCamera "$GUEST_PRODUCT"/priv-app/OplusCamera \
              "$ROOTFS"/my_*/app/OplusCamera "$ROOTFS"/my_*/priv-app/OplusCamera; do
         [ -d "$d" ] && [ ! -L "$d" ] || continue
