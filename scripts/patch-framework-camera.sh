@@ -23,6 +23,8 @@ TABLE="${CAMERA_TABLE:-$ROOT/switcher/patches/host_camera.txt}"
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 java -jar "$APKTOOL" d -q -f -r -o "$WORK/fw" "$JAR"
+# Files a patcher changes are newer than this (scripts/dex-split-move.py).
+sleep 1; touch "$WORK/decoded.mark"; sleep 1
 DIRS=$(python3 -I "$ROOT/switcher/patches/pixel_camera_abi.py" "$WORK/fw" "$TABLE")
 # ColorOS (extendGetComponentName) and HyperOS ("<package>&<activity>"): the
 # app's package name, not a component, for One UI's cameraserver
@@ -67,6 +69,16 @@ if [ "${ONEOS_CAMERA_NO_AUX_FILTER:-0}" != 1 ] && [ -n "$ACM" ] && grep -Eq 'sho
         case " $DIRS " in *" $d "*) ;; *) DIRS="$DIRS $d" ;; esac
     done
 fi
+# Frameworks without Qualcomm's aux-camera policy (the Android 18 preview): only the public IDs 0 and 1 listed, as
+# camera_aux_id_filter.py does where that policy exists (switcher/patches/camera_public_ids.py; Google Camera took
+# Samsung's vendor ID 23 on Pixel 18). Only when the aux filter did not apply; ONEOS_CAMERA_NO_AUX_FILTER=1 leaves both.
+if [ "${ONEOS_CAMERA_NO_AUX_FILTER:-0}" != 1 ] && [ -z "${AD:-}" ] && [ -n "$ACM" ] && ! grep -Eq 'shouldExposeAuxCamera\(\)Z|CameraExtStub;->isAuxCameraClient' "$ACM" &&
+   grep -q 'extractCameraIdListLocked(II)' "$ACM"; then
+    PI=$(python3 -I "$ROOT/switcher/patches/camera_public_ids.py" "$WORK/fw")
+    for d in $PI; do
+        case " $DIRS " in *" $d "*) ;; *) DIRS="$DIRS $d" ;; esac
+    done
+fi
 # Samsung Camera's slow motion: up to 4 outputs in a constrained high-speed session, as One UI's
 # framework allows (switcher/patches/samsung_highspeed_surfaces.py, 0.5.15; A36 LineageOS froze on
 # "size must be 1 or 2"). One UI's cameraserver takes the session.
@@ -94,7 +106,37 @@ ED=$(python3 -I "$ROOT/switcher/patches/oneui_engmode_undeclared.py" "$WORK/fw")
 for d in $PM $PD $ED; do
     case " $DIRS " in *" $d "*) ;; *) DIRS="$DIRS $d" ;; esac
 done
-java -jar "$APKTOOL" b -q -o "$WORK/fw-rebuilt.jar" "$WORK/fw"
+# A dex the added OneOS classes push past 65536 method references (Android 18 preview: smali_classes4) gives
+# them up to a dex of their own after the last one, as make-overlays.sh does for services.jar; -f, so a dex
+# half-written by a failed build is never reused.
+OWN=
+TRIES=0
+until java -jar "$APKTOOL" b -f -q -o "$WORK/fw-rebuilt.jar" "$WORK/fw" 2> "$WORK/apktool.err"; do
+    FULL=$(sed -n 's/.*Could not smali folder: \(smali[_a-z0-9]*\).*/\1/p' "$WORK/apktool.err" | head -1)
+    TRIES=$((TRIES + 1))
+    if [ $TRIES -gt 8 ] || [ -z "$FULL" ] || [ "$FULL" = "$OWN" ] || ! grep -q 'Unsigned short value out of range' "$WORK/apktool.err"; then
+        cat "$WORK/apktool.err" >&2
+        exit 1
+    fi
+    if [ -z "$OWN" ]; then
+        LAST=$(ls -d "$WORK"/fw/smali_classes* 2>/dev/null | sed 's/.*smali_classes//' | sort -n | tail -1)
+        OWN="smali_classes$((${LAST:-1} + 1))"
+        DIRS="$DIRS $OWN"
+    fi
+    # No OneOS class to move (the Android 18 preview: guest_secims_members.py's Samsung IMS stand-ins fill
+    # smali_classes3 and smali_classes4): the largest package no patcher touched goes instead.
+    if [ -z "$(cd "$WORK/fw/$FULL" && find . -name 'OneOS*.smali')" ]; then
+        mkdir -p "$WORK/fw/$OWN"
+        P=$(python3 -I "$ROOT/scripts/dex-split-move.py" "$WORK/fw" "$FULL" "$OWN" "$WORK/decoded.mark") || { cat "$WORK/apktool.err" >&2; exit 1; }
+        echo "framework.jar: $FULL is past 65536 method references, package $P moved to $OWN"
+        continue
+    fi
+    (cd "$WORK/fw/$FULL" && find . -name 'OneOS*.smali') | while read -r f; do
+        mkdir -p "$WORK/fw/$OWN/$(dirname "$f")"
+        mv "$WORK/fw/$FULL/$f" "$WORK/fw/$OWN/$f"
+        echo "framework.jar: $FULL is past 65536 method references, $f moved to $OWN"
+    done
+done
 cp "$JAR" "$OUT/framework_patched.jar"
 for d in $DIRS; do
     DEX="$(echo "$d" | sed 's/^smali_//; s/^smali$/classes/').dex"

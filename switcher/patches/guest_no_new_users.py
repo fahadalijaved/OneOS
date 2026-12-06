@@ -356,7 +356,8 @@ def is_precreate_stub(defs, files, k):
     if name_of(k) != "preCreateUserWithThrow":
         return False
     path, i, j = defs[k]
-    body = [l.strip() for l in files[path][i + 1:j] if l.strip()]
+    # Debug .line entries ignored (the Android 18 preview keeps them, One UI 9.5 does not).
+    body = [l.strip() for l in files[path][i + 1:j] if l.strip() and not l.strip().startswith(".line ")]
     return body[:1] == [".locals 0"] and tuple(body[1:]) == PRECREATE_STUB
 
 

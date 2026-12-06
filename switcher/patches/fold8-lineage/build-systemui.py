@@ -9,7 +9,7 @@ PIXEL=ROOT.parent/'fold8-pixel'
 # apktool on PATH, else the repository's own (mysticgsi/tools/apktool, as the camera builds use).
 APKTOOL=['apktool'] if shutil.which('apktool') else ['java','-jar',str(sorted((ROOT.parents[2]/'mysticgsi/tools/apktool').glob('*.jar'))[0])]
 # Double tap to sleep (dt2s/, 0.4.59): helper classes added to classes2.
-ADDED={'com.android.systemui.unfold.updates.hinge.PixelFold8Hinge','oneos.sysui.OneOSDt2s','oneos.sysui.OneOSDt2s$1'}
+ADDED={'com.android.systemui.unfold.updates.hinge.PixelFold8Hinge','oneos.sysui.OneOSDt2s','oneos.sysui.OneOSDt2s$1','oneos.sysui.OneOSDt2s$2'}
 p=argparse.ArgumentParser(description=__doc__)
 p.add_argument('donor',type=pathlib.Path)
 p.add_argument('--zipalign',type=pathlib.Path,required=True)

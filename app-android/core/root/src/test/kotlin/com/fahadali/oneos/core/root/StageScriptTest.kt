@@ -1774,6 +1774,27 @@ class StageScriptTest {
     }
 
     @Test
+    fun nowPlayingChoiceIsScopedToPixel18() = eachShell { fr ->
+        val s = Stager(fr)
+        s.prepare()
+        val launch = listOf("session", s.code, "0123456789abcdef", "0", "1", "0", "0", "0", "1", "0", "1")
+        val verb = RootScript.Verb.LAUNCH
+        assertTrue(RootScript.problems(verb, launch + "2").isNotEmpty())
+        assertTrue(RootScript.problems(verb, launch + "1" + "0").isNotEmpty())
+        assertTrue(RootScript.problems(verb, launch + "1").isEmpty())
+        refused(fr.run(verb, *(launch + "1").toTypedArray()), "the Now Playing option is unavailable")
+        refused(fr.run(verb, *(launch + "0").toTypedArray()), "test root: every launch check passed")
+        refused(fr.run(verb, *launch.toTypedArray()), "test root: every launch check passed")
+
+        fr.props["ro.product.model"] = "SM-A366B"
+        fr.props["ro.product.device"] = "a36xq"
+        fr.props["ro.soc.model"] = "SM6475"
+        fr.writeProps()
+        Stager(fr, Profiles.A36, Images.ID_PIXEL18_PANTHER).prepare("aside")
+        refused(fr.run(verb, *(launch + "1").toTypedArray()), "test root: every launch check passed")
+    }
+
+    @Test
     fun verboseBootChoiceIsWrittenOnlyAfterLaunchChecks() = eachShell { fr ->
         val s = Stager(fr)
         s.prepare()
