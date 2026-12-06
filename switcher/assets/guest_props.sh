@@ -379,10 +379,14 @@ add)
         [ -d "$STAGE/data/oneos_bootui" ] && [ ! -L "$STAGE/data/oneos_bootui" ] &&
             echo "$ALV" > "$STAGE/data/oneos_bootui/anim_level" && chmod 644 "$STAGE/data/oneos_bootui/anim_level"
     fi
-    if grep -q '"image": "coloros17-findn6"' "$STAGE/.oneos_stage"; then
-        # Framework animation/Gaussian tiers use 3 for high-end; COUI's
-        # separate anim_level above uses 1. Apply both before guest processes.
-        for kv in ro.launcher.blur.appLaunch=1 ro.oplus.animationlevel=3 ro.oplus.gaussianlevel=3; do
+    if grep -q '"image": "coloros17-' "$STAGE/.oneos_stage"; then
+        # Framework animation/Gaussian tiers use 3 for high-end (COUI anim_level 1/2),
+        # and scale down cleanly when Lighter animations (ALV 3/4) is selected.
+        case "$ALV" in
+            3|4) _cos_anim_kvs="ro.launcher.blur.appLaunch=0 ro.oplus.animationlevel=2 ro.oplus.gaussianlevel=1" ;;
+            *)   _cos_anim_kvs="ro.launcher.blur.appLaunch=1 ro.oplus.animationlevel=3 ro.oplus.gaussianlevel=3" ;;
+        esac
+        for kv in $_cos_anim_kvs; do
             key=${kv%%=*}; value=${kv#*=}
             if grep -qxF "$key" "$HOST"; then
                 hv=$(getprop "$key")
@@ -406,11 +410,11 @@ add)
     # for this many ms after its power mode changed, it takes the top of the
     # allowed range (60 Hz under the cap, 120 otherwise). The timer is made per
     # display and only when the property is above 0; One UI does not define it.
-    # The thermal cap itself is not touched. Only for the image it was read in.
+    # The thermal cap itself is not touched. Applied across all ColorOS 17 images.
     # ONEOS_GUEST_SF_POWER_TIMER=0 leaves it out, another number is that many ms.
     PT=ro.surface_flinger.set_display_power_timer_ms; PTV=${ONEOS_GUEST_SF_POWER_TIMER:-1000}
     case "$PTV" in [1-9]|[1-9][0-9]|[1-9][0-9][0-9]|[1-9][0-9][0-9][0-9]) ;; *) PTV="" ;; esac
-    if [ -n "$PTV" ] && grep -q '"image": "coloros17-findn6"' "$STAGE/.oneos_stage"; then
+    if [ -n "$PTV" ] && grep -q '"image": "coloros17-' "$STAGE/.oneos_stage"; then
         if grep -qxF "$PT" "$HOST"; then
             hv=$(getprop "$PT")
             case "$hv" in
@@ -1889,6 +1893,8 @@ ro.miui.backdrop_sampling_enabled=true"
                     *) ocpu=s5e9945 ;;
                 esac ;;
             s5e9955|s5e9965|s5e9925|s5e8855|s5e8845|s5e8835|s5e8825) ocpu="$soc" ;;
+            SM8450|SM8475|SM8550|SM8650|SM8750|SM8350|SM7475|SM7550|SM7635) ocpu="$soc" ;;
+            sm8450|sm8475|sm8550|sm8650|sm8750|sm8350|sm7475|sm7550|sm7635) ocpu=$(printf '%s' "$soc" | tr 'a-z' 'A-Z') ;;
         esac
         if [ -n "$ocpu" ]; then
             key=ro.product.oplus.cpuinfo

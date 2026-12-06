@@ -4246,13 +4246,82 @@ PANO
     <processor model_name="s5e8835" name_cn="三星 Exynos 1380 八核" name_en="Samsung Exynos 1380 Octa-core"/>
     <processor model_name="s5e8825" name_cn="三星 Exynos 1280 八核" name_en="Samsung Exynos 1280 Octa-core"/>
     <processor model_name="s5e9925" name_cn="三星 Exynos 2200 八核" name_en="Samsung Exynos 2200 Octa-core"/>
-</settings_device_processor_config>
 EXCPU
+                grep -q 'model_name="SM8450"' "$PCFG" || echo '    <processor model_name="SM8450" name_cn="骁龙 8 Gen 1 移动平台" name_en="Qualcomm Snapdragon 8 Gen 1"/>'
+                grep -q 'model_name="SM8475"' "$PCFG" || echo '    <processor model_name="SM8475" name_cn="骁龙 8+ Gen 1 移动平台" name_en="Qualcomm Snapdragon 8+ Gen 1"/>'
+                grep -q 'model_name="SM8550"' "$PCFG" || echo '    <processor model_name="SM8550" name_cn="骁龙 8 Gen 2 移动平台" name_en="Qualcomm Snapdragon 8 Gen 2"/>'
+                grep -q 'model_name="SM8650"' "$PCFG" || echo '    <processor model_name="SM8650" name_cn="骁龙 8 Gen 3 移动平台" name_en="Qualcomm Snapdragon 8 Gen 3"/>'
+                grep -q 'model_name="SM8750"' "$PCFG" || echo '    <processor model_name="SM8750" name_cn="骁龙 8 至尊版移动平台" name_en="Qualcomm Snapdragon 8 Elite"/>'
+                echo '</settings_device_processor_config>'
             } > "$STAGE/oneos_config_processor.xml" &&
                 chmod 644 "$STAGE/oneos_config_processor.xml" &&
                 { $BB chcon u:object_r:system_file:s0 "$STAGE/oneos_config_processor.xml" 2>/dev/null || true; } &&
                 $BB mount --bind "$STAGE/oneos_config_processor.xml" "$PCFG" &&
-                echo "ColorOS About device processor config: Exynos entries bound -> ${PCFG#"$ROOTFS"}"
+                echo "ColorOS About device processor config: Exynos + Snapdragon entries bound -> ${PCFG#"$ROOTFS"}"
+        fi
+    fi
+    # OPPO AI engine (libaiboost.so / libaiboost_litert.so) runtime tuning on Galaxy hosts:
+    # 1) Create /data/local/tmp/aiboost_xnn_cache for LiteRT XNNPACK weight cache persistence.
+    # 2) Expose libaiboost.so via /odm/etc/public.libraries.txt (and host libOpenCL.so / libcdsprpc.so
+    #    via /vendor/etc/public.libraries.txt when present in /vendor/lib64) so apps can dlopen them
+    #    across Android's sphal linker namespace. ONEOS_GUEST_ODM_AI_PUBLIBS=0 leaves them unchanged.
+    if [ -f "$ROOTFS/odm/lib64/libaiboost.so" ]; then
+        if [ ! -L "$STAGE/data/local/tmp" ]; then
+            mkdir -p "$STAGE/data/local/tmp/aiboost_xnn_cache" &&
+                chmod 1777 "$STAGE/data/local/tmp/aiboost_xnn_cache" &&
+                { $BB chcon u:object_r:shell_data_file:s0 "$STAGE/data/local/tmp/aiboost_xnn_cache" 2>/dev/null || true; }
+        fi
+        if [ "${ONEOS_GUEST_ODM_AI_PUBLIBS:-1}" = 1 ]; then
+            OPL="$ROOTFS/odm/etc/public.libraries.txt"
+            OPL_OUT="$STAGE/oneos_odm_public_libraries.txt"
+            if [ -f "$OPL" ] && [ ! -L "$OPL" ]; then
+                if ! grep -qxF 'libaiboost.so' "$OPL" 2>/dev/null; then
+                    { cat "$OPL"; echo 'libaiboost.so'; } > "$OPL_OUT" &&
+                        chmod 644 "$OPL_OUT" &&
+                        { $BB chcon u:object_r:vendor_configs_file:s0 "$OPL_OUT" 2>/dev/null || true; } &&
+                        $BB mount --bind "$OPL_OUT" "$OPL" &&
+                        { $BB mount -o remount,bind,ro "$OPL" 2>/dev/null || true; } &&
+                        echo "OPPO AI engine: exposed libaiboost.so in /odm/etc/public.libraries.txt"
+                fi
+            elif [ ! -e "$OPL" ] && [ -d "$ROOTFS/odm/etc" ] && [ ! -L "$ROOTFS/odm/etc" ]; then
+                printf 'libaiboost.so\n' > "$OPL_OUT" &&
+                    chmod 644 "$OPL_OUT" &&
+                    { $BB chcon u:object_r:vendor_configs_file:s0 "$OPL_OUT" 2>/dev/null || true; }
+                if [ -s "$OPL_OUT" ] && farm_dir "$ROOTFS/odm/etc" "$STAGE/odm_publibs_farm" public.libraries.txt; then
+                    if $BB mount --bind "$OPL_OUT" "$OPL"; then
+                        $BB mount --make-rslave "$OPL" 2>/dev/null || true
+                        $BB mount -o remount,bind,ro "$OPL" 2>/dev/null || true
+                        echo "OPPO AI engine: created /odm/etc/public.libraries.txt with libaiboost.so (farmed)"
+                    else
+                        if type unfarm_dir >/dev/null 2>&1; then
+                            unfarm_dir "$ROOTFS/odm/etc" "$STAGE/odm_publibs_farm"
+                        else
+                            awk -v r="$ROOTFS/odm/etc/" 'index($2, r) == 1 {print $2}' /proc/mounts | sort -r | while read -r m; do $BB umount -l "$m" 2>/dev/null || true; done
+                            $BB umount -l "$ROOTFS/odm/etc" 2>/dev/null || true
+                            $BB umount -l "$STAGE/odm_publibs_farm/orig" 2>/dev/null || true
+                            $BB umount -l "$STAGE/odm_publibs_farm/farm" 2>/dev/null || true
+                        fi
+                    fi
+                fi
+            fi
+            VPL="$ROOTFS/vendor/etc/public.libraries.txt"
+            VPL_OUT="$STAGE/oneos_vendor_public_libraries.txt"
+            if [ -f "$VPL" ] && [ ! -L "$VPL" ]; then
+                vadd=""
+                for vlib in libOpenCL.so libcdsprpc.so; do
+                    if [ -f "$ROOTFS/vendor/lib64/$vlib" ] && ! grep -qE "^${vlib}([[:space:]]|\$)" "$VPL" 2>/dev/null; then
+                        vadd="$vadd $vlib"
+                    fi
+                done
+                if [ -n "$vadd" ]; then
+                    { cat "$VPL"; for vlib in $vadd; do echo "$vlib"; done; } > "$VPL_OUT" &&
+                        chmod 644 "$VPL_OUT" &&
+                        { $BB chcon u:object_r:vendor_configs_file:s0 "$VPL_OUT" 2>/dev/null || true; } &&
+                        $BB mount --bind "$VPL_OUT" "$VPL" &&
+                        { $BB mount -o remount,bind,ro "$VPL" 2>/dev/null || true; } &&
+                        echo "OPPO AI engine: exposed$vadd in guest /vendor/etc/public.libraries.txt"
+                fi
+            fi
         fi
     fi
 fi
@@ -7788,6 +7857,11 @@ exit 0
 NETFIX
 chmod 755 "$STAGE/data/local/tmp/net_fix.sh" 2>/dev/null || true
 rm -f "$STAGE/data/local/tmp/.net_fix.sum"
+if [ "${ONEOS_GUEST_HOT_DEXOPT:-1}" = 0 ]; then
+    : > "$STAGE/data/oneos_hot_dexopt.disable" 2>/dev/null || true
+else
+    rm -f "$STAGE/data/oneos_hot_dexopt.disable" 2>/dev/null || true
+fi
 
 cat > "$STAGE/data/local/tmp/app_storage_loop.sh" <<'APPLOOP'
 #!/system/bin/sh
@@ -7805,6 +7879,23 @@ while true; do
     # fully for all OS'es and all devices": once per framework (a set update changes it), two minutes after boot,
     # every app is compiled fully (speed), in the background so the network fix below keeps its pace.
     up=$((up + 1))
+    # Selective hot-path ART compilation (ONEOS_GUEST_HOT_DEXOPT=1, default on; skipped when full
+    # /data/oneos_dexopt.enable is active or already completed for this framework.jar): 90 s after boot,
+    # compile only installed core UI/Media/AI packages at nice 19, once per framework.jar MD5.
+    if [ $up -eq 9 ] && [ ! -f /data/oneos_dexopt.enable ] && [ ! -f /data/oneos_hot_dexopt.disable ]; then
+        key=$(cat /system/framework/framework.jar 2>/dev/null | md5sum | cut -d' ' -f1)
+        if [ -n "$key" ] && [ "$(cat /data/oneos_hot_dexopt.done 2>/dev/null)" != "$key" ] && [ "$(cat /data/oneos_dexopt.done 2>/dev/null)" != "$key" ]; then
+            ( HOT_PKGS="com.android.systemui com.oplus.launcher com.sec.android.app.launcher com.coloros.gallery3d com.sec.android.app.camera com.android.settings com.oplus.aiunit com.oplus.battery"
+              : > /data/oneos_hot_dexopt.log
+              compiled=0
+              for p in $HOT_PKGS; do
+                  pm path "$p" >/dev/null 2>&1 || continue
+                  nice -n 19 cmd package compile -m speed "$p" >> /data/oneos_hot_dexopt.log 2>&1 && compiled=$((compiled + 1))
+              done
+              echo "$key" > /data/oneos_hot_dexopt.done
+              echo "$(date) hot_dexopt: compiled $compiled core package(s) for framework $key" >> /data/app_storage.log ) < /dev/null > /dev/null 2>&1 &
+        fi
+    fi
     # 0.5.22 (owner, 11-18: "I dont need OneOS optimization step"; it slowed the phone down with no gain
     # he could see): off by default for every system. A guest file /data/oneos_dexopt.enable (the stage's
     # data/oneos_dexopt.enable) turns it back on.
