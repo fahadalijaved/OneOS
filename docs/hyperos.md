@@ -753,3 +753,24 @@ Live test (guest running since 15:20, temporary dex, released by its flag): with
 `ONEOS_THERMAL_TEST_OFFSET=70`) the caps went 4396800 -> 1977600 kHz and 1200 -> 382 MHz over 80 s through stages
 2 and 3, then everything was back at full (policy0 3628800, policy6 4742400, GPU 1300, siop_level 100). The running
 session's heat cap loop (the old script, no flag) wrote nothing in either test window.
+
+## Clear data, Clear cache and Manage space (HyperOS 4 Global, S26 Ultra, 2026-12-07)
+
+`IInstalld.clearAppData` goes to One UI's installd, so `guest_storage_guards.py` drops it, and nothing was ever
+cleared in the guest. Settings' Clear data / Clear cache did nothing, and an app that wipes itself looped:
+WhatsApp on a linked device, after Account > Log out (15:50:09 `companion/deregister/start
+removalReason=user_initiated`), runs `deleteCompanionCleanup/clearAppData` and expects to restart empty. Its data
+was still there, so every start ran the same cleanup and was killed ("stop com.whatsapp due to clear data", 14
+times from 15:50 to 15:57); the app never opened, and Manage space (WhatsApp's `StorageUsageManageSpaceActivity`,
+which also ends in that cleanup) closed at once.
+
+The framework logs each call before the dropped binder call (event 39000 `installer_clear_app_data_caller`: pid,
+uid, package, IInstalld flags). `app_clear_watch.sh` (written by `guest_prepare.sh`, started by `guest_start.sh`)
+reads those events in the guest and empties the package's folders on the guest's own tree: `/data/user/0/<pkg>`
+for CE (0x2, keeping `lib`), `/data/user_de/0/<pkg>` for DE (0x1), `Android/data/<pkg>` for external (0x4), or
+only `cache` (0x10) / `code_cache` (0x20). The folders themselves stay, `Android/media` and `obb` are kept. The
+event names no user, so a guest with users besides 0 is left alone. Log lines go to `/data/app_storage.log`.
+`ONEOS_GUEST_CLEAR_DATA=0` turns it off.
+
+Live test: `pm clear com.android.egg` with files in `files/` and `cache/` left the package folder empty, owner
+unchanged.

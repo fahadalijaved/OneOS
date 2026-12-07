@@ -2173,6 +2173,11 @@ else
     /system/bin/sh /data/local/tmp/app_storage_loop.sh < /dev/null > /dev/null 2>&1 &
 fi
 echo "[Pivoted Root] App storage sweeper started..."
+# Clear data / Clear cache / an app's own clearApplicationUserData (guest_prepare.sh).
+if [ -f /data/local/tmp/app_clear_watch.sh ]; then
+    setsid /system/bin/sh /data/local/tmp/app_clear_watch.sh < /dev/null > /dev/null 2>&1 &
+    echo "[Pivoted Root] Clear-data watcher started"
+fi
 
 
 # Fresh netd for the guest. The DNS resolver lives in the host's netd and

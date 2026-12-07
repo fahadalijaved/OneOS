@@ -691,6 +691,8 @@ if [ "$MODE" != inplace ]; then
     rm -f /data/local/tmp/oneos/data/guest_audio.flag /data/local/tmp/oneos/host_audio_hal_svcs
     STAGE=/data/local/tmp/oneos /system/bin/sh /data/local/tmp/oneos/guest_props.sh restore-persist
     pkill -9 -f "app_storage_loop.sh" 2>/dev/null || true
+    pkill -9 -f "app_clear_watch.sh" 2>/dev/null || true
+    pkill -9 -f "installer_clear_app_data_caller:I" 2>/dev/null || true
     p=$(cat $S/share_holder.pid 2>/dev/null); case "$p" in ""|*[!0-9]*) ;; *) grep -q sleep /proc/$p/cmdline 2>/dev/null && kill "$p" 2>/dev/null ;; esac; rm -f $S/share_holder.pid
     # The session is undone: record a clean return ("<boot_id> <epoch>") for this
     # path too. Without it a guest power-off or a reboot return left the last
@@ -804,6 +806,8 @@ echo "=== [3/4] $(date +%T) Checking One UI's modules (in place) ==="
 rm -f $S/data/guest_audio.flag
 # app_storage_loop.sh runs net_fix.sh, which would add ip rule 14999 back.
 "$BB" pkill -9 -f "app_storage_loop.sh" 2>/dev/null
+"$BB" pkill -9 -f "app_clear_watch.sh" 2>/dev/null
+"$BB" pkill -9 -f "installer_clear_app_data_caller:I" 2>/dev/null
 "$BB" pkill -9 -f "ctl.stop zygote" 2>/dev/null
 n=0
 while [ $n -lt 10 ] && "$BB" pgrep -f "ctl.stop zygote" >/dev/null 2>&1; do

@@ -8048,6 +8048,59 @@ done
 APPLOOP
 chmod 755 "$STAGE/data/local/tmp/app_storage_loop.sh" 2>/dev/null || true
 
+# Clear data, Clear cache and Manage space (HyperOS 4 Global, S26 Ultra 12-07). installd is One UI's,
+# so the storage guards drop IInstalld.clearAppData (patches/guest_storage_guards.py) and nothing
+# was ever cleared in the guest: Settings' buttons did nothing, and an app that wipes itself
+# (WhatsApp after "Log out" on a linked device: deleteCompanionCleanup -> clearApplicationUserData)
+# found its old data on every start, ran the same cleanup and died again, so it never opened.
+# The framework still logs each call (event 39000 installer_clear_app_data_caller: pid, uid,
+# package, IInstalld flags) before the dropped binder call; this watcher does what installd would
+# on the guest's own tree: the package folders' contents for CE (0x2) and DE (0x1), Android/data
+# for external (0x4), only cache (0x10) or code_cache (0x20) when those flags are set. The
+# folders themselves stay, and Android/media and obb are kept. The event names no user, so only
+# a guest with user 0 alone is handled. ONEOS_GUEST_CLEAR_DATA=0 turns it off.
+cat > "$STAGE/data/local/tmp/app_clear_watch.sh" <<'APPCLEAR'
+#!/system/bin/sh
+log() { echo "$(date) clear: $*" >> /data/app_storage.log; }
+empty() {
+    [ -d "$1" ] && [ ! -L "$1" ] || return 0
+    for e in "$1"/* "$1"/.[!.]* "$1"/..?*; do
+        [ -e "$e" ] || [ -L "$e" ] || continue
+        [ "$2" = keeplib ] && [ "${e##*/}" = lib ] && continue
+        rm -rf "$e"
+    done
+}
+clear_pkg() {
+    pkg=$1; f=$2
+    case "$pkg" in ''|.*|*[!A-Za-z0-9._]*) log "refused package name '$pkg'"; return ;; esac
+    case "$f" in ''|*[!0-9]*) return ;; esac
+    if [ "$(ls /data/user 2>/dev/null)" != 0 ]; then log "$pkg: more users than 0, not cleared"; return; fi
+    sub=''; [ $((f & 16)) -ne 0 ] && sub=cache; [ $((f & 32)) -ne 0 ] && sub=code_cache
+    dirs=''
+    [ $((f & 2)) -ne 0 ] && dirs="$dirs /data/user/0/$pkg"
+    [ $((f & 1)) -ne 0 ] && dirs="$dirs /data/user_de/0/$pkg"
+    [ $((f & 4)) -ne 0 ] && dirs="$dirs /data/media/0/Android/data/$pkg"
+    for d in $dirs; do
+        if [ -n "$sub" ]; then empty "$d/$sub"; else empty "$d" keeplib; fi
+    done
+    log "$pkg flags $f ${sub:-all}:${dirs:- nothing}"
+}
+while true; do
+    since=$(date +'%m-%d %H:%M:%S.000')
+    logcat -b events -v raw -T "$since" '*:S' installer_clear_app_data_caller:I 2>/dev/null | while read -r line; do
+        case "$line" in \[*\]) ;; *) continue ;; esac
+        line=${line#[}; line=${line%]}; rest=${line%,*}
+        clear_pkg "${rest##*,}" "${line##*,}"
+    done
+    sleep 2
+done
+APPCLEAR
+chmod 755 "$STAGE/data/local/tmp/app_clear_watch.sh" 2>/dev/null || true
+if [ "${ONEOS_GUEST_CLEAR_DATA:-1}" = 0 ]; then
+    rm -f "$STAGE/data/local/tmp/app_clear_watch.sh"
+    echo "Clear data: off (ONEOS_GUEST_CLEAR_DATA=0)"
+fi
+
 echo "=== 6. $(date +%T) Setting up /system/xbin/su (KernelSU Bridge) ==="
 if ! mount | grep -q "$ROOTFS/system/xbin "; then
     if [ -f "$STAGE/data/oneos_root/enabled" ]; then
