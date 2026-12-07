@@ -1,11 +1,8 @@
 package com.fahadali.oneos.session
 
 import android.content.Context
-import com.fahadali.oneos.BuildConfig
 import com.fahadali.oneos.core.model.OneiosConf
 import com.fahadali.oneos.core.root.OneiosRoot
-import com.fahadali.oneos.core.root.OneiosStatus
-import com.fahadali.oneos.core.root.RootReply
 import com.fahadali.oneos.core.root.RootShell
 
 /**
@@ -91,17 +88,26 @@ object OneiosConfJob : BackgroundJob<OneiosConfJob.State>(State(), "oneos-oneios
             update(state.copy(problem = "The text is over ${OneiosConf.MAX_TEXT_BYTES / 1024} KiB.", lastOp = op, lastOk = false))
             return false
         }
-        val first = try {
-            root(app, op, bytes)
+        val a = try {
+            OneiosRootRunner.runWithStageRefresh(
+                app = app,
+                verb = OneiosRoot.Verb.CONF,
+                args = listOf(op),
+                limitMs = LIMIT_MS,
+                stdin = RootShell.Feed { it.write(bytes) },
+                maxLines = MAX_LINES,
+                maxLine = MAX_LINE,
+                keepProtocolLines = true,
+                trackShell = { shell = it },
+            )
         } catch (e: Exception) {
             update(state.copy(problem = e.message ?: e.javaClass.simpleName, lastOp = op, lastOk = false))
             return false
         }
-        // A stage holding another build's root script: one status puts this build's there (as the session logs do).
-        val a = if (!first.ok && first.reply.refused?.contains("not in the stage") == true) {
-            val st = root(app, OneiosRoot.Verb.STATUS, emptyList(), ByteArray(0), 180_000)
-            if (st.ok && OneiosStatus.parse(st.reply.results).staged) root(app, op, bytes) else first
-        } else first
+        if (a == null) {
+            update(state.copy(problem = "OneiOS is not set up on this phone.", lastOp = op, lastOk = false))
+            return false
+        }
         val r = OneiosConf.Reply.parse(a.lines)
         val show = r.show
         update(
@@ -119,35 +125,6 @@ object OneiosConfJob : BackgroundJob<OneiosConfJob.State>(State(), "oneos-oneios
             ),
         )
         return a.ok
-    }
-
-    private class Answer(val reply: RootReply, val lines: List<String>, val end: RootShell.End) {
-        val ok: Boolean get() = end.exitCode == 0 && reply.ok != null && end.error == null
-        val problem: String get() = end.error ?: reply.problem(end.exitCode) ?: "no answer from root"
-    }
-
-    private fun root(app: Context, op: String, stdin: ByteArray): Answer = root(app, OneiosRoot.Verb.CONF, listOf(op), stdin, LIMIT_MS)
-
-    private fun root(app: Context, verb: OneiosRoot.Verb, args: List<String>, stdin: ByteArray, limitMs: Long): Answer {
-        val command = OneiosRoot.launcher(verb, args, BuildConfig.ONEIOS_ROOT_SHA256, BuildConfig.ONEIOS_ROOT_BYTES)
-        val input = when (verb.stdin) {
-            OneiosRoot.Stdin.SCRIPT -> OneiosJob.rootScript(app).let { s -> RootShell.Feed { it.write(s) } }
-            OneiosRoot.Stdin.DATA -> RootShell.Feed { it.write(stdin) }
-            OneiosRoot.Stdin.NONE -> null
-        }
-        val sh = RootShell(command)
-        shell = sh
-        val reply = RootReply()
-        val lines = ArrayList<String>()
-        val end = try {
-            sh.run(input, { line ->
-                reply.accept(line)
-                if (lines.size < MAX_LINES) lines += if (line.length > MAX_LINE) line.substring(0, MAX_LINE) else line
-            }, { limitMs }, limitMs)
-        } finally {
-            shell = null
-        }
-        return Answer(reply, lines, end)
     }
 
     private const val LIMIT_MS = 60_000L

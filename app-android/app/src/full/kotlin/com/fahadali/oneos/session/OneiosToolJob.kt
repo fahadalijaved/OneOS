@@ -4,7 +4,6 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.os.SystemClock
-import com.fahadali.oneos.BuildConfig
 import com.fahadali.oneos.core.model.OneiosImageChoice
 import com.fahadali.oneos.core.model.OneiosKb
 import com.fahadali.oneos.core.model.OneiosManifests
@@ -20,7 +19,6 @@ import com.fahadali.oneos.core.root.OneiosRoot
 import com.fahadali.oneos.core.root.OneiosStatus
 import com.fahadali.oneos.core.root.OneiosToolPause
 import com.fahadali.oneos.core.root.OneiosToolSession
-import com.fahadali.oneos.core.root.RootReply
 import com.fahadali.oneos.core.root.RootShell
 
 /**
@@ -205,10 +203,7 @@ object OneiosToolJob : BackgroundJob<OneiosToolJob.State>(State(), "oneos-oneios
                 return
             }
             update(state.copy(stepDetail = "Starting oneios-tool…"))
-            val s = OneiosToolSession(
-                OneiosRoot.launcher(OneiosRoot.Verb.TOOL, listOf(flow.mode), BuildConfig.ONEIOS_ROOT_SHA256, BuildConfig.ONEIOS_ROOT_BYTES),
-                backstop = { root(app, OneiosRoot.Verb.UNTOOL, emptyList(), 60_000) },
-            )
+            val s = OneiosRootRunner.openToolSession(flow.mode, backstop = { root(app, OneiosRoot.Verb.UNTOOL, emptyList(), 60_000) })
             session = s
             try {
                 if (stop) return problem("stopped")
@@ -417,10 +412,7 @@ object OneiosToolJob : BackgroundJob<OneiosToolJob.State>(State(), "oneos-oneios
                 rootReply(app, verb, args, 10 * 60_000L, data).first
 
             override fun openTool(): Result<List<String>> {
-                val s = OneiosToolSession(
-                    OneiosRoot.launcher(OneiosRoot.Verb.TOOL, listOf(Flow.MAKE_IMAGE.mode), BuildConfig.ONEIOS_ROOT_SHA256, BuildConfig.ONEIOS_ROOT_BYTES),
-                    backstop = { root(app, OneiosRoot.Verb.UNTOOL, emptyList(), 60_000) },
-                )
+                val s = OneiosRootRunner.openToolSession(Flow.MAKE_IMAGE.mode, backstop = { root(app, OneiosRoot.Verb.UNTOOL, emptyList(), 60_000) })
                 session = s
                 if (stop) return Result.failure(java.io.IOException("stopped"))
                 return when (val st = s.start()) {
@@ -537,17 +529,11 @@ object OneiosToolJob : BackgroundJob<OneiosToolJob.State>(State(), "oneos-oneios
 
     /** [root], and the verb's `@@RESULT` lines (`status`'s). [data]: the verb's stdin (`kbinput`). */
     private fun rootReply(app: Context, verb: OneiosRoot.Verb, args: List<String>, limitMs: Long, data: ByteArray? = null): Pair<String?, List<String>> = try {
-        val command = OneiosRoot.launcher(verb, args, BuildConfig.ONEIOS_ROOT_SHA256, BuildConfig.ONEIOS_ROOT_BYTES)
-        val input = when (verb.stdin) {
-            OneiosRoot.Stdin.SCRIPT -> OneiosJob.rootScript(app).let { script -> RootShell.Feed { it.write(script) } }
-            OneiosRoot.Stdin.DATA -> requireNotNull(data) { "${verb.word} needs its data" }.let { bytes -> RootShell.Feed { it.write(bytes) } }
-            OneiosRoot.Stdin.NONE -> null
-        }
-        val reply = RootReply()
-        val end = RootShell(command).run(input, { reply.accept(it) }, { limitMs }, limitMs)
-        val why = if (end.exitCode == 0 && reply.ok != null && end.error == null) null
-        else end.error ?: reply.problem(end.exitCode) ?: "no answer from root"
-        why to reply.results.toList()
+        val a = OneiosRootRunner.run(
+            app = app, verb = verb, args = args, limitMs = limitMs,
+            stdin = data?.let { bytes -> RootShell.Feed { it.write(bytes) } },
+        )
+        (if (a.ok) null else a.problem) to a.reply.results.toList()
     } catch (e: Exception) {
         (e.message ?: e.javaClass.simpleName) to emptyList()
     }

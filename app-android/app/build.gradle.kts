@@ -197,15 +197,10 @@ val sessionScripts: Map<String, File> = linkedMapOf(
     "host_installd_a16.txt" to File(repoRoot, "switcher/patches/host_installd_a16.txt"),
 )
 val switcherNotShipped = setOf("oneos_tunnel.sh", "7zz")
-// The iOS 27 (OneiOS) session scripts (docs/oneios.md): shipped as assets/oneios/<name>, pinned in
-// BuildConfig, and staged by their own root script (src/full/assets/root/oneios_root.sh) into their
-// own stage. They are not part of any package set, so they stay out of scripts.sha256.
-val oneiosScripts: Map<String, File> = linkedMapOf(
-    "oneios_switch.sh" to File(repoRoot, "switcher/assets/oneios_switch.sh"),
-    "oneios_return.sh" to File(repoRoot, "switcher/assets/oneios_return.sh"),
-)
 // OneOS's boot screen for the iOS switch (docs/oneios.md, "Boot screen"): the same three files the Android
 // guests' stage gets (sessionScripts above), also shipped as assets/oneios/<name> and pinned in BuildConfig.
+// The iOS session scripts (oneios_switch.sh and oneios_return.sh) ship inside the OneiOS runtime package
+// (scripts/*) and are installed into $STAGE/ by oneios_root.sh.
 val oneiosBootScreen: Map<String, File> = linkedMapOf(
     "boot_status.sh" to sessionScripts.getValue("boot_status.sh"),
     "OneOSBootStatus.dex" to sessionScripts.getValue("OneOSBootStatus.dex"),
@@ -458,7 +453,7 @@ val oneosFiles = tasks.register<OneOsFilesTask>("oneosFiles") {
     sets.set(packageSets.filterKeys { it in packedSets }.mapValues { (_, v) -> "${v.first.path}|${v.second.joinToString(",")}" })
     scripts.set(sessionScripts.mapValues { it.value.path })
     notShipped.set(switcherNotShipped)
-    oneios.set((oneiosScripts + oneiosBootScreen).mapValues { it.value.path })
+    oneios.set(oneiosBootScreen.mapValues { it.value.path })
     packSets.set(packSetsInApk)
     remoteIds.set(setRemoteIds)
     packages.set(packagesDir)
@@ -655,12 +650,10 @@ android {
             buildConfigField("long", "ROOT_SCRIPT_BYTES", "${rootBytes.size}L")
             buildConfigField("String", "SCRIPTS_SHA256", "\"${sha256(scriptsList.toByteArray())}\"")
             buildConfigField("String", "SERIES", "\"${seriesId.orEmpty()}\"")
-// iOS 27 (OneiOS): its root script and its two session scripts, pinned the same way.
+// iOS 27 (OneiOS): its root script and boot screen files, pinned the same way.
             val oneiosRootBytes = oneiosRootScript.readBytes()
             buildConfigField("String", "ONEIOS_ROOT_SHA256", "\"${sha256(oneiosRootBytes)}\"")
             buildConfigField("long", "ONEIOS_ROOT_BYTES", "${oneiosRootBytes.size}L")
-            buildConfigField("String", "ONEIOS_SWITCH_SHA256", "\"${sha256(oneiosScripts.getValue("oneios_switch.sh"))}\"")
-            buildConfigField("String", "ONEIOS_RETURN_SHA256", "\"${sha256(oneiosScripts.getValue("oneios_return.sh"))}\"")
             // "<name>=<sha256>" of each boot screen file, in OneiosRoot.BOOT_SCREEN_FILES' order.
             buildConfigField("String", "ONEIOS_BOOT_SCREEN_SHA256", "\"${oneiosBootScreen.entries.joinToString(",") { "${it.key}=${sha256(it.value)}" }}\"")
             // (from upstream 0.5.56, merged 2026-12-03; the suffix it computes also covers HEAD's seriesId.)
@@ -878,7 +871,7 @@ androidComponents {
                     manifest.set(variant.artifacts.get(com.android.build.api.artifact.SingleArtifact.MERGED_MANIFEST))
                     // The session scripts, the root script and its lists, and every file of the package sets.
                     val setNames = packageSets.keys.flatMap { id -> File(packagesDir, "$id.sha256").takeIf { it.isFile }?.let { readShaList(it).keys }.orEmpty() }
-                    forbiddenNames.set(sessionScripts.keys + oneiosScripts.keys + setOf("oneos_root.sh", "oneios_root.sh", "status.list", "installd.list", "collect.list") + setNames)
+                    forbiddenNames.set(sessionScripts.keys + setOf("oneos_root.sh", "oneios_root.sh", "oneios_switch.sh", "oneios_return.sh", "status.list", "installd.list", "collect.list") + setNames)
                     // SESL9 unshrunk debug libraries are ~48 MB. Release is not shrunk either (R8 off):
                     // 0.4.38's release Probe is 38 MB, all of it code (no asset beyond probe/).
                     maxBytes.set((if (variant.buildType == "debug") 60L else 50L) * 1000 * 1000)

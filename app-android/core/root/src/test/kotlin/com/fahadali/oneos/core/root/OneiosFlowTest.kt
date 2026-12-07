@@ -72,15 +72,14 @@ class OneiosFlowTest {
     private val generic = Regex("""^(test root|could not read|could not make|ONEIOS_TEST_ROOT)""")
 
     @Test
-    fun everyRefusalOfTheSwitchAndRootScriptsHasPlainWords() {
-        val switch = File(Shipped.switcherAssets, "oneios_switch.sh").readText()
+    fun everyRefusalOfTheRootScriptHasPlainWords() {
         val root = File(Shipped.fullAssets, OneiosRoot.ASSET).readText()
         // The hardware checks' refusals are their own screen's (OneiosChecks), not this flow's; so are the switches' (conf,
         // just before them: the Switches screen shows root's words as they are).
         val rootFlow = root.substringBefore("# --- xnuhost's switches").also { assertTrue(it.length < root.substringBefore("# --- Hardware checks").length) }
         val launcher = Regex("""@@REFUSED ([^"]*)"""").findAll(OneiosRoot.TEMPLATE).map { it.groupValues[1].replace("\$S", "/data/local/tmp/oneios").replace("\$m", "/proc/1/mountinfo") }.toList()
-        val all = refusals(switch) + refusals(rootFlow) + launcher
-        assertTrue("found only ${all.size} refusals", all.size > 60)
+        val all = refusals(rootFlow) + launcher
+        assertTrue("found only ${all.size} refusals", all.size > 40)
         for (p in all) {
             for (kind in listOf(null, OneiosKind.RUNTIME, OneiosKind.IMAGE)) {
                 val m = OneiosPlain.refused(p, kind)
@@ -90,27 +89,6 @@ class OneiosFlowTest {
                 assertEquals(p.trim(), m.detail)
             }
         }
-    }
-
-    @Test
-    fun thePreflightsRefusalsComeInTheOrderTheChecksAssume() {
-        // What OneiosFlow.check reads from a refusal rests on this order: this phone and root, then
-        // stage_checks (the runtime's lines, then the image set's), then the phone's state.
-        val switch = File(Shipped.switcherAssets, "oneios_switch.sh").readText()
-        val preflight = switch.substringAfter("# --- PREFLIGHT").substringBefore("PREFLIGHT OK")
-        assertTrue("the preflight's stage line moved", preflight.contains("# The stage first"))
-        fun parts(text: String) = refusals(text).map { OneiosPlain.refused(it).part }
-        val before = parts(preflight.substringBefore("# The stage first"))
-        val after = parts(preflight.substringAfter("# The stage first"))
-        assertTrue(before.isNotEmpty() && after.isNotEmpty())
-        assertTrue("before the stage: $before", before.all { it == OneiosPart.PHONE })
-        assertTrue("after the stage: $after", after.all { it == OneiosPart.SWITCH })
-        // stage_checks itself, without check_list (whose lines are of the kind it is called for).
-        val stage = parts(switch.substringAfter("stage_checks() {").substringBefore("# <runtime|image> <full|ids>"))
-        val firstImage = stage.indexOf(OneiosPart.IMAGE)
-        assertTrue("no image line in stage_checks: $stage", firstImage > 0)
-        assertTrue("stage_checks: $stage", stage.lastIndexOf(OneiosPart.RUNTIME) < firstImage)
-        assertTrue("stage_checks: $stage", stage.none { it == OneiosPart.PHONE || it == OneiosPart.SWITCH })
     }
 
     // --- The steps -----------------------------------------------------------------------

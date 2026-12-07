@@ -1,16 +1,13 @@
 package com.fahadali.oneos.session
 
 import android.content.Context
-import com.fahadali.oneos.BuildConfig
 import com.fahadali.oneos.core.model.OneiosBugReport
 import com.fahadali.oneos.core.model.OneiosLogFile
 import com.fahadali.oneos.core.model.OneiosLogs
 import com.fahadali.oneos.core.model.OneiosSystem
 import com.fahadali.oneos.core.model.OneiosTool
 import com.fahadali.oneos.core.root.OneiosRoot
-import com.fahadali.oneos.core.root.OneiosStatus
 import com.fahadali.oneos.core.root.OneiosToolSession
-import com.fahadali.oneos.core.root.RootReply
 import com.fahadali.oneos.core.root.RootShell
 import java.io.File
 import java.time.Instant
@@ -70,46 +67,11 @@ object OneiosLogsJob : BackgroundJob<OneiosLogsJob.State>(State(), "oneos-oneios
 
     @Volatile private var stopExport = false
 
-    private class Answer(val reply: RootReply, val lines: List<String>, val end: RootShell.End) {
-        val ok: Boolean get() = end.exitCode == 0 && reply.ok != null && end.error == null
-        val problem: String get() = end.error ?: reply.problem(end.exitCode) ?: "no answer from root"
-    }
-
-    private fun root(app: Context, verb: OneiosRoot.Verb, args: List<String>, limitMs: Long): Answer {
-        val command = OneiosRoot.launcher(verb, args, BuildConfig.ONEIOS_ROOT_SHA256, BuildConfig.ONEIOS_ROOT_BYTES)
-        val input = if (verb.stdin == OneiosRoot.Stdin.SCRIPT) {
-            val script = OneiosJob.rootScript(app)
-            RootShell.Feed { it.write(script) }
-        } else null
-        val sh = RootShell(command)
-        shell = sh
-        val reply = RootReply()
-        val lines = ArrayList<String>()
-        val end = try {
-            sh.run(input, { line ->
-                reply.accept(line)
-                if (!line.startsWith("@@") && lines.size < MAX_LINES) lines += if (line.length > MAX_LINE) line.substring(0, MAX_LINE) else line
-            }, { limitMs }, limitMs)
-        } finally {
-            shell = null
-        }
-        return Answer(reply, lines, end)
-    }
-
-    /**
-     * A log verb. The launcher runs only this build's root script; a stage that
-     * holds an earlier build's (or none) answers "not in the stage", and one
-     * `status` puts this build's there when a stage exists. Returns null with
-     * [State.noStage] set when there is no stage at all.
-     */
-    private fun logVerb(app: Context, verb: OneiosRoot.Verb, args: List<String>): Answer? {
-        val a = root(app, verb, args, READ_LIMIT_MS)
-        if (a.ok || a.reply.refused?.contains("not in the stage") != true) return a
-        val st = root(app, OneiosRoot.Verb.STATUS, emptyList(), 180_000)
-        if (!st.ok) return st
-        if (!OneiosStatus.parse(st.reply.results).staged) return null
-        return root(app, verb, args, READ_LIMIT_MS)
-    }
+    private fun logVerb(app: Context, verb: OneiosRoot.Verb, args: List<String>): OneiosRootRunner.Answer? =
+        OneiosRootRunner.runWithStageRefresh(
+            app = app, verb = verb, args = args, limitMs = READ_LIMIT_MS,
+            maxLines = MAX_LINES, maxLine = MAX_LINE, trackShell = { shell = it },
+        )
 
     private fun chunk(app: Context, id: String, end: Long, bytes: Int): Pair<OneiosLogs.Chunk?, String?> = try {
         val a = logVerb(app, OneiosRoot.Verb.LOGFILE, listOf(id, end.toString(), bytes.toString()))
@@ -253,6 +215,75 @@ object OneiosLogsJob : BackgroundJob<OneiosLogsJob.State>(State(), "oneos-oneios
         }
     }
 
+    private data class ZipBundle(
+        val zip: File,
+        val lastSummary: OneiosLogs.Summary?,
+        val lastLogName: String?,
+        val iosLogIncluded: Boolean,
+    )
+
+    private fun writeLogsZip(
+        app: Context,
+        files: List<OneiosLogFile>,
+        zipPrefix: String,
+        summaryPreamble: List<String>,
+        includeIosLog: Boolean,
+    ): ZipBundle {
+        val dir = shareDir(app).apply { deleteRecursively(); mkdirs() }
+        val work = File(dir, "work").apply { mkdirs() }
+        val summary = StringBuilder()
+        summaryPreamble.forEach { summary.append(it).append('\n') }
+        val stamp = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").format(java.time.LocalDateTime.now())
+        val zip = File(dir, "$zipPrefix$stamp.zip")
+        val time = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
+        var lastSummary: OneiosLogs.Summary? = null
+        var lastLogName: String? = null
+        var iosLogIncluded = false
+        ZipOutputStream(zip.outputStream().buffered(1 shl 16)).use { z ->
+            for ((i, file) in files.withIndex()) {
+                check(!stopExport) { "Stopped." }
+                val path = OneiosLogs.path(file.id)
+                update(state.copy(exporting = "Reading ${i + 1} of ${files.size}: $path"))
+                val f = File(work, "log")
+                val note = whole(app, file.id, f)
+                summary.append("\n== $path: ${f.length()} bytes, last written ")
+                    .append(time.format(Instant.ofEpochSecond(file.modified).atZone(ZoneId.systemDefault())))
+                note?.let { summary.append(" (").append(it).append(')') }
+                summary.append('\n')
+                if (file.session) {
+                    val s = summaryOf(app, file.id, f)
+                    if (lastSummary == null) {
+                        lastSummary = s
+                        lastLogName = path
+                    }
+                    OneiosLogs.summaryLines(s).forEach { summary.append(it).append('\n') }
+                }
+                z.putNextEntry(ZipEntry(path))
+                f.inputStream().use { it.copyTo(z, 1 shl 16) }
+                z.closeEntry()
+                f.delete()
+            }
+            if (includeIosLog && !stopExport && !OneiosToolJob.state.busy) {
+                update(state.copy(exporting = "Reading iOS's last-boot log (ioslog)…"))
+                val iosLog = File(work, "ioslog-last-boot.txt")
+                val lines = pullIosLastBootLog(iosLog)
+                if (lines > 0 && iosLog.length() > 0) {
+                    iosLogIncluded = true
+                    summary.append("\n== ioslog-last-boot.txt: ${iosLog.length()} bytes ($lines lines)\n")
+                    z.putNextEntry(ZipEntry("ioslog-last-boot.txt"))
+                    iosLog.inputStream().use { it.copyTo(z, 1 shl 16) }
+                    z.closeEntry()
+                }
+                iosLog.delete()
+            }
+            z.putNextEntry(ZipEntry("summary.txt"))
+            z.write(summary.toString().toByteArray())
+            z.closeEntry()
+        }
+        work.deleteRecursively()
+        return ZipBundle(zip, lastSummary, lastLogName, iosLogIncluded)
+    }
+
     /**
      * One-tap bug-report zip: lists the stage's logs if not read yet, bundles xnuhost/switch/return/helper logs,
      * best-effort pulls iOS's last-boot unified log via `oneios-tool serve ioslog-show`, and writes versions + session
@@ -274,62 +305,15 @@ object OneiosLogsJob : BackgroundJob<OneiosLogsJob.State>(State(), "oneos-oneios
                 }
                 val files = listed.files
                 check(files.isNotEmpty()) { "No iOS session logs are on this phone yet." }
-                val dir = shareDir(app).apply { deleteRecursively(); mkdirs() }
-                val work = File(dir, "work").apply { mkdirs() }
-                val summary = StringBuilder()
-                header.forEach { summary.append(it).append('\n') }
-                summary.append('\n')
-                OneiosBugReport.versionLines(versions).forEach { summary.append(it).append('\n') }
-                val stamp = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").format(java.time.LocalDateTime.now())
-                val zip = File(dir, "oneios-bug-report-$stamp.zip")
-                val time = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
-                var lastSummary: OneiosLogs.Summary? = null
-                var lastLogName: String? = null
-                var iosLogIncluded = false
-                ZipOutputStream(zip.outputStream().buffered(1 shl 16)).use { z ->
-                    for ((i, file) in files.withIndex()) {
-                        check(!stopExport) { "Stopped." }
-                        update(state.copy(exporting = "Reading ${i + 1} of ${files.size}: ${OneiosLogs.path(file.id)}"))
-                        val f = File(work, "log")
-                        val note = whole(app, file.id, f)
-                        summary.append("\n== ${OneiosLogs.path(file.id)}: ${f.length()} bytes, last written ")
-                            .append(time.format(Instant.ofEpochSecond(file.modified).atZone(ZoneId.systemDefault())))
-                        note?.let { summary.append(" (").append(it).append(')') }
-                        summary.append('\n')
-                        if (file.session) {
-                            val s = summaryOf(app, file.id, f)
-                            if (lastSummary == null) {
-                                lastSummary = s
-                                lastLogName = OneiosLogs.path(file.id)
-                            }
-                            OneiosLogs.summaryLines(s).forEach { summary.append(it).append('\n') }
-                        }
-                        z.putNextEntry(ZipEntry(OneiosLogs.path(file.id)))
-                        f.inputStream().use { it.copyTo(z, 1 shl 16) }
-                        z.closeEntry()
-                        f.delete()
-                    }
-                    // Best-effort iOS unified log (last boot) via oneios-tool serve ioslog-show.
-                    if (!stopExport && !OneiosToolJob.state.busy) {
-                        update(state.copy(exporting = "Reading iOS's last-boot log (ioslog)…"))
-                        val iosLog = File(work, "ioslog-last-boot.txt")
-                        val lines = pullIosLastBootLog(app, iosLog)
-                        if (lines > 0 && iosLog.length() > 0) {
-                            iosLogIncluded = true
-                            summary.append("\n== ioslog-last-boot.txt: ${iosLog.length()} bytes ($lines lines)\n")
-                            z.putNextEntry(ZipEntry("ioslog-last-boot.txt"))
-                            iosLog.inputStream().use { it.copyTo(z, 1 shl 16) }
-                            z.closeEntry()
-                        }
-                        iosLog.delete()
-                    }
-                    z.putNextEntry(ZipEntry("summary.txt"))
-                    z.write(summary.toString().toByteArray())
-                    z.closeEntry()
-                }
-                work.deleteRecursively()
-                val text = OneiosBugReport.issueMarkdown(versions, lastSummary, lastLogName, iosLogIncluded)
-                Shared(zip, "application/zip", zip.name, text)
+                val bundle = writeLogsZip(
+                    app = app,
+                    files = files,
+                    zipPrefix = "oneios-bug-report-",
+                    summaryPreamble = header + "" + OneiosBugReport.versionLines(versions),
+                    includeIosLog = true,
+                )
+                val text = OneiosBugReport.issueMarkdown(versions, bundle.lastSummary, bundle.lastLogName, bundle.iosLogIncluded)
+                Shared(bundle.zip, "application/zip", bundle.zip.name, text)
             }
             update(state.copy(exporting = null, shared = out.getOrNull(), shareProblem = out.exceptionOrNull()?.let { it.message ?: it.javaClass.simpleName }))
         }
@@ -364,13 +348,8 @@ object OneiosLogsJob : BackgroundJob<OneiosLogsJob.State>(State(), "oneos-oneios
      * Best-effort read of iOS's last-boot unified log through `oneios-tool serve` (`ioslog-show`, read-only mode),
      * capped at [IOSLOG_MAX_LINES] lines and [IOSLOG_MAX_BYTES] bytes. Returns lines written (0 on any skip/failure).
      */
-    private fun pullIosLastBootLog(app: Context, out: File): Int {
-        val session = OneiosToolSession(
-            OneiosRoot.launcher(OneiosRoot.Verb.TOOL, listOf("read"), BuildConfig.ONEIOS_ROOT_SHA256, BuildConfig.ONEIOS_ROOT_BYTES),
-            silenceMs = 45_000,
-            helloMs = 15_000,
-            closeWaitMs = 5_000,
-        )
+    private fun pullIosLastBootLog(out: File): Int {
+        val session = OneiosRootRunner.openReadToolSession(silenceMs = 45_000, helloMs = 15_000, closeWaitMs = 5_000)
         return try {
             val start = session.start() as? OneiosToolSession.Start.Ready ?: return 0
             if (OneiosTool.Cmd.IOSLOG_SHOW !in start.hello.cmds) return 0
@@ -417,34 +396,14 @@ object OneiosLogsJob : BackgroundJob<OneiosLogsJob.State>(State(), "oneos-oneios
         update(state.copy(exporting = "Reading the logs…", shared = null, shareProblem = null))
         executor.execute {
             val out = runCatching {
-                val dir = shareDir(app).apply { deleteRecursively(); mkdirs() }
-                val work = File(dir, "work").apply { mkdirs() }
-                val summary = StringBuilder()
-                header.forEach { summary.append(it).append('\n') }
-                val stamp = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").format(java.time.LocalDateTime.now())
-                val zip = File(dir, "oneios-session-logs-$stamp.zip")
-                val time = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
-                ZipOutputStream(zip.outputStream().buffered(1 shl 16)).use { z ->
-                    for ((i, file) in files.withIndex()) {
-                        update(state.copy(exporting = "Reading ${i + 1} of ${files.size}: ${OneiosLogs.path(file.id)}"))
-                        val f = File(work, "log")
-                        val note = whole(app, file.id, f)
-                        summary.append("\n== ${OneiosLogs.path(file.id)}: ${f.length()} bytes, last written ")
-                            .append(time.format(Instant.ofEpochSecond(file.modified).atZone(ZoneId.systemDefault())))
-                        note?.let { summary.append(" (").append(it).append(')') }
-                        summary.append('\n')
-                        if (file.session) OneiosLogs.summaryLines(summaryOf(app, file.id, f)).forEach { summary.append(it).append('\n') }
-                        z.putNextEntry(ZipEntry(OneiosLogs.path(file.id)))
-                        f.inputStream().use { it.copyTo(z, 1 shl 16) }
-                        z.closeEntry()
-                        f.delete()
-                    }
-                    z.putNextEntry(ZipEntry("summary.txt"))
-                    z.write(summary.toString().toByteArray())
-                    z.closeEntry()
-                }
-                work.deleteRecursively()
-                Shared(zip, "application/zip", zip.name, header.joinToString("\n"))
+                val bundle = writeLogsZip(
+                    app = app,
+                    files = files,
+                    zipPrefix = "oneios-session-logs-",
+                    summaryPreamble = header,
+                    includeIosLog = false,
+                )
+                Shared(bundle.zip, "application/zip", bundle.zip.name, header.joinToString("\n"))
             }
             update(state.copy(exporting = null, shared = out.getOrNull(), shareProblem = out.exceptionOrNull()?.let { it.message ?: it.javaClass.simpleName }))
         }
@@ -456,12 +415,7 @@ object OneiosLogsJob : BackgroundJob<OneiosLogsJob.State>(State(), "oneos-oneios
      */
     private fun toolLogSummary(id: String, returned: OneiosLogs.ReturnNote?): OneiosLogs.Summary? {
         if (OneiosToolJob.state.busy) return null
-        val session = OneiosToolSession(
-            OneiosRoot.launcher(OneiosRoot.Verb.TOOL, listOf("read"), BuildConfig.ONEIOS_ROOT_SHA256, BuildConfig.ONEIOS_ROOT_BYTES),
-            silenceMs = 15_000,
-            helloMs = 10_000,
-            closeWaitMs = 3_000,
-        )
+        val session = OneiosRootRunner.openReadToolSession(silenceMs = 15_000, helloMs = 10_000, closeWaitMs = 3_000)
         return try {
             val start = session.start() as? OneiosToolSession.Start.Ready ?: return null
             if (OneiosTool.Cmd.LOG_SUMMARY !in start.hello.cmds) return null

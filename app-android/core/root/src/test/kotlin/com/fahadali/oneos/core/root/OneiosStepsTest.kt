@@ -46,10 +46,10 @@ class OneiosStepsTest {
             listOf("Get the runtime", "Make iOS image", "Update the kernel"),
             OneiosSteps.Id.entries.map { it.title },
         )
-        // docs/oneios.md (the fork's) names each of them in its UI section, as the screens do.
+        // docs/oneios.md names each setup step in its Screens section, as the UI does.
         val doc = File(Shipped.appSources, "../../../docs/oneios.md").readText()
-        val ui = doc.substringAfter("## UI (2026-11-25)").substringBefore("\n## ")
-        for (id in OneiosSteps.Id.entries) assertTrue("docs/oneios.md's UI section lacks the step ${id.title}", ui.contains("| ${id.title} |"))
+        val ui = doc.substringAfter("## Screens in OneOS").substringBefore("\n## ")
+        for (id in OneiosSteps.Id.entries) assertTrue("docs/oneios.md's Screens section lacks the step ${id.title}", ui.contains(id.title))
         for (id in OneiosSteps.Id.entries) assertTrue(id.about, id.about.length in 20..120 && id.about.endsWith("."))
     }
 

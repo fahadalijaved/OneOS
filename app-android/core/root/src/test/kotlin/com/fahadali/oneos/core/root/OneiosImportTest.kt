@@ -122,7 +122,7 @@ class OneiosImportTest {
     }
 
     private val scripts = listOf("oneios_switch.sh", "oneios_return.sh").map { n ->
-        File(Shipped.switcherAssets, n).readBytes().let { OneiosImport.Script(n, it, Hashes.sha256(it)) }
+        "#!/system/bin/sh\necho $n\n".toByteArray().let { OneiosImport.Script(n, it, Hashes.sha256(it)) }
     }
 
     private fun import(

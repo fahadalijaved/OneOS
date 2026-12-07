@@ -17,7 +17,10 @@
 #                               stdin: exactly <bytes> bytes of <path>
 #                               (mode 0644 or 0755)
 #   script <name> <bytes> <sha256>
-#                               stdin: oneios_switch.sh or oneios_return.sh
+#                               stdin: boot_status.sh, OneOSBootStatus.dex,
+#                               oneos_boot_icon.png (or oneios_switch.sh /
+#                               oneios_return.sh for backward compatibility;
+#                               normal setups install them from runtime/scripts/)
 #   finish runtime <files> <version> <sessionAbi> <xnuhost> <imageFormats> <placeholder>
 #                <kernelBuildId|none> <kernelSha256|none> <kernelXnu|none>
 #   finish image <files> <format> <version> <build>
@@ -439,6 +442,36 @@ do_script() {
     say "@@OK script $1"
 }
 
+# Installs oneios_switch.sh and oneios_return.sh from the staged runtime's
+# scripts/ into $STAGE/ (mode 0700, owned by root), only when listed in
+# runtime.sha256 and verified against their recorded SHA-256. Refuses a
+# missing, symlinked or tampered runtime script.
+sync_runtime_scripts() {
+    [ -d "$STAGE/runtime" ] && mine "$STAGE/runtime" && [ -f "$STAGE/runtime.sha256" ] && mine "$STAGE/runtime.sha256" || return 0
+    [ ! -L "$STAGE/runtime/scripts" ] || refuse "runtime/scripts is a link"
+    s_changed=0
+    for s_f in oneios_switch.sh oneios_return.sh; do
+        s_want=$(awk -v p="scripts/$s_f" '$2 == p { print $1 }' "$STAGE/runtime.sha256" 2>/dev/null | head -n 1)
+        [ -n "$s_want" ] || continue
+        is_hex64 "$s_want" || refuse "runtime.sha256 has an invalid hash for scripts/$s_f"
+        s_src="$STAGE/runtime/scripts/$s_f"
+        [ -f "$s_src" ] && [ ! -L "$s_src" ] && mine "$s_src" || refuse "runtime/scripts/$s_f is missing or not root's: stage the runtime again"
+        [ "$(sha "$s_src")" = "$s_want" ] || refuse "runtime/scripts/$s_f does not match its SHA-256: stage the runtime again"
+        s_dst="$STAGE/$s_f"
+        [ ! -L "$s_dst" ] || refuse "$s_dst is a link"
+        if [ -f "$s_dst" ] && mine "$s_dst" && [ -x "$s_dst" ] && [ "$(sha "$s_dst")" = "$s_want" ]; then
+            continue
+        fi
+        rm -f "$s_dst.part"
+        cp "$s_src" "$s_dst.part" && own "$s_dst.part" 0700 && mv -f "$s_dst.part" "$s_dst" || {
+            rm -f "$s_dst.part"
+            die "could not install $s_f from the runtime"
+        }
+        s_changed=1
+    done
+    [ "$s_changed" = 0 ] || [ -n "$T" ] || sync
+}
+
 do_finish() {
     [ $# -ge 1 ] || usage "finish <runtime|image|kernel> ..."
     kind=$1
@@ -516,6 +549,9 @@ do_finish() {
     mv "$n" "$STAGE/$kind" && mv -f "$sums" "$STAGE/$kind.sha256" && mv -f "$STAGE/$kind.new.ids" "$STAGE/$kind.ids" &&
         mv -f "$c" "$STAGE/$kind.conf" || die "could not put the new $kind in place"
     rm -rf "$old"
+    if [ "$kind" = runtime ]; then
+        sync_runtime_scripts
+    fi
     say "@@OK finish $kind $version"
 }
 
@@ -1108,10 +1144,11 @@ do_switch() {
     is_dec "$1" || usage "switch versionCode '$1'"
     case "$2" in 1) ;; *) refuse "the experimental tick was not given" ;; esac
     stage_ok
+    session_open && refuse "an iOS session is already running"
+    sync_runtime_scripts
     for f in oneios_switch.sh oneios_return.sh; do
         [ -f "$STAGE/$f" ] && mine "$STAGE/$f" || refuse "$f is not staged: set up again"
     done
-    session_open && refuse "an iOS session is already running"
     if [ -n "$T" ]; then
         out=$(ONEIOS_TEST_ROOT="$T" sh "$STAGE/oneios_switch.sh" --check 2>&1)
         why=$(printf '%s\n' "$out" | sed -n 's/^PREFLIGHT REFUSED: //p' | head -n 1)

@@ -162,26 +162,6 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
 
     // --- Root ---------------------------------------------------------------------
 
-    private class Reply(val reply: RootReply, val end: RootShell.End, val answered: Boolean = true) {
-        val ok: Boolean get() = end.exitCode == 0 && reply.ok != null && end.error == null
-        val problem: String
-            get() = when {
-                end.error != null -> end.error!!
-                end.cancelled -> "stopped"
-                end.killed && reply.refused == null -> "root did not answer in time"
-                else -> reply.problem(end.exitCode) ?: "no answer from root"
-            }
-    }
-
-    /** The root script, exactly the pinned bytes. */
-    internal fun rootScript(app: Context): ByteArray {
-        val b = app.assets.open(OneiosRoot.ASSET).use { it.readBytes() }
-        if (b.size.toLong() != BuildConfig.ONEIOS_ROOT_BYTES || Hashes.sha256(b) != BuildConfig.ONEIOS_ROOT_SHA256) {
-            throw Failed("the OneiOS root script in the app is not the pinned one")
-        }
-        return b
-    }
-
     private fun root(
         app: Context,
         verb: OneiosRoot.Verb,
@@ -192,28 +172,34 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
         onLine: ((RootReply) -> Unit)? = null,
         /** The limit until root prints its first line (su waits for the root manager's grant); null: [silenceMs]. */
         firstLineMs: Long? = null,
-    ): Reply {
-        val script = rootScript(app)
-        val command = OneiosRoot.launcher(verb, args, BuildConfig.ONEIOS_ROOT_SHA256, BuildConfig.ONEIOS_ROOT_BYTES)
-        val input = when (verb.stdin) {
-            OneiosRoot.Stdin.SCRIPT -> RootShell.Feed { it.write(script) }
-            OneiosRoot.Stdin.DATA -> requireNotNull(data) { "${verb.word} needs its data" }
-            OneiosRoot.Stdin.NONE -> null
+    ): OneiosRootRunner.Answer {
+        var current: RootShell? = null
+        return try {
+            OneiosRootRunner.run(
+                app = app,
+                verb = verb,
+                args = args,
+                limitMs = silenceMs,
+                totalMs = totalMs,
+                firstLineMs = firstLineMs,
+                stdin = data,
+                onLine = onLine?.let { cb -> { _, reply, _ -> cb(reply) } },
+                trackShell = { sh ->
+                    if (sh != null) {
+                        current = sh
+                        shells += sh
+                        if (cancelled) sh.cancel()
+                    } else {
+                        current?.let { shells -= it }
+                    }
+                },
+            )
+        } catch (e: IOException) {
+            throw Failed(e.message ?: e.javaClass.simpleName)
         }
-        val sh = RootShell(command)
-        shells += sh
-        val reply = RootReply()
-        var answered = false
-        val end = try {
-            if (cancelled) sh.cancel()
-            sh.run(input, { line -> answered = true; reply.accept(line); onLine?.invoke(reply) }, { if (!answered && firstLineMs != null) firstLineMs else silenceMs }, totalMs)
-        } finally {
-            shells -= sh
-        }
-        return Reply(reply, end, answered)
     }
 
-    private fun must(r: Reply): Reply {
+    private fun must(r: OneiosRootRunner.Answer): OneiosRootRunner.Answer {
         if (cancelled) throw Failed("stopped")
         if (!r.ok) throw Failed(r.problem)
         return r
@@ -791,14 +777,14 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
     }
 
     /**
-     * The session scripts and OneOS's boot screen files this build pins: they are small, and always this app's.
-     * Root stages them with every import and before every switch.
+     * OneOS's boot screen files this build pins (`boot_status.sh`, `OneOSBootStatus.dex`, `oneos_boot_icon.png`):
+     * they are small, and always this app's. Root stages them with every import and before every switch (the switch
+     * and return scripts ship inside the OneiOS runtime package under `scripts/`).
      */
     private fun sessionFiles(app: Context): List<OneiosImport.Script> {
         val boot = BuildConfig.ONEIOS_BOOT_SCREEN_SHA256.split(',').map { it.substringBefore('=') to it.substringAfter('=') }
         if (boot.map { it.first } != OneiosRoot.BOOT_SCREEN_FILES) throw Failed("the boot screen files in the app are not the pinned ones")
-        val pins = listOf("oneios_switch.sh" to BuildConfig.ONEIOS_SWITCH_SHA256, "oneios_return.sh" to BuildConfig.ONEIOS_RETURN_SHA256) + boot
-        return pins.map { (name, pin) ->
+        return boot.map { (name, pin) ->
             val b = app.assets.open("oneios/$name").use { it.readBytes() }
             if (Hashes.sha256(b) != pin) throw Failed("$name in the app is not the pinned one")
             OneiosImport.Script(name, b, pin)

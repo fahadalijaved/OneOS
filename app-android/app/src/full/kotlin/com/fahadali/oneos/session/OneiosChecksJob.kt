@@ -1,7 +1,6 @@
 package com.fahadali.oneos.session
 
 import android.content.Context
-import com.fahadali.oneos.BuildConfig
 import com.fahadali.oneos.core.model.Hashes
 import com.fahadali.oneos.core.model.OneiosCheck
 import com.fahadali.oneos.core.model.OneiosCheckOutcome
@@ -9,7 +8,6 @@ import com.fahadali.oneos.core.model.OneiosCheckResult
 import com.fahadali.oneos.core.model.OneiosChecks
 import com.fahadali.oneos.core.root.OneiosRoot
 import com.fahadali.oneos.core.root.OneiosStatus
-import com.fahadali.oneos.core.root.RootReply
 import com.fahadali.oneos.core.root.RootShell
 import java.io.File
 
@@ -57,34 +55,6 @@ object OneiosChecksJob : BackgroundJob<OneiosChecksJob.State>(State(), "oneos-on
 
     @Volatile private var shell: RootShell? = null
 
-    private class Answer(val reply: RootReply, val lines: List<String>, val end: RootShell.End) {
-        val ok: Boolean get() = end.exitCode == 0 && reply.ok != null && end.error == null
-    }
-
-    private fun root(app: Context, verb: OneiosRoot.Verb, args: List<String>, limitMs: Long, onLine: ((String, Int) -> Unit)? = null): Answer {
-        val command = OneiosRoot.launcher(verb, args, BuildConfig.ONEIOS_ROOT_SHA256, BuildConfig.ONEIOS_ROOT_BYTES)
-        val input = if (verb.stdin == OneiosRoot.Stdin.SCRIPT) {
-            val script = OneiosJob.rootScript(app)
-            RootShell.Feed { it.write(script) }
-        } else null
-        val sh = RootShell(command)
-        shell = sh
-        val reply = RootReply()
-        val lines = ArrayList<String>()
-        val end = try {
-            sh.run(input, { line ->
-                reply.accept(line)
-                if (!line.startsWith("@@") && lines.size < MAX_LINES) {
-                    lines += line.take(MAX_LINE)
-                    if (line.startsWith("| ")) onLine?.invoke(line, lines.size)
-                }
-            }, { limitMs }, limitMs)
-        } finally {
-            shell = null
-        }
-        return Answer(reply, lines, end)
-    }
-
     fun canStart(): Boolean = !state.busy && OneiosJob.canStart() && !OneiosToolJob.state.busy
 
     /** Stops the running check (its put-back step still runs) and leaves the rest. */
@@ -105,9 +75,8 @@ object OneiosChecksJob : BackgroundJob<OneiosChecksJob.State>(State(), "oneos-on
     }
 
     private fun readStatus(app: Context): Pair<OneiosStatus?, String?> = try {
-        val a = root(app, OneiosRoot.Verb.STATUS, emptyList(), 180_000)
-        if (a.ok) OneiosStatus.parse(a.reply.results) to null
-        else null to (a.end.error ?: a.reply.problem(a.end.exitCode) ?: "no answer from root")
+        val a = OneiosRootRunner.run(app, OneiosRoot.Verb.STATUS, limitMs = 180_000, trackShell = { shell = it })
+        if (a.ok) OneiosStatus.parse(a.reply.results) to null else null to a.problem
     } catch (e: Exception) {
         null to (e.message ?: e.javaClass.simpleName)
     }
@@ -153,13 +122,24 @@ object OneiosChecksJob : BackgroundJob<OneiosChecksJob.State>(State(), "oneos-on
         val a = try {
             // The tool's lines as root passes them on: the screen shows the latest, at most twice a second.
             var shown = 0L
-            root(app, OneiosRoot.Verb.CHECK, listOf(check.id), limitMs) { line, n ->
-                val now = android.os.SystemClock.elapsedRealtime()
-                if (now - shown >= 500) {
-                    shown = now
-                    update(state.copy(liveLine = line.removePrefix("| ").trim().take(200).ifEmpty { null } ?: state.liveLine, liveLines = n))
-                }
-            }
+            OneiosRootRunner.runWithStageRefresh(
+                app = app,
+                verb = OneiosRoot.Verb.CHECK,
+                args = listOf(check.id),
+                limitMs = limitMs,
+                maxLines = MAX_LINES,
+                maxLine = MAX_LINE,
+                trackShell = { shell = it },
+                onLine = { line, _, n ->
+                    if (line.startsWith("| ")) {
+                        val now = android.os.SystemClock.elapsedRealtime()
+                        if (now - shown >= 500) {
+                            shown = now
+                            update(state.copy(liveLine = line.removePrefix("| ").trim().take(200).ifEmpty { null } ?: state.liveLine, liveLines = n))
+                        }
+                    }
+                },
+            ) ?: return Row(OneiosChecks.skipped("OneiOS is not set up on this phone."))
         } catch (e: Exception) {
             return Row(OneiosCheckResult(OneiosCheckOutcome.FAIL, e.message ?: e.javaClass.simpleName))
         }
@@ -173,7 +153,7 @@ object OneiosChecksJob : BackgroundJob<OneiosChecksJob.State>(State(), "oneos-on
                 refused != null -> OneiosChecks.skipped(refused)
                 a.end.cancelled || cancelled -> OneiosChecks.skipped("Stopped by you; what the tool changed was put back")
                 a.end.killed -> OneiosCheckResult(OneiosCheckOutcome.FAIL, "Root did not answer within ${limitMs / 1000} s; the tool was ended and what it changed was put back")
-                else -> OneiosCheckResult(OneiosCheckOutcome.FAIL, a.end.error ?: a.reply.problem(a.end.exitCode) ?: "no answer from root")
+                else -> OneiosCheckResult(OneiosCheckOutcome.FAIL, a.problem)
             }
             return Row(result, output)
         }
@@ -187,14 +167,17 @@ object OneiosChecksJob : BackgroundJob<OneiosChecksJob.State>(State(), "oneos-on
             // Not this run's shell: a stop must not end the put-back step too.
             val was = cancelled
             cancelled = false
-            root(app, OneiosRoot.Verb.UNCHECK, listOf(check.id), 30_000)
+            OneiosRootRunner.run(app, OneiosRoot.Verb.UNCHECK, listOf(check.id), limitMs = 30_000)
             cancelled = was
         }
     }
 
     /** The PNG of a camera check: base64 from root, checked by size, SHA-256 and its first bytes. */
     private fun picture(app: Context, check: OneiosCheck): File? {
-        val a = root(app, OneiosRoot.Verb.CHECKFILE, listOf(check.id), 60_000)
+        val a = OneiosRootRunner.runWithStageRefresh(
+            app = app, verb = OneiosRoot.Verb.CHECKFILE, args = listOf(check.id), limitMs = 60_000,
+            maxLines = MAX_LINES, maxLine = MAX_LINE, trackShell = { shell = it },
+        ) ?: return null
         if (!a.ok) return null
         val w = a.reply.results.firstOrNull { it.startsWith("file ${check.id} ") }?.split(' ') ?: return null
         val text = a.lines.filter { it.startsWith("| ") }.joinToString("") { it.removePrefix("| ").trim() }

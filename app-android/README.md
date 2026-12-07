@@ -443,16 +443,18 @@ M2 and later.
 `CompatEvaluator` lives in `:core:model` rather than `:core:device` (DESIGN.md
 section 3) so the rules run as plain JVM tests and, later, on the server.
 
-## iOS 27 (OneiOS), this fork
+## iOS (OneiOS)
 
-`docs/oneios.md`. In the app: `core/model/.../Oneios.kt` (`OneiosSystem`, the S24 Ultra-only gate and its tick;
-`OneiosManifests`, `OneiosPackage`, `TarReader`, `OneiosReleases`, `JsonRead`), `core/root/.../OneiosRoot.kt` (the
-launcher and `OneiosStatus`), `app/src/full`: `assets/root/oneios_root.sh`, `session/OneiosJob.kt`,
-`ui/OneiosActivity.kt`, the card in `SystemsActivity`. The session scripts `switcher/assets/oneios_switch.sh` and
-`oneios_return.sh` are packed as `assets/oneios/<name>` and pinned in BuildConfig (`ONEIOS_ROOT_SHA256`,
-`ONEIOS_ROOT_BYTES`, `ONEIOS_SWITCH_SHA256`, `ONEIOS_RETURN_SHA256`); they are not part of `scripts.sha256` or of
-any package set. The full edition links `com.github.luben:zstd-jni` (the `.tar.zst` packages). Tests:
-`OneiosTest` (`:core:model`), `OneiosScriptTest` (`:core:root`).
+`docs/oneios.md`. In the app: `core/model/.../Oneios*.kt` (`OneiosSystem`, `OneiosHostDevices`, `OneiosManifests`,
+`OneiosPackage`, `OneiosTool`, `OneiosChecks`, `OneiosLogs`, `OneiosConf`, `OneiosBugReport`, `OneiosUpdates`),
+`core/root/.../Oneios*.kt` (`OneiosRoot` launcher and `OneiosStatus`, `OneiosFlow`, `OneiosImport`, `OneiosMakeImage`,
+`OneiosKernelUpdate`, `OneiosToolSession`), and `app/src/full`: `assets/root/oneios_root.sh`, `session/Oneios*.kt`,
+`ui/Oneios*.kt`, and the card in `SystemsActivity`. The session scripts `oneios_switch.sh` and `oneios_return.sh` come
+from the staged OneiOS runtime (`runtime/scripts/`, verified by `runtime.sha256`); only `oneios_root.sh` and the
+boot-status assets (`boot_status.sh`, `OneOSBootStatus.dex`, `oneos_boot_icon.png`, packed under `assets/oneios/`) are
+pinned in `BuildConfig` (`ONEIOS_ROOT_SHA256`, `ONEIOS_ROOT_BYTES`, `ONEIOS_BOOT_SCREEN_SHA256`), and they are not part
+of `scripts.sha256` or any package set. The full edition links `com.github.luben:zstd-jni` (the `.tar.zst` packages).
+Tests: `Oneios*Test` (`:core:model`, `:core:root`).
 
 ## Build
 
