@@ -754,6 +754,15 @@ Live test (guest running since 15:20, temporary dex, released by its flag): with
 2 and 3, then everything was back at full (policy0 3628800, policy6 4742400, GPU 1300, siop_level 100). The running
 session's heat cap loop (the old script, no flag) wrote nothing in either test window.
 
+Compared with One UI on the same load (8 busy loops for 240 s, 60 s off; charging, screen on at 128): the policy's
+CPU gains (p50 i1 d30, p_ratio 0.25, a sample every 5 s) peaked at the same SKIN but held the cap at its floor through
+the whole cooling (1526 MHz on average), where One UI went back to 3974 MHz within 60 s (2817 on average). One UI's
+cap depends only on its SKIN history, so its trace was replayed through the limiter: p100 i2 d0 with no p_ratio,
+a sample every 2 s (SDHMS's SIOP cycle), follows it within 180 MHz on average, the policy's values within 420. With
+those the helper's cooling average is 2836 MHz and the peak 44.9 C (One UI 45.0). Under load One UI averages
+1637 MHz without its boost bursts (2227 MHz and an open GPU for about 6 s every 20 s, after each input event of the
+test) and the helper 1540; the boost scenarios are not reproduced.
+
 ## Clear data, Clear cache and Manage space (HyperOS 4 Global, S26 Ultra, 2026-12-07)
 
 `IInstalld.clearAppData` goes to One UI's installd, so `guest_storage_guards.py` drops it, and nothing was ever

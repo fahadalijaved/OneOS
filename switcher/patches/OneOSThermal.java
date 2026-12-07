@@ -36,6 +36,12 @@ import java.util.LinkedList;
  *   (k4.R); a cap at or over the top is "no limit" (-1).
  * - Below the first stage the same PID keeps running with the first setpoint, so the cap climbs back to the top by
  *   itself and is released, as SDHMS does.
+ * - A sample every 2 s, as SDHMS's SIOP cycle (its "SIOP::" log line).
+ * - The CPU gains are fitted to One UI itself, not the policy's p50 i1 d30 with p_ratio 0.25: on the S26 Ultra
+ *   (12-07, 8 cores busy, charging, screen on) One UI's caps, replayed against its own SKIN trace (a cap depends on
+ *   nothing else), are matched within 180 MHz on average by p100 i2 d0 with no p_ratio and within 420 MHz by the
+ *   policy's values. With those this helper held 1555 MHz all through a cooling in which One UI went from 1632 to
+ *   3974 MHz in 60 s (SKIN 44.6 -> 41.7 C). The GPU's policy values already match (130 MHz on average).
  * The floor used is min (the lower of min / min_high): which of the two SDHMS takes depends on its load tracking
  * (load_gap, not reproduced). The GPU's has a single list.
  * CPUFreqMax values are virtual frequencies of Samsung's cpufreq_limit kernel driver (its cpufreq_table; every
@@ -67,7 +73,7 @@ public final class OneOSThermal {
     private static final int[] GPU_FLOOR = {578, 578, 500, 160};                     // MHz
     private static final int GAP = 20;
     private static final int CHARGE_T = 360;
-    private static final long PERIOD_MS = 5000;
+    private static final long PERIOD_MS = 2000;
 
     private static final String CPUFREQ = "/sys/devices/system/cpu/cpufreq";
     private static final String KGSL = "/sys/class/kgsl/kgsl-3d0";
@@ -238,7 +244,7 @@ public final class OneOSThermal {
         int[] cpuTable = cpuTable();
         int[] gpuTable = ints(read(KGSL + "/freq_table_mhz"));
         sPower = service("power", "android.os.IPowerManager$Stub");
-        Limiter cpu = cpuTable.length > 1 ? new Limiter("CPU", cpuTable, CPU_FLOOR, 50, 1, 30, 1300, 0.25) : null;
+        Limiter cpu = cpuTable.length > 1 ? new Limiter("CPU", cpuTable, CPU_FLOOR, 100, 2, 0, 1300, 1.0) : null;
         Limiter gpu = gpuTable.length > 1 ? new Limiter("GPU", gpuTable, GPU_FLOOR, 80, 1, 30, 0.4, 1.0) : null;
         Runtime.getRuntime().addShutdownHook(new Thread(OneOSThermal::release));
         System.out.println("OneOSThermal: Samsung's SIOP on SKIN; CPU top " + (cpu == null ? "-" : cpu.table[0])
