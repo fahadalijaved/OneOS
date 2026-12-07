@@ -2173,6 +2173,11 @@ else
     /system/bin/sh /data/local/tmp/app_storage_loop.sh < /dev/null > /dev/null 2>&1 &
 fi
 echo "[Pivoted Root] App storage sweeper started..."
+# Clear data / Clear cache / an app's own clearApplicationUserData (guest_prepare.sh).
+if [ -f /data/local/tmp/app_clear_watch.sh ]; then
+    setsid /system/bin/sh /data/local/tmp/app_clear_watch.sh < /dev/null > /dev/null 2>&1 &
+    echo "[Pivoted Root] Clear-data watcher started"
+fi
 
 
 # Fresh netd for the guest. The DNS resolver lives in the host's netd and
@@ -4244,6 +4249,22 @@ sm_diag() {
         dmesg 2>/dev/null | grep -iE 'servicemanager|avc:|selinux|security_compute|context' | tail -n 40 | cut -c1-300
     } >> /data/oneos_sm_diag.log 2>&1
 }
+# HyperOS's CPU boosts (2026-12-07, S26 Ultra; owner: HyperOS's animations as smooth as on a Xiaomi phone).
+# HyperOS's system_server asks Xiaomi's performance HAL (vendor.xiaomi.hardware.uniperf.IUniperf/default) for its
+# launch, scroll, fling, drag and touch boosts; Samsung's vendor has none, so PerfBoostPolicy turned itself off
+# ("mUniperfEnable = false") and no animation was ever boosted. patches/OneOSUniperf.java stands in for it, raising
+# the CPU clusters' minimum clocks for each boost (the heat control's caps still win). PerfBoostPolicy looks for the
+# HAL once, while system_server starts: registered here, before zygote. It ends when /data/oneos_uniperf.active
+# goes or with the guest's system_server; return_to_oneui.sh stops it too. ONEOS_GUEST_UNIPERF=0: off.
+if [ "${ONEOS_GUEST_UNIPERF:-1}" = 1 ] && [ -f /data/oneos_edm_stub.dex ] &&
+   { [ -e /system/system_ext/framework/miui-services.jar ] || [ -e /system_ext/framework/miui-services.jar ]; } &&
+   ! service check vendor.xiaomi.hardware.uniperf.IUniperf/default 2>/dev/null | grep -q ": found"; then
+    : > /data/oneos_uniperf.active
+    setsid /system/bin/sh /data/oneos_genv.sh /system/bin/env CLASSPATH=/data/oneos_edm_stub.dex /system/bin/app_process /system/bin OneOSUniperf /data/oneos_uniperf.active < /dev/null > /data/oneos_uniperf.log 2>&1 &
+    n=0
+    while [ $n -lt 30 ] && ! grep -q "^READY" /data/oneos_uniperf.log 2>/dev/null; do sleep 0.1; n=$((n + 1)); done
+    echo "[Pivoted Root] HyperOS boosts: $(head -n 1 /data/oneos_uniperf.log 2>/dev/null | cut -c1-160) ($((n / 10)).$((n % 10)) s)"
+fi
 sm_diag "before zygote"
 ( sleep 45; sm_diag "45 s after zygote" ) &
 echo "[Pivoted Root] Launching guest Zygote & SystemServer via zygote_exec..."

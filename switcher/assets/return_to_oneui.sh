@@ -122,6 +122,18 @@ fi
 # Hold the panel awake before its framework is removed, not only once Gate A
 # begins. Otherwise autosuspend can blank the retained frame during teardown.
 echo oneos_return > /sys/power/wake_lock 2>/dev/null
+# HyperOS's whole-screen Privacy Display writes Samsung's screen_mode
+# (patches/hyperos_privacy_panel.py). One UI's SurfaceFlinger writes it only on
+# a change of its own state, so the guest's value would stay on One UI: One UI's
+# own value from the switch (oneos_switch.sh, $S/screen_mode.host), else off.
+if [ -w /sys/class/lcd/panel/screen_mode ]; then
+    PD_HOST=$(head -c 16 "$S/screen_mode.host" 2>/dev/null | tr -dc '0-9 ')
+    case "$PD_HOST" in [01]\ [0-9]) ;; *) PD_HOST="0 0" ;; esac
+    if [ "$(cat /sys/class/lcd/panel/screen_mode 2>/dev/null)" != "$PD_HOST" ]; then
+        echo "$PD_HOST" > /sys/class/lcd/panel/screen_mode 2>/dev/null &&
+            echo "Privacy display: screen_mode back to One UI's \"$PD_HOST\""
+    fi
+fi
 if [ -f "$S/boot_status.sh" ]; then
     . "$S/boot_status.sh"
     oneos_boot_begin return
@@ -343,6 +355,45 @@ if [ -f $S/heat_cap.active ]; then
     done
     rm -f $S/heat_cap.active
     echo "Heat cap: stopped, CPU policies at full clock:$hc"
+fi
+# One UI's heat control in the guest (OneOSThermal, oneos_switch.sh's UI Activator): it lifts its limits itself when
+# the guest's system_server ends or its flag goes; if it died before that, they are lifted here (the battery's
+# siop_level 100, every CPU policy and the GPU at full clock), for One UI's SDHMS to set its own.
+rm -f $S/data/oneos_thermal.active
+if [ -f $S/oneos_thermal.ran ]; then
+    th=""
+    for p in /sys/devices/system/cpu/cpufreq/policy*; do
+        hw=$(cat "$p/cpuinfo_max_freq" 2>/dev/null)
+        case "$hw" in ''|*[!0-9]*) continue ;; esac
+        echo "$hw" > "$p/scaling_max_freq" 2>/dev/null
+        th="$th ${p##*/}=$(cat "$p/scaling_max_freq" 2>/dev/null)/$hw"
+    done
+    K=/sys/class/kgsl/kgsl-3d0
+    gt=$(tr ' ' '\n' < $K/freq_table_mhz 2>/dev/null | sort -n | tail -n 1)
+    case "$gt" in ''|*[!0-9]*) ;; *) echo "$gt" > $K/max_clock_mhz 2>/dev/null; th="$th gpu=$(cat $K/max_clock_mhz 2>/dev/null)/$gt" ;; esac
+    [ -w /sys/class/power_supply/battery/siop_level ] && echo 100 > /sys/class/power_supply/battery/siop_level 2>/dev/null &&
+        th="$th siop_level=$(cat /sys/class/power_supply/battery/siop_level 2>/dev/null)"
+    rm -f $S/oneos_thermal.ran
+    echo "One UI heat control (guest): limits lifted:$th"
+fi
+# HyperOS's boost HAL stand-in (OneOSUniperf, guest_start.sh): it puts the minimum clocks back when its flag goes;
+# a boost left by a killed one is undone here (every CPU policy and the GPU at their lowest minimum).
+if [ -f $S/data/oneos_uniperf.active ] || [ -f $S/data/oneos_uniperf.log ]; then
+    rm -f $S/data/oneos_uniperf.active
+    sleep 0.3
+    ${BB:+"$BB"} pkill -f "app_process /system/bin OneOSUniperf" 2>/dev/null
+    um=""
+    for p in /sys/devices/system/cpu/cpufreq/policy*; do
+        lo=$(cat "$p/cpuinfo_min_freq" 2>/dev/null)
+        case "$lo" in ''|*[!0-9]*) continue ;; esac
+        echo "$lo" > "$p/scaling_min_freq" 2>/dev/null
+        um="$um ${p##*/}=$(cat "$p/scaling_min_freq" 2>/dev/null)"
+    done
+    K=/sys/class/kgsl/kgsl-3d0
+    gl=$(tr ' ' '\n' < $K/freq_table_mhz 2>/dev/null | grep . | sort -n | head -n 1)
+    case "$gl" in ''|*[!0-9]*) ;; *) echo "$gl" > $K/min_clock_mhz 2>/dev/null; um="$um gpu=$(cat $K/min_clock_mhz 2>/dev/null)" ;; esac
+    rm -f $S/data/oneos_uniperf.log
+    echo "HyperOS boosts (guest): minimum clocks back:$um"
 fi
 
 # Every process still in the container's mount namespace (recorded by
@@ -659,6 +710,8 @@ if [ "$MODE" != inplace ]; then
     rm -f /data/local/tmp/oneos/data/guest_audio.flag /data/local/tmp/oneos/host_audio_hal_svcs
     STAGE=/data/local/tmp/oneos /system/bin/sh /data/local/tmp/oneos/guest_props.sh restore-persist
     pkill -9 -f "app_storage_loop.sh" 2>/dev/null || true
+    pkill -9 -f "app_clear_watch.sh" 2>/dev/null || true
+    pkill -9 -f "installer_clear_app_data_caller:I" 2>/dev/null || true
     p=$(cat $S/share_holder.pid 2>/dev/null); case "$p" in ""|*[!0-9]*) ;; *) grep -q sleep /proc/$p/cmdline 2>/dev/null && kill "$p" 2>/dev/null ;; esac; rm -f $S/share_holder.pid
     # The session is undone: record a clean return ("<boot_id> <epoch>") for this
     # path too. Without it a guest power-off or a reboot return left the last
@@ -772,6 +825,8 @@ echo "=== [3/4] $(date +%T) Checking One UI's modules (in place) ==="
 rm -f $S/data/guest_audio.flag
 # app_storage_loop.sh runs net_fix.sh, which would add ip rule 14999 back.
 "$BB" pkill -9 -f "app_storage_loop.sh" 2>/dev/null
+"$BB" pkill -9 -f "app_clear_watch.sh" 2>/dev/null
+"$BB" pkill -9 -f "installer_clear_app_data_caller:I" 2>/dev/null
 "$BB" pkill -9 -f "ctl.stop zygote" 2>/dev/null
 n=0
 while [ $n -lt 10 ] && "$BB" pgrep -f "ctl.stop zygote" >/dev/null 2>&1; do
@@ -1206,6 +1261,18 @@ if [ -s "$BASE/linkerconfig" ]; then
     if [ -n "$LCD" ]; then say "!!! /linkerconfig changed since the switch: $LCD"; else say "/linkerconfig as at the switch"; fi
 fi
 oneos_boot_release_display
+# The session's copy of the composer's privacy offsets, with its smaller DimmingWidth (oneos_switch.sh's preflight, for HyperOS's
+# privacy regions) goes before One UI's composer starts again, so One UI runs with Samsung's own value.
+PDO=/vendor/etc/display/privacy_regions_offsets.xml
+if "$BB" awk -v m="$PDO" '$5 == m { f = 1 } END { exit !f }' /proc/1/mountinfo 2>/dev/null; then
+    "$BB" nsenter -t 1 -m -- "$BB" umount -l "$PDO" 2>/dev/null
+    if "$BB" awk -v m="$PDO" '$5 == m { f = 1 } END { exit !f }' /proc/1/mountinfo 2>/dev/null; then
+        say "Privacy regions: the session's copy is still bound over $PDO (One UI's composer starts with the session's DimmingWidth until a reboot)"
+    else
+        say "Privacy regions: Samsung's own $PDO back ($("$BB" nsenter -t 1 -m -- grep -o '<DimmingWidth>[0-9]*</DimmingWidth>' "$PDO" 2>/dev/null))"
+    fi
+fi
+rm -f "$S/pd_edge_bound"
 setprop ctl.restart "$COMPOSER_SVC"
 # The SM8550 phones (Galaxy S23) have only the HIDL composer
 # (android.hardware.graphics.composer@2.x): waiting for the AIDL one rebooted

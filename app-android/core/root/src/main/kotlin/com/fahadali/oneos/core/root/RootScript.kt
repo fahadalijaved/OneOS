@@ -193,7 +193,7 @@ object RootScript {
     val SCRIPTS: List<String> = listOf(
         "guest_runtime.sh", "guest_root", "guest_zygiskd", "guest_zygisk_ptrace", "guest_zygisk.so", "guest_vector.bundle", "guest_manager.apk",
         "oneos_switch.sh", "boot_status.sh", "OneOSBootStatus.dex", "oneos_boot_icon.png", "guest_prepare.sh", "guest_start.sh", "guest_props.sh", "return_to_oneui.sh", "libsec-ril-patch.sh",
-        "check_host_apex.sh", "bridges.sh", "fold8_coloros.sh", "OneOSFold8Geometry.dex", "fold8_pixel.sh", "guest_google.sh", "zygote_exec", "OneOSEdmStub.dex", "oneos_btaudio", "oneos_essential_key", "oneos_bpf_ringbuf", "OneOSOverlayDimen.dex", "OneOSAmbientTrigger.dex", "OneOSPixelCorners.apk", "OneOSEvoxCorners.apk", "OneOSPixel18Corners.apk", "OneOSGsi18Corners.apk", "OneOSPixel18Display.apk", "OneOSDefaultRefresh.apk", "oneos_devices.tsv", "oneos_devpics.tar", "OneOSGalleryStub.apk", "oneos_c2nrect.so", "OneOSRcdCorners.apk", "OneOSTabS9FeBrightness.apk", "OneOSTabS9FeCamCompat.jar", "host_installd.txt",
+        "check_host_apex.sh", "bridges.sh", "fold8_coloros.sh", "OneOSFold8Geometry.dex", "fold8_pixel.sh", "guest_google.sh", "zygote_exec", "OneOSEdmStub.dex", "oneos_btaudio", "oneos_essential_key", "oneos_bpf_ringbuf", "OneOSOverlayDimen.dex", "OneOSAmbientTrigger.dex", "OneOSPixelCorners.apk", "OneOSEvoxCorners.apk", "OneOSPixel18Corners.apk", "OneOSGsi18Corners.apk", "OneOSPixel18Display.apk", "OneOSDefaultRefresh.apk", "OneOSHyperDoze.apk", "OneOSMicTile.apk", "oneos_devices.tsv", "oneos_devpics.tar", "OneOSGalleryStub.apk", "oneos_c2nrect.so", "OneOSRcdCorners.apk", "OneOSTabS9FeBrightness.apk", "OneOSTabS9FeCamCompat.jar", "host_installd.txt",
     )
 
     const val RAW_NAME = "system.raw"

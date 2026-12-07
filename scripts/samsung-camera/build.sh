@@ -105,6 +105,8 @@ python3 -I "$HERE/fix_recorder_progress.py" proj_SamsungCamera >/dev/null
 # flagship cameras since 0.4.59 and never added here, so every camera built since (the A-series samcam_a) lost it.
 python3 -I "$HERE/fix_video_rotation.py" proj_SamsungCamera >/dev/null
 python3 -I "$HERE/fix_secmedia_insert.py" proj_SamsungCamera >/dev/null
+# A phone updated past the camera's own One UI (One UI 9.5, 90500, with the 9.0 camera: it died at every start).
+python3 -I "$HERE/fix_oneui_version.py" proj_SamsungCamera >/dev/null
 python3 -I "$HERE/fix_bar_width.py" proj_SamsungCamera
 java -jar "$APKTOOL" b -q -o SamsungCamera-rw.apk proj_SamsungCamera
 java -jar "$APKTOOL" b -q -o semextendedformat-rw.jar proj_semextendedformat
@@ -122,4 +124,15 @@ cp libs/libsimba.heifdec.media.samsung.so libs/libimagecodec.media.quram.so "$OU
 for f in $(ls libs); do
     case $f in libsimba.heifdec.media.samsung.so|libimagecodec.media.quram.so) echo "$f apex" ;; *) echo "$f system" ;; esac
 done > "$OUT/libs.txt"
+# One UI's libdng_sdk.so under a private name for libsimba (private_dng.py: the guest's own libdng_sdk.so
+# lacks a symbol One UI 9.5's libsimba imports, and the camera closed at every photo). Both files travel in
+# the set ("apex" kind in libs.txt: bound from the set, not from One UI's /system/lib64).
+if grep -qx libdng_sdk.so nt_libs.txt && [ -f libs/libsimba.media.samsung.so ]; then
+    adb pull /system/lib64/libdng_sdk.so host_libdng_sdk.so >/dev/null
+    if python3 -I "$HERE/private_dng.py" libs/libsimba.media.samsung.so host_libdng_sdk.so "$OUT"; then
+        grep -v '^libsimba\.media\.samsung\.so ' "$OUT/libs.txt" > "$OUT/libs.txt.new"
+        { cat "$OUT/libs.txt.new"; echo "libsimba.media.samsung.so apex"; echo "libdng_sam.so apex"; } > "$OUT/libs.txt"
+        rm -f "$OUT/libs.txt.new"
+    fi
+fi
 echo "built $OUT ($(wc -l < "$OUT/libs.txt") libraries)"
