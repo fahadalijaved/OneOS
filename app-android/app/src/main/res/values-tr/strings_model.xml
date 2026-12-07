@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- English copies of the texts in core/model (Images.blurb, the phones' notes). Looked up by ModelText;
+         ModelStringsTest keeps them equal to the model. Translate in values-<lang>/strings_model.xml. -->
+    <string name="image_desc_coloros17_findn6">Find N6\'dan OPPO\'nun global sistemi; Google Play, Live Alerts ve Dynamic Island içerir.</string>
+    <string name="image_desc_coloros17_findx9u_in_1105">Find X9 Ultra\'dan OPPO\'nun en son düzeltmelerini içeren daha yeni global derlemesi. Test edilmedi: deneyin ve rapor gönderin.</string>
+    <string name="image_desc_pixel11fold_yogi">Pixel 11 Fold\'dan Google\'ın sistemi; Google Play ve Google uygulamalarıyla birlikte.</string>
+    <string name="image_desc_pixel11pro_kodiak">Pixel 11 Pro\'dan Google\'ın sistemi; Google Play ve Google uygulamalarıyla birlikte.</string>
+    <string name="image_desc_pixel9proxl_komodo">Pixel 9 Pro XL\'den Google\'ın sistemi; Google Play ve Google uygulamalarıyla birlikte.</string>
+    <string name="image_desc_infinityx41_findx9u">Find X9 Ultra için yapılmış özel bir Android 17 sistemi; Google Play ve Google uygulamalarıyla birlikte.</string>
+    <string name="image_desc_hyperos_lhasa">Xiaomi 18 Fold\'dan Xiaomi\'nin sistemi. Google uygulamaları yok.</string>
+    <string name="image_desc_hyperos_hongkong">Xiaomi\'nin HyperOS 4 global derlemesi. Google uygulamalarıyla birlikte.</string>
+    <string name="image_desc_nothingos5_metroid">A024 (Metroid)\'den Nothing\'in sistemi. Google uygulamalarıyla birlikte.</string>
+    <string name="image_desc_nothingos5_asteroids">Galaxy A serisi için Phone (3a)\'dan Nothing\'in sistemi. Google uygulamalarıyla birlikte.</string>
+    <string name="image_desc_oxygenos16_cph2745">One UI 8 kullanan telefonlar için OnePlus\'ın Android 16 sistemi. Deneysel. Google uygulamalarıyla birlikte.</string>
+    <string name="image_desc_oxygenos17_opd2514">One UI 9 kullanan Galaxy Tab tabletler için OnePlus\'ın Android 17 tablet sistemi. Test aşamasında. Google uygulamalarıyla birlikte.</string>
+    <string name="image_desc_originos7_pd2609ma">S23\'ten S26 serisine kadar olan modeller ile Z Fold7 ve Fold8 telefonlar için vivo\'nun Android 17 sistemi. Deneysel. Google uygulamalarıyla birlikte.</string>
+    <string name="image_desc_lineage24_infiniti">OnePlus 15\'ten LineageOS 24 (Android 17). Deneysel. Google uygulamaları One UI\'den gelir.</string>
+    <string name="image_desc_oneui95_s948b">One UI 9 kullanan telefonlar için Galaxy S26 Ultra\'dan Samsung\'un One UI 9.5 (Android 17) sistemi. Google uygulamalarıyla birlikte.</string>
+    <string name="image_desc_pixelos17_onyx">PixelOS (Android 17): Galaxy A serisi CPU\'lar için derlenmiş, Google uygulamalarını içeren Pixel deneyimi.</string>
+    <string name="image_desc_evox17_garnet">Evolution X (Android 17): Galaxy A serisi CPU\'lar için derlenmiş, derin özelleştirme sunan Pixel tarzı sistem.</string>
+    <string name="image_desc_android18_gsi">Android 18 Developer Preview: Google\'ın kendi derlemesi ve Google uygulamaları. Önizleme sürümüdür: pürüzler olabilir.</string>
+    <string name="image_desc_pixel18_panther">Pixel 7 derlemesinden tam Pixel deneyimiyle Android 18 Developer Preview. Önizleme sürümüdür: pürüzler olabilir.</string>
+    <string name="profile_note_profile_vendor_older_title">Daha eski vendor yazılımı</string>
+    <string name="profile_note_profile_vendor_older_detail">Bu telefonda vendor API %1$s ve kernel %2$s bulunuyor; diğer sistemlerin ekran yolu yalnızca vendor API 202504 (Snapdragon 8 Elite Gen 5) üzerinde çalıştırıldı.</string>
+    <string name="profile_note_profile_expect_no_start_title">Büyük olasılıkla başlamayacak</string>
+    <string name="profile_note_profile_expect_no_start_detail">Bu telefonda vendor API 33 (Android 13) ve kernel 5.15 bulunuyor; diğer sistemler yalnızca vendor API 202404 ve üzeri sürümlerde çalıştırıldı. Ekran siyah kalırsa OneOS kendiliğinden One UI\'ye döner; sonrasında oturum günlüklerini paylaşın.</string>
+    <string name="profile_note_profile_exynos_title">Exynos üzerinde ilk çalıştırmalar</string>
+    <string name="profile_note_profile_exynos_detail">Exynos telefonlarda şimdiye kadar yalnızca birkaç test oturumu yapıldı. Ekran, telefon aramaları, Wi-Fi veya ses çalışmayabilir; ekran siyah kalırsa OneOS kendiliğinden One UI\'ye döner. Sonrasında oturum günlüklerini paylaşın.</string>
+    <string name="profile_note_profile_mediatek_title">MediaTek üzerinde ilk çalıştırmalar</string>
+    <string name="profile_note_profile_mediatek_detail">MediaTek telefonlarda daha önce OneOS çalıştırılmadı. Ekran, parlaklık, telefon aramaları, Wi-Fi veya ses çalışmayabilir; ekran siyah kalırsa OneOS kendiliğinden One UI\'ye döner. Sonrasında oturum günlüklerini paylaşın.</string>
+    <string name="profile_note_profile_fold4_issues_title">Fold4\'te bilinen sorunlar</string>
+    <string name="profile_note_profile_fold4_issues_detail">OxygenOS 16, Galaxy Z Fold4 üzerinde bilinen kısıtlamalarla açılır: kamera çalışmaz, kapak ekranı sabit parlaklıkta ve sönük kalır ve telefon ısınır.</string>
+    <string name="profile_note_profile_tablet_title">Galaxy Tab üzerinde ilk çalıştırmalar</string>
+    <string name="profile_note_profile_tablet_detail">Galaxy Tab cihazlar OneOS için yenidir (test aşamasında): tabletler için ColorOS 17 henüz bir tablette çalıştırılmadı. Ekran, ses, S Pen veya klavyeli kılıf çalışmayabilir; ekran siyah kalırsa OneOS kendiliğinden One UI\'ye döner. Sonrasında oturum günlüklerini paylaşın.</string>
+    <string name="profile_note_expect_no_start_ack">%1$s sisteminin bu telefonda büyük olasılıkla başlamayacağını anlıyorum ve sonrasında oturum günlüklerini paylaşacağım</string>
+</resources>
