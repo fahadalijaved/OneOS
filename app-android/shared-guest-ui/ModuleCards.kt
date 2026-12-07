@@ -27,8 +27,8 @@ object ModuleCards {
             roundedCornersColor=value.data;fillHorizontalPadding=false
         }
         parent.addView(card,LinearLayout.LayoutParams(-1,-2).apply { if(parent.childCount>0)topMargin=dp(12) })
-        val summary=listOfNotNull(description?.takeIf { it.isNotBlank() },version.takeIf { it.isNotBlank() }?.let { "Version: $it" },
-            author.takeIf { it.isNotBlank() }?.let { "Author: $it" },status?.takeIf { it.isNotBlank() }).joinToString("\n")
+        val summary=listOfNotNull(description?.takeIf { it.isNotBlank() },version.takeIf { it.isNotBlank() }?.let { ctx.sharedText("module_version", it) },
+            author.takeIf { it.isNotBlank() }?.let { ctx.sharedText("module_author", it) },status?.takeIf { it.isNotBlank() }).joinToString("\n")
         val row=SwitchItemView(ctx).apply {
             title=name;summaryOn=summary;summaryOff=summary
             showTopDivider=false;showBottomDivider=false
@@ -47,7 +47,8 @@ object ModuleCards {
                 if(!enabled) return@setOnLongClickListener false
                 PopupMenu(ctx,anchor,Gravity.END).apply {
                     options.forEachIndexed { index,option ->
-                        val label=if(option.first.startsWith("Uninstall")) {
+                        val uninstall=ctx.sharedText("module_uninstall", "").trim() // a translation may put the name first: then no prefix to match
+                        val label=if(uninstall.isNotEmpty() && option.first.startsWith(uninstall)) {
                             val value=android.util.TypedValue()
                             ctx.theme.resolveAttribute(android.R.attr.colorError,value,true)
                             SpannableString(option.first).apply { setSpan(ForegroundColorSpan(value.data),0,length,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }

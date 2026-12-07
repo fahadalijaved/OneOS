@@ -1,0 +1,28 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="module_version">Версия: %1$s</string>
+    <string name="module_author">Автор: %1$s</string>
+    <string name="module_uninstall">Удалить %1$s</string>
+    <string name="module_cancel_uninstall">Отменить удаление</string>
+    <string name="module_uninstall_q">Удалить %1$s?</string>
+    <string name="module_cancel_uninstall_q">Отменить удаление?</string>
+    <string name="module_check_updates">Проверить наличие обновлений</string>
+    <string name="module_zip_unreadable">Не удалось прочитать ZIP-файл</string>
+    <string name="module_zip_too_big">Размер ZIP-файла модуля превышает 512 MiB</string>
+    <string name="module_update_title">Обновление модуля</string>
+    <string name="module_update_failed">Не удалось обновить</string>
+    <string name="module_up_to_date">Установлена актуальная версия модуля.</string>
+    <string name="module_update_https_zip">Для обновления модуля требуется HTTPS-ссылка на ZIP-файл</string>
+    <string name="module_update_bad_sha">Некорректный хеш SHA-256 обновления</string>
+    <string name="module_update_q">Обновить %1$s?</string>
+    <string name="module_update_msg">%1$s\n\nОбновление будет скачано с %2$s и подготовлено к следующей перезагрузке гостевой системы.</string>
+    <string name="module_changelog">Список изменений</string>
+    <string name="module_details">Подробнее</string>
+    <string name="module_no_browser">Нет браузера для открытия списка изменений</string>
+    <string name="module_download_update">Скачать обновление</string>
+    <string name="module_update_sha_mismatch">SHA-256 обновления не совпадает</string>
+    <string name="module_update_no_prop">Отсутствует module.prop</string>
+    <string name="module_update_bad_prop">Некорректный файл module.prop обновления</string>
+    <string name="module_update_other_module">Обновление предназначено для другого модуля</string>
+    <string name="module_update_version_mismatch">Версия обновления не совпадает с метаданными</string>
+</resources>

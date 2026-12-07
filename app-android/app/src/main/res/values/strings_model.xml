@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- English copies of the texts in core/model (Images.blurb, the phones' notes). Looked up by ModelText;
+         ModelStringsTest keeps them equal to the model. Translate in values-<lang>/strings_model.xml. -->
+    <string name="image_desc_coloros17_findn6">OPPO\'s global system from the Find N6, with Google Play, Live Alerts and the Dynamic Island.</string>
+    <string name="image_desc_coloros17_findx9u_in_1105">OPPO\'s newer global build from the Find X9 Ultra, with OPPO\'s latest fixes. Untested: try it and send a report.</string>
+    <string name="image_desc_pixel11fold_yogi">Google\'s system from the Pixel 11 Fold, with Google Play and Google\'s apps.</string>
+    <string name="image_desc_pixel11pro_kodiak">Google\'s system from the Pixel 11 Pro, with Google Play and Google\'s apps.</string>
+    <string name="image_desc_pixel9proxl_komodo">Google\'s system from the Pixel 9 Pro XL, with Google Play and Google\'s apps.</string>
+    <string name="image_desc_infinityx41_findx9u">A custom Android 17 system made for the Find X9 Ultra, with Google Play and Google\'s apps.</string>
+    <string name="image_desc_hyperos_lhasa">Xiaomi\'s system from the Xiaomi 18 Fold. No Google apps.</string>
+    <string name="image_desc_hyperos_hongkong">Xiaomi\'s HyperOS 4 global build. With Google apps.</string>
+    <string name="image_desc_nothingos5_metroid">Nothing\'s system from the A024 (Metroid). With Google apps.</string>
+    <string name="image_desc_nothingos5_asteroids">Nothing\'s system from the Phone (3a), for the Galaxy A series. With Google apps.</string>
+    <string name="image_desc_oxygenos16_cph2745">OnePlus\'s Android 16 system, for phones on One UI 8. Experimental. With Google apps.</string>
+    <string name="image_desc_oxygenos17_opd2514">OnePlus\'s Android 17 tablet system, for Galaxy Tabs on One UI 9. Testing. With Google apps.</string>
+    <string name="image_desc_originos7_pd2609ma">vivo\'s Android 17 system, for the S23 to S26 series and the Z Fold7 and Fold8 phones. Experimental. With Google apps.</string>
+    <string name="image_desc_lineage24_infiniti">LineageOS 24 (Android 17) from the OnePlus 15. Experimental. Google apps come from One UI.</string>
+    <string name="image_desc_oneui95_s948b">Samsung\'s One UI 9.5 (Android 17) from the Galaxy S26 Ultra, for phones on One UI 9. With Google apps.</string>
+    <string name="image_desc_pixelos17_onyx">PixelOS (Android 17): the Pixel experience with Google\'s apps, built for the Galaxy A series\' CPUs.</string>
+    <string name="image_desc_evox17_garnet">Evolution X (Android 17): Pixel style with deep customization, built for the Galaxy A series\' CPUs.</string>
+    <string name="image_desc_android18_gsi">Android 18 Developer Preview: Google\'s own build with Google\'s apps. A preview: expect rough edges.</string>
+    <string name="image_desc_pixel18_panther">Android 18 Developer Preview with the full Pixel experience, from the Pixel 7\'s build. A preview: expect rough edges.</string>
+    <string name="profile_note_profile_vendor_older_title">Older vendor software</string>
+    <string name="profile_note_profile_vendor_older_detail">This phone has vendor API %1$s and kernel %2$s; the other systems\' display path has only run on vendor API 202504 (Snapdragon 8 Elite Gen 5).</string>
+    <string name="profile_note_profile_expect_no_start_title">Will most likely not start</string>
+    <string name="profile_note_profile_expect_no_start_detail">This phone has vendor API 33 (Android 13) and kernel 5.15; the other systems have only run on vendor API 202404 and newer. If the screen stays black, OneOS returns to One UI by itself; share the session logs afterwards.</string>
+    <string name="profile_note_profile_exynos_title">First runs on Exynos</string>
+    <string name="profile_note_profile_exynos_detail">Exynos phones have had only a few test sessions so far. The screen, phone calls, Wi-Fi or sound may not work; if the screen stays black, OneOS returns to One UI by itself. Share the session logs afterwards.</string>
+    <string name="profile_note_profile_mediatek_title">First runs on MediaTek</string>
+    <string name="profile_note_profile_mediatek_detail">MediaTek phones have not run OneOS before. The screen, brightness, phone calls, Wi-Fi or sound may not work; if the screen stays black, OneOS returns to One UI by itself. Share the session logs afterwards.</string>
+    <string name="profile_note_profile_fold4_issues_title">Known issues on Fold4</string>
+    <string name="profile_note_profile_fold4_issues_detail">OxygenOS 16 boots on Galaxy Z Fold4 with known limitations: camera does not work, cover screen is dim with fixed brightness, and the phone runs warm.</string>
+    <string name="profile_note_profile_tablet_title">First runs on a Galaxy Tab</string>
+    <string name="profile_note_profile_tablet_detail">Galaxy Tabs are new to OneOS (testing): ColorOS 17 for tablets has not run on one yet. The screen, sound, S Pen or keyboard cover may not work; if the screen stays black, OneOS returns to One UI by itself. Share the session logs afterwards.</string>
+    <string name="profile_note_expect_no_start_ack">I understand %1$s will most likely not start on this phone, and I\'ll share the session logs after</string>
+</resources>

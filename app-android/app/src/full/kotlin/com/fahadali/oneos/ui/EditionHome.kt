@@ -1005,9 +1005,10 @@ class StatusHomeFragment : Fragment(R.layout.home_content) {
     /** Details: the technical finding, and All checks (All checks and Test run, SwitchActivity). */
     private fun details(f: Finding) {
         val ctx = requireContext()
+        val shown = com.fahadali.oneos.ModelText.finding(ctx, f)
         AlertDialog.Builder(ctx)
-            .setTitle(f.title)
-            .setMessage(f.detail.ifEmpty { f.title })
+            .setTitle(shown.title)
+            .setMessage(shown.detail.ifEmpty { shown.title })
             .setPositiveButton(android.R.string.ok, null)
             .setNeutralButton(R.string.home_details_all) { _, _ -> startActivity(Intent(ctx, SwitchActivity::class.java)) }
             .show()

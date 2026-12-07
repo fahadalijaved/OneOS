@@ -1,0 +1,11 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<resources>
+    <string name="contributors_title">Участники проекта</string>
+    <string name="contributors_hint">Перетаскивайте для просмотра · Масштабируйте двумя пальцами · Нажмите для подробностей</string>
+    <string name="contributors_card_description">Участники проекта: %1$d. Смахните вверх или вниз для переключения между участниками, дважды нажмите, чтобы открыть профиль в центре.</string>
+    <string name="contributors_open_github">Открыть GitHub</string>
+    <string name="contributors_open_telegram">Открыть Telegram</string>
+    <string name="contributors_close">Закрыть</string>
+    <string name="contributors_avatar_description">Фото профиля %1$s</string>
+    <string name="contributors_no_browser">Нет браузера для открытия ссылки</string>
+</resources>

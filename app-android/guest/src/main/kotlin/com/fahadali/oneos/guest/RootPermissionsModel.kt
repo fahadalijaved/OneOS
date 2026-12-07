@@ -18,13 +18,13 @@ class RootPermissionsModel(application: Application) : AndroidViewModel(applicat
     var observer: ((State)->Unit)?=null
     private fun publish(next:State) { state=next;observer?.invoke(next) }
     private fun identity() {
-        check(java.io.File("/data/adb/oneos/run/su.sock").exists()) { "Guest root runtime is inactive" }
+        check(java.io.File("/data/adb/oneos/run/su.sock").exists()) { getApplication<Application>().getString(R.string.gm_rp_inactive) }
         val result=GuestRuntime.command("--oneos-info")
-        check(result.first==0 && result.second.trim()=="OneOS guest root API 1 manager=${getApplication<Application>().packageName}") { "Guest root runtime needs an update" }
+        check(result.first==0 && result.second.trim()=="OneOS guest root API 1 manager=${getApplication<Application>().packageName}") { getApplication<Application>().getString(R.string.gm_rp_needs_update) }
     }
     private fun grants():List<Permissions.Grant> {
         val result=GuestRuntime.command("--oneos-list")
-        check(result.first==0) { result.second.ifBlank { "Could not read guest root permissions" } }
+        check(result.first==0) { result.second.ifBlank { getApplication<Application>().getString(R.string.gm_rp_read_failed) } }
         return Permissions.parse(result.second)
     }
     private fun load():List<Permissions.Group> {
@@ -46,7 +46,7 @@ class RootPermissionsModel(application: Application) : AndroidViewModel(applicat
             val result=runCatching { identity();metadata.clear();load() }
             main.post {
                 result.onSuccess { publish(state.copy(groups=it,loading=false,loaded=true,error=null)) }
-                    .onFailure { publish(state.copy(loading=false,loaded=true,error=it.message ?: "Could not read root permissions")) }
+                    .onFailure { publish(state.copy(loading=false,loaded=true,error=it.message ?: getApplication<Application>().getString(R.string.gm_rp_read_failed2))) }
             }
         }
     }
@@ -57,12 +57,12 @@ class RootPermissionsModel(application: Application) : AndroidViewModel(applicat
             val result=runCatching {
                 identity()
                 val current=grants().filter { it.uid==group.uid }
-                check(current.any { it.packageName==group.primary.packageName }) { "This app changed or was removed. Refresh and try again." }
+                check(current.any { it.packageName==group.primary.packageName }) { getApplication<Application>().getString(R.string.gm_rp_app_changed) }
                 // A single grant permits the shared UID; revoke every grant for that UID.
                 val targets=if(allow) listOf(current.first { it.packageName==group.primary.packageName }) else current.filter { it.allowed }
                 targets.forEach { app ->
                     val response=GuestRuntime.command(if(allow) "--oneos-grant" else "--oneos-revoke",app.packageName)
-                    check(response.first==0) { response.second.ifBlank { "Could not save root access" } }
+                    check(response.first==0) { response.second.ifBlank { getApplication<Application>().getString(R.string.gm_rp_save_failed) } }
                 }
                 load()
             }

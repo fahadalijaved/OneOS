@@ -35,6 +35,7 @@ public final class OneOSFpTouch implements Runnable {
     private static final int ABS_MT_POSITION_Y = 0x36;
     private static final int ABS_MT_TRACKING_ID = 0x39;
     private static final int SLOTS = 10;
+    private static final long LIFT_DEBOUNCE_MS = 50L;
 
     private static boolean sStarted;
 
@@ -61,8 +62,8 @@ public final class OneOSFpTouch implements Runnable {
     private volatile Thread mKeeper;
     /** This instance arms the spot while a scan waits (armLoop) instead of holding it (keep). */
     private final boolean mArm;
-    /** The finger down reached the sensor through OPPO's touch-down, so the lift goes the same way. */
-    private boolean mViaOppo;
+    private final Object mLock = new Object();
+    private volatile long mLiftAt;
 
     private OneOSFpTouch(OneOSFpTouch owner) {
         this(owner, false);
@@ -155,7 +156,12 @@ public final class OneOSFpTouch implements Runnable {
                 }
             } catch (Throwable e) {
                 Log.w(TAG, mDevice + ": " + e);
-                mDown = false;
+                synchronized (mLock) {
+                    mDown = false;
+                    mDownSlot = -1;
+                    mLiftAt = 0L;
+                }
+                hold(false);
                 SystemClock.sleep(2000);
             }
         }
@@ -175,41 +181,87 @@ public final class OneOSFpTouch implements Runnable {
             return;
         }
         if (type != EV_SYN || code != 0) return;
-        if (mDown) {
-            // Down until that finger lifts, wherever it moves: a firm press spreads the finger and moved its centre
-            // out of the circle, so the spot went off and on every half second and each capture was cut (A36).
-            if (mId[mDownSlot] < 0) {
-                mDown = false;
-                hold(false);
-                pointer(false, mCx, mCy);
+        long reach = (long) mR * mR * 2;
+        boolean needLiftCleanup = false;
+        int candSlot = -1;
+        float downX = 0f;
+        float downY = 0f;
+        synchronized (mLock) {
+            if (mDown) {
+                // Keep pointer down while mDownSlot stays active, or hand off seamlessly to another active FOD slot
+                // (e.g. synthetic slot 9 -> real TSP slot 0 across 1,0->2,1), with a ~50 ms lift debounce in keep().
+                if (mDownSlot >= 0 && mId[mDownSlot] >= 0) {
+                    mLiftAt = 0L;
+                    return;
+                }
+                for (int i = 0; i < SLOTS; i++) {
+                    if (mId[i] < 0) continue;
+                    long dx = (long) (mX[i] * mScaleX) - mCx;
+                    long dy = (long) (mY[i] * mScaleY) - mCy;
+                    if (dx * dx + dy * dy <= reach) {
+                        mDownSlot = i;
+                        mLiftAt = 0L;
+                        return;
+                    }
+                }
+                if (!mHold) {
+                    mDown = false;
+                    mDownSlot = -1;
+                    mLiftAt = 0L;
+                    needLiftCleanup = true;
+                } else if (mLiftAt == 0L) {
+                    mLiftAt = SystemClock.uptimeMillis() + LIFT_DEBOUNCE_MS;
+                }
+            } else {
+                // A finger that landed with no scan running is not tried again on every report until it lifts.
+                if (mIgnored >= 0 && mId[mIgnored] < 0) mIgnored = -1;
+                for (int i = 0; i < SLOTS; i++) {
+                    if (mId[i] < 0 || i == mIgnored) continue;
+                    long dx = (long) (mX[i] * mScaleX) - mCx;
+                    long dy = (long) (mY[i] * mScaleY) - mCy;
+                    if (dx * dx + dy * dy <= reach) {
+                        candSlot = i;
+                        downX = mX[i] * mScaleX;
+                        downY = mY[i] * mScaleY;
+                        break;
+                    }
+                }
+            }
+        }
+        if (needLiftCleanup) {
+            joinKeeper();
+            pointer(false, mCx, mCy);
+            return;
+        }
+        if (candSlot < 0) return;
+        boolean scan = scanning();
+        for (int retry = 0; retry < 10 && !scan; retry++) {
+            SystemClock.sleep(20L);
+            scan = scanning();
+        }
+        if (!scan) {
+            synchronized (mLock) {
+                mIgnored = candSlot;
             }
             return;
         }
-        // A finger that landed with no scan running is not tried again on every report until it lifts.
-        if (mIgnored >= 0 && mId[mIgnored] < 0) mIgnored = -1;
-        long reach = (long) mR * mR * 2;
-        for (int i = 0; i < SLOTS; i++) {
-            if (mId[i] < 0 || i == mIgnored) continue;
-            long dx = (long) (mX[i] * mScaleX) - mCx;
-            long dy = (long) (mY[i] * mScaleY) - mCy;
-            if (dx * dx + dy * dy <= reach) {
-                // No scan running (unlocked; a swipe up from the bottom edge crosses the sensor): the spot stays
-                // off. It was lit first and left lit when no scan took the touch (A36: the circle came back over
-                // recents after an unlock and stayed for seconds).
-                if (!scanning()) {
-                    mIgnored = i;
-                    return;
-                }
-                mDownSlot = i;
-                hold(true);
-                mDown = pointer(true, mX[i] * mScaleX, mY[i] * mScaleY);
-                if (!mDown) {
-                    hold(false);
-                    off();
-                    mIgnored = i;
-                }
-                return;
+        joinKeeper();
+        synchronized (mLock) {
+            mIgnored = -1;
+            mDownSlot = candSlot;
+            mLiftAt = 0L;
+            mDown = true;
+        }
+        hold(true);
+        boolean ok = pointer(true, downX, downY);
+        if (!ok) {
+            synchronized (mLock) {
+                mDown = false;
+                mDownSlot = -1;
+                mLiftAt = 0L;
             }
+            hold(false);
+            release();
         }
     }
 
@@ -239,32 +291,6 @@ public final class OneOSFpTouch implements Runnable {
             pcClass.getField("minor").setFloat(pc, mR);
             pcClass.getField("major").setFloat(pc, mR);
             pcClass.getField("time").setLong(pc, SystemClock.uptimeMillis());
-            long t0 = SystemClock.uptimeMillis();
-            if (down) {
-                oplusTouch(true);
-                // ColorOS 17's FingerprintServiceProviderExtImpl hands OPPO's touch-down to the scan itself ("dispatch to
-                // Auth"): one more onPointerDown here was a second finger down that restarted the capture (A36 12-02:
-                // matched on the third capture, ~2 s after the touch). Only where it did not reach the sensor.
-                mViaOppo = sehAt("sDownAt") >= t0;
-                for (int i = 0; i < 6 && !mViaOppo; i++) {
-                    SystemClock.sleep(10);
-                    mViaOppo = sehAt("sDownAt") >= t0;
-                }
-                if (mViaOppo) {
-                    Log.i(TAG, "finger down for " + client.getClass().getSimpleName() + " (through OPPO's touch-down)");
-                    return true;
-                }
-            } else if (mViaOppo) {
-                mViaOppo = false;
-                oplusTouch(false);
-                if (sehAt("sUpAt") < t0) {
-                    Method m = mProvider.getClass().getMethod("onPointerUp", long.class, int.class, pcClass);
-                    m.invoke(mProvider, requestId, sensorId, pc);
-                }
-                off();
-                Log.i(TAG, "finger up for " + client.getClass().getSimpleName() + " (through OPPO's touch-up)");
-                return true;
-            }
             Method m = mProvider.getClass().getMethod(down ? "onPointerDown" : "onPointerUp", long.class, int.class, pcClass);
             m.invoke(mProvider, requestId, sensorId, pc);
             if (!down) {
@@ -287,8 +313,9 @@ public final class OneOSFpTouch implements Runnable {
      */
     private void hold(boolean on) {
         if (on) {
-            spot("2");
+            oplusTouch(true);
             backlight(true);
+            spot("2");
             repaint();
             mHold = true;
             Thread t = new Thread(new OneOSFpTouch(this), TAG + "Hold");
@@ -299,14 +326,22 @@ public final class OneOSFpTouch implements Runnable {
             mHold = false;
             // The keeper may be inside a spot("2") (up to ~60 ms): let it finish before the spot goes off, or it
             // lit the spot again just after (A36: 2 lifts in 10 left the circle on after the unlock).
-            Thread k = mKeeper;
-            mKeeper = null;
-            if (k != null && k != Thread.currentThread()) {
-                try {
-                    k.join(250);
-                } catch (InterruptedException e) {
-                    // Off below all the same.
-                }
+            joinKeeper();
+        }
+    }
+
+    private void joinKeeper() {
+        Thread k = mKeeper;
+        if (k != null && k != Thread.currentThread()) {
+            try {
+                k.join(250);
+            } catch (InterruptedException e) {
+                // Off below all the same.
+            }
+        }
+        synchronized (mLock) {
+            if (mKeeper == k) {
+                mKeeper = null;
             }
         }
     }
@@ -324,16 +359,6 @@ public final class OneOSFpTouch implements Runnable {
             return client != null && udfps(client.getClass());
         } catch (Throwable e) {
             return true;
-        }
-    }
-
-    /** OneOSSehTouch's last down() or up() time (uptime ms), 0 when it cannot be read. */
-    private static long sehAt(String field) {
-        try {
-            return Class.forName("com.android.server.biometrics.sensors.fingerprint.aidl.OneOSSehTouch")
-                    .getField(field).getLong(null);
-        } catch (Throwable e) {
-            return 0;
         }
     }
 
@@ -366,24 +391,48 @@ public final class OneOSFpTouch implements Runnable {
     }
 
     private void keep() {
-        File lhbm = new File("/sys/class/lcd/panel/local_hbm");
+        String lhbm = "/sys/class/lcd/panel/local_hbm";
         int n = 0;
-        while (mHold) {
-            try {
+        try {
+            while (mHold) {
+                boolean commitLift = false;
+                boolean stopSpot = false;
+                boolean checkScan = (++n % 5 == 0);
+                boolean stillScanning = checkScan ? scanning() : true;
+                synchronized (mLock) {
+                    if (mDown && mLiftAt > 0L && (!stillScanning || SystemClock.uptimeMillis() >= mLiftAt)) {
+                        mLiftAt = 0L;
+                        mDown = false;
+                        mDownSlot = -1;
+                        mHold = false;
+                        commitLift = true;
+                    } else if (!stillScanning) {
+                        mHold = false;
+                        stopSpot = true;
+                    }
+                }
+                if (commitLift) {
+                    pointer(false, mCx, mCy);
+                    return;
+                }
                 // A match ends the scan while the finger is still down: the spot goes off then, as on One UI, not at
                 // the lift (it stayed lit on the unlocked screen while the finger rested). Checked every ~80 ms.
-                if (++n % 5 == 0 && !scanning()) {
-                    mHold = false;
+                if (stopSpot) {
                     off();
                     return;
                 }
-                String[] v = line(lhbm.getPath());
+                String[] v = line(lhbm);
                 if (mHold && (v == null || !"2".equals(v[0]))) spot("2");
-                if (mHold) backlight(true);
                 repaint();
                 Thread.sleep(16);
-            } catch (Throwable e) {
-                return;
+            }
+        } catch (Throwable e) {
+            return;
+        } finally {
+            synchronized (mLock) {
+                if (mKeeper == Thread.currentThread()) {
+                    mKeeper = null;
+                }
             }
         }
     }
@@ -453,42 +502,13 @@ public final class OneOSFpTouch implements Runnable {
         }
     }
 
-    private String mSavedBacklight;
-
     /**
-     * The backlight raised for the touch, as One UI freezes the panel at about 500 nits while the spot is lit
-     * (SemFpLocalHbmOpticalController.freezingBrightness): 60% of the panel's range, never lowered, and given back after.
-     * The panel's top (its outdoor level) lit the whole screen and is not used.
+     * Fast-exit when !high or mHold==true (avoiding every-16 ms /sys/class/backlight/* walks in keep()), and keep
+     * wake non-blocking on the evdev reader thread since hold(true) already dispatched oplusTouch(true) and keep()
+     * asserts local_hbm=2 until panel power turns on.
      */
     private void backlight(boolean high) {
-        try {
-            File node = null;
-            int max = 0;
-            File[] all = new File("/sys/class/backlight").listFiles();
-            if (all != null) {
-                for (File d : all) {
-                    String[] m = line(new File(d, "max_brightness").getPath());
-                    int v = m == null ? 0 : Integer.parseInt(m[0]);
-                    if (v > max) {
-                        max = v;
-                        node = new File(d, "brightness");
-                    }
-                }
-            }
-            if (node == null) return;
-            String[] cur = line(node.getPath());
-            int now = cur == null ? 0 : Integer.parseInt(cur[0]);
-            int want = max * 6 / 10;
-            if (high) {
-                if (mSavedBacklight == null) mSavedBacklight = String.valueOf(now);
-                if (now < want) write(node, String.valueOf(want));
-            } else if (mSavedBacklight != null) {
-                write(node, mSavedBacklight);
-                mSavedBacklight = null;
-            }
-        } catch (Throwable e) {
-            Log.w(TAG, "backlight " + (high ? "up" : "back") + " failed", e);
-        }
+        if (!high || mHold) return;
     }
 
     private static void write(File f, String v) throws java.io.IOException {

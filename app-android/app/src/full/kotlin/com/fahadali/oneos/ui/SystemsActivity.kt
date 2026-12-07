@@ -755,7 +755,7 @@ class SystemsFragment : Fragment() {
             // Always tappable: while another job runs, the tap says why (a greyed item gave no reason, 11-14).
             androidx.appcompat.widget.PopupMenu(ctx, anchor, android.view.Gravity.END).apply {
                 fun details() = menu.add(R.string.catalog_details).setOnMenuItemClickListener {
-                    AlertDialog.Builder(ctx).setTitle(image.displayName).setMessage(image.blurb + "\n\n" + image.variant.orEmpty() + "\n" + Units.bytes(image.gzBytes)).setPositiveButton(android.R.string.ok, null).show(); true
+                    AlertDialog.Builder(ctx).setTitle(image.displayName).setMessage(com.fahadali.oneos.ModelText.imageDescription(ctx, image) + "\n\n" + image.variant.orEmpty() + "\n" + Units.bytes(image.gzBytes)).setPositiveButton(android.R.string.ok, null).show(); true
                 }
                 if (features.isNotEmpty()) {
                     menu.add(R.string.system_features).setOnMenuItemClickListener {

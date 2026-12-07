@@ -1,0 +1,14 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<resources>
+    <string name="bring_search">Поиск по названию приложения или имени пакета</string>
+    <string name="bring_filter">Тип приложений</string>
+    <string name="bring_no_matches">Нет приложений, соответствующих запросу или фильтру.</string>
+    <string name="bring_system_summary">Совместимые системные приложения устанавливаются как обычные приложения. Копируются только APK-файлы.</string>
+    <string name="bring_system_row">Системное приложение · %1$s</string>
+    <string-array name="bring_filters">
+        <item>Пользовательские приложения</item>
+        <item>Системные приложения</item>
+        <item>Все приложения</item>
+    </string-array>
+    <string name="bring_select_visible_user">Выбрать отображаемые пользовательские приложения</string>
+</resources>

@@ -1,0 +1,48 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<resources>
+    <string name="setup_download_system">Загрузка системы</string>
+    <string name="setup_space_needed">Требуется места</string>
+    <string name="setup_space_value">%1$s · Свободно %2$s</string>
+    <string name="setup_steps_header">Этапы</string>
+    <string name="setup_now_sub">Установка %1$s · Этап %2$d из %3$d · %4$s</string>
+    <string name="setup_now_sub_update">Обновление %1$s · Этап %2$d из %3$d · %4$s</string>
+    <string name="systems_download_in_app">Скачать в OneOS (рекомендуется)</string>
+    <string name="systems_open_in_browser">Открыть в браузере:</string>
+    <string name="systems_browser_sourceforge">SourceForge в браузере (с поддержкой докачки)</string>
+    <string name="systems_browser_drive">Папка Google Drive в браузере</string>
+    <string name="systems_browser_gofile">Папка Gofile в браузере</string>
+    <string name="settings_download_source_title">Источник загрузки</string>
+    <string name="settings_download_source_summary">Источник загрузки образов систем и файлов OneOS. При сбое используются другие источники.</string>
+    <string name="settings_download_source_dialog">Источник загрузки</string>
+    <string-array name="settings_download_source_entries">
+        <item>Автоматически (самый быстрый)</item>
+        <item>Hugging Face</item>
+        <item>SourceForge</item>
+        <item>GitHub (только файлы OneOS)</item>
+    </string-array>
+    <string-array name="settings_download_source_values">
+        <item>auto</item>
+        <item>hf</item>
+        <item>sf</item>
+        <item>gh</item>
+    </string-array>
+    <string name="setup_percent_caption">выполнено</string>
+    <string name="setup_elapsed_total">Прошло %1$s</string>
+    <string name="setup_finished_in">Завершено за %1$s</string>
+    <string name="setup_step_of">Этап %1$d из %2$d</string>
+    <string name="setup_now_system">Установка %1$s</string>
+    <string name="setup_now_system_update">Обновление %1$s</string>
+    <string name="setup_stat_elapsed">Прошло %1$s</string>
+    <string name="setup_row_took">Время: %1$s</string>
+    <string name="setup_row_running">Выполняется</string>
+    <string name="setup_space_short">Недостаточно свободного места</string>
+    <plurals name="setup_deck_title">
+        <item quantity="one">Завершён %1$d этап</item>
+        <item quantity="few">Завершено %1$d этапа</item>
+        <item quantity="many">Завершено %1$d этапов</item>
+        <item quantity="other">Завершено %1$d этапа</item>
+    </plurals>
+    <string name="setup_deck_last">Последний этап: %1$s</string>
+    <string name="setup_deck_show">Нажмите, чтобы развернуть</string>
+    <string name="setup_deck_hide">Нажмите, чтобы свернуть</string>
+</resources>

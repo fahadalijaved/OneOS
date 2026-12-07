@@ -326,8 +326,8 @@ class ImagesTest {
             Profiles.S_PLUS_9945 to listOf(xin, Images.PIXEL_KOMODO, ifx, lineage, hyper, hyperHk, nothing, origin, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.PIXEL18_PANTHER, Images.ONEUI95), // 0.4.83
             Profiles.S_FE_9945 to listOf(xin, Images.PIXEL_KOMODO, ifx, lineage, hyper, hyperHk, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.PIXEL18_PANTHER, Images.ONEUI95),
             Profiles.S_PLUS_8850 to listOf(xin, Images.PIXEL_KODIAK, ifx, lineage, hyper, hyperHk, nothing, origin, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.PIXEL18_PANTHER, Images.ONEUI95),
-            Profiles.S_PLUS_9965 to listOf(xin, Images.PIXEL_KODIAK, ifx, lineage, hyper, hyperHk, nothing, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.PIXEL18_PANTHER, Images.ONEUI95),
-            Profiles.S_9965 to listOf(xin, Images.PIXEL_KODIAK, ifx, lineage, hyper, hyperHk, nothing, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.PIXEL18_PANTHER, Images.ONEUI95),
+            Profiles.S_PLUS_9965 to listOf(xin, Images.PIXEL_KODIAK, ifx, lineage, hyper, hyperHk, nothing, origin, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.PIXEL18_PANTHER, Images.ONEUI95),
+            Profiles.S_9965 to listOf(xin, Images.PIXEL_KODIAK, ifx, lineage, hyper, hyperHk, nothing, origin, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.PIXEL18_PANTHER, Images.ONEUI95),
             Profiles.FLIP7 to listOf(xin, Images.PIXEL_KOMODO, ifx, lineage, hyper, hyperHk, Images.EVOX_GARNET, Images.ONEUI95),
             Profiles.A57 to listOf(xin, Images.PIXEL_KOMODO, ifx, lineage, hyper, hyperHk, Images.NOTHING_ASTEROIDS, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.PIXEL18_PANTHER, Images.ONEUI95),
             Profiles.FLIP5 to listOf(xin, Images.PIXEL_KOMODO, ifx, lineage, hyper, hyperHk, Images.OXYGEN16, nothing, origin, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.ONEUI95), // 0.5.54 Nothing, OxygenOS, PixelOS; 0.5.46 OriginOS; 0.5.57 Evolution X

@@ -47,15 +47,15 @@ class GuestRuntimeActivity : EdgeToEdgeActivity() {
                         val reply = RootVerbs.run(applicationContext, RootScript.Verb.GUEST_MODULE,
                             listOf(image, info.id, bundle.length().toString(), sum),
                             RootShell.Feed { out -> bundle.inputStream().use { it.copyTo(out) } })
-                        check(reply.ok) { reply.problem ?: "Module import failed" }
+                        check(reply.ok) { reply.problem ?: getString(R.string.guest_modules_import_failed) }
                         GuestRuntimeStore.read(applicationContext, image) to info.name
                     } finally { zip.delete(); bundle.delete() }
                 }
                 runOnUiThread {
                     if (isDestroyed) return@runOnUiThread
                     busy = false
-                    result.onSuccess { (next, name) -> state = next; Toast.makeText(this, "$name staged for the next boot", Toast.LENGTH_LONG).show() }
-                        .onFailure { showError(it.message ?: "Could not import module") }
+                    result.onSuccess { (next, name) -> state = next; Toast.makeText(this, getString(R.string.guest_modules_staged, name), Toast.LENGTH_LONG).show() }
+                        .onFailure { showError(it.message ?: getString(R.string.guest_modules_import_error)) }
                     render()
                 }
             }
@@ -68,7 +68,7 @@ class GuestRuntimeActivity : EdgeToEdgeActivity() {
         setContentView(R.layout.activity_guest_modules)
         val footer = findViewById<View>(R.id.guest_modules_footer)
         val toolbar = findViewById<ToolbarLayout>(R.id.guest_modules_toolbar)
-        toolbar.setTitle("Manage guest modules")
+        toolbar.setTitle(getString(R.string.guest_modules_manage))
         toolbar.showNavigationButtonAsBack = true
         toolbar.setNavigationButtonOnClickListener { onBackPressedDispatcher.onBackPressed() }
         toolbar.setAdaptiveMarginProvider(dev.oneuiproject.oneui.widget.AdaptiveCoordinatorLayout.MARGIN_PROVIDER_ZERO)
@@ -115,15 +115,15 @@ class GuestRuntimeActivity : EdgeToEdgeActivity() {
         val list = findViewById<LinearLayout>(R.id.guest_modules_list)
         list.removeAllViews()
         when {
-            !loaded -> empty(list, "Reading guest modules…", null)
-            state.error != null -> empty(list, "Couldn’t read guest modules", state.error)
-            state.modules.isEmpty() -> empty(list, "No guest modules yet", if (state.ready)
-                "Import a module ZIP to add it to this system." else "Update this system on the pre-boot page to add guest module support.")
+            !loaded -> empty(list, getString(R.string.guest_modules_reading), null)
+            state.error != null -> empty(list, getString(R.string.guest_modules_read_failed), state.error)
+            state.modules.isEmpty() -> empty(list, getString(R.string.guest_modules_none), if (state.ready)
+                getString(R.string.guest_modules_import_hint) else getString(R.string.guest_modules_update_hint))
             else -> state.modules.forEach { module ->
                 com.fahadali.oneos.shared.ModuleCards.add(list, module.name, module.description,
                     module.enabled, !busy && state.ready, getColor(R.color.preboot_card),
                     version = module.version.ifBlank { module.versionCode.takeIf { it > 0 }?.toString().orEmpty() }, author = module.author,
-                    status = if(module.removing) "Uninstall pending · Next guest restart" else if(module.pending) "Staged for next guest restart" else null,
+                    status = if(module.removing) getString(R.string.guest_modules_uninstall_pending) else if(module.pending) getString(R.string.guest_modules_staged_status) else null,
                     toggleEnabled = !module.removing && (module.framework == null || module.id == state.selected),
                     options = moduleOptions(module)) { value ->
                     busy = true; render()
@@ -139,17 +139,17 @@ class GuestRuntimeActivity : EdgeToEdgeActivity() {
         findViewById<Button>(R.id.guest_modules_import).isEnabled = loaded && state.ready && !busy
     }
     private fun moduleOptions(module: GuestRuntimeStore.Module): List<Pair<String, () -> Unit>> = buildList {
-        if ("webui" in module.capabilities) add("WebUI · Open inside guest" to { showError("Open this module's WebUI from OneOS inside the guest.") })
-        if ("action" in module.capabilities) add("Action · Run inside guest" to { showError("Run this module's action from OneOS inside the guest.") })
-        if (module.updateUrl.isNotBlank() && !module.pending && !module.removing) add("Check for updates" to {
+        if ("webui" in module.capabilities) add(getString(R.string.guest_modules_webui) to { showError(getString(R.string.guest_modules_webui_hint)) })
+        if ("action" in module.capabilities) add(getString(R.string.guest_modules_action) to { showError(getString(R.string.guest_modules_action_hint)) })
+        if (module.updateUrl.isNotBlank() && !module.pending && !module.removing) add(getString(R.string.module_check_updates) to {
             busy=true; render()
             com.fahadali.oneos.shared.ModuleUpdates.check(this@GuestRuntimeActivity,module.name,module.id,module.versionCode,module.updateUrl) { zip ->
                 busy=false; render(); if(zip != null) importModule { zip }
             }
         })
-        add((if(module.removing) "Cancel uninstall" else "Uninstall ${module.name}") to {
-            AlertDialog.Builder(this@GuestRuntimeActivity).setTitle(if(module.removing) "Cancel uninstall?" else "Uninstall ${module.name}?")
-                .setMessage("This change applies at the next guest restart. Module cleanup scripts run only inside the guest.")
+        add((if(module.removing) getString(R.string.module_cancel_uninstall) else getString(R.string.module_uninstall, module.name)) to {
+            AlertDialog.Builder(this@GuestRuntimeActivity).setTitle(if(module.removing) getString(R.string.module_cancel_uninstall_q) else getString(R.string.module_uninstall_q, module.name))
+                .setMessage(getString(R.string.guest_modules_uninstall_msg))
                 .setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok) { _,_ ->
                     busy=true; render()
                     GuestRuntimeStore.changeModule(this@GuestRuntimeActivity,image,module.id,if(module.removing) "restore" else "remove") { next ->
@@ -162,7 +162,7 @@ class GuestRuntimeActivity : EdgeToEdgeActivity() {
         PrebootCards.row(PrebootCards.section(list, gap = false), title, line)
     }
     private fun showError(message: String) {
-        AlertDialog.Builder(this).setTitle("Guest modules").setMessage(message).setPositiveButton(android.R.string.ok, null).show()
+        AlertDialog.Builder(this).setTitle(getString(R.string.guest_modules_title)).setMessage(message).setPositiveButton(android.R.string.ok, null).show()
     }
     private fun dp(value: Int) = (value * resources.displayMetrics.density + .5f).toInt()
 }

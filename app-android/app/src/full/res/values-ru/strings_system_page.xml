@@ -1,0 +1,27 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<resources>
+    <string name="system_page_checks">Перед запуском</string>
+    <string name="system_page_ready">Готово к запуску</string>
+    <string name="system_page_ready_line">Пройдено проверок: %1$d из %2$d</string>
+    <string name="system_page_checking">Проверка устройства…</string>
+    <string name="system_page_checking_line">Root-доступ, свободное место, заряд и блокировка экрана</string>
+    <string name="system_page_update">Доступно обновление</string>
+    <string name="system_page_blocked">Запуск пока невозможен</string>
+    <string name="system_page_attention">Запуск возможен, но есть предупреждение</string>
+    <string name="system_page_passed">%1$d/%2$d</string>
+    <string name="system_page_patches">Патчи</string>
+    <string name="system_page_root">Root-доступ и модули</string>
+    <string name="system_page_help">Помощь</string>
+    <string name="system_page_report_line">Отправьте логи и описание проблемы команде OneOS</string>
+    <string name="system_page_patch_updates">Обновления патчей</string>
+    <string name="system_page_guest_root">Root-доступ в гостевой системе</string>
+    <string name="system_page_reading">Получение данных…</string>
+    <string name="system_page_needs_update">Требуется обновление</string>
+    <string name="system_page_on">Включено</string>
+    <string name="system_page_off">Выключено</string>
+    <string name="system_page_turn_on">Включить</string>
+    <string name="system_page_modules">Модули</string>
+    <string name="system_page_bring_line">С данными и учётными записями</string>
+    <string name="system_page_report">Сообщить о проблеме</string>
+    <string name="system_page_remove">Удалить</string>
+</resources>

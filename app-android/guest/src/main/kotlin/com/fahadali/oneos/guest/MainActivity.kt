@@ -111,7 +111,7 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         if (::back.isInitialized) {
             showState()
-            renderRuntime(GuestRuntime.State(error = "Reading guest runtime…"))
+            renderRuntime(GuestRuntime.State(error = getString(R.string.gm_main_reading)))
             GuestRuntime.refresh(this) { if (!isDestroyed) renderRuntime(it) }
         }
     }
@@ -126,20 +126,20 @@ class MainActivity : AppCompatActivity() {
         soundEffectsCard(list)
         animLevelCard(list)
         fullLogsCard(list)
-        val root = cards.section(list, "Root", getColor(R.color.preboot_card))
-        cards.row(root, "Root status", if (state.root) "Active · OneOS guest runtime" else state.error ?: "Inactive")
-        cards.row(root, "Root permissions", "Manage access for apps in this guest") {
+        val root = cards.section(list, getString(R.string.gm_main_root), getColor(R.color.preboot_card))
+        cards.row(root, getString(R.string.gm_main_root_status), if (state.root) getString(R.string.gm_main_root_active) else state.error ?: getString(R.string.gm_main_inactive))
+        cards.row(root, getString(R.string.gm_main_root_permissions), getString(R.string.gm_main_root_permissions_hint)) {
             startActivity(Intent(this, GuestRootActivity::class.java))
         }.isEnabled = state.root
-        cards.row(root, "Manage guest modules", "Imports and switches apply on the next guest boot") {
+        cards.row(root, getString(R.string.gm_manage), getString(R.string.gm_main_modules_hint)) {
             startActivity(Intent(this, GuestModulesActivity::class.java))
         }.isEnabled = state.root
-        cards.row(root, "Restart guest", "Restart this guest and apply pending module changes") { GuestRestart.confirm(this) }
-        val xposed = cards.section(list, "Xposed", getColor(R.color.preboot_card))
-        cards.row(xposed, "Framework status", if (state.active) "${state.providerName} · Active" else if (state.provider != "none") "${state.providerName} · Not active" else "Inactive")
-        cards.row(xposed, "Open ${if(state.provider == "none") "framework manager" else state.providerName}", "Reopen the manager without its notification") {
+        cards.row(root, getString(R.string.gm_restart), getString(R.string.gm_main_restart_hint)) { GuestRestart.confirm(this) }
+        val xposed = cards.section(list, getString(R.string.gm_main_xposed), getColor(R.color.preboot_card))
+        cards.row(xposed, getString(R.string.gm_main_framework_status), if (state.active) getString(R.string.gm_main_provider_active, state.providerName) else if (state.provider != "none") getString(R.string.gm_main_provider_not_active, state.providerName) else getString(R.string.gm_main_inactive))
+        cards.row(xposed, getString(R.string.gm_main_open, if(state.provider == "none") getString(R.string.gm_main_framework_manager) else state.providerName), getString(R.string.gm_main_reopen_hint)) {
             GuestRuntime.work({ GuestRuntime.openFramework(this, state); state }) { next ->
-                if (!isDestroyed && next.error != null) AlertDialog.Builder(this).setTitle("Framework manager")
+                if (!isDestroyed && next.error != null) AlertDialog.Builder(this).setTitle(getString(R.string.gm_main_framework_manager_title))
                     .setMessage(next.error).setPositiveButton(android.R.string.ok,null).show()
             }
         }.isEnabled = state.active

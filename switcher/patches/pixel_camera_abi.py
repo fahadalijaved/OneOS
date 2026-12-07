@@ -398,8 +398,14 @@ def patch_status(root, changed):
     text = open(path).read()
     if "clientUserId:I" not in text:
         return None
-    if len(STATUS_USER.findall(text)) != 1:
-        die("CameraStatus: the clientUserId read found %d times (one expected)" % len(STATUS_USER.findall(text)))
+    n = len(STATUS_USER.findall(text))
+    if n == 0 and "iput p1, p0, Landroid/hardware/CameraStatus;->clientUserId:I" not in text:
+        # Already not read: a set's framework_patched.jar run again (pixel18-a16: a16_camera.py puts back only the
+        # camera interface classes, CameraStatus keeps the One UI 9 build's change). One UI 8 writes five fields too.
+        changed.append("CameraStatus: sixth field (clientUserId) already not read")
+        return None
+    if n != 1:
+        die("CameraStatus: the clientUserId read found %d times (one expected)" % n)
     open(path, "w").write(STATUS_USER.sub("", text))
     changed.append("CameraStatus: sixth field (clientUserId) not read")
     return path

@@ -7,7 +7,8 @@
 # framework_patched.jar: the image's framework.jar with One UI's camera transaction codes (patches/pixel_camera_abi.py)
 # telephony-common_patched.jar: the SMS service centre as an international number (patches/guest_smsc_international.py); SEND_SMS error 66 (sent, no result payload) counted as sent (patches/guest_sms_invalid_response.py)
 # libcamera_client_patched.so, libcameracompatbilityinfo_patched.so: the native camera client with One UI's codes (patches/pixel_camera_native.py)
-e8af5cce2cafe8599ecb2d12f7c014f312d7ffdd880be3818cf612cf7953756b  services_patched.jar
+# pixel18 r8: services_patched.jar: a vendor signer stanza emptied by ignore_mac_permissions_package dropped, not fatal (patches/oneui_mmac_empty_signer.py, Android 18 form)
+33837bbed1999fa94d4732a55d0506edc092569b5ddb09cf15c6951e41f38346  services_patched.jar
 0f378298cf9832b6ac7903135f4a1860a86f685da8493ad66a0687fcf135f21b  vold_patched
 172c2fe51fc2b9ee99046d854a36ae1a198c1e4fab2586a9ab3386d174aae360  service.incremental_patched.so
 4752bd2c9183dc0c91a92ae84ba0d749db68df2ccdd24a13fcf5f41256a0ab29  framework_patched.jar

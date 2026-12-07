@@ -37,7 +37,11 @@ object Experimental {
     var aospOnA16: Boolean = false
 
     /** The AOSP-family images an S22 on One UI 8 may run in a [aospOnA16] build, each only with its One UI 8 set. */
-    val AOSP_A16_SETS: Map<String, String> = mapOf(Images.ID_EVOX_GARNET to PackageSets.ID_EVOX_A16)
+    val AOSP_A16_SETS: Map<String, String> = mapOf(
+        Images.ID_EVOX_GARNET to PackageSets.ID_EVOX_A16,
+        // 0.5.62 tester APK (owner 12-06: "Follow oneui 8 as tester"): Pixel 18 with its One UI 8 set.
+        Images.ID_PIXEL18_PANTHER to PackageSets.ID_PIXEL18_A16,
+    )
 
     /**
      * The phone's SDK, set by the app before the profiles are first read (0: not known, as in unit tests). One UI 9.5

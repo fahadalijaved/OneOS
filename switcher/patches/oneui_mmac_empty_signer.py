@@ -15,7 +15,12 @@ as an empty Policy it would sort as a duplicate of the platform's stanza with th
 fails the whole policy too.) A stanza with both a seinfo and packages still throws. Fail-closed: the check
 and the call must each be found exactly once in the expected shape.
 
-    oneui_mmac_empty_signer.py <services smali dir>   -> prints the smali dir it changed
+Android 18 preview (Pixel 18, 0.5.62 testers): the check is no longer inlined into readSignerOrThrow but sits in
+Policy$PolicyBuilder.build(), its only caller, and readInstallPolicy adds to a List. Same rule there: build() returns
+null for a stanza with no seinfo and no packages, and readInstallPolicy skips a null (S22 Ultra on One UI 8, report
+e59d3ff6f114f4ab: Pixel 18 stopped at the logo with "Unable to load SELinux MMAC policy").
+
+    oneui_mmac_empty_signer.py <services smali dir>   -> prints the smali dir(s) it changed
 """
 import os
 import re
@@ -35,6 +40,50 @@ SHAPE = re.compile(
     r"(    const-string/jumbo p0, \"Only seinfo tag XOR package tags are allowed within a signer stanza\.\"\n)", re.M)
 
 
+BUILDER = "com/android/server/pm/Policy$PolicyBuilder.smali"
+# Policy$PolicyBuilder.build() (Android 18): p0 = (seinfo == null), v1 = pkgMap.isEmpty(), then the xor and the throw.
+A18_SHAPE = re.compile(
+    r"^    move-result-object p0\n\n    if-nez p0, (:cond_\w+)\n\n    const/4 p0, 0x1\n\n    goto (:goto_\w+)\n\n    \1\n"
+    r"    const/4 p0, 0x0\n\n    \2\n    invoke-static \{(v\d+)\}, Lcom/android/server/pm/Policy;->-\$\$Nest\$fgetmPkgMap\(Lcom/android/server/pm/Policy;\)Ljava/util/Map;\n\n"
+    r"    move-result-object (v\d+)\n\n    invoke-interface \{\4\}, Ljava/util/Map;->isEmpty\(\)Z\n\n    move-result \4\n\n"
+    r"(    xor-int/2addr p0, \4\n\n    if-nez p0, :cond_\w+\n\n    \.line \d+\n    const-string/jumbo p0, \"Only seinfo tag XOR package tags are allowed within a signer stanza\.\"\n)",
+    re.M)
+A18_CALL = re.compile(r"^    invoke-static \{(v\d+)\}, Lcom/android/server/pm/SELinuxMMAC;->readSignerOrThrow\(Lorg/xmlpull/v1/XmlPullParser;\)"
+                      r"Lcom/android/server/pm/Policy;\n\n    move-result-object (v\d+)\n\n"
+                      r"(    invoke-interface \{v\d+, \2\}, Ljava/util/List;->add\(Ljava/lang/Object;\)Z\n\n    goto (:goto_\w+)\n)", re.M)
+
+
+def patch_a18(root, hit, src, path):
+    """Android 18 form; returns the smali dirs changed, or None when this is not that form."""
+    bhits = [d for d in sorted(os.listdir(root)) if d.startswith("smali") and os.path.isfile(os.path.join(root, d, BUILDER))]
+    if len(bhits) != 1:
+        return None
+    bpath = os.path.join(root, bhits[0], BUILDER)
+    bsrc = open(bpath).read()
+    if MARK in bsrc and MARK in src:
+        return sorted({hit, bhits[0]})
+    found = list(A18_SHAPE.finditer(bsrc))
+    calls = list(A18_CALL.finditer(src))
+    if not found and not calls:
+        return None
+    if len(found) != 1 or len(calls) != 1:
+        sys.exit(f"oneui_mmac_empty_signer: Android 18 form: build() check {len(found)}, readSignerOrThrow call {len(calls)} (1 and 1 expected)")
+    m, c = found[0], calls[0]
+    pkg_empty = m.group(4)
+    # Both empty (no seinfo, no packages): no Policy for this stanza.
+    add = (MARK +
+           f"    if-eqz p0, :oneos_mmac_keep\n\n    if-eqz {pkg_empty}, :oneos_mmac_keep\n\n"
+           "    const/4 p0, 0x0\n\n    return-object p0\n\n    :oneos_mmac_keep\n")
+    bsrc = bsrc[:m.start(5)] + add + bsrc[m.start(5):]
+    skip = MARK + f"    if-eqz {c.group(2)}, {c.group(4)}\n\n"
+    src = src[:c.start(3)] + skip + src[c.start(3):]
+    with open(bpath, "w") as f:
+        f.write(bsrc)
+    with open(path, "w") as f:
+        f.write(src)
+    return sorted({hit, bhits[0]})
+
+
 def main():
     root = sys.argv[1]
     hits = [d for d in sorted(os.listdir(root)) if d.startswith("smali") and os.path.isfile(os.path.join(root, d, CLS))]
@@ -46,6 +95,11 @@ def main():
         print(hits[0])
         return
     found = list(SHAPE.finditer(src))
+    if not found and "Only seinfo tag XOR" not in src:
+        dirs = patch_a18(root, hits[0], src, path)
+        if dirs:
+            print("\n".join(dirs))
+            return
     if len(found) != 1:
         sys.exit(f"oneui_mmac_empty_signer: the signer XOR check found {len(found)} times in the expected shape")
     calls = list(CALL.finditer(src))

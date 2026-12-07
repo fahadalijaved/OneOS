@@ -139,8 +139,12 @@ done
 # <name> <out file>: the image's com.android.<name> payload (make-overlays.sh's layouts); 1 when the image has none.
 apex_payload() {
     rm -f "$WORK/m.apex" "$WORK/m.capex"
-    for f in com.android.$1.apex com.android.$1.capex com.google.android.$1.apex \
-             com.google.android.${1}_compressed.apex com.google.android.${1}_tplus_compressed.apex; do
+    # Google's time zone module carries its format generation in the name (Pixel 18: com.google.android.tzdata6.apex,
+    # module com.android.tzdata); pixel18-a16 r4 had none and the guest's Android 18 ICU read One UI 8's tzdata
+    # ("Can't find resource ... TZVersion", "The provider doesn't support UTC": Google apps crashed, S22s 12-07).
+    for f in com.android.$1.apex com.android.$1.capex com.google.android.$1.apex com.google.android.$1.capex \
+             com.google.android.${1}_compressed.apex com.google.android.${1}_tplus_compressed.apex \
+             com.google.android.${1}6.apex com.google.android.${1}7.apex; do
         "$DEBUGFS" -R "dump /system/apex/$f $WORK/m.capex" "$IMG" 2>/dev/null
         [ -s "$WORK/m.capex" ] || continue
         if unzip -l "$WORK/m.capex" original_apex >/dev/null 2>&1; then

@@ -1,5 +1,7 @@
 package com.fahadali.oneos.session
 
+import com.fahadali.oneos.AppText
+import com.fahadali.oneos.R
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
@@ -233,7 +235,7 @@ object BringAppsJob : BackgroundJob<BringAppsJob.State>(State(), "oneos-bring-ap
         val before = state
         val chosen = before.selected.toList().sorted()
         if (chosen.isEmpty()) {
-            change { if (it.busy) null else it.copy(phase = Phase.FAILED, message = "Tick at least one app first.", failed = true) }
+            change { if (it.busy) null else it.copy(phase = Phase.FAILED, message = AppText.get(R.string.job_bring_tick_one), failed = true) }
             return
         }
         if (!claim(Phase.COLLECTING, chosen.size)) return
@@ -331,16 +333,16 @@ object BringAppsJob : BackgroundJob<BringAppsJob.State>(State(), "oneos-bring-ap
         val problem = out.problem
         return when {
             problem != null && STALE in problem ->
-                base.copy(phase = Phase.FAILED, failed = true, stale = true, message = "Nothing was brought.")
+                base.copy(phase = Phase.FAILED, failed = true, stale = true, message = AppText.get(R.string.job_bring_nothing))
             problem != null -> base.copy(
                 phase = Phase.FAILED, failed = true,
-                message = if (n > 0) "Brought $n app${s(n)}, then it stopped: $problem" else "Could not bring the apps: $problem",
+                message = if (n > 0) AppText.plural(R.plurals.job_bring_then_stopped, n, n, problem) else AppText.get(R.string.job_bring_failed, problem),
             )
             else -> base.copy(
                 phase = Phase.DONE, failed = false,
-                message = "Brought $n app${s(n)} (${gb(out.kib)})" +
-                    (if (base.skipped.isNotEmpty()) "; ${base.skipped.size} skipped" else "") +
-                    (if (out.partial > 0) "; ${out.partial} may ask to sign in" else "") + ".",
+                message = AppText.plural(R.plurals.job_bring_done, n, n, gb(out.kib)) +
+                    (if (base.skipped.isNotEmpty()) AppText.get(R.string.job_bring_skipped, base.skipped.size) else "") +
+                    (if (out.partial > 0) AppText.get(R.string.job_bring_partial, out.partial) else "") + ".",
             )
         }
     }
@@ -380,7 +382,7 @@ object BringAppsJob : BackgroundJob<BringAppsJob.State>(State(), "oneos-bring-ap
             // Copied, with some of its data unread.
             partial = infos.count { it.contains("could not be read") },
             notes = infos.toList(),
-            problem = if (reply?.ok == true) null else reply?.problem ?: r.exceptionOrNull()?.message ?: "root gave no answer",
+            problem = if (reply?.ok == true) null else reply?.problem ?: r.exceptionOrNull()?.message ?: AppText.get(R.string.job_bring_root_no_answer),
         )
     }
 
@@ -401,7 +403,7 @@ object BringAppsJob : BackgroundJob<BringAppsJob.State>(State(), "oneos-bring-ap
                 change {
                     it.copy(
                         phase = Phase.DONE, brought = emptySet(), broughtKib = 0, copies = emptyList(), log = emptyList(),
-                        skipped = emptySet(), notes = emptyList(), message = "Removed the brought apps from the system set up now.", failed = false,
+                        skipped = emptySet(), notes = emptyList(), message = AppText.get(R.string.job_bring_removed_all), failed = false,
                     )
                 }
             } else {
@@ -409,7 +411,7 @@ object BringAppsJob : BackgroundJob<BringAppsJob.State>(State(), "oneos-bring-ap
                 change {
                     it.copy(
                         phase = Phase.FAILED, failed = true, stale = it.stale || (msg != null && STALE in msg),
-                        message = msg?.let { m -> "Could not remove them: $m" } ?: "Could not remove them.",
+                        message = msg?.let { m -> AppText.get(R.string.job_bring_remove_failed_why, m) } ?: AppText.get(R.string.job_bring_remove_failed),
                     )
                 }
             }
@@ -441,7 +443,7 @@ object BringAppsJob : BackgroundJob<BringAppsJob.State>(State(), "oneos-bring-ap
                     st.copy(
                         phase = Phase.DONE, brought = st.brought - pkg, copies = st.copies?.filter { it.pkg != pkg },
                         selected = st.selected - pkg, skipped = st.skipped - pkg, notes = emptyList(), failed = false,
-                        message = "Removed $name. It is uninstalled from the system at its next start; One UI keeps it.",
+                        message = AppText.get(R.string.job_bring_removed_one, name),
                     ).with(app, read)
                 }
             } else {
@@ -449,7 +451,7 @@ object BringAppsJob : BackgroundJob<BringAppsJob.State>(State(), "oneos-bring-ap
                 change {
                     it.copy(
                         phase = Phase.FAILED, failed = true, stale = it.stale || (msg != null && STALE in msg),
-                        message = msg?.let { m -> "Could not remove $name: $m" } ?: "Could not remove $name.",
+                        message = msg?.let { m -> AppText.get(R.string.job_bring_remove_one_failed_why, name, m) } ?: AppText.get(R.string.job_bring_remove_one_failed, name),
                     )
                 }
             }
@@ -476,7 +478,7 @@ object BringAppsJob : BackgroundJob<BringAppsJob.State>(State(), "oneos-bring-ap
             app, RootScript.Verb.BRING_CATALOG, listOf(bytes.size.toString()),
             feed = RootShell.Feed { it.write(bytes) }, silenceMs = 2 * 60_000L, totalMs = 5 * 60_000L,
         )
-        check(reply.ok) { reply.problem ?: "root gave no answer" }
+        check(reply.ok) { reply.problem ?: AppText.get(R.string.job_bring_root_no_answer) }
     }.onFailure { android.util.Log.w("OneOS", "bring catalog not written: ${it.message}") }.isSuccess
 
     private fun iconPng(pm: android.content.pm.PackageManager, pkg: String): ByteArray? = runCatching {
@@ -545,12 +547,11 @@ object BringAppsJob : BackgroundJob<BringAppsJob.State>(State(), "oneos-bring-ap
     }
 
     /** The boot screen's status while a Bring started on the Apps screen is waited for. */
-    private const val DETAIL = "Bringing over your apps…"
+    private val DETAIL get() = AppText.get(R.string.job_bring_detail)
 
     /** How long a boot waits for a Bring started on the Apps screen. */
     private const val WAIT_MS = 90 * 60_000L
 
-    private fun s(n: Int) = if (n == 1) "" else "s"
     private fun gb(kib: Long): String =
         if (kib >= 1_048_576) String.format(java.util.Locale.ROOT, "%.1f GB", kib / 1_048_576.0)
         else String.format(java.util.Locale.ROOT, "%.0f MB", kib / 1024.0)

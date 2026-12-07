@@ -24,7 +24,10 @@ import kotlin.math.max
 import kotlin.math.min
 
 /** One person or project on the Contributors card (assets/contributors.json). */
-internal data class Contributor(val login: String, val name: String, val description: String, val url: String)
+internal data class Contributor(val login: String, val name: String, val description: String, val url: String) {
+    /** A Telegram-only credit (0.5.63, translators): no GitHub avatar is looked up for it. */
+    val onTelegram: Boolean get() = url.startsWith("https://t.me/")
+}
 
 /**
  * The Contributors bubbles (0.5.57): circular avatars on a hex grid whose size follows the distance from the
@@ -145,6 +148,7 @@ internal class ContributorsBubbleView @JvmOverloads constructor(
         offX = 0f
         offY = 0f
         items.forEach { item ->
+            if (item.c.onTelegram) return@forEach // initials: github.com/<login> would be someone else
             ContributorAvatars.load(context, item.c.login, AVATAR_PX) { bmp ->
                 item.bitmap = bmp
                 item.shader = BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)

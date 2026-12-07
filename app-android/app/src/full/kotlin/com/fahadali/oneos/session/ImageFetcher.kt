@@ -1,5 +1,7 @@
 package com.fahadali.oneos.session
 
+import com.fahadali.oneos.AppText
+import com.fahadali.oneos.R
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Uri
@@ -42,23 +44,23 @@ object ImageFetcher {
     ) {
         /** "6.6 GB of 11.4 GB (58%) · 15.2 MB/s · about 3 min left · from Hugging Face". */
         fun line(): String = when (phase) {
-            Phase.PICKING -> "Picking the fastest server…"
-            Phase.VERIFYING -> "Checking the SHA-256 (${DownloadMath.percent(done, total)}%)…"
+            Phase.PICKING -> AppText.get(R.string.job_fetch_picking)
+            Phase.VERIFYING -> AppText.get(R.string.job_fetch_verifying, DownloadMath.percent(done, total))
             Phase.DOWNLOADING -> listOfNotNull(
-                "${Units.bytes(done)} of ${Units.bytes(total)} (${DownloadMath.percent(done, total)}%)",
+                AppText.get(R.string.job_fetch_progress, Units.bytes(done), Units.bytes(total), DownloadMath.percent(done, total)),
                 speed.takeIf { it > 0 }?.let { DownloadMath.speedText(it) },
-                etaSeconds?.let { "about ${etaText(it)} left" },
-                source?.let { "from ${sourceName(it)}" },
-            ).joinToString(" · ") + if (fellBack) " (another server took over)" else ""
+                etaSeconds?.let { AppText.get(R.string.job_fetch_eta_left, etaText(it)) },
+                source?.let { AppText.get(R.string.job_fetch_from, sourceName(it)) },
+            ).joinToString(" · ") + if (fellBack) AppText.get(R.string.job_fetch_fell_back) else ""
         }
     }
 
     fun sourceName(code: String): String = if (code == DownloadSources.SF) "SourceForge" else "Hugging Face"
 
     internal fun etaText(seconds: Long): String = when {
-        seconds < 60 -> "less than a minute"
-        seconds < 3600 -> "${(seconds + 30) / 60} min"
-        else -> "${seconds / 3600} h ${(seconds % 3600) / 60} min"
+        seconds < 60 -> AppText.get(R.string.job_eta_under_minute)
+        seconds < 3600 -> AppText.get(R.string.job_eta_minutes, (seconds + 30) / 60)
+        else -> AppText.get(R.string.job_eta_hours, seconds / 3600, (seconds % 3600) / 60)
     }
 
     /** Where the images go: the app's own external folder, else its internal files. */
@@ -106,7 +108,7 @@ object ImageFetcher {
         downloadFrom(app, image, part, order, cancelled, connections, progress)
         if (cancelled()) throw Failed("stopped")
         verify(image, part, cancelled, progress)
-        if (!part.renameTo(file)) throw Failed("Could not keep ${image.gzName}.")
+        if (!part.renameTo(file)) throw Failed(AppText.get(R.string.job_fetch_keep_failed, image.gzName))
     }
 
     /** The sources in the order to try: the user's choice first, or by measured speed on Auto. */
@@ -117,7 +119,7 @@ object ImageFetcher {
         } else emptyMap()
         if (cancelled()) throw Failed("stopped")
         if (pref == DownloadSources.AUTO && speeds.isEmpty() && !online(app)) {
-            throw Failed("No internet connection. Connect to Wi-Fi or mobile data and press Retry.")
+            throw Failed(AppText.get(R.string.job_fetch_offline_retry))
         }
         return DownloadSources.order(pref, DownloadSources.IMAGE_SOURCES, speeds)
     }
@@ -157,17 +159,17 @@ object ImageFetcher {
                     break
                 } catch (e: SetDownloader.Failed) {
                     if (cancelled()) throw Failed("stopped")
-                    throw Failed(e.message ?: "download failed")
+                    throw Failed(e.message ?: AppText.get(R.string.job_dl_failed))
                 } catch (e: IOException) {
                     if (cancelled()) throw Failed("stopped")
-                    if (diskFull(app, e)) throw Failed("The phone ran out of space. Free some, then press Retry: the download continues where it stopped.")
+                    if (diskFull(app, e)) throw Failed(AppText.get(R.string.job_fetch_disk_full))
                     last = e
                     try { Thread.sleep(1_500L * attempt) } catch (_: InterruptedException) { throw Failed("stopped") }
                 }
             }
         }
-        val why = if (!online(app)) "No internet connection. Connect and press Retry."
-            else "No server handed out ${image.gzName} (${last?.message ?: "no answer"}). Try again, or pick another source in Settings."
+        val why = if (!online(app)) AppText.get(R.string.job_fetch_offline)
+            else AppText.get(R.string.job_fetch_no_server, image.gzName, last?.message ?: AppText.get(R.string.job_update_no_answer))
         throw Failed(why)
     }
 
@@ -178,7 +180,7 @@ object ImageFetcher {
     private fun verify(image: ImageRef, part: File, cancelled: () -> Boolean, progress: (Progress) -> Unit) {
         if (part.length() != image.gzBytes) {
             part.delete()
-            throw Failed("${image.gzName} arrived with ${part.length()} of ${image.gzBytes} bytes. It was deleted; try again.")
+            throw Failed(AppText.get(R.string.job_fetch_short, image.gzName, part.length(), image.gzBytes))
         }
         val md = MessageDigest.getInstance("SHA-256")
         var done = 0L
@@ -197,7 +199,7 @@ object ImageFetcher {
         }
         if (Hashes.hex(md.digest()) != image.gzSha256) {
             part.delete()
-            throw Failed("The downloaded file is damaged: its SHA-256 is not the one OneOS expects. It was deleted; try again.")
+            throw Failed(AppText.get(R.string.job_fetch_damaged))
         }
     }
 }

@@ -126,55 +126,59 @@ class DeviceReportFragment : PreferenceFragmentCompat() {
         val summary = category(getString(R.string.report_cat_summary))
         summary.row(verdictTitle(report.verdict), verdictSummary(report))
         for (finding in report.sorted) {
-            summary.row(finding.title, finding.detail.ifEmpty { null }, icon = levelIcon(finding.level))
+            val shown = com.fahadali.oneos.ModelText.finding(requireContext(), finding)
+            summary.row(shown.title, shown.detail.ifEmpty { null }, icon = levelIcon(finding.level))
         }
 
         val phone = category(getString(R.string.report_cat_phone))
         val family = f.family
-        phone.row("Model", if (family == ModelFamily.OTHER) f.model else "${f.model} · ${family.label}")
-        phone.row("Codename", f.device.ifEmpty { NOT_REPORTED })
-        phone.row("Maker", "${f.brand} / ${f.manufacturer}")
-        phone.row("Form factor", buildString {
+        phone.row(getString(R.string.device_row_model), if (family == ModelFamily.OTHER) f.model else "${f.model} · ${family.label}")
+        phone.row(getString(R.string.device_row_codename), f.device.ifEmpty { getString(R.string.device_not_reported) })
+        phone.row(getString(R.string.device_row_maker), "${f.brand} / ${f.manufacturer}")
+        phone.row(getString(R.string.device_row_form_factor), buildString {
             append(f.form.form.label)
             append("\n")
             append(f.form.evidence.joinToString("; "))
-            if (f.form.mismatch) append("\nModel number says ${f.form.prefixForm?.label}")
+            if (f.form.mismatch) append(getString(R.string.device_model_number_says, f.form.prefixForm?.label))
         })
-        phone.row("Displays", displaysText(f))
+        phone.row(getString(R.string.device_row_displays), displaysText(f))
 
         val chip = category(getString(R.string.report_cat_chip))
-        chip.row("SoC", f.soc.display)
-        chip.row("Chip maker", buildString {
+        chip.row(getString(R.string.device_row_soc), f.soc.display)
+        chip.row(getString(R.string.device_row_chip_maker), buildString {
             append(f.soc.vendor.label)
-            if (f.socProps.manufacturer.isNotEmpty()) append(" (ro.soc.manufacturer ${f.socProps.manufacturer})")
+            if (f.socProps.manufacturer.isNotEmpty()) append(getString(R.string.device_soc_manufacturer_prop, f.socProps.manufacturer))
         })
-        chip.row("Graphics", f.socProps.egl.ifEmpty { NOT_REPORTED })
-        chip.row("64-bit ABIs", f.abis64.joinToString().ifEmpty { "None" })
+        chip.row(getString(R.string.device_row_graphics), f.socProps.egl.ifEmpty { getString(R.string.device_not_reported) })
+        chip.row(getString(R.string.device_row_abis), f.abis64.joinToString().ifEmpty { getString(R.string.device_none) })
         // Every image this phone takes: its CPU rule and what preparing it needs.
         val profile = Profiles.resolve(f).profile
         val images = profile?.images().orEmpty()
-        chip.row("CPU", f.cpu?.let { cpu ->
+        chip.row(getString(R.string.device_row_cpu), f.cpu?.let { cpu ->
             if (images.isNotEmpty()) {
                 "${cpu.summary}\n${CpuRules.presence(cpu)}\n" +
-                    images.joinToString("\n") { "${it.shortName} image: ${CpuRules.forImage(it, cpu).title}" }
+                    images.joinToString("\n") { getString(R.string.device_cpu_image_rule, it.shortName, CpuRules.forImage(it, cpu).title) }
             } else {
                 val missing = CpuRules.missingForColorOs(cpu)
-                "${cpu.summary}\n${CpuRules.presence(cpu)}\nSome system images need " +
-                    CpuRules.COLOROS_REQUIRED.joinToString(", ") { it.uppercase(Locale.ROOT) } + ": " +
-                    if (missing.isEmpty()) "all present" else "missing ${missing.joinToString(", ") { it.uppercase(Locale.ROOT) }}"
+                "${cpu.summary}\n${CpuRules.presence(cpu)}\n" + getString(
+                    R.string.device_cpu_needs,
+                    CpuRules.COLOROS_REQUIRED.joinToString(", ") { it.uppercase(Locale.ROOT) },
+                    if (missing.isEmpty()) getString(R.string.device_cpu_all_present)
+                    else getString(R.string.device_cpu_missing, missing.joinToString(", ") { it.uppercase(Locale.ROOT) }),
+                )
             }
-        } ?: NOT_REPORTED)
+        } ?: getString(R.string.device_not_reported))
 
         val sw = category(getString(R.string.report_cat_software))
-        sw.row("One UI", f.oneUi?.let { "$it (${f.oneUiRaw})" } ?: "Not found")
-        sw.row("Android", "${f.androidRelease} (SDK ${f.sdk})")
-        sw.row("Build ID", f.buildId.ifEmpty { NOT_REPORTED })
-        sw.row("Fingerprint", f.fingerprint.ifEmpty { NOT_REPORTED })
-        sw.row("Vendor API level", f.vendorApiLevel.ifEmpty { NOT_REPORTED })
-        sw.row("Kernel", f.kernel.ifEmpty { NOT_REPORTED })
+        sw.row(getString(R.string.device_row_oneui), f.oneUi?.let { "$it (${f.oneUiRaw})" } ?: getString(R.string.device_not_found))
+        sw.row(getString(R.string.device_row_android), getString(R.string.device_android_sdk, f.androidRelease, f.sdk))
+        sw.row(getString(R.string.device_row_build_id), f.buildId.ifEmpty { getString(R.string.device_not_reported) })
+        sw.row(getString(R.string.device_row_fingerprint), f.fingerprint.ifEmpty { getString(R.string.device_not_reported) })
+        sw.row(getString(R.string.device_row_vendor_api), f.vendorApiLevel.ifEmpty { getString(R.string.device_not_reported) })
+        sw.row(getString(R.string.device_row_kernel), f.kernel.ifEmpty { getString(R.string.device_not_reported) })
 
         val root = category(getString(R.string.report_cat_root))
-        root.row("Root manager", rootText(f))
+        root.row(getString(R.string.device_row_root_manager), rootText(f))
         checkRootPref = root.row(
             getString(R.string.check_root_title),
             if (probing) getString(R.string.check_root_running) else probeText(probe),
@@ -182,71 +186,71 @@ class DeviceReportFragment : PreferenceFragmentCompat() {
         )
 
         val storage = category(getString(R.string.report_cat_storage))
-        storage.row("Free space on /data", f.storage?.let {
-            "${Units.bytes(it.freeBytes)} free of ${Units.bytes(it.totalBytes)}\n" +
+        storage.row(getString(R.string.device_row_free_space), f.storage?.let {
+            getString(R.string.device_free_of, Units.bytes(it.freeBytes), Units.bytes(it.totalBytes)) +
                 if (profile != null && images.isNotEmpty()) {
                     images.joinToString("\n") { image ->
-                        "Preparing the ${image.shortName} image needs about " +
+                        getString(R.string.device_prepare_needs, image.shortName) +
                             Units.bytes(SpaceRule.toStage(image, profile.choice(image.id)?.let { c -> PackageSets.byId(c.packageSetId) }))
                     }
                 } else {
-                    "A session with a typical ${Units.bytes(SpaceRule.TYPICAL_IMAGE_BYTES)} image needs about " + Units.bytes(SpaceRule.required())
+                    getString(R.string.device_session_needs, Units.bytes(SpaceRule.TYPICAL_IMAGE_BYTES)) + Units.bytes(SpaceRule.required())
                 }
-        } ?: NOT_REPORTED)
-        storage.row("Battery", f.battery?.let { b ->
+        } ?: getString(R.string.device_not_reported))
+        storage.row(getString(R.string.device_row_battery), f.battery?.let { b ->
             buildString {
                 append("${b.levelPercent}%")
-                append(if (b.charging) ", charging" else ", not charging")
+                append(if (b.charging) getString(R.string.device_charging) else getString(R.string.device_not_charging))
                 b.temperatureC?.let { append(String.format(Locale.ROOT, ", %.1f °C", it)) }
             }
-        } ?: NOT_REPORTED)
+        } ?: getString(R.string.device_not_reported))
 
         val boot = category(getString(R.string.report_cat_boot))
-        boot.row("Bootloader", when (f.flashLocked) {
-            "1" -> "Locked (OneOS works locked; nothing is flashed)"
-            "0" -> "Unlocked"
-            else -> NOT_REPORTED
+        boot.row(getString(R.string.device_row_bootloader), when (f.flashLocked) {
+            "1" -> getString(R.string.device_bootloader_locked)
+            "0" -> getString(R.string.device_bootloader_unlocked)
+            else -> getString(R.string.device_not_reported)
         })
-        boot.row("Verified boot", f.verifiedBootState.ifEmpty { NOT_REPORTED })
-        boot.row("Screen lock", when (f.screenLockSet) {
-            true -> "Set (PIN, pattern or password). Remove it before switching."
-            false -> "None"
-            null -> NOT_REPORTED
+        boot.row(getString(R.string.device_row_verified_boot), f.verifiedBootState.ifEmpty { getString(R.string.device_not_reported) })
+        boot.row(getString(R.string.device_row_screen_lock), when (f.screenLockSet) {
+            true -> getString(R.string.device_lock_set)
+            false -> getString(R.string.device_none)
+            null -> getString(R.string.device_not_reported)
         })
         boot.row(getString(R.string.report_readonly_title), getString(R.string.report_readonly_summary))
     }
 
     private fun displaysText(f: DeviceFacts): String {
-        if (f.panels.isEmpty()) return "None visible"
+        if (f.panels.isEmpty()) return getString(R.string.device_displays_none)
         val lines = f.panels.map { p ->
             val size = p.diagonalInches?.let { String.format(Locale.ROOT, ", %.1f in", it) } ?: ""
             "#${p.displayId} ${p.name}: ${p.widthPx} x ${p.heightPx} px$size"
         }.toMutableList()
         if (!f.panelsComplete) {
-            lines += "Only active displays are visible on this Android version"
+            lines += getString(R.string.device_displays_active_only)
         }
         return lines.joinToString("\n")
     }
 
     private fun rootText(f: DeviceFacts): String = buildString {
         append(f.rootKind.label)
-        if (f.root.managerPackages.isNotEmpty()) append("\nApp: ${f.root.managerPackages.joinToString()}")
+        if (f.root.managerPackages.isNotEmpty()) append(getString(R.string.device_root_app, f.root.managerPackages.joinToString()))
         append(
-            if (f.root.suPaths.isNotEmpty()) "\nsu visible at ${f.root.suPaths.joinToString()}"
-            else "\nsu not visible to ${getString(R.string.app_name)}",
+            if (f.root.suPaths.isNotEmpty()) getString(R.string.device_su_visible, f.root.suPaths.joinToString())
+            else getString(R.string.device_su_not_visible, getString(R.string.app_name)),
         )
         if (f.rootKind == RootKind.KERNELSU && f.root.suPaths.isEmpty()) {
-            append(" (KernelSU shows it only to apps it allows)")
+            append(getString(R.string.device_kernelsu_note))
         }
     }
 
     private fun probeText(p: SuProbeResult?): String = when (p?.state) {
         null -> getString(R.string.check_root_summary)
-        SuState.GRANTED -> "Root works: ${p.output}"
-        SuState.TIMEOUT -> "No answer in time. Allow ${getString(R.string.app_name)} in your root manager, then tap to try again."
-        SuState.NOT_FOUND -> "su not found for ${getString(R.string.app_name)}: ${p.output}"
-        SuState.DENIED -> "Root refused: ${p.output.ifEmpty { "no output" }}"
-        SuState.ERROR -> "Check failed: ${p.output}"
+        SuState.GRANTED -> getString(R.string.device_root_works, p.output)
+        SuState.TIMEOUT -> getString(R.string.device_root_timeout, getString(R.string.app_name))
+        SuState.NOT_FOUND -> getString(R.string.device_su_not_found, getString(R.string.app_name), p.output)
+        SuState.DENIED -> getString(R.string.device_root_refused, p.output.ifEmpty { getString(R.string.probe_no_output) })
+        SuState.ERROR -> getString(R.string.device_check_failed, p.output)
     }
 
     private fun confirmRootCheck() {
@@ -292,13 +296,11 @@ class DeviceReportFragment : PreferenceFragmentCompat() {
         val warns = r.count(Level.WARN)
         val blocks = r.count(Level.BLOCK)
         return when (r.verdict) {
-            Verdict.COMPATIBLE -> "Nothing found that stops OneOS on this phone. ${CompatEvaluator.TESTED_SCOPE}"
-            Verdict.WARNING -> "Read the $warns warning${plural(warns)} below. ${getString(R.string.report_warning_next)}"
-            Verdict.NOT_SUPPORTED -> "OneOS can't run on this phone: $blocks blocking finding${plural(blocks)} below."
+            Verdict.COMPATIBLE -> getString(R.string.device_verdict_ok, CompatEvaluator.TESTED_SCOPE)
+            Verdict.WARNING -> getString(R.string.device_verdict_warn, resources.getQuantityString(R.plurals.device_warnings_count, warns, warns), getString(R.string.report_warning_next))
+            Verdict.NOT_SUPPORTED -> resources.getQuantityString(R.plurals.device_verdict_blocked, blocks, blocks)
         }
     }
-
-    private fun plural(n: Int) = if (n == 1) "" else "s"
 
     private fun levelIcon(level: Level): Drawable? {
         val ctx = requireContext()
@@ -350,7 +352,6 @@ class DeviceReportFragment : PreferenceFragmentCompat() {
     }
 
     private companion object {
-        const val NOT_REPORTED = "Not reported"
         const val KEY_STATE = "probe_state"
         const val KEY_UID = "probe_uid"
         const val KEY_CONTEXT = "probe_context"

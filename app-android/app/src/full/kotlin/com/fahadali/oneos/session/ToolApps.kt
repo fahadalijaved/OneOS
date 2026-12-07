@@ -1,5 +1,7 @@
 package com.fahadali.oneos.session
 
+import com.fahadali.oneos.AppText
+import com.fahadali.oneos.R
 import android.content.Context
 import com.fahadali.oneos.core.root.RootScript
 
@@ -48,9 +50,9 @@ object ToolApps : BackgroundJob<ToolApps.State>(State(), "oneos-tool-apps") {
             val why = reply?.problem ?: r.exceptionOrNull()?.message
             val msg = when {
                 args[0] == "list" -> null
-                ok && args[0] == "off" -> "${args[1]} is off. Switch again whenever you like."
-                ok -> "${args[1]} is on again. OneOS will ask to turn it off before the next switch."
-                else -> "Nothing was changed: ${why ?: "no answer from root"}"
+                ok && args[0] == "off" -> AppText.get(R.string.job_tool_off, args[1])
+                ok -> AppText.get(R.string.job_tool_on, args[1])
+                else -> AppText.get(R.string.job_tool_failed, why ?: AppText.get(R.string.job_no_answer_from_root))
             }
             update(State(busy = false, message = msg, off = list.sorted()))
         }

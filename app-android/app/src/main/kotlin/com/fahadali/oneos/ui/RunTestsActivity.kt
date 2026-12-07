@@ -87,7 +87,7 @@ class RunTestsFragment : PreferenceFragmentCompat() {
             Phase.IDLE -> s.message ?: getString(R.string.tests_run_summary)
             Phase.ROOT_CHECK -> getString(R.string.tests_checking_root)
             Phase.ROOT_FAILED, Phase.FAILED -> s.message
-            Phase.RUNNING -> "Running ${minOf(s.finished + 1, s.total)} of ${s.total}" + (s.current?.let { ": $it" } ?: "")
+            Phase.RUNNING -> getString(R.string.tests_running_of, minOf(s.finished + 1, s.total), s.total) + (s.current?.let { ": $it" } ?: "")
             Phase.BUILDING -> getString(R.string.tests_building)
             Phase.DONE -> s.message
         }
@@ -127,8 +127,8 @@ class RunTestsFragment : PreferenceFragmentCompat() {
 
     /** The exact text `sh -c` runs as root for this entry. */
     private fun showCommand(c: ProbeCommand) {
-        val text = "Runs as root, read only, for at most ${c.timeoutSec} s. Output: ${c.target}" +
-            (if (c.kind == ProbeKind.FILES) " (one file per path it prints)" else "") + "\n\n"
+        val text = getString(R.string.tests_command_head, c.timeoutSec, c.target) +
+            (if (c.kind == ProbeKind.FILES) getString(R.string.tests_command_files) else "") + "\n\n"
         val msg = SpannableString(text + c.command.trim())
         msg.setSpan(TypefaceSpan("monospace"), text.length, msg.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         AlertDialog.Builder(requireContext())

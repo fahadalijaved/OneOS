@@ -42,6 +42,9 @@ public final class OneOSSehTouch implements Runnable {
      */
     public static volatile long sDownAt;
     public static volatile long sUpAt;
+    private static final Object RECHECK_LOCK = new Object();
+    private static boolean sRecheckActive;
+    private static int sRecheckRemaining;
     /** The fingerprint overlay is up (arm() .. disarm()). */
     public static volatile boolean sArmed;
 
@@ -96,7 +99,10 @@ public final class OneOSSehTouch implements Runnable {
      * cold start that left the sensor capturing in the dark.
      */
     public static void arm() {
-        sArmed = true;
+        synchronized (RECHECK_LOCK) {
+            sArmed = true;
+            sRecheckRemaining = 0;
+        }
         if (!on()) return;
         state(true);
         write(LHBM, "1");
@@ -114,9 +120,15 @@ public final class OneOSSehTouch implements Runnable {
         // came back (A36 LineageOS: a white spot over Settings until the next unlock). Tried again every 0.5 s for
         // 10 s while the overlay stays down; oneos_switch.sh's local HBM keeper also clears it from the state file.
         // One class (no lambda: the patched jars take this file alone): this class is the Runnable.
-        Thread t = new Thread(new OneOSSehTouch(), "OneOSLhbmOff");
-        t.setDaemon(true);
-        t.start();
+        synchronized (RECHECK_LOCK) {
+            sRecheckRemaining = 20;
+            if (!sRecheckActive) {
+                sRecheckActive = true;
+                Thread t = new Thread(new OneOSSehTouch(), "OneOSLhbmOff");
+                t.setDaemon(true);
+                t.start();
+            }
+        }
     }
 
     @Override
@@ -125,13 +137,22 @@ public final class OneOSSehTouch implements Runnable {
     }
 
     private static void recheck() {
-        for (int i = 0; i < 20; i++) {
+        while (true) {
             try {
                 Thread.sleep(500L);
             } catch (InterruptedException e) {
+                synchronized (RECHECK_LOCK) {
+                    sRecheckActive = false;
+                }
                 return;
             }
-            if (sArmed) return;
+            synchronized (RECHECK_LOCK) {
+                if (sArmed || sRecheckRemaining <= 0) {
+                    sRecheckActive = false;
+                    return;
+                }
+                sRecheckRemaining--;
+            }
             String v = read(LHBM);
             if (v != null && !"0".equals(v.trim())) {
                 Log.i(TAG, "local HBM " + v.trim() + " with the overlay down: off again");

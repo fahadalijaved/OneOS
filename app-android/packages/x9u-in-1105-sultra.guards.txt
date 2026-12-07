@@ -7,8 +7,8 @@
 # libcamera_client_patched.so, libcameracompatbilityinfo_patched.so: the native camera client with One UI's codes (patches/pixel_camera_native.py)
 # oplus-framework_patched.jar: outgoing calls over IMS where the carrier asks for VoLTE provisioning (patches/oplus_ims_provision.py; Samsung's IMS answers 0), 0.5.05
 # biometric-remove guard: services_patched.jar never removes a fingerprint or face template (patches/guest_no_biometric_remove.py); the fingerprint sensor through AIDL (patches/guest_force_aidl_fingerprint.py, from pull request #152); a finger on the optical sensor from the touch panel (patches/guest_fp_touchwatch.py, 0.5.20 r4)
-f025a06d1c99809129ea56643825e3a002d159e7cc149843563b03908ee594ae  services_patched.jar
-bc361030f848a47726992089f63c166afe7e8ee6f5462af31c66c5d0692a012c  oplus-services_patched.jar
+947659eb8a9719a032857828da8348d6ea504460764ede03712b3b3d0516b4a0  services_patched.jar
+93ad13b915c67004bae3c058dd3a08abb2619711e3f6b8445c83cc81dc458cdd  oplus-services_patched.jar
 9db563d25f5afd9a205e726da2e525933f6c86b1e5ca40fa0dfdc82350e01722  vold_patched
 e0c49883974c10f5601950c0f54c3da29658dda1ce17c08c5af1364bbd31bdd8  service.incremental_patched.so
 5d77770303ce3ec78bf5c035abc83222ca9b57a3471a298eacd79f9baa1d49c9  framework_patched.jar
@@ -28,3 +28,4 @@ a3c3afda3cb8a8069d42150e810b3d80609edca92c732163b70159c033677957  libcamera_clie
 # 0.5.57 r19: the guest deletes its own face (FaceRemovalClient guard off while uid 90 is on) and Samsung's vendor face enrolment hints are not passed to the enrolling app (guest_face_own.py)
 # 0.5.57 x9u r20: services_patched.jar with OneOSFpTouch/OneOSSehTouch 12-02 (the spot armed while a scan waits, local HBM stepped through 1 at the touch, no second finger down after OPPO's touch-down: A36 ColorOS matched only on the third capture) and ColorPanoramicSystemUI.apk with all-day wallpaper AOD and doze without OFF (make-coloros-panoramic-aod.py patch_allday: the AOD hid itself for energy saving right after the lock)
 # 0.5.58 r21: services_patched.jar + patches/guest_face_own.py null-session guard (a face HAL that gives no session for the throwaway user fails the start instead of killing system_server; S23 SM-S911U LineageOS r19 boot loop 12-04)
+# 0.5.62 r23: oplus-services_patched.jar + O-Haptics (OneOSLinearHaptics, patches/coloros_ohaptics_wire.py: OPPO's linear-motor and RichTap effects on the Galaxy's vibrator) + Auto-select refresh 60-120 Hz (PR #456 scripts/coloros-vrr-auto-runtime-patch.py); services_patched.jar with PR #456's OneOSFpTouch/OneOSSehTouch

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Used by shared-guest-ui code (compiled into the app and the guest manager): keep both copies identical. -->
+    <string name="module_version">Version: %1$s</string>
+    <string name="module_author">Author: %1$s</string>
+    <string name="module_uninstall">Uninstall %1$s</string>
+    <string name="module_cancel_uninstall">Cancel uninstall</string>
+    <string name="module_uninstall_q">Uninstall %1$s?</string>
+    <string name="module_cancel_uninstall_q">Cancel uninstall?</string>
+    <string name="module_check_updates">Check for updates</string>
+    <string name="module_zip_unreadable">Cannot read this ZIP</string>
+    <string name="module_zip_too_big">Module ZIP exceeds 512 MiB</string>
+    <string name="module_update_title">Module update</string>
+    <string name="module_update_failed">Update failed</string>
+    <string name="module_up_to_date">This module is up to date.</string>
+    <string name="module_update_https_zip">Module updates require an HTTPS ZIP URL</string>
+    <string name="module_update_bad_sha">Invalid update SHA-256</string>
+    <string name="module_update_q">Update %1$s?</string>
+    <string name="module_update_msg">%1$s\n\nThe update will be downloaded from %2$s and staged for the next guest restart.</string>
+    <string name="module_changelog">Changelog</string>
+    <string name="module_details">Details</string>
+    <string name="module_no_browser">No browser available to open the changelog</string>
+    <string name="module_download_update">Download update</string>
+    <string name="module_update_sha_mismatch">Update SHA-256 mismatch</string>
+    <string name="module_update_no_prop">Missing module.prop</string>
+    <string name="module_update_bad_prop">Invalid update module.prop</string>
+    <string name="module_update_other_module">Update belongs to a different module</string>
+    <string name="module_update_version_mismatch">Update version does not match metadata</string>
+</resources>
