@@ -98,8 +98,8 @@ def fix_dump_environment(root):
             count += n
             dirs.add(top_dir(root, path))
             print(f"{name}: ctl.start dumpenvironment dropped ({n})", file=sys.stderr)
-    if count != 4:
-        sys.exit(f"expected 4 ctl.start dumpenvironment calls, found {count}")
+    if count not in (2, 4):
+        sys.exit(f"expected 2 or 4 ctl.start dumpenvironment calls, found {count}")
     return dirs
 
 

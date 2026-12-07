@@ -796,6 +796,10 @@ object PackageSets {
      * the gvld lookups in both guard jars; make-overlays.sh pins the CPH2745 binaries), so the return no
      * longer reboots on "vold is not registered" (0.4.67 S22 Ultra 96977dcc, A34 deb8690c).
      */
+    /**
+     * OxygenOS 16 (0.5.00 r3): ColorOS's common files and its own payloads; the guest vold as gvld from r2
+     * (0.4.69); the One UI 8 camera bridge (framework_patched.jar, libcamera_client_patched.so).
+     */
     val OXYGEN16 = PackageSet(
         id = ID_OXYGEN16,
         imageId = Images.ID_OXYGEN16,
@@ -803,8 +807,10 @@ object PackageSets {
         files = listOf(
             PackageFile("services_patched.jar", FileRole.GUARD_JAR),
             PackageFile("oplus-services_patched.jar", FileRole.GUARD_JAR),
+            PackageFile("framework_patched.jar", FileRole.GUARD_JAR),
             PackageFile("vold_patched", FileRole.GUARD_EXECUTABLE),
             PackageFile("service.incremental_patched.so", FileRole.GUARD_LIBRARY),
+            PackageFile("libcamera_client_patched.so", FileRole.GUARD_LIBRARY),
             PackageFile(GUEST_APP, FileRole.GUEST_APP),
             PackageFile("ims-ext-common_patched.jar", FileRole.FRAMEWORK_JAR),
             PackageFile("oplus-telephony-common_patched.jar", FileRole.FRAMEWORK_JAR),
@@ -812,7 +818,7 @@ object PackageSets {
             PackageFile("guards.txt", FileRole.GUARDS),
         ) + (COMMON_PAYLOADS + listOf("cellbroadcast", "conscrypt", "profiling")).map { PackageFile("${it}_payload.img", FileRole.APEX_PAYLOAD) },
         omitted = listOf(TETHERING, WALLPAPER_GRID_RRO, "OneOSFoldCutout.apk", "OneOSTabletQs.apk", "oneos-apex-requires.txt"),
-        approxBytes = 335_237_611L,
+        approxBytes = 386_104_459L,
         hasReturnApp = true,
     )
 
