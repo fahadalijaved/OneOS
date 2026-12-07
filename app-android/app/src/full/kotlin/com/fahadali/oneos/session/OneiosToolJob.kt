@@ -379,7 +379,7 @@ object OneiosToolJob : BackgroundJob<OneiosToolJob.State>(State(), "oneos-oneios
      * Make iOS image ([OneiosMakeImage] decides the order): root's steps on their own `su`, the latest runtime by
      * [OneiosJob.stageLatestForMakeImage] (no tool session is open then), each tool request shown as any flow's.
      * [first] is the status [work] read (it installed this build's root script); [build] the user's pick
-     * ([OneiosImageChoice.of] the phone's profile and it: iOS 27.0.1 when none). Returns false when the tool went
+     * ([OneiosImageChoice.of] the phone's profile and it: iOS 27.2.1 when none). Returns false when the tool went
      * away in a request (the flow stays remembered; its next run goes on from the fetched parts).
      */
     private fun runMake(app: Context, first: OneiosStatus, build: String?): Boolean {

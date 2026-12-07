@@ -350,19 +350,27 @@ class OneiosMakeImageTest {
         assertEquals(listOf("tool", "kbclean"), stop.asked.takeLast(2))
     }
 
-    /** The S24 Ultra's choice is today's: the same requests in the same order, never a kernelcache step, cached or not. */
+    /** The S24 Ultra's default choice is iOS 27.2.1 (24B156), never a kernelcache step, cached or not; IOS_27 keeps the legacy 24A446 requests. */
     @Test
     fun theS24UltrasChoiceSendsExactlyTodaysRequests() {
         val s24 = OneiosImageChoice.of(Profiles.S_ULTRA_8650)
-        assertEquals(OneiosImageChoice.IOS_27, s24)
+        assertEquals(OneiosImageChoice.IOS_27_2, s24)
         for (st in listOf(withKernel, withKernel.copy(kb = OneiosStatus.Kb(kb.kernelcacheSha256, 12)))) {
             val today = Fake(listOf(st), tools = listOf(withMake), makeImage = made)
-            val chosen = Fake(listOf(st), tools = listOf(withMake), makeImage = made)
-            assertEquals(flow().run(today), OneiosMakeImage(stage, s24).run(chosen))
-            assertEquals(listOf("status") + tail, chosen.asked)
-            assertEquals(today.asked, chosen.asked)
-            assertEquals(listOf(OneiosTool.makeImageRequest(stage, OneiosTool.IPSW_PROFILE, null, "runtime/lib/kb/24A446").second), chosen.keys)
-            assertEquals(today.phases, chosen.phases)
+            val legacy = Fake(listOf(st), tools = listOf(withMake), makeImage = made)
+            assertEquals(flow().run(today), OneiosMakeImage(stage, OneiosImageChoice.IOS_27).run(legacy))
+            assertEquals(listOf("status") + tail, legacy.asked)
+            assertEquals(today.asked, legacy.asked)
+            assertEquals(listOf(OneiosTool.makeImageRequest(stage, OneiosTool.IPSW_PROFILE, null, "runtime/lib/kb/24A446").second), legacy.keys)
+            assertEquals(today.phases, legacy.phases)
+            assertFalse(OneiosMakeImage.Phase.KERNELCACHE in legacy.phases)
+
+            val chosen = Fake(listOf(st), tools = listOf(withMake), makeImage = made2, kernel2 = mapOf("0.1.12" to path2))
+            assertEquals(
+                OneiosMakeImage.Outcome.Staged(21, 1, "27.2.1", "24B156", 13_200_000_000L, "a".repeat(64)),
+                OneiosMakeImage(stage, s24).run(chosen),
+            )
+            assertEquals(listOf(OneiosTool.makeImageRequest(stage, OneiosTool.IPSW_PROFILE_27_2, path2, "runtime/lib/kb/24B156").second), chosen.keys)
             assertFalse(OneiosMakeImage.Phase.KERNELCACHE in chosen.phases)
         }
     }

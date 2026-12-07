@@ -45,7 +45,7 @@
     <string name="oneios_runtime_choice_file_line">A oneios-runtime-…-arm64.tar.zst you built or downloaded</string>
     <string name="oneios_image_choose_title">Where should the iOS image come from?</string>
     <string name="oneios_image_choice_make">Make it on this phone</string>
-    <string name="oneios_image_choice_make_line">Recommended. Downloads iOS from Apple (about 11 GB, once: iOS 27.0.1 or 27.2.1, your pick) and builds the image here. No PC.</string>
+    <string name="oneios_image_choice_make_line">Recommended. Downloads iOS from Apple (about 11 GB, once: iOS 27.2.1 or 27.0.1, your pick) and builds the image here. No PC.</string>
     <string name="oneios_image_choice_file">Use an image set I have</string>
     <string name="oneios_image_choice_file_line">An image set (.tar.zst) you built before. It is checked against its manifest.json.</string>
     <!-- The steps on iOS 27's page while something is missing (OneiosActivity.stepper). -->
@@ -61,7 +61,7 @@
     <string name="oneios_make_image_start">Make it</string>
     <string name="oneios_make_image_pick_title">Which iOS should this phone make?</string>
     <string name="oneios_make_image_pick_line">About %1$s to download, once · needs about %2$s free</string>
-    <string name="oneios_make_image_not_booted">This build has not been booted on a phone yet: iOS 27.0.1 (24A446) is the tested one. If it does not start, make iOS 27.0.1 instead.</string>
+    <string name="oneios_make_image_not_booted">This build has not been booted on a phone yet. If it does not start, make the recommended iOS build instead.</string>
     <string name="oneios_make_image_of">Make iOS %1$s</string>
     <string name="oneios_make_image_staged">Switch from iOS 27\'s page</string>
     <string name="oneios_tool_sums">Check every file</string>

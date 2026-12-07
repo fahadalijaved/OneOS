@@ -376,22 +376,22 @@ data class OneiosImageChoice(
     /** "iOS 27.2.1 (24B156)". */
     val title: String get() = "iOS $version ($build)"
 
-    /** The list's line: [title] and what is known of it, "iOS 27.0.1 (24A446), tested" first. */
+    /** The list's line: [title] and what is known of it, "iOS 27.2.1 (24B156), recommended" first. */
     val label: String get() = NOTES[build]?.let { "$title, $it" } ?: title
 
     companion object {
-        /** iOS 27.0.1 (24A446), iPhone18,2: every phone but the A56, exactly as before ([OneiosTool.IPSW_PROFILE]). */
+        /** iOS 27.0.1 (24A446), iPhone18,2: older iOS 27 build (kept as secondary fallback; [OneiosTool.IPSW_PROFILE]). */
         val IOS_27 = OneiosImageChoice(
             OneiosTool.IPSW_PROFILE, "27.0.1", "24A446", OneiosTool.MAKE_IMAGE_DOWNLOAD_BYTES, OneiosTool.MAKE_IMAGE_ROOM_BYTES,
         )
 
         /**
-         * iOS 27.2.1 (24B156), iPhone18,2, the build Apple signs now (OneiOS's `profiles/ios-27.2.1-iPhone18,2.toml`,
+         * iOS 27.2.1 (24B156), iPhone18,2, the latest iOS 27 build (OneiOS's `profiles/ios-27.2.1-iPhone18,2.toml`,
          * in the runtime as `lib/profiles/ios-27.2.1-iPhone18-2.toml`): its 13 members are 11,718,249,424 bytes (10.91
          * GiB), its `need_gib` is 32 (both AEA files beside their decrypted images); with the seed's tree and tar, the
          * kernel's work and kernel.kc beside it, as for [IOS_27] (30 + 4 GiB), about 36 GiB. Its kernel.kc is the
-         * runtime's 24B156 kernel (`runtime.json`'s `kernels[]`) with the app's `kb-24B156` pairing files. Not booted
-         * on a phone yet: offered second, after [IOS_27], until a phone boot of it passes.
+         * runtime's 24B156 kernel (`runtime.json`'s `kernels[]`) with the runtime's `lib/kb/24B156` pairing files.
+         * Offered first and recommended on every supported iOS 27 phone.
          */
         val IOS_27_2 = OneiosImageChoice(
             OneiosTool.IPSW_PROFILE_27_2, "27.2.1", "24B156", 11_718_249_424L, 36L shl 30,
@@ -408,29 +408,28 @@ data class OneiosImageChoice(
         )
 
         /**
-         * The iOS 27 builds not booted on a phone yet: offered after the tested one, with "new: not booted yet" and a
-         * line in the confirm. Moves out once a phone boot of it passes (then the order and the notes change; nothing
-         * else blocks it).
+         * The iOS 27 builds not booted on a phone yet: empty now that both 27.2.1 (24B156) and 27.0.1 (24A446) have
+         * booted on hardware.
          */
-        val NOT_BOOTED: Set<String> = setOf(IOS_27_2.build)
+        val NOT_BOOTED: Set<String> = emptySet()
 
-        /** What the list says of each build beside its name ([label]): 27.0.1 stays the tested one until 27.2.1 boots. */
+        /** What the list says of each build beside its name ([label]): latest iOS 27.2.1 (24B156) is recommended. */
         val NOTES: Map<String, String> = mapOf(
-            IOS_27.build to "tested",
-            IOS_27_2.build to "new: not booted yet",
+            IOS_27_2.build to "recommended",
+            IOS_27.build to "older",
         )
 
-        /** The iOS 27 builds of iPhone18,2 a set can be made of, the recommended (tested) one first. */
-        val IOS_27_BUILDS: List<OneiosImageChoice> = listOf(IOS_27, IOS_27_2)
+        /** The iOS 27 builds of iPhone18,2 a set can be made of, the latest recommended build first. */
+        val IOS_27_BUILDS: List<OneiosImageChoice> = listOf(IOS_27_2, IOS_27)
 
         /**
          * What Make iOS image offers on a phone, the recommended one first: the Galaxy A56 only iOS 16.5; every other
-         * phone (or none known) iOS 27.0.1 (24A446), tested, then iOS 27.2.1 (24B156), not booted yet.
+         * phone (or none known) iOS 27.2.1 (24B156), recommended, then iOS 27.0.1 (24A446), older.
          */
         fun choicesOf(profile: PhoneProfile?): List<OneiosImageChoice> =
             if (profile?.id == Profiles.ID_A56) listOf(IOS_16_5_A56) else IOS_27_BUILDS
 
-        /** The phone's recommended choice ([choicesOf]'s first): iOS 16.5 on the A56, iOS 27.0.1 everywhere else, as before. */
+        /** The phone's recommended choice ([choicesOf]'s first): iOS 16.5 on the A56, iOS 27.2.1 everywhere else. */
         fun of(profile: PhoneProfile?): OneiosImageChoice = choicesOf(profile).first()
 
         /** The phone's choice of [build] (the user's pick); the recommended one when it offers no such build. */

@@ -178,8 +178,8 @@ internal object OneiosActions {
 
     /**
      * Make iOS image ([OneiosToolJob.Flow.MAKE_IMAGE]), asked first: which iOS this phone makes when it offers more
-     * than one ([OneiosJob.imageChoices]: "iOS 27.0.1 (24A446), tested" first and recommended, then "iOS 27.2.1
-     * (24B156), new: not booted yet", each with its download and the room it needs; the Galaxy A56 only iOS 16.5),
+     * than one ([OneiosJob.imageChoices]: "iOS 27.2.1 (24B156), recommended" first, then "iOS 27.0.1 (24A446), older",
+     * each with its download and the room it needs; the Galaxy A56 only iOS 16.5),
      * then the pick's download (about 11 GB from Apple, once; iOS 16.5 about 5.8 GB), the free room it needs while it
      * builds (the choice's room; the tool checks the exact room itself before it downloads anything) and the room this
      * phone has now. The pick is what make-image builds. While the flow runs, its screen opens instead.
