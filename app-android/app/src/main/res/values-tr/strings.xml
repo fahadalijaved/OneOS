@@ -1,0 +1,204 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Strings both editions use (OneOS and OneOS Probe). Each edition's own
+     texts, app_name among them, are in src/full and src/probe; src/probe also
+     overrides the root prompts and the texts that say where the results are
+     kept, so they name OneOS Probe (EditionsTest checks it). -->
+<resources>
+    <string name="tested_scope">Z Fold (F8U), S26 Ultra, S25 Ultra ve S25 cihazlarında test edildi.</string>
+
+    <!-- Before you start (first launch until acknowledged; again from Home and About) -->
+    <string name="before_title">Başlamadan önce</string>
+    <string name="before_continue">Devam et</string>
+
+    <!-- Home -->
+    <string name="home_cat_phone">Bu telefon</string>
+    <string name="home_check_title">Bu telefonu kontrol et</string>
+    <string name="home_check_summary">Model, çip, One UI, ekranlar, root ve boş alan ile OneOS\'un burada çalışıp çalışamayacağı</string>
+    <string name="home_tests_title">Testleri çalıştır</string>
+    <string name="home_tests_summary">OneOS ekibi için root olarak çalıştırılan salt okunur testler. Telefonda hiçbir şey değişmez.</string>
+    <string name="home_send_title">Bulguları OneOS ekibine gönder</string>
+    <string name="home_send_summary">Testleri çalıştırdıktan sonra, OneOS\'un bu telefonda çalışıp çalışamayacağını kontrol edebilmeleri için bulgu zip dosyasını ekiple paylaşın.</string>
+    <string name="home_cat_app">OneOS</string>
+    <string name="home_about_summary">Bu sürümün ne yaptığı, güvenlik ve emeği geçenler</string>
+
+    <!-- Device report -->
+    <string name="report_title">Bu telefon</string>
+    <string name="report_reading">Bu telefon okunuyor…</string>
+    <string name="report_failed">Bu telefon okunamadı</string>
+    <string name="report_cat_summary">Özet</string>
+    <string name="report_cat_phone">Telefon</string>
+    <string name="report_cat_chip">Çip</string>
+    <string name="report_cat_software">Yazılım</string>
+    <string name="report_cat_root">Root</string>
+    <string name="report_cat_storage">Depolama ve pil</string>
+    <string name="report_cat_boot">Önyükleme ve ekran kilidi</string>
+    <string name="report_readonly_title">Salt okunur kontrol</string>
+    <string name="report_readonly_summary">Bu bilgiler Android API\'lerinden ve sistem özelliklerinden gelir. OneOS hiçbir şey yazmadı ve Root\'u kontrol et seçeneğine dokunduysanız çalıştırılan su -c id dışında root olarak hiçbir şey çalıştırmadı.</string>
+    <string name="check_root_title">Root\'u kontrol et</string>
+    <string name="check_root_summary">Root\'un yanıt verip vermediğini görmek için su -c id komutunu bir kez çalıştırır. Root olarak başka hiçbir şey çalıştırılmaz.</string>
+    <string name="check_root_running">Root bekleniyor… root yöneticiniz sorarsa OneOS\'a izin verin.</string>
+    <string name="check_root_dialog_title">Root kontrol edilsin mi?</string>
+    <string name="check_root_dialog_message">OneOS bir kez \"su -c id\" komutunu çalıştıracak. Bu komut yalnızca hangi kullanıcı olarak çalıştığını yazdırır ve hiçbir şeyi değiştirmez.\n\nMagisk, OneOS\'a izin vermenizi isteyebilir. KernelSU veya APatch kullanıyorsanız önce süper kullanıcı listesinden OneOS\'a izin verin.</string>
+    <string name="check_root_run">Çalıştır</string>
+
+    <!-- Run tests (Friend build 1, probe) -->
+    <string name="tests_title">Testleri çalıştır</string>
+    <string name="tests_subtitle">Salt okunur, root olarak</string>
+    <string name="tests_cat_about">Bu testler hakkında</string>
+    <string name="tests_what_title">Ne işe yarar</string>
+    <string name="tests_what_summary">Bu telefonla ilgili bilgileri root olarak okur: derleme özellikleri, CPU özellikleri, One UI\'nin installd arayüzü, ekranlar, dokunmatik, arka ışık, servisler, SELinux politikası, depolama ve root yöneticisi. Geçiş yapabilen herhangi bir derleme paylaşılmadan önce OneOS ekibi bulguları inceler.</string>
+    <string name="tests_readonly_title">Telefonda hiçbir şey değişmez</string>
+    <string name="tests_readonly_summary">Her komut yalnızca okuma yapar. Root hiçbir dosya yazmaz, özellik veya ayar değiştirmez ve hiçbir şeyi başlatmaz ya da durdurmaz. Sonuçlar bir pipe üzerinden OneOS\'a aktarılır ve siz paylaşana kadar uygulamanın kendi depolama alanında kalır. Tam komutunu görmek için aşağıdaki bir teste dokunun.</string>
+    <string name="tests_privacy_title">Kişisel veriler önce kaldırılır</string>
+    <string name="tests_privacy_summary">Herhangi bir şey paylaşılmadan önce OneOS; IMEI ve MEID, seri numaraları ve cihaz kimlikleri, MAC adresleri, SIM numaraları (ICCID, IMSI), telefon numaraları, e-postalar, Wi-Fi adları, hesap adları ve konum bilgilerini kaldırır. Hiçbir günlük, mesaj, kişi, fotoğraf veya dosya okunmaz. Paylaşmadan önce her dosyayı açıp inceleyebilirsiniz.</string>
+    <string name="tests_cat_run">Çalıştır</string>
+    <string name="tests_run_summary">Root gerektirir (KernelSU, Magisk veya APatch). Yaklaşık bir dakika sürer.</string>
+    <string name="tests_run_again">Tekrar çalıştır</string>
+    <string name="tests_stop_title">Durdur</string>
+    <string name="tests_stop_summary">Testleri durdurur. Tamamlanmamış bir çalıştırmadan hiçbir şey saklanmaz.</string>
+    <string name="tests_view_title">Bulguları görüntüle ve paylaş</string>
+    <string name="tests_view_summary">Bulguları OneOS ekibine gönder</string>
+    <string name="tests_view_none">Henüz bulgu yok. Önce testleri çalıştırın.</string>
+    <string name="tests_checking_root">Root kontrol ediliyor… root yöneticiniz sorarsa OneOS\'a izin verin.</string>
+    <string name="tests_building">Kişisel veriler kaldırılıyor ve bulgular paketleniyor…</string>
+    <string name="tests_dialog_title">Salt okunur testler root olarak çalıştırılsın mı?</string>
+    <string name="tests_dialog_message">OneOS önce \"su -c id\" komutunu, ardından bu ekranda listelenen salt okunur komutları çalıştıracak. Telefonda hiçbir şey değiştirilmez. Sonuçlar siz paylaşana kadar OneOS içinde kalır ve paylaşımdan önce kişisel veriler kaldırılır.\n\nMagisk, OneOS\'a izin vermenizi isteyebilir. KernelSU veya APatch kullanıyorsanız önce süper kullanıcı listesinden OneOS\'a izin verin.</string>
+    <string name="tests_run">Çalıştır</string>
+    <string name="tests_list_broken_title">Testler çalıştırılamıyor</string>
+
+    <!-- Findings preview -->
+    <string name="findings_title">Bulgular</string>
+    <string name="findings_share">Paylaş</string>
+    <string name="findings_save">İndirilenlere kaydet</string>
+    <string name="findings_share_chooser">Bulguları OneOS ekibine gönder</string>
+    <string name="findings_share_subject">OneOS bulguları</string>
+    <string name="findings_cat_bundle">Bulgular</string>
+    <string name="findings_send_title">Bulguları OneOS ekibine gönder</string>
+    <string name="findings_send_summary">Buraya dokunun: Telegram raporla birlikte açılır, OneOSReports\'u seçip gönderin. Kişisel veriler kaldırıldı; içinde ne olduğunu görmek için aşağıdaki herhangi bir dosyaya dokunun.</string>
+    <string name="findings_cat_summary">Özet</string>
+    <string name="findings_cat_privacy">Kişisel veriler kaldırıldı</string>
+    <string name="findings_cat_files">Dosyalar</string>
+    <string name="findings_delete_title">Bulguları bu telefondan sil</string>
+    <string name="findings_delete_summary">Zip dosyasını ve bulgular klasörünü OneOS\'un depolama alanından kaldırır.</string>
+    <string name="findings_delete_confirm">Bulgular silinsin mi?</string>
+    <string name="findings_none">Henüz bulgu yok. Önce testleri çalıştırın.</string>
+    <string name="findings_saved">Kaydedildi</string>
+    <string name="findings_save_failed">Bulgular kaydedilemedi</string>
+    <string name="findings_no_share_app">Bulguları paylaşacak uygulama bulunamadı</string>
+    <string name="findings_binary">Sistem dosyası, değiştirilmeden kopyalandı (kişisel veri yok)</string>
+    <string name="delete">Sil</string>
+
+    <!-- Session logs (the findings preview with a log bundle) -->
+    <string name="logs_title">Oturum günlükleri</string>
+    <string name="logs_share_subject">OneOS oturum günlükleri</string>
+    <string name="logs_share_chooser">Oturum günlüklerini OneOS ekibine gönder</string>
+    <string name="logs_cat_bundle">Oturum günlükleri</string>
+    <string name="logs_send_title">Günlükleri OneOS ekibine gönder</string>
+    <string name="logs_send_summary">Buraya dokunun: Telegram raporla birlikte açılır, OneOSReports\'u seçip gönderin. Kişisel veriler kaldırıldı; içinde ne olduğunu görmek için aşağıdaki herhangi bir dosyaya dokunun.</string>
+    <string name="logs_delete_title">Bu günlükleri bu telefondan sil</string>
+    <string name="logs_delete_summary">Zip dosyasını ve klasörünü OneOS\'un depolama alanından kaldırır. Telefonun stage klasöründeki kendi kopyaları kalır.</string>
+    <string name="logs_delete_confirm">Oturum günlükleri silinsin mi?</string>
+
+    <!-- About -->
+    <string name="about_cat_app">OneOS</string>
+    <string name="about_version_title">Sürüm</string>
+    <string name="about_what_title">OneOS nedir</string>
+    <string name="about_what_summary">Root edilmiş bir Samsung amiral gemisinde One UI\'nin yanında, bir OEM güncellemesinden OneOS sunucusunda derlenmiş başka bir Android işletim sistemini çalıştırır ve genellikle yeniden başlatmaya gerek kalmadan One UI\'ye geri döner. Hiçbir şey flashlanmaz.</string>
+    <string name="about_version_scope_title">Bu sürüm</string>
+    <string name="about_tested_title">Test edilenler</string>
+    <string name="about_tested_summary">Z Fold (F8U), S26 Ultra, S25 Ultra ve S25 cihazlarında test edildi. Diğer telefonlarda test edilmemiştir.</string>
+    <string name="about_safety_title">Güvenlik</string>
+    <string name="about_cat_credits">Emeği geçenler</string>
+    <string name="about_credit_oneos_title">OneOS</string>
+    <string name="about_credit_oneos_summary">Uygulama, framework yamaları ve sunucu derlemesi. Oturum betikleri aşağıda adı geçen projeden yola çıkılarak oluşturuldu.</string>
+    <string name="about_credit_onelineage_title">OneLineage</string>
+    <string name="about_credit_onelineage_url" translatable="false">https://github.com/WeWaffles/OneLineage</string>
+    <string name="about_credit_fold8_title">Galaxy Z Fold8 desteği</string>
+    <string name="about_credit_fold8_summary">Josh Skinner (thatjoshguy67): Fold8 ve Fold8 Ultra cihazlarında ColorOS ve Pixel\'de yarı katlı uygulamalar ve katlanma animasyonlarıyla birlikte Fold8 ayarları ve menteşe desteği.</string>
+    <string name="about_credit_fold8_url" translatable="false">https://github.com/fahadalijaved/OneOS/pull/1</string>
+    <string name="about_no_browser">Bağlantıyı açacak tarayıcı bulunamadı</string>
+    <string name="about_credit_infinityx_title">Project Infinity-X</string>
+    <string name="about_credit_infinityx_summary">OneOS\'un kendi framework yamalarıyla çalıştırdığı Infinity-X sistemi ve Find X9 Ultra derlemesi (X9UInfinityX).</string>
+    <string name="about_credit_infinityx_url" translatable="false">https://github.com/ProjectInfinity-X</string>
+    <string name="about_credit_lineageos_title">LineageOS</string>
+    <string name="about_credit_lineageos_summary">OneOS\'un kendi framework yamalarıyla çalıştırdığı LineageOS 24 sistemi ve OnePlus 15 derlemesi (infiniti).</string>
+    <string name="about_credit_lineageos_url" translatable="false">https://lineageos.org</string>
+    <string name="about_credit_oneui_title">One UI Design ve SESL kütüphaneleri</string>
+    <string name="about_credit_oneui_summary">OneUIProject, MIT Lisansı.</string>
+    <string name="about_cat_legal">Yasal</string>
+    <string name="about_legal_title">Bağlantılı değildir</string>
+    <string name="about_legal_summary">Samsung, OPPO, Google, Project Infinity-X veya LineageOS ile bağlantılı değildir. Galaxy, One UI, ColorOS, Pixel ve Android, kendi sahiplerinin ticari markalarıdır.</string>
+
+    <!-- Send to the OneOS team (0.4.29): SendReportActivity. -->
+    <string name="send_title">OneOS ekibine gönder</string>
+    <string name="send_unavailable">Bu derlemede gönderme özelliği kullanılamıyor. Bunun yerine Paylaş\'ı kullanın.</string>
+    <string name="send_cat_session">Oturum raporu</string>
+    <string name="send_cat_probe">Telefon raporu</string>
+    <string name="send_session_summary">Oturum %1$s</string>
+    <string name="send_session_summary_full">%1$s · OneOS %2$s üzerinde çalıştı · oturum %3$s</string>
+    <string name="send_session_old_title">Bu daha eski bir oturum</string>
+    <string name="send_session_old_summary">OneOS %1$s üzerinde çalıştı ve bu telefonda şu anda %2$s var. Bunu göndermenizde sakınca yok ancak şu anki sürümünüz hakkında bilgi vermez. Bunun için yeniden geçiş yapıp yeni oturumu gönderin.</string>
+    <string name="send_full_logs_off_title">Tam oturum günlükleri kapalıydı</string>
+    <string name="send_full_logs_off_summary">Bu oturum için tam oturum günlükleri kapalıydı; raporda yalnızca kısa günlükler bulunuyor.</string>
+    <string name="send_probe_summary">OneOS Probe bulguları</string>
+    <string name="send_cat_how">Nasıl gitti?</string>
+    <string name="send_start_title">Başladı mı?</string>
+    <string name="send_choose">Birini seçin</string>
+    <string name="send_works_title">Neler çalıştı</string>
+    <string name="send_problems_title">Nelerde sorun çıktı</string>
+    <string name="send_none_ticked">Hiçbir şey işaretlenmedi (denenmedi)</string>
+    <string name="send_cat_more">Başka bir şey</string>
+    <string name="send_note_title">Ekip için not</string>
+    <string name="send_note_hint">İsteğe bağlı: birkaç kelimeyle ne olduğunu yazın</string>
+    <string name="send_contact_title">Telegram adınız</string>
+    <string name="send_contact_hint">Gerekli: ekibin size daha fazla soru sorabilmesi için Telegram @kullaniciadiniz</string>
+    <string name="send_contact_invalid">%1$s geçerli bir Telegram kullanıcı adı değil. Telegram Ayarları\'ndan @kullaniciadiniz bilgisini girin (5 ila 32 harf, rakam veya _).</string>
+    <string name="send_contact_needed">Ekibin bu raporla ilgili size ulaşabilmesi için önce Telegram @kullaniciadiniz bilgisini ekleyin.</string>
+    <string name="send_cat_what">Ne gönderilir</string>
+    <string name="send_attach_logs">Günlükleri ekle</string>
+    <string name="send_attach_findings">Bulguları ekle</string>
+    <string name="send_attach_findings_summary">Bulgu zip dosyası, %1$s</string>
+    <string name="send_short_summary">Kısa günlük: geçişten sonraki ilk dakikalar ve bitmeden önceki son 2 dakika, genellikle 2 MB\'ın altında</string>
+    <string name="send_full_summary">Tüm oturum günlüğü, %1$s</string>
+    <string name="send_full_title">Tüm oturum günlüğünü gönder</string>
+    <string name="send_full_auto">Bir sorun işaretlendiği için açık: ekibin sorunu bulabilmesi için tüm oturuma ihtiyacı var</string>
+    <string name="send_full_hint">Bunu açmadığınız sürece yalnızca kısa günlük gönderilir</string>
+    <string name="usage_count_title">Anonim kullanım sayısı</string>
+    <string name="usage_count_summary">Aktif telefonları sayabilmemiz için günde bir kez rastgele bir kimlik, telefon modeliniz, OneOS sürümünüz ve kurduğunuz sistemler gönderilir. Hesap, numara, konum veya dosya içermez.</string>
+    <string name="send_privacy_title">Ekip neleri görür</string>
+    <string name="send_privacy_summary">Paylaş seçeneğinin oluşturduğu ve kişisel verilerin zaten kaldırıldığı aynı dosya ile yanıtlarınız, OneOS ekibi ve üyeleri için özel OneOSReports grubunda paylaşılır. Herkese açık uyumluluk tablosu yalnızca yanıtları sayar: notunuzu, adınızı veya telefon ayrıntılarınızı asla içermez.</string>
+    <string name="send_button">OneOSReports\'a gönder</string>
+    <string name="send_button_summary">Raporla birlikte Telegram\'ı açar: OneOSReports grubunu seçip gönderin</string>
+    <string name="send_preparing">Hazırlanıyor…</string>
+    <string name="send_progress">Gönderiliyor… %1$d%% / %2$s</string>
+    <string name="send_sending">Gönderiliyor</string>
+    <string name="send_from_guest">Nasıl gidiyor? ekranından dolduruldu</string>
+    <string name="send_from_guest_summary">Diğer sistemde işaretledikleriniz. Göndermeden önce aşağıdan istediğiniz alanı değiştirebilirsiniz.</string>
+    <string name="send_need_start">Önce başlayıp başlamadığını seçin</string>
+    <string name="send_too_big">Dosya göndermek için çok büyük (%1$s). Bunun yerine Paylaş\'ı kullanın.</string>
+    <string name="send_done_title">Telegram\'da hazır</string>
+    <string name="send_done_summary">Rapor kodu %1$s. OneOSReports\'ta paylaşıldıktan sonra bot altına yanıt verir. Kodu kopyalamak için dokunun.</string>
+    <string name="send_copied">Rapor kodu kopyalandı</string>
+    <string name="send_again">Tekrar gönder</string>
+    <string name="send_failed_title">Gönderilemedi</string>
+    <string name="send_share_instead">Bunun yerine paylaş</string>
+    <string name="send_share_instead_summary">Dosyayı kendiniz gönderin, örneğin Telegram grubunda</string>
+    <string name="findings_send_team">OneOS ekibine gönder</string>
+    <string name="last_send_summary">Nasıl gittiği ve günlükler, doğrudan ekibe</string>
+    <string name="last_send_sent">Gönderildi, rapor kodu %1$s. Tekrar göndermek için dokunun.</string>
+    <!-- 0.5.16 (owner): reports only from group members -->
+    <string name="send_cat_telegram">Telegram</string>
+    <string name="send_tg_sign_in">Telegram ile giriş yap</string>
+    <string name="send_tg_sign_in_summary">Raporlar OneOS grubu üyeleri içindir</string>
+    <string name="send_tg_waiting_title">Telegram bekleniyor</string>
+    <string name="send_tg_waiting_summary">Açılan Telegram sohbetinde Başlat\'a dokunun, ardından buraya geri dönün. Tekrar açmak için dokunun.</string>
+    <string name="send_tg_signed_in_as">@%1$s olarak giriş yapıldı</string>
+    <string name="send_tg_signed_in">Telegram ile giriş yapıldı</string>
+    <string name="send_tg_sign_out">Çıkış yap</string>
+    <string name="send_tg_expired">Giriş oturumunun süresi doldu. Tekrar deneyin.</string>
+    <string name="send_tg_reports_join_title">OneOSReports\'a katıl (bir kez)</string>
+    <string name="send_tg_reports_join_summary">Raporlar bu özel gruba gider. OneOS grubu üyeleri otomatik olarak kabul edilir.</string>
+    <string name="send_tg_join_title">OneOS grubuna katıl</string>
+    <string name="send_tg_join_summary">Raporlar OneOS grubu üyeleri içindir. Katılın, ardından tekrar gönderin.</string>
+    <string name="send_tg_no_app">Bağlantıyı açabilecek uygulama bulunamadı</string>
+</resources>
