@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="debloat_title">Gereksiz uygulamaları kaldırma</string>
+    <string name="environment_debloat_summary">Sistem başlatılırken gereksiz uygulamaları hariç tut</string>
+    <plurals name="environment_debloat_summary_n">
+        <item quantity="one">%1$d uygulama yüklenmiyor</item>
+        <item quantity="other">%1$d uygulama yüklenmiyor</item>
+    </plurals>
+    <string name="debloat_next_start">Bir sonraki %1$s başlatması</string>
+    <string name="debloat_trailing_none">Tüm uygulamalar</string>
+    <string name="debloat_trailing_set">Hafifletilmiş sistem</string>
+    <string name="debloat_stat_apps">hariç tutuldu</string>
+    <string name="debloat_stat_space">daha az</string>
+    <string name="debloat_stat_caution">özellikleri etkiler</string>
+    <string name="debloat_summary_empty">%1$s tüm uygulamalarla başlar. Nelerin kaldırılacağını aşağıdan seçin.</string>
+    <string name="debloat_summary_note">%1$s sisteminin bir sonraki başlatmasından itibaren geçerlidir. Bu uygulamaların Play Store güncellemeleri de silinir.</string>
+    <string name="debloat_review">Seçimi gözden geçir</string>
+    <plurals name="debloat_review_summary">
+        <item quantity="one">%1$d uygulama işaretlendi, bırakmak için işareti kaldırın</item>
+        <item quantity="other">%1$d uygulama işaretlendi, bırakmak için işareti kaldırın</item>
+    </plurals>
+    <string name="debloat_restore">Tümünü geri getir</string>
+    <string name="debloat_restore_summary">Tüm uygulamalar bir sonraki başlatmada geri döner</string>
+    <string name="debloat_restore_confirm">Tüm işaretler kaldırılsın mı? Bir sonraki başlatmadan itibaren %1$s yeniden tüm uygulamalarla başlar.</string>
+    <string name="debloat_restore_run">Geri getir</string>
+    <string name="debloat_card_choose">Uygulamaları seç</string>
+    <string name="debloat_safe_line">Gerekli hiçbir şey kaybolmaz</string>
+    <string name="debloat_caution_line">Bazı özellikler kullanılamaz hâle gelir</string>
+    <plurals name="debloat_select_safe_n">
+        <item quantity="one">%1$d uygulama, %2$s</item>
+        <item quantity="other">%1$d uygulama, %2$s</item>
+    </plurals>
+    <plurals name="debloat_ticked_n">
+        <item quantity="one">%1$d işaretlendi</item>
+        <item quantity="other">%1$d işaretlendi</item>
+    </plurals>
+    <string name="debloat_none_ticked">hiçbir şey işaretlenmedi</string>
+    <string name="debloat_mystic">MysticGSI derlemelerindeki gibi</string>
+    <plurals name="debloat_mystic_summary">
+        <item quantity="one">MysticGSI\'nin derlemelerinden kaldırdığı %1$d uygulamayı işaretle (özellik etkileyen: %2$d), %3$s</item>
+        <item quantity="other">MysticGSI\'nin derlemelerinden kaldırdığı %1$d uygulamayı işaretle (özellik etkileyen: %2$d), %3$s</item>
+    </plurals>
+    <string name="debloat_card_about">Nasıl çalışır</string>
+    <string name="debloat_about_body">%1$s sisteminin onlarsız başlamasını istediğiniz uygulamaları işaretleyin. Bir sonraki başlatmadan itibaren yer almazlar: sistem daha hafif açılır ve sistem imajı değişmez.</string>
+    <string name="debloat_about_data">Kaldırılan uygulamanın verileri silinir. İşareti kaldırın veya «Tümünü geri getir»e dokunun; bir sonraki başlatmada yeni gibi geri döner. %1$s sisteminin çalışması için gereken uygulamalar bu listelerde yer almaz.</string>
+    <string name="debloat_no_list">%1$s için henüz liste yok.</string>
+    <string name="debloat_safe_title">Kaldırması güvenli</string>
+    <string name="debloat_caution_title">Dikkatle kaldır</string>
+    <string name="debloat_selected_title">Seçiminiz</string>
+    <string name="debloat_safe_banner">Gerekli hiçbir şey kaybolmaz</string>
+    <string name="debloat_safe_banner_body">Reklamlar, izleyiciler, mağazalar, çift uygulamalar ve nadiren açılan uygulamalar. %1$s onlar olmadan da aynı şekilde çalışır.</string>
+    <string name="debloat_caution_banner">Bazı özellikler kullanılamaz hâle gelir</string>
+    <string name="debloat_caution_banner_body">Her uygulamanın yanında neyin çalışmayı durduracağı yazar. İşaretlediğinizde size tekrar sorulur.</string>
+    <plurals name="debloat_status_n">
+        <item quantity="one">%1$d uygulama kaldırıldı, %2$s</item>
+        <item quantity="other">%1$d uygulama kaldırıldı, %2$s</item>
+    </plurals>
+    <string name="debloat_selected_body">%1$s sisteminin bir sonraki başlatmasından itibaren geçerlidir. Uygulamayı bırakmak için işareti kaldırın.</string>
+    <string name="debloat_none">Hariç tutulan uygulama yok</string>
+    <string name="debloat_selected_empty">%1$s tüm uygulamalarla başlar.</string>
+    <string name="debloat_select_safe">Kaldırılması güvenli tüm uygulamaları seç</string>
+    <string name="debloat_group_count">%1$d / %2$d</string>
+    <plurals name="debloat_group_show">
+        <item quantity="one">%1$d uygulamayı göster</item>
+        <item quantity="other">%1$d uygulamayı göster</item>
+    </plurals>
+    <string name="debloat_group_hide">Uygulamaları gizle</string>
+    <string name="debloat_group_tick_all">Tüm grubu işaretle</string>
+    <string name="debloat_group_partner">İş ortakları ve operatörler</string>
+    <string name="debloat_group_maker">%1$s uygulamaları</string>
+    <string name="debloat_group_google">Google uygulamaları</string>
+    <string name="debloat_group_android">Android eklentileri</string>
+    <string name="debloat_group_chip">İşlemci ve donanım servisleri</string>
+    <string name="debloat_row_summary">%1$s · %2$s</string>
+    <string name="debloat_row_caution">Kullanılamayacak: %1$s · %2$s</string>
+    <string name="debloat_caution_confirm_title">%1$s hariç tutulsun mu?</string>
+    <string name="debloat_caution_confirm">Bununla birlikte şunlar da gider: %1$s\n\nDaha sonra işareti kaldırırsanız bir sonraki başlatmada geri döner.</string>
+    <string name="debloat_caution_confirm_run">Hariç tut</string>
+</resources>
