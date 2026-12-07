@@ -42,8 +42,9 @@ import java.util.LinkedList;
  *   nothing else), are matched within 180 MHz on average by p100 i2 d0 with no p_ratio and within 420 MHz by the
  *   policy's values. With those this helper held 1555 MHz all through a cooling in which One UI went from 1632 to
  *   3974 MHz in 60 s (SKIN 44.6 -> 41.7 C). The GPU's policy values already match (130 MHz on average).
- * The floor used is min (the lower of min / min_high): which of the two SDHMS takes depends on its load tracking
- * (load_gap, not reproduced). The GPU's has a single list.
+ * The floor is min_high (2438400, 2112000, 1862400, 1632000) while the CPUs are not saturated and min (the lower
+ * list) from a 75 % busy share of all CPUs: SDHMS picks between them from its load tracking (load_gap, not read
+ * further); One UI went down to min with every core busy. UI work stays on min_high. The GPU's has a single list.
  * CPUFreqMax values are virtual frequencies of Samsung's cpufreq_limit kernel driver (its cpufreq_table; every
  * value of the policy is one), the node One UI's DVFS chain (SemDvfsManager -> CFMS -> HyPer) ends at. Its vtable
  * splits a virtual frequency into a max per cluster (2112000: prime 2112000, perf 2112000; 1267200: prime 1267200,
@@ -70,6 +71,10 @@ import java.util.LinkedList;
 public final class OneOSThermal {
     private static final int[] STAGES = {380, 400, 420, 450};
     private static final int[] CPU_FLOOR = {2112000, 1747200, 1497600, 1267200};   // min (kHz)
+    private static final int[] CPU_FLOOR_HIGH = {2438400, 2112000, 1862400, 1632000}; // min_high (kHz)
+    // Busy share of all CPUs (percent) from which the lower floors apply. One UI on the S26 Ultra (12-07): with
+    // every core busy its CPU cap went down to min (1497.6 / 1267.2 MHz); the light loads of UI use keep min_high.
+    private static final int HEAVY_LOAD = 75;
     private static final int[] GPU_FLOOR = {578, 578, 500, 160};                     // MHz
     private static final int GAP = 20;
     private static final int CHARGE_T = 360;
@@ -165,6 +170,8 @@ public final class OneOSThermal {
         final String name;
         final int[] table;     // supported values, highest first
         final int[] floors;
+        int[] floorsHigh;      // min_high, used while the CPUs are not saturated (null: none)
+        boolean heavy = true;
         final double unit;
         final Pid pid;
         int stage;
@@ -194,7 +201,7 @@ public final class OneOSThermal {
             }
             double o = pid.out(skin, now);
             int c = cap + (int) Math.round(o * unit);
-            int floor = floors[stage];
+            int floor = floorsHigh != null && !heavy ? floorsHigh[stage] : floors[stage];
             if (c < floor) {
                 c = floor;
             }
@@ -245,6 +252,9 @@ public final class OneOSThermal {
         int[] gpuTable = ints(read(KGSL + "/freq_table_mhz"));
         sPower = service("power", "android.os.IPowerManager$Stub");
         Limiter cpu = cpuTable.length > 1 ? new Limiter("CPU", cpuTable, CPU_FLOOR, 100, 2, 0, 1300, 1.0) : null;
+        if (cpu != null) {
+            cpu.floorsHigh = CPU_FLOOR_HIGH;
+        }
         Limiter gpu = gpuTable.length > 1 ? new Limiter("GPU", gpuTable, GPU_FLOOR, 80, 1, 30, 0.4, 1.0) : null;
         Runtime.getRuntime().addShutdownHook(new Thread(OneOSThermal::release));
         System.out.println("OneOSThermal: Samsung's SIOP on SKIN; CPU top " + (cpu == null ? "-" : cpu.table[0])
@@ -266,6 +276,10 @@ public final class OneOSThermal {
                 if (t != null) {
                     int skin = Math.round(t * 10) + offset;
                     long now = System.nanoTime() / 1000000L;
+                    int busy = busyPercent();
+                    if (cpu != null && busy >= 0) {
+                        cpu.heavy = busy >= HEAVY_LOAD;
+                    }
                     int c = cpu == null ? -1 : cpu.step(skin, now);
                     int g = gpu == null ? -1 : gpu.step(skin, now);
                     boolean on = screenOn();
@@ -318,6 +332,31 @@ public final class OneOSThermal {
         System.out.println(now() + (flag != null && !flag.exists() ? " " + flag + " removed"
                 : " guest system_server " + guest + " is gone") + ": limits released");
         System.exit(0);
+    }
+
+    private static long sBusy, sTotal;
+
+    /** Busy share of all CPUs since the last call (percent, -1 on the first call or without /proc/stat). */
+    static int busyPercent() {
+        String l = read("/proc/stat");
+        if (l == null || !l.startsWith("cpu ")) {
+            return -1;
+        }
+        int nl = l.indexOf('\n');
+        String[] f = (nl > 0 ? l.substring(0, nl) : l).trim().split("\\s+");
+        long total = 0, idle = 0;
+        for (int k = 1; k < f.length && k <= 8; k++) {
+            long v = Long.parseLong(f[k]);
+            total += v;
+            if (k == 4 || k == 5) {
+                idle += v;   // idle, iowait
+            }
+        }
+        long busy = total - idle;
+        int pct = sTotal == 0 || total <= sTotal ? -1 : (int) (100 * (busy - sBusy) / (total - sTotal));
+        sBusy = busy;
+        sTotal = total;
+        return pct;
     }
 
     static synchronized void release() {

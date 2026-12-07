@@ -783,3 +783,29 @@ event names no user, so a guest with users besides 0 is left alone. Log lines go
 
 Live test: `pm clear com.android.egg` with files in `files/` and `cache/` left the package folder empty, owner
 unchanged.
+
+## HyperOS's CPU boosts (S26 Ultra, 2026-12-07)
+
+HyperOS's system_server asks Xiaomi's performance HAL, `vendor.xiaomi.hardware.uniperf.IUniperf/default`, for its
+boosts: launches (hint 0x1081, hot launch 0x1082), scroll and fling (0x1080), drag (0x1087), touch up (0x1085 /
+0x1086), scene locks and frequency levels (PerfBoostPolicy, ThirdPartyFreqController through UniperfClient).
+Samsung's vendor has no such HAL: "Failed to get Uniperf service in servicemanager" over a hundred times a session
+and `PerfBoostPolicy: mUniperfEnable = false`, so no animation was ever boosted. PerfBoostPolicy looks once, in its
+constructor.
+
+`OneOSUniperf` (in `OneOSEdmStub.dex`) stands in for it: a plain Binder under that name with IUniperf V1's 18
+codes and parcel layout (oneway hints, locks, freq levels and releases; safe answers for the QoS and feedback calls:
+`perfGetFeedback` -1, `perfGetProp` the default except `vendor.perf.gestureflingboost.enable` = true). A boost raises
+the CPU clusters' `scaling_min_freq` (40 / 55 / 75 % of each cluster's top for touch / scroll, drag and locks /
+launches) and, for launches, the GPU's minimum to 500 MHz, for the hint's duration (its default when 0, 3 s at most
+for a held one); never the max, so the heat control's caps still win. `guest_start.sh` starts it before zygote
+(flag `data/oneos_uniperf.active`, log `data/oneos_uniperf.log`); it ends with its flag or the guest's
+system_server, and `return_to_oneui.sh` puts the minimum clocks back. `ONEOS_GUEST_UNIPERF=0` turns it off.
+
+Live, frames SurfaceFlinger missed at 120 Hz in six runs of each (the phone at 47 C skin, CPU capped at 2.1 GHz):
+Recents 6.4 % -> 1.1 %, notification shade 5.8 -> 0.8, control centre 4.8 -> 0.6, app open 1.5 -> 0.4, list
+scroll 3.6 -> 3.9. `PerfBoostPolicy: mUniperfEnable = true`; 112 boosts in a minute of use.
+
+The heat control's floors follow One UI's `min_high` (2438400, 2112000, 1862400, 1632000 kHz) while the CPUs are
+under 75 % busy and `min` above it, as SDHMS picks them by load: between 38 and 40 C skin it had held 2.1 GHz with
+the phone idle.

@@ -376,6 +376,25 @@ if [ -f $S/oneos_thermal.ran ]; then
     rm -f $S/oneos_thermal.ran
     echo "One UI heat control (guest): limits lifted:$th"
 fi
+# HyperOS's boost HAL stand-in (OneOSUniperf, guest_start.sh): it puts the minimum clocks back when its flag goes;
+# a boost left by a killed one is undone here (every CPU policy and the GPU at their lowest minimum).
+if [ -f $S/data/oneos_uniperf.active ] || [ -f $S/data/oneos_uniperf.log ]; then
+    rm -f $S/data/oneos_uniperf.active
+    sleep 0.3
+    ${BB:+"$BB"} pkill -f "app_process /system/bin OneOSUniperf" 2>/dev/null
+    um=""
+    for p in /sys/devices/system/cpu/cpufreq/policy*; do
+        lo=$(cat "$p/cpuinfo_min_freq" 2>/dev/null)
+        case "$lo" in ''|*[!0-9]*) continue ;; esac
+        echo "$lo" > "$p/scaling_min_freq" 2>/dev/null
+        um="$um ${p##*/}=$(cat "$p/scaling_min_freq" 2>/dev/null)"
+    done
+    K=/sys/class/kgsl/kgsl-3d0
+    gl=$(tr ' ' '\n' < $K/freq_table_mhz 2>/dev/null | grep . | sort -n | head -n 1)
+    case "$gl" in ''|*[!0-9]*) ;; *) echo "$gl" > $K/min_clock_mhz 2>/dev/null; um="$um gpu=$(cat $K/min_clock_mhz 2>/dev/null)" ;; esac
+    rm -f $S/data/oneos_uniperf.log
+    echo "HyperOS boosts (guest): minimum clocks back:$um"
+fi
 
 # Every process still in the container's mount namespace (recorded by
 # oneos_switch.sh). The host's own namespace is never touched.

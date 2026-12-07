@@ -50,7 +50,7 @@ public class FaceManager {
 STUB
 javac -nowarn --release 17 -classpath "$AJ" -d "$WORK/stubcls" "$WORK/stub/android/hardware/biometrics/CryptoObject.java" "$WORK/stub/android/hardware/face/FaceManager.java"
 
-javac -nowarn --release 17 -classpath "$AJ:$WORK/stubcls" -d "$WORK/classes" "$HERE/OneOSEdmStub.java" "$HERE/OneOSCameraWorker.java" "$HERE/OneOSSoundFx.java" "$HERE/OneOSScreenWatch.java" "$HERE/OneOSAudioParam.java" "$HERE/OneOSNtColor.java" "$HERE/OneOSCfmsStub.java" "$HERE/OneOSAon.java" "$HERE/OneOSMicMode.java" "$HERE/OneOSThermal.java" "$HERE/OneOSApnSeed.java"
+javac -nowarn --release 17 -classpath "$AJ:$WORK/stubcls" -d "$WORK/classes" "$HERE/OneOSEdmStub.java" "$HERE/OneOSCameraWorker.java" "$HERE/OneOSSoundFx.java" "$HERE/OneOSScreenWatch.java" "$HERE/OneOSAudioParam.java" "$HERE/OneOSNtColor.java" "$HERE/OneOSCfmsStub.java" "$HERE/OneOSAon.java" "$HERE/OneOSMicMode.java" "$HERE/OneOSThermal.java" "$HERE/OneOSApnSeed.java" "$HERE/OneOSUniperf.java"
 "$D8" --release --min-api 31 --lib "$AJ" --classpath "$WORK/stubcls" --output "$WORK" "$WORK"/classes/*.class
 mv "$WORK/classes.dex" "$ROOT/switcher/assets/OneOSEdmStub.dex"
 
