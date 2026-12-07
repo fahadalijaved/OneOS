@@ -699,6 +699,18 @@ Same phone and image as the section above; each item was staged by hand and run 
 - **Status bar.** With `status_bar_padding_top` at 0 the icons sat at y 79.5 and the clock at 82, the camera
   hole's centre being 70. With a value the row's centre is (bar height - 24) / 2 + value / 2 (measured for
   -21, -8, -1 and 12 px), so the UI activator sets 2 x the hole's centre - the bar's height + 23.
+- **Incoming calls.** They had never arrived in HyperOS (owner, 2026-12-07). The guest's APN table (from HyperOS's
+  apns-conf.xml) had no row for `mobile.apn`, the APN One UI attaches to Rogers with, and its preferred APN for the
+  SIM was the old `internet.com`. The guest sent that as the LTE attach APN; the modem re-attached and the network
+  rejected it (EMM causes 15 and 13), every SETUP_DATA_CALL ended with rild's FailCause -7, the phone fell to 2G
+  without data and Samsung's IMS stayed at CONNECTING: no VoLTE, so no incoming call reached the phone. Section 5c2
+  of `guest_prepare.sh` already seeded One UI's preferred APN, but by name (no such row) and for sub slot + 1 (the
+  guest's siminfo had slot 1 as sub 1). Now `OneOSApnSeed` (in `OneOSEdmStub.dex`) copies One UI's APN rows for the
+  SIM's operator, and its preferred APN's row even when it is an MVNO's, into the guest's table before boot, turns
+  off a guest row of the same APN and type with another protocol, and returns the guest's sub id and row id, which
+  5c2 writes into the guest's preferred-apn prefs. Nothing in it is specific to one carrier. After it: attach with
+  `mobile.apn`, both data calls (internet, IMS) with addresses, VoLTE registered (mmtel, smsip, video) a second
+  later, and calls ring. `ONEOS_GUEST_APN_ROWS=0` leaves the table alone.
 - **Contacts.** Xiaomi's dialer shows an empty contact page unless it is the default phone app: the call log
   refuses it ("The caller must be the default or system dialer"). Global HyperOS makes Google's Phone the
   default; the owner changed it in Settings. Nothing was changed for it.
