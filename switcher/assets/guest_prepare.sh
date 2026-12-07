@@ -7010,6 +7010,25 @@ apn_prefs() {
     $BB chcon u:object_r:radio_data_file:s0 "$p_f" 2>/dev/null || $BB chcon u:object_r:app_data_file:s0 "$p_f" 2>/dev/null || true
     return 0
 }
+# <preferred-apn prefs> <sub> <id>: apn_id<sub> set to the guest's row id and explicit_set_called<sub> true, added
+# to a file apn_prefs (ids) has just cleaned of both. 0 done, 1 left as it was.
+apn_pref_id() {
+    i_f=$1; i_s=$2; i_id=$3; i_new="$i_f.oneos-new"
+    rm -f "$i_new"
+    if [ -f "$i_f" ] && [ ! -L "$i_f" ]; then
+        awk -v s="$i_s" -v id="$i_id" '
+            /<map[ \t]*\/>/ { print "<map>"; print "    <long name=\"apn_id" s "\" value=\"" id "\" />"; print "    <boolean name=\"explicit_set_called" s "\" value=\"true\" />"; print "</map>"; next }
+            /<\/map>/ { print "    <long name=\"apn_id" s "\" value=\"" id "\" />"; print "    <boolean name=\"explicit_set_called" s "\" value=\"true\" />" }
+            { print }' "$i_f" > "$i_new"
+    else
+        printf '%s\n' "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>" '<map>' \
+            "    <long name=\"apn_id$i_s\" value=\"$i_id\" />" "    <boolean name=\"explicit_set_called$i_s\" value=\"true\" />" '</map>' > "$i_new"
+    fi
+    [ "$(grep -c -F " name=\"apn_id$i_s\" value=\"$i_id\"" "$i_new")" = 1 ] || { rm -f "$i_new"; return 1; }
+    chown 1001:1001 "$i_new" && chmod 0660 "$i_new" && mv -f "$i_new" "$i_f" || { rm -f "$i_new"; return 1; }
+    $BB chcon u:object_r:radio_data_file:s0 "$i_f" 2>/dev/null || true
+    return 0
+}
 if [ "$GUEST_OPLUS" = 1 ]; then
     :
 elif [ "${ONEOS_GUEST_APN:-1}" != 1 ]; then
@@ -7033,7 +7052,46 @@ else
         esac
         [ -z "$rest" ] && [ ${#apn} -le 100 ] || { echo "Guest attach APN: host_pref_apn line for slot $slot not used"; continue; }
         sub=$((slot + 1))
-        if apn_prefs "$TP_PREFS/preferred-full-apn.xml" "$sub" fields "$apn" "$mcc" "$mnc" &&
+        # One UI's APN rows for this operator into the guest's APN table, and the guest's own sub id for the slot
+        # (patches/OneOSApnSeed.java, in OneOSEdmStub.dex). HyperOS 4 Global on the S26 Ultra, Rogers (2026-12-07):
+        # the guest's table had no mobile.apn, so the lookup by name below found nothing and the guest attached LTE
+        # with its old internet.com; the network rejected the re-attach, the phone fell to 2G without data and
+        # VoLTE (incoming calls) never registered. Its siminfo also had slot 1 as sub 1, not slot + 1. With One UI's
+        # rows and the id written, the same session stayed on LTE and registered VoLTE. Only an existing guest table
+        # (a first boot builds its own; the next switch seeds it). One UI's database is copied and read only.
+        seed=''
+        TP_DB="$TP_DIR/databases/telephony.db"
+        HOST_TP_DB=/data/user_de/0/com.android.providers.telephony/databases/telephony.db
+        if [ "${ONEOS_GUEST_APN_ROWS:-1}" = 1 ] && [ -f "$TP_DB" ] && [ ! -L "$TP_DB" ] && [ ! -L "$TP_DIR/databases" ] &&
+           [ -f "$HOST_TP_DB" ] && [ -f "$STAGE/OneOSEdmStub.dex" ] && [ ! -L "$STAGE/OneOSEdmStub.dex" ] &&
+           grep -q -F OneOSApnSeed "$STAGE/OneOSEdmStub.dex"; then
+            mkdir -p "$STAGE/tmp" && rm -f "$STAGE/tmp/host_telephony.db"*
+            if cp "$HOST_TP_DB" "$STAGE/tmp/host_telephony.db" 2>/dev/null; then
+                [ -f "$HOST_TP_DB-journal" ] && cp "$HOST_TP_DB-journal" "$STAGE/tmp/host_telephony.db-journal" 2>/dev/null
+                [ -f "$HOST_TP_DB-wal" ] && cp "$HOST_TP_DB-wal" "$STAGE/tmp/host_telephony.db-wal" 2>/dev/null
+                seed=$(timeout 30 env CLASSPATH="$STAGE/OneOSEdmStub.dex" /system/bin/app_process /system/bin OneOSApnSeed \
+                    "$TP_DB" "$STAGE/tmp/host_telephony.db" "$slot" "$mcc" "$mnc" "$apn" 2>/dev/null | tail -n 1)
+                chown 1001:1001 "$TP_DB" 2>/dev/null; chmod 0660 "$TP_DB" 2>/dev/null
+                $BB chcon u:object_r:radio_data_file:s0 "$TP_DB" 2>/dev/null || true
+                rm -f "$TP_DB-journal" "$STAGE/tmp/host_telephony.db"*
+            fi
+            echo "Guest attach APN: slot $slot, One UI's $mcc $mnc rows into the guest's table: ${seed:-no answer}"
+        fi
+        case "$seed" in
+            sub=*' 'apn_id=*)
+                s_sub=${seed#sub=}; s_sub=${s_sub%% *}; s_id=${seed#* apn_id=}; s_id=${s_id%% *}
+                case "$s_sub:$s_id" in *[!0-9:]*|:*|*:) s_sub='' ;; esac ;;
+            *) s_sub='' ;;
+        esac
+        if [ -n "$s_sub" ]; then
+            sub=$s_sub
+            if apn_prefs "$TP_PREFS/preferred-full-apn.xml" "$sub" fields "$apn" "$mcc" "$mnc" &&
+               apn_prefs "$TP_PREFS/preferred-apn.xml" "$sub" ids && apn_pref_id "$TP_PREFS/preferred-apn.xml" "$sub" "$s_id"; then
+                echo "Guest attach APN: slot $slot (sub $sub) -> $apn ($mcc $mnc, from One UI; guest APN id $s_id)"
+            else
+                echo "WARNING: Guest attach APN: slot $slot (sub $sub) not seeded (unexpected prefs file in ${TP_PREFS#$STAGE/}); the guest's own stays"
+            fi
+        elif apn_prefs "$TP_PREFS/preferred-full-apn.xml" "$sub" fields "$apn" "$mcc" "$mnc" &&
            apn_prefs "$TP_PREFS/preferred-apn.xml" "$sub" ids; then
             echo "Guest attach APN: slot $slot (sub $sub) -> $apn ($mcc $mnc, from One UI)"
         else

@@ -2661,6 +2661,12 @@ GUEST_VIVO=0
 # HyperOS keeps system_ext at the image root (system/system_ext links to One UI's).
 GUEST_MIUI=0
 [ -f "$STAGE/rootfs/system_ext/framework/miui-services.jar" ] && GUEST_MIUI=1
+# One UI's heat control (SIOP) in HyperOS (patches/OneOSThermal.java, started by the UI Activator): on a Galaxy with
+# Samsung's thermal HAL and the battery's siop_level. ONEOS_GUEST_THERMAL=0: off, the heat cap alone.
+GUEST_SIOP=0
+rm -f "$STAGE/data/oneos_thermal.active"
+[ "$GUEST_MIUI" = 1 ] && [ "${ONEOS_GUEST_THERMAL:-1}" = 1 ] && [ -f /sys/class/power_supply/battery/siop_level ] &&
+    ls /vendor/bin/hw/ 2>/dev/null | grep -i thermal | grep -q -i samsung && GUEST_SIOP=1
 # One UI images (0.5.32): their own input service drives the touch ICs through Samsung's sysinput HAL, so the
 # cover touch IC handling below is left to them (a second writer to the IC's enabled node: A17 5G kernel panic).
 GUEST_ONEUI=0
@@ -3439,6 +3445,19 @@ while true; do
                         $BB timeout 15 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/pm path oneos.mictile >/dev/null 2>&1 &&
                             echo \"[UI Activator] call mic mode: the control centre tile is ready\"
                     fi
+                fi
+                # One UI's heat control in HyperOS (patches/OneOSThermal.java, in the same dex): SDHMS's SIOP policy of
+                # this phone (CPU and GPU caps from 38 C skin, siop_level 80 while charging with the screen on,
+                # sys.siop.level) on the SKIN temperature of Samsung's thermal HAL; the heat cap stops capping while it
+                # runs (data/oneos_thermal.active, which it also watches: removed, it lifts its limits and ends). It
+                # lifts them when the guest's system_server ends; return_to_oneui.sh does too (oneos_thermal.ran).
+                # Log: thermal.log. ONEOS_GUEST_THERMAL=0: off.
+                if [ $GUEST_SIOP = 1 ] && grep -q -F OneOSThermal $STAGE/OneOSEdmStub.dex 2>/dev/null; then
+                    : > $STAGE/data/oneos_thermal.active
+                    : > $STAGE/oneos_thermal.ran
+                    ( { $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/env CLASSPATH=/data/oneos_edm_stub.dex /system/bin/app_process /system/bin OneOSThermal \$PID /data/oneos_thermal.active > $STAGE/thermal.log 2>&1; rm -f $STAGE/data/oneos_thermal.active; } </dev/null >/dev/null 2>&1 & )
+                    sleep 2
+                    echo \"[UI Activator] One UI heat control: \$(head -n 1 $STAGE/thermal.log 2>/dev/null | tr -d '\n' || true)\"
                 fi
             fi
             # HyperOS on a phone without Xiaomi's sound effects: the Sound effects entry of Settings opens Mi Sound's page
@@ -5334,6 +5353,10 @@ fi
 # override-status / reset; again after a guest system_server restart). The
 # kernel's thermal limits and the cap above stay. It runs without the cap too
 # (only the status then); ONEOS_GUEST_THERMAL_MAP=0 leaves the HAL's.
+# One UI's heat control (OneOSThermal, UI Activator; 2026-12-07, owner: 1:1 as One UI, shouldn't overheat): while
+# it runs (data/oneos_thermal.active) the cap below writes nothing; when it ends the cap starts afresh (a cap it
+# left is lifted at the first reading under 45 C). The guest thermal status as on Pixel: Samsung's HAL says
+# SEVERE from 45 C skin, and HyperOS's framework would hold back on top of One UI's own caps.
 rm -f "$STAGE/heat_cap.active"
 HEAT_CAP=0; [ "${ONEOS_HEAT_CAP:-1}" = 1 ] && HEAT_CAP=1
 GUEST_THERMAL_MAP=0
@@ -5342,6 +5365,7 @@ GUEST_THERMAL_MAP=0
 # ColorOS too (0.5.20): Samsung's HAL says SEVERE from 45 C skin, and ColorOS throttles its frames and
 # animations at SEVERE (A36 11-17, charging at 43-45 C: "superrrr laggy"; status NONE live: smooth again).
 [ "${ONEOS_GUEST_THERMAL_MAP:-1}" = 1 ] && [ "$GUEST_OPLUS" = 1 ] && GUEST_THERMAL_MAP=1
+[ "${ONEOS_GUEST_THERMAL_MAP:-1}" = 1 ] && [ "$GUEST_SIOP" = 1 ] && GUEST_THERMAL_MAP=1
 if [ $HEAT_CAP = 1 ] || [ $GUEST_THERMAL_MAP = 1 ]; then
     [ $HEAT_CAP = 1 ] && : > "$STAGE/heat_cap.active"
     rm -f "$STAGE/cpufreq_max_limit.released"
@@ -5371,7 +5395,7 @@ if [ $HEAT_CAP = 1 ] || [ $GUEST_THERMAL_MAP = 1 ]; then
         done
         echo \"\$(date +%T) \$1: full clock:\$c\" >> \$F
     }
-    lvl=0; chl=0; first=1; tl=-1; lp=''
+    lvl=0; chl=0; first=1; tl=-1; lp=''; sp=0
     while true; do
         if [ -f $STAGE/data/oneos_rec_stop ] || [ ! -s $STAGE/guest_mntns ]; then
             [ \$lvl = 0 ] || full stopped
@@ -5392,7 +5416,14 @@ if [ $HEAT_CAP = 1 ] || [ $GUEST_THERMAL_MAP = 1 ]; then
                 tl=\$nt
             fi
         fi
-        if [ -n \"\$sk\" ] && [ $HEAT_CAP = 1 ]; then
+        if [ -f $STAGE/data/oneos_thermal.active ]; then
+            [ \$sp = 1 ] || echo \"\$(date +%T) One UI heat control runs (thermal.log): no cap here\" >> \$F
+            sp=1; lvl=0; chl=0; first=1
+        elif [ \$sp = 1 ]; then
+            echo \"\$(date +%T) One UI heat control ended: the cap again\" >> \$F
+            sp=0
+        fi
+        if [ \$sp = 0 ] && [ -n \"\$sk\" ] && [ $HEAT_CAP = 1 ]; then
             new=\$(awk -v s=\"\$sk\" -v l=\$lvl 'BEGIN { t[1] = 45; t[2] = 47; t[3] = 50; while (l < 3 && s >= t[l + 1]) l++; while (l > 0 && s < t[l] - 2) l--; print l }')
             # 0.5.31: charging with the screen on (owner's A36, HyperOS, 45 W: 0.6-1.6 A into the battery while in use,
             # the direct charger at 47-52 C; One UI charges much faster in use). One UI's SSRM holds the clocks back

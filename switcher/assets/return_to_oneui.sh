@@ -356,6 +356,26 @@ if [ -f $S/heat_cap.active ]; then
     rm -f $S/heat_cap.active
     echo "Heat cap: stopped, CPU policies at full clock:$hc"
 fi
+# One UI's heat control in the guest (OneOSThermal, oneos_switch.sh's UI Activator): it lifts its limits itself when
+# the guest's system_server ends or its flag goes; if it died before that, they are lifted here (the battery's
+# siop_level 100, every CPU policy and the GPU at full clock), for One UI's SDHMS to set its own.
+rm -f $S/data/oneos_thermal.active
+if [ -f $S/oneos_thermal.ran ]; then
+    th=""
+    for p in /sys/devices/system/cpu/cpufreq/policy*; do
+        hw=$(cat "$p/cpuinfo_max_freq" 2>/dev/null)
+        case "$hw" in ''|*[!0-9]*) continue ;; esac
+        echo "$hw" > "$p/scaling_max_freq" 2>/dev/null
+        th="$th ${p##*/}=$(cat "$p/scaling_max_freq" 2>/dev/null)/$hw"
+    done
+    K=/sys/class/kgsl/kgsl-3d0
+    gt=$(tr ' ' '\n' < $K/freq_table_mhz 2>/dev/null | sort -n | tail -n 1)
+    case "$gt" in ''|*[!0-9]*) ;; *) echo "$gt" > $K/max_clock_mhz 2>/dev/null; th="$th gpu=$(cat $K/max_clock_mhz 2>/dev/null)/$gt" ;; esac
+    [ -w /sys/class/power_supply/battery/siop_level ] && echo 100 > /sys/class/power_supply/battery/siop_level 2>/dev/null &&
+        th="$th siop_level=$(cat /sys/class/power_supply/battery/siop_level 2>/dev/null)"
+    rm -f $S/oneos_thermal.ran
+    echo "One UI heat control (guest): limits lifted:$th"
+fi
 
 # Every process still in the container's mount namespace (recorded by
 # oneos_switch.sh). The host's own namespace is never touched.

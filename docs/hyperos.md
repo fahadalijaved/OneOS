@@ -703,3 +703,41 @@ Same phone and image as the section above; each item was staged by hand and run 
   refuses it ("The caller must be the default or system dialer"). Global HyperOS makes Google's Phone the
   default; the owner changed it in Settings. Nothing was changed for it.
 - **Not solved.** Google sign-in in X: the credential reaches the app, which then fails against its own server.
+
+## One UI's heat control in HyperOS (S26 Ultra, 2026-12-07)
+
+Owner: "make the heat management now. 1:1 as One UI. shouldn't overheat." In a guest session Samsung's thermal HAL
+keeps computing SKIN, but SDHMS (`com.sec.android.sdhms`), which acts on it, stops with One UI; only the coarse
+heat cap (45/47/50 C, 80/65/50 %) was left. `switcher/patches/OneOSThermal.java` (in `OneOSEdmStub.dex`) runs
+SDHMS's SIOP policy of this model in the guest (decrypted `siop_model.xml` over `siop_default.xml`; the numbers are
+in the Java, Samsung's file is not shipped):
+
+- **Input:** SKIN from the guest's thermal service (`getCurrentTemperaturesWithType(3)`), the value
+  `dumpsys thermalservice` prints. Live: the helper's 38.9 C at 15:34:21, dumpsys 38.9 C at 15:34:20.
+- **CPUFreqMax / GPUFreqMax:** SDHMS's multistage PID limiter (smali `k5`/`k4`, PID `o5`/`p0`): stages at 38, 40,
+  42, 45 C, each the PID's setpoint and a floor (CPU `min` 2112000, 1747200, 1497600, 1267200 kHz; GPU 578, 578,
+  500, 160 MHz); incremental PID (CPU p50 i1 d30, unit 1300 kHz, p_ratio 0.25; GPU p80 i1 d30, unit 0.4 MHz),
+  snapped to a supported frequency, released at the top. Every 5 s (the PID uses the real interval).
+- **CPU actuator:** the values are virtual frequencies of Samsung's `cpufreq_limit` driver (`cpufreq_table`), where
+  One UI's DVFS chain ends. Its `vtable` gives each cluster's max for a value; the helper writes that split into the
+  policies' `scaling_max_freq` (live: 4070400 -> perf 3513600, 2880000 -> perf 2899200, 1977600 -> perf 1996800,
+  as the vtable says) and leaves `cpufreq_max_limit` alone. GPU: `kgsl-3d0/max_clock_mhz`.
+- **Charging:** siop_level 80 while charging with the screen on from 36 C (2 C hysteresis), else 100; screen from
+  the guest's PowerManager. Live: 80 within 5 s of the screen going on, 100 after it went off.
+- **sys.siop.level:** -3..8 for 30..52 C, as SDHMS publishes it.
+- **Not done:** the brightness limiter (One UI sets it through its own DisplayManager; the panel's backlight
+  cooling device works in panel levels behind HyperOS's curve, so it would not be One UI's 214/172/125/100), the
+  boost scenarios, the modem and Wi-Fi limiters, refresh rate, the overheat warnings; `min_high` floors (SDHMS
+  picks them by load): the lower `min` ones are used.
+
+The UI Activator starts it on HyperOS guests when the phone has Samsung's thermal HAL and `siop_level`
+(`ONEOS_GUEST_THERMAL=0`: off), with `data/oneos_thermal.active` as its run flag: while it exists the heat cap
+writes nothing; removing it makes the helper lift its limits and end. It lifts them when the guest's
+system_server ends; `return_to_oneui.sh` does it too if the helper died (`oneos_thermal.ran`). The guest thermal
+status is mapped as on Pixel (NONE under 47 C) so HyperOS does not hold back on top of One UI's caps. Log:
+`thermal.log`.
+
+Live test (guest running since 15:20, temporary dex, released by its flag): with SKIN + 7 C (test-only
+`ONEOS_THERMAL_TEST_OFFSET=70`) the caps went 4396800 -> 1977600 kHz and 1200 -> 382 MHz over 80 s through stages
+2 and 3, then everything was back at full (policy0 3628800, policy6 4742400, GPU 1300, siop_level 100). The running
+session's heat cap loop (the old script, no flag) wrote nothing in either test window.
