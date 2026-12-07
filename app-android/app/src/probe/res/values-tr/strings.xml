@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The probe edition (OneOS Probe): only the read-only tests and the
+     findings, to share with the OneOS team. Its own texts; the rest are in
+     src/main. -->
+<resources>
+    <string name="app_name">OneOS Probe</string>
+
+    <!-- Before you start (first launch until acknowledged; again from Home and About) -->
+    <string name="before_link_summary">Testlerin okudukları, root ve paylaşılanlar</string>
+    <string name="before_probe_reads_title">OneOS Probe yalnızca okur</string>
+    <string name="before_probe_reads_summary">Salt okunur testleri root olarak çalıştırır ve bulduklarını OneOS ekibi için bir zip dosyasında paketler. Telefonda hiçbir şey değişmez: root herhangi bir dosya yazmaz, ayar veya özellik değiştirmez; hiçbir şey flashlanmaz veya geçiş yapılmaz.</string>
+    <string name="before_probe_root_title">Root gereklidir</string>
+    <string name="before_probe_root_summary">Testler root olarak çalışır (KernelSU, Magisk veya APatch). Root yöneticiniz sorduğunda OneOS Probe\'a izin verin; KernelSU veya APatch kullanıyorsanız önce süper kullanıcı listesinden izin verin.</string>
+    <string name="before_probe_privacy_title">Kişisel veriler önce kaldırılır</string>
+    <string name="before_probe_privacy_summary">Herhangi bir şey paylaşılmadan önce OneOS Probe; IMEI ve MEID, seri numaraları ve cihaz kimlikleri, MAC adresleri, SIM ve telefon numaraları, e-postalar, Wi-Fi ve hesap adları ile konum bilgilerini kaldırır. Paylaşmadan önce her dosyayı açıp inceleyebilirsiniz.</string>
+    <string name="before_probe_share_title">Neyin paylaşılacağına siz karar verirsiniz</string>
+    <string name="before_probe_share_summary">Bulgular, zip dosyasını paylaşana veya kaydedene kadar uygulamada kalır. OneOS Probe\'un internet izni yoktur.</string>
+    <string name="before_probe_switch_title">Geçiş işlemi OneOS uygulamasındadır</string>
+    <string name="before_probe_switch_summary">Bu uygulama başka bir işletim sistemine hazırlık yapamaz veya geçiş yapamaz. Bulgular, OneOS ekibine OneOS uygulamasının bu telefonda çalışıp çalışamayacağını gösterir.</string>
+    <string name="before_ack">Testlerin root gerektirdiğini ve yalnızca okuma yaptığını anlıyorum</string>
+
+    <!-- Home -->
+    <string name="home_subtitle">OneOS ekibi için salt okunur testler</string>
+    <string name="home_about_title">OneOS Probe Hakkında</string>
+
+    <!-- Device report -->
+    <string name="report_warning_next">OneOS uygulaması herhangi bir hazırlık veya geçiş yapmadan önce her şeyi yeniden kontrol eder.</string>
+    <string name="report_readonly_summary">Bu bilgiler Android API\'lerinden ve sistem özelliklerinden gelir. OneOS Probe hiçbir şey yazmadı ve Root\'u kontrol et seçeneğine dokunduysanız çalıştırılan su -c id dışında root olarak hiçbir şey çalıştırmadı.</string>
+
+    <!-- The root prompts and the texts about where the results are kept name OneOS in
+         src/main; the root manager lists this app as OneOS Probe, and it keeps its
+         own findings (the device report's and Run tests' Kotlin texts take app_name). -->
+    <string name="check_root_running">Root bekleniyor… root yöneticiniz sorarsa OneOS Probe\'a izin verin.</string>
+    <string name="check_root_dialog_message">OneOS Probe bir kez \"su -c id\" komutunu çalıştıracak. Bu komut yalnızca hangi kullanıcı olarak çalıştığını yazdırır ve hiçbir şeyi değiştirmez.\n\nMagisk, OneOS Probe\'a izin vermenizi isteyebilir. KernelSU veya APatch kullanıyorsanız önce süper kullanıcı listesinden OneOS Probe\'a izin verin.</string>
+    <string name="tests_checking_root">Root kontrol ediliyor… root yöneticiniz sorarsa OneOS Probe\'a izin verin.</string>
+    <string name="tests_readonly_summary">Her komut yalnızca okuma yapar. Root hiçbir dosya yazmaz, özellik veya ayar değiştirmez ve hiçbir şeyi başlatmaz ya da durdurmaz. Sonuçlar bir pipe üzerinden OneOS Probe\'a aktarılır ve siz paylaşana kadar uygulamanın kendi depolama alanında kalır. Tam komutunu görmek için aşağıdaki bir teste dokunun.</string>
+    <string name="tests_privacy_summary">Herhangi bir şey paylaşılmadan önce OneOS Probe; IMEI ve MEID, seri numaraları ve cihaz kimlikleri, MAC adresleri, SIM numaraları (ICCID, IMSI), telefon numaraları, e-postalar, Wi-Fi adları, hesap adları ve konum bilgilerini kaldırır. Hiçbir günlük, mesaj, kişi, fotoğraf veya dosya okunmaz. Paylaşmadan önce her dosyayı açıp inceleyebilirsiniz.</string>
+    <string name="tests_dialog_message">OneOS Probe önce \"su -c id\" komutunu, ardından bu ekranda listelenen salt okunur komutları çalıştıracak. Telefonda hiçbir şey değiştirilmez. Sonuçlar siz paylaşana kadar OneOS Probe içinde kalır ve paylaşımdan önce kişisel veriler kaldırılır.\n\nMagisk, OneOS Probe\'a izin vermenizi isteyebilir. KernelSU veya APatch kullanıyorsanız önce süper kullanıcı listesinden OneOS Probe\'a izin verin.</string>
+
+    <!-- Findings -->
+    <string name="findings_delete_summary">Zip dosyasını ve bulgular klasörünü OneOS Probe\'un depolama alanından kaldırır.</string>
+
+    <!-- About -->
+    <string name="about_title">OneOS Probe Hakkında</string>
+    <string name="about_version_scope_summary">OneOS Probe, bulguları paylaşmak amacıyla OneOS\'un salt okunur kısmının ayrı bir uygulama hâline getirilmiş sürümüdür: bu telefonu kontrol eder, testleri root olarak çalıştırır, kişisel verileri kaldırır ve paylaşabileceğiniz bir bulgu zip dosyası oluşturur. Herhangi bir hazırlık veya geçiş işlemi yapamaz; bunu OneOS uygulaması yapar. OneOS\'un yanına kurulur ve kendi root iznine ihtiyaç duyar.</string>
+    <string name="about_safety_summary">Her root komutu Testleri çalıştır ekranındaki listede yer alır (görmek için bir teste dokunun) ve yalnızca okuma yapar; uygulama her çalıştırmadan önce listeyi salt okunur kurallarına göre kontrol eder. Root hiçbir dosya yazmaz, hiçbir ayar yapmaz ve hiçbir şeyi başlatmaz ya da durdurmaz. Siz paylaşmadıkça telefondan hiçbir veri dışarı çıkmaz.</string>
+</resources>
