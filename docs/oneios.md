@@ -328,18 +328,16 @@ bytes to download (its 13 members, 10.91 GiB) and about 36 GiB of room at the pe
   iOS: Get the latest OneiOS runtime..." (`OneiosMakeImage.CODE_NO_BUILD_KERNEL`); Update the kernel refuses "The
   staged OneiOS runtime has no kernel for iOS 27.2.1 (24B156) (its runtime.json has no kernels entry for it): get the
   latest OneiOS runtime." (`OneiosManifests.noBuildKernel`).
-- **The pairing files by build**: `assets/kb/` stays 24A446's (format 2, unchanged); another build's are in
-  `assets/kb-<BUILD>/` (`OneiosImageChoice.kbDirOf`: `kb-24B156`), the same layout, with its own `kb.json`
-  (`"build": "24B156"`, `kernelcache_sha256` `f6f31ac427bed2cdcf1353a6d84e3c2897354a86b2cc708f0e330a99be9a5939`, the
-  six inputs and its matcher fixtures). They are written by OneiOS's `oneios-tool app kb 24B156` from its records
-  (OneiOS `ios272/base`, 2026-11-25; refreshed 2026-12-07 for both `kb/` and `kb-24B156/` with
-  `IOMemoryDescriptor::metaClass` and `IOUserClient::metaClass` pairings for OneiOS issue #134; `app kb 24A446 --check`
-  and `app kb 24B156 --check` both match OneiOS's records); on the build
-  laptop the phone's own `prelink build` from these files alone made the same `kernel.kc` as OneiOS's
-  `kernel/prelink/build.sh` (`09df2833...`, audit 0 failures). An app without them stops Make iOS image of 27.2.1 with
-  "This OneOS can't make this iOS yet" (`no-kb`) and Update the kernel over a 24B156 set with the same words. `EditionsTest.theKernelBuildInputsAreThePinnedOnes`
-  checks any `kb-<BUILD>/` the app ships (its kb.json is that build's, every listed file there and the pinned one,
-  nothing else). On the phone they are staged beside 24A446's, at `<stage>/kb-24B156/`.
+- **The pairing files by build (moved to runtime `lib/kb/<build>/`, 2026-12-07)**: prelink pairing files (`kb.json`,
+  `profile.toml`, `reviewed.json`, `pairs.json`, `stubs.json`, `lead.json`, `user.json`, `match/fixtures/*`) now ship
+  inside the OneiOS runtime package under `runtime/lib/kb/<build>/` (indexed in `runtime.json` `"kbs"` and reported by
+  root's `status` `rtkb <build> <kernelcache_sha256>` lines) instead of `app/src/full/assets/kb*`. `OneiosMakeImage`
+  and `OneiosKernelUpdate` read pairing metadata from `OneiosStatus.runtimeKbs` and point `oneios-tool serve` at
+  `runtime/lib/kb/<build>/`; only Apple's decoded `kernelcache.macho` stays in writable `<stage>/kb/` or
+  `<stage>/kb-<BUILD>/`. Device notes/choices (`devices.json`), hardware check classification (`oneios-tool checks
+  classify` invoked by `oneios_root.sh check`), session log summaries (`oneios-tool serve log-summary`), and
+  plain-English tool errors (`plain_title`/`plain_line` on `refused`/`failed` events) are similarly sourced from
+  OneiOS with compact offline/older-runtime fallbacks in OneOS.
 - **Update the kernel pairs the staged set's build** (`OneiosToolJob.kernelUpdate`, `OneiosKernelUpdate(stage, kb,
   xnuPath, assets, kbDir, ipswProfile)`): `OneiosImageChoice.kernelBuildOf(image build)` picks the kb (24A446 for
   24A446 and 20F66, as before; `kb-24B156` for 24B156), the runtime's kernel for it, the IPSW profile whose

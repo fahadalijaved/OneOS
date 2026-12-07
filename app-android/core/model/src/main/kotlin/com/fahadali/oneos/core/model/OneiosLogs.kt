@@ -210,16 +210,8 @@ object OneiosLogs {
     )
 
     private val PANIC = Regex("""^panic\(cpu \d+ caller 0x[0-9a-f]+\): (.*)$""")
-    private val SHENG_EXIT = Regex("""^sheng-exit: (.+)\[(\d+)] status 0x([0-9a-f]+) reason ns (\d+) code 0x([0-9a-f]+)""")
-    private val CRASHED = Regex("""^Process\[(\d+)] crashed: (.+?)\. """)
-    private val KILLED = Regex("""^\[(.+): killed] exiting with signal (\d+)""")
     private val STOPPING = Regex("""^stopping: (.*) \(reason (\d+), code (\d+)\)$""")
     private val EXIT = Regex("""^exit (\d+)$""")
-    private val FAULT = Regex("""^(fault inside a host call|fault on a host thread): signal, address 0x([0-9a-f]{16})""")
-    /** xnuhost's last words (OneiOS after v0.1.19): a signal it took nowhere else, the line before it dies of it. */
-    private val FATAL = Regex("""^fatal signal (\d+) \(\w+\) on thread '([^']*)'""")
-    /** The switch's inner shell's record of how xnuhost ended (the app after 0.5.80; OneiOS oneos/interface.md 4). */
-    private val INNER_END = Regex("""^oneios inner: \S+ \S+ xnuhost \S+ ended: (?:exit (\d+)|killed by signal (\d+) \(\w+\))$""")
 
     private val SIGNALS = mapOf(
         1 to "SIGHUP", 2 to "SIGINT", 3 to "SIGQUIT", 4 to "SIGILL", 5 to "SIGTRAP", 6 to "SIGABRT", 7 to "SIGEMT", 8 to "SIGFPE",
@@ -229,55 +221,68 @@ object OneiosLogs {
     /** Darwin's name of a guest signal (the numbers up to 15 that a dying process shows). */
     fun signalName(signal: Int): String = SIGNALS[signal] ?: "signal $signal"
 
-    /** Linux's name of a signal xnuhost itself got: 7 is SIGBUS there, 10 SIGUSR1. */
-    private fun hostSignalName(signal: Int): String = when (signal) {
-        7 -> "SIGBUS"
-        10 -> "SIGUSR1"
-        12 -> "SIGUSR2"
-        16 -> "SIGSTKFLT"
-        23 -> "SIGURG"
-        29 -> "SIGIO"
-        30 -> "SIGPWR"
-        31 -> "SIGSYS"
-        else -> signalName(signal)
-    }
-
-    private class Boot {
-        val stages = HashSet<OneiosBootStage>()
-        var stoppingWhy: String? = null
-        var stoppingReason = -1
-        var exit: Int? = null
-        var fault: String? = null
-        var faultSignal: Int? = null
-        /** xnuhost's `fatal signal N` line: N and the thread. */
-        var lastWords: Int? = null
-        var lastWordsThread: String? = null
-        /** The inner shell's record: the exit code, or the signal that killed xnuhost. */
-        var innerExit: Int? = null
-        var innerSignal: Int? = null
-        var kernelFault = false
-        var lastError: String? = null
-        var gaveUp = false
-        var panic: String? = null
+    /**
+     * Reads the structured summary returned by `oneios-tool serve log-summary` (the canonical xnuhost/Darwin
+     * parser in OneiOS `crates/oneios-log/src/app_summary.rs`). Appends [returned] to `end.text` when present.
+     */
+    fun parseSummaryJson(raw: Map<*, *>, returned: ReturnNote? = null): Summary? {
+        fun stageOf(v: Any?): OneiosBootStage? = (v as? String)?.let { name -> OneiosBootStage.entries.firstOrNull { it.name == name } }
+        fun num(v: Any?): Int? = (v as? Number)?.toInt()
+        val endMap = raw["end"] as? Map<*, *> ?: return null
+        val kind = (endMap["kind"] as? String)?.let { k -> OneiosEndKind.entries.firstOrNull { it.name == k } } ?: OneiosEndKind.UNKNOWN
+        val baseText = (endMap["text"] as? String) ?: return null
+        val short = (endMap["short"] as? String) ?: return null
+        val end = End(
+            kind = kind,
+            text = baseText + (returned?.let { ". Return: ${it.text}" } ?: ""),
+            short = short,
+            exitCode = num(endMap["exit_code"]),
+            signal = num(endMap["signal"]),
+        )
+        val stages = (raw["stages"] as? List<*>)?.mapNotNull(::stageOf)?.toSet().orEmpty()
+        val deaths = (raw["deaths"] as? List<*>)?.mapNotNull { item ->
+            val m = item as? Map<*, *> ?: return@mapNotNull null
+            val name = m["name"] as? String ?: return@mapNotNull null
+            val count = num(m["count"]) ?: return@mapNotNull null
+            val sigs = (m["signals"] as? Map<*, *>)?.entries?.mapNotNull { (k, v) ->
+                val s = k?.toString()?.toIntOrNull() ?: return@mapNotNull null
+                val c = num(v) ?: return@mapNotNull null
+                s to c
+            }?.toMap().orEmpty()
+            Death(name, count, sigs)
+        }.orEmpty()
+        return Summary(
+            stage = stageOf(raw["stage"]),
+            stages = stages,
+            lastBootStage = stageOf(raw["last_boot_stage"]),
+            panic = raw["panic"] as? String,
+            panics = num(raw["panics"]) ?: 0,
+            deaths = deaths,
+            end = end,
+            restarts = num(raw["restarts"]) ?: 0,
+            lines = num(raw["lines"]) ?: 0,
+            errors = num(raw["errors"]) ?: 0,
+            signalLines = num(raw["signal_lines"]) ?: 0,
+            complete = (raw["complete"] as? Boolean) ?: true,
+            returned = returned,
+        )
     }
 
     /**
-     * Reads a whole xnuhost log, or its end ([complete] false). [returned] is
-     * what the return's own log says of this session ([returnFor]).
+     * Lightweight fallback summarizer used for list-row tails ([endLine]) or when no runtime with
+     * `oneios-tool serve log-summary` is staged. Full stage/death/signal parsing lives in `oneios-tool`.
      */
     fun summarize(lines: Iterable<String>, complete: Boolean = true, returned: ReturnNote? = null): Summary {
         var count = 0
-        val all = HashSet<OneiosBootStage>()
-        var boot = Boot()
-        var boots = 0
-        var restarts = 0
-        var panics = 0
+        val stages = HashSet<OneiosBootStage>()
         var panic: String? = null
+        var panics = 0
         var errors = 0
         var signalLines = 0
-        // Deaths: by process name, the pids the console named (with the signal where it said) and the lines without a pid.
-        val byPid = LinkedHashMap<String, HashMap<String, Int?>>()
-        val killed = HashMap<String, HashMap<Int, Int>>()
+        var stoppingWhy: String? = null
+        var stoppingReason = -1
+        var exit: Int? = null
+        var restarts = 0
         for (line in lines) {
             count++
             val b = body(line)
@@ -285,103 +290,54 @@ object OneiosLogs {
                 b.startsWith("guest ") -> {
                     val t = b.substring(6).trimStart()
                     when {
-                        t.startsWith("Darwin Kernel Version") -> boot.stages += OneiosBootStage.KERNEL
-                        t.startsWith("BSD root: ") -> boot.stages += OneiosBootStage.ROOT
-                        t.startsWith("load_init_program: attempting to load") -> boot.stages += OneiosBootStage.INIT
-                        t.startsWith("com.apple.xpc.launchd|") -> boot.stages += OneiosBootStage.LAUNCHD
-                        t.startsWith("panic(") -> PANIC.find(t)?.let { m ->
-                            panics++
-                            if (boot.panic == null) boot.panic = m.groupValues[1].trim()
-                            panic = boot.panic
-                        }
-                        t.startsWith("sheng-exit: ") -> SHENG_EXIT.find(t)?.let { m ->
-                            val status = m.groupValues[3].toIntOrNull(16) ?: 0
-                            byPid.getOrPut(m.groupValues[1]) { HashMap() }["$boots/${m.groupValues[2]}"] = (status and 0x7f).takeIf { it != 0 }
-                        }
-                        t.startsWith("Process[") -> CRASHED.find(t)?.let { m ->
-                            byPid.getOrPut(m.groupValues[2]) { HashMap() }.let { pids -> pids.putIfAbsent("$boots/${m.groupValues[1]}", null) }
-                        }
-                        t.startsWith("[") -> KILLED.find(t)?.let { m ->
-                            val signal = m.groupValues[2].toIntOrNull() ?: 0
-                            killed.getOrPut(m.groupValues[1]) { HashMap() }.merge(signal, 1, Int::plus)
-                        }
+                        t.startsWith("Darwin Kernel Version") -> stages += OneiosBootStage.KERNEL
+                        t.startsWith("BSD root: ") -> stages += OneiosBootStage.ROOT
+                        t.startsWith("load_init_program: attempting to load") -> stages += OneiosBootStage.INIT
+                        t.startsWith("com.apple.xpc.launchd|") -> stages += OneiosBootStage.LAUNCHD
+                        t.startsWith("panic(") -> PANIC.find(t)?.let { panics++; if (panic == null) panic = it.groupValues[1].trim() }
                     }
-                    // The first console line that names the process with its pid: it runs.
-                    if (OneiosBootStage.BACKBOARDD !in boot.stages && t.contains("backboardd[")) boot.stages += OneiosBootStage.BACKBOARDD
-                    if (OneiosBootStage.SPRINGBOARD !in boot.stages && (t.contains("SpringBoard[") || t.contains("crashed: SpringBoard."))) {
-                        boot.stages += OneiosBootStage.SPRINGBOARD
-                    }
+                    if (t.contains("backboardd[")) stages += OneiosBootStage.BACKBOARDD
+                    if (t.contains("SpringBoard[") || t.contains("crashed: SpringBoard.")) stages += OneiosBootStage.SPRINGBOARD
                 }
                 b.startsWith("xnuhost I ") -> {
                     val t = b.substring(10)
                     when {
-                        t.startsWith("xnuhost: session ABI ") -> {
-                            // xnuhost's first line: a new start (the first, or the guest's restart in place).
-                            all += boot.stages
-                            boot = Boot()
-                            boots++
-                            boot.stages += OneiosBootStage.HOST
-                        }
-                        t.startsWith("cpu0: entering the kernel at ") -> boot.stages += OneiosBootStage.KERNEL_ENTERED
-                        t.startsWith("guest ready: first frame") -> boot.stages += OneiosBootStage.READY
+                        t.startsWith("xnuhost: session ABI ") -> stages += OneiosBootStage.HOST
+                        t.startsWith("cpu0: entering the kernel at ") -> stages += OneiosBootStage.KERNEL_ENTERED
+                        t.startsWith("guest ready: first frame") -> stages += OneiosBootStage.READY
                         t.startsWith("the guest asked for a restart: starting again") -> restarts++
-                        t.startsWith("stopping: ") -> STOPPING.find(t)?.let { m ->
-                            boot.stoppingWhy = m.groupValues[1]
-                            boot.stoppingReason = m.groupValues[2].toIntOrNull() ?: -1
-                        }
-                        t.startsWith("exit ") -> EXIT.find(t)?.let { boot.exit = it.groupValues[1].toIntOrNull() }
+                        t.startsWith("stopping: ") -> STOPPING.find(t)?.let { stoppingWhy = it.groupValues[1]; stoppingReason = it.groupValues[2].toIntOrNull() ?: -1 }
+                        t.startsWith("exit ") -> EXIT.find(t)?.let { exit = it.groupValues[1].toIntOrNull() }
                     }
                 }
-                b.startsWith("xnuhost E ") -> {
-                    errors++
-                    val t = b.substring(10)
-                    if (t.startsWith("the guest restarted ") && t.contains("without getting ready")) boot.gaveUp = true
-                    boot.lastError = t
-                }
-                b.startsWith("xnuhost !! ") -> {
-                    signalLines++
-                    val t = b.substring(11)
-                    FAULT.find(t)?.let { m ->
-                        boot.fault = m.groupValues[1]
-                        boot.faultSignal = m.groupValues[2].toLongOrNull(16)?.toInt()
-                    }
-                    if (t.startsWith("kernel fault with no exception upcall")) boot.kernelFault = true
-                    FATAL.find(t)?.let { m ->
-                        boot.lastWords = m.groupValues[1].toIntOrNull()
-                        boot.lastWordsThread = m.groupValues[2]
-                    }
-                }
-                b.startsWith("oneios inner: ") -> INNER_END.find(b)?.let { m ->
-                    boot.innerExit = m.groupValues[1].toIntOrNull()
-                    boot.innerSignal = m.groupValues[2].toIntOrNull()
-                }
+                b.startsWith("xnuhost E ") -> errors++
+                b.startsWith("xnuhost !! ") -> signalLines++
             }
         }
-        all += boot.stages
-        val deaths = (byPid.keys + killed.keys).distinct().map { name ->
-            val pids = byPid[name].orEmpty()
-            val signals = HashMap<Int, Int>()
-            pids.values.filterNotNull().forEach { signals.merge(it, 1, Int::plus) }
-            // A "[name: killed]" line with no pid is the same death as a pid line of that signal; only the extra ones count.
-            var extra = 0
-            for ((signal, n) in killed[name].orEmpty()) {
-                val more = n - (signals[signal] ?: 0)
-                if (more > 0) {
-                    signals.merge(signal, more, Int::plus)
-                    extra += more
-                }
-            }
-            val unsignalled = pids.values.count { it == null }
-            Death(name, maxOf(pids.size + extra - minOf(extra, unsignalled), 1), signals)
-        }.sortedWith(compareByDescending<Death> { it.count }.thenBy { it.name })
+        val sig = stoppingWhy?.takeIf { it.startsWith("signal ") }?.removePrefix("signal ")?.toIntOrNull()
+        val (kind, baseText, baseShort) = when {
+            sig != null -> Triple(OneiosEndKind.STOP_SIGNAL, "Stopped by ${signalName(sig)}", "stopped by ${signalName(sig)}")
+            stoppingWhy != null && stoppingReason == 2 && stoppingWhy!!.startsWith("the guest halted") ->
+                Triple(OneiosEndKind.PANIC, "Kernel panic" + (panic?.let { ": ${it.take(200)}" } ?: " ($stoppingWhy)"), "kernel panic")
+            stoppingWhy != null && stoppingReason == 3 -> Triple(OneiosEndKind.GUEST_RETURN, "The guest asked to return to One UI", "the guest asked to return")
+            stoppingWhy != null && stoppingReason == 0 -> Triple(OneiosEndKind.GUEST_OFF, "The guest shut down ($stoppingWhy)", "the guest shut down")
+            stoppingWhy != null -> Triple(OneiosEndKind.HOST_STOP, "xnuhost stopped: $stoppingWhy", stoppingWhy!!.take(60))
+            else -> Triple(OneiosEndKind.UNKNOWN, "The log has no stopping or exit line", "no end line")
+        }
+        val text = buildString {
+            append(baseText)
+            if (exit != null) append("; xnuhost exit $exit (${exitMeaning(exit!!)})")
+            returned?.let { append(". Return: ${it.text}") }
+        }
+        val short = if (exit != null) "exit $exit · $baseShort" else baseShort
         return Summary(
-            stage = all.maxByOrNull { it.ordinal },
-            stages = all,
-            lastBootStage = if (restarts > 0) boot.stages.maxByOrNull { it.ordinal } else null,
+            stage = stages.maxByOrNull { it.ordinal },
+            stages = stages,
+            lastBootStage = null,
             panic = panic,
             panics = panics,
-            deaths = deaths,
-            end = end(boot, returned),
+            deaths = emptyList(),
+            end = End(kind, text, short, exit, sig),
             restarts = restarts,
             lines = count,
             errors = errors,
@@ -389,96 +345,6 @@ object OneiosLogs {
             complete = complete,
             returned = returned,
         )
-    }
-
-    private fun end(b: Boot, returned: ReturnNote?): End {
-        val why = b.stoppingWhy
-        val signal = why?.takeIf { it.startsWith("signal ") }?.removePrefix("signal ")?.toIntOrNull()
-        val kind: OneiosEndKind
-        var text: String
-        var short: String
-        when {
-            b.fault != null -> {
-                kind = OneiosEndKind.HOST_FAULT
-                val name = b.faultSignal?.let(::hostSignalName) ?: "a signal"
-                text = "xnuhost crashed: $name, a ${b.fault} (its own code, not the guest's)"
-                short = "xnuhost crashed ($name)"
-            }
-            b.lastWords != null -> {
-                kind = OneiosEndKind.HOST_FAULT
-                val name = hostSignalName(b.lastWords!!)
-                text = "xnuhost died of $name on its thread '${b.lastWordsThread}' (its last line: fatal signal)"
-                short = "xnuhost died ($name)"
-            }
-            signal != null -> {
-                kind = OneiosEndKind.STOP_SIGNAL
-                val name = hostSignalName(signal)
-                text = "Stopped by $name" + if (signal == 15) " (the return to One UI ends xnuhost with it)" else ""
-                short = "stopped by $name"
-            }
-            why == "kernel fault" -> {
-                kind = OneiosEndKind.KERNEL_FAULT
-                text = "A kernel fault the kernel did not take"
-                short = "kernel fault"
-            }
-            why != null && b.stoppingReason == 2 && why.startsWith("the guest halted") -> {
-                kind = OneiosEndKind.PANIC
-                text = "Kernel panic" + (b.panic?.let { ": ${it.take(200)}" } ?: " ($why)")
-                short = "kernel panic"
-            }
-            why != null && b.stoppingReason == 3 -> {
-                kind = OneiosEndKind.GUEST_RETURN
-                text = "The guest asked to return to One UI"
-                short = "the guest asked to return"
-            }
-            why != null && b.stoppingReason == 1 -> {
-                kind = OneiosEndKind.RESTART_FAILED
-                text = if (b.gaveUp) "The guest kept restarting without getting ready; xnuhost did not start it again" else "The guest asked for a restart ($why) and xnuhost could not start it again"
-                short = "restart not possible"
-            }
-            why != null && b.stoppingReason == 0 -> {
-                kind = OneiosEndKind.GUEST_OFF
-                text = "The guest shut down ($why)"
-                short = "the guest shut down"
-            }
-            why != null -> {
-                kind = OneiosEndKind.HOST_STOP
-                text = "xnuhost stopped: $why"
-                short = why.take(60)
-            }
-            b.kernelFault -> {
-                kind = OneiosEndKind.KERNEL_FAULT
-                text = "A kernel fault the kernel did not take"
-                short = "kernel fault"
-            }
-            OneiosBootStage.HOST in b.stages && OneiosBootStage.KERNEL_ENTERED !in b.stages && b.lastError != null -> {
-                kind = OneiosEndKind.SETUP
-                text = "xnuhost did not get as far as the kernel. Its last error: ${b.lastError!!.take(300)}"
-                short = "setup failed"
-            }
-            else -> {
-                kind = OneiosEndKind.UNKNOWN
-                val inner = b.innerSignal
-                if (inner != null) {
-                    // The switch's inner shell saw the signal (a SIGKILL leaves no line of xnuhost's own).
-                    text = "xnuhost was killed by ${hostSignalName(inner)} and wrote nothing itself (the switch's inner shell saw it)"
-                    short = "killed by ${hostSignalName(inner)}"
-                } else {
-                    text = "The log has no stopping or exit line: xnuhost was killed, the phone restarted, or the session still runs"
-                    short = "no end line"
-                }
-            }
-        }
-        // xnuhost's own exit line, else the inner shell's record of its exit code.
-        val exit = b.exit ?: b.innerExit
-        if (exit != null) {
-            text += "; xnuhost exit $exit (${exitMeaning(exit)})"
-            short = "exit $exit · $short"
-        } else if (why != null && b.fault == null) {
-            text += "; no exit line after it (ended before it finished stopping)"
-        }
-        returned?.let { text += ". Return: ${it.text}" }
-        return End(kind, text, short, exit, signal ?: b.faultSignal ?: b.lastWords ?: b.innerSignal)
     }
 
     /** OneiOS docs/booter.md, the exit code table. */

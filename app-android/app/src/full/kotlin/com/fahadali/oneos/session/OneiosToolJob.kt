@@ -318,9 +318,9 @@ object OneiosToolJob : BackgroundJob<OneiosToolJob.State>(State(), "oneos-oneios
     private fun kernelUpdate(app: Context, st: OneiosStatus): OneiosKernelUpdate? {
         val build = OneiosImageChoice.kernelBuildOf(st.image?.build ?: OneiosImageChoice.IOS_27.build)
         val kb = try {
-            OneiosJob.kbInputs(app, build)
+            OneiosJob.kbInputs(st, build)
         } catch (e: Exception) {
-            problem(e.message ?: "the app's kernel-build inputs cannot be read: reinstall OneOS")
+            problem(e.message ?: "the staged runtime has no kernel-build pairing files: update the runtime first")
             return null
         }
         val kernel = OneiosJob.stagedKernel(app, st, build)
@@ -329,13 +329,7 @@ object OneiosToolJob : BackgroundJob<OneiosToolJob.State>(State(), "oneos-oneios
             problem("this OneOS knows no IPSW profile for $build, whose kernelcache the update fetches: update OneOS")
             return null
         }
-        val assets = try {
-            OneiosJob.kbAssets(app, kb)
-        } catch (e: java.io.IOException) {
-            problem("the app's ${OneiosImageChoice.kbDirOf(build)}/ files cannot be read (${e.message}): reinstall OneOS")
-            return null
-        }
-        return OneiosKernelUpdate(S, kb, kernel!!.path, assets, OneiosImageChoice.kbDirOf(build), profile)
+        return OneiosKernelUpdate(S, kb, kernel!!.path, OneiosImageChoice.kbDirOf(build), profile)
     }
 
     /**
@@ -378,7 +372,7 @@ object OneiosToolJob : BackgroundJob<OneiosToolJob.State>(State(), "oneos-oneios
             is OneiosKernelUpdate.Outcome.Stopped -> {
                 update(state.copy(
                     refusals = state.refusals + listOfNotNull(o.step, o.code, o.text).joinToString(": "),
-                    plain = OneiosPlain.kernelUpdate(o.step, o.end, o.code, o.text, o.cleaned),
+                    plain = OneiosPlain.kernelUpdate(o.step, o.end, o.code, o.text, o.cleaned, o.plainTitle, o.plainLine),
                     lastResult = emptyMap(), kernelPhase = null,
                 ))
                 o.end != OneiosToolFlow.End.LOST
@@ -397,26 +391,6 @@ object OneiosToolJob : BackgroundJob<OneiosToolJob.State>(State(), "oneos-oneios
         // The image this phone makes: the user's pick of the phone's choices (iOS 27.0.1 or 27.2.1; iOS 16.5 on the
         // Galaxy A56, untested there).
         val image = OneiosImageChoice.of(OneiosJob.phoneProfile(app), build)
-        val kb = try {
-            OneiosJob.kbInputs(app, image.kernelBuild)
-        } catch (e: OneiosJob.NoKb) {
-            val text = e.message ?: OneiosJob.noKbFor(image.kernelBuild)
-            update(state.copy(
-                refusals = state.refusals + listOf(OneiosMakeImage.STEP_KBINPUT, OneiosMakeImage.CODE_NO_KB, text).joinToString(": "),
-                plain = OneiosPlain.makeImage(OneiosMakeImage.STEP_KBINPUT, OneiosToolFlow.End.REFUSED, OneiosMakeImage.CODE_NO_KB, text),
-                starting = false,
-            ))
-            return true
-        } catch (e: Exception) {
-            problem(e.message ?: "the app's kernel-build inputs cannot be read: reinstall OneOS")
-            return true
-        }
-        val assets = try {
-            OneiosJob.kbAssets(app, kb)
-        } catch (e: java.io.IOException) {
-            problem("the app's ${image.kb}/ files cannot be read (${e.message}): reinstall OneOS")
-            return true
-        }
         var cached: OneiosStatus? = first
         var watch: (() -> Unit)? = null
         var n = 0
@@ -482,7 +456,7 @@ object OneiosToolJob : BackgroundJob<OneiosToolJob.State>(State(), "oneos-oneios
             override val stopped: Boolean get() = stop
         }
         try {
-            return when (val o = OneiosMakeImage(S, kb, assets, image).run(io)) {
+            return when (val o = OneiosMakeImage(S, image).run(io)) {
                 is OneiosMakeImage.Outcome.Staged -> {
                     update(state.copy(
                         results = state.results + "iOS ${o.version} (${o.build}) is staged: ${o.files} files${o.bytes?.let { ", ${Units.bytes(it)}" }.orEmpty()}.",
@@ -496,7 +470,7 @@ object OneiosToolJob : BackgroundJob<OneiosToolJob.State>(State(), "oneos-oneios
                 is OneiosMakeImage.Outcome.Stopped -> {
                     update(state.copy(
                         refusals = state.refusals + listOfNotNull(o.step, o.code, o.text).joinToString(": "),
-                        plain = OneiosPlain.makeImage(o.step, o.end, o.code, o.text, o.need, o.free),
+                        plain = OneiosPlain.makeImage(o.step, o.end, o.code, o.text, o.need, o.free, o.plainTitle, o.plainLine),
                         makePhase = null,
                     ))
                     o.end != OneiosToolFlow.End.LOST

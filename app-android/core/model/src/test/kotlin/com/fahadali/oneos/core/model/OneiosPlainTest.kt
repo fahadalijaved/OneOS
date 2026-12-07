@@ -232,9 +232,9 @@ class OneiosPlainTest {
         val noKernel = OneiosPlain.makeImage(OneiosMakeImageSteps.RUNTIME, OneiosToolFlow.End.REFUSED, OneiosMakeImageSteps.NO_BUILD_KERNEL, "x")
         assertEquals("This runtime has no kernel for this iOS", noKernel.title)
         assertTrue(noKernel.line, noKernel.line.startsWith("Get the latest OneiOS runtime"))
-        val noKb = OneiosPlain.makeImage(OneiosMakeImageSteps.KBINPUT, OneiosToolFlow.End.REFUSED, OneiosMakeImageSteps.NO_KB, "x")
-        assertEquals("This OneOS can't make this iOS yet", noKb.title)
-        assertTrue(noKb.line, noKb.line.contains("Update OneOS"))
+        val noKb = OneiosPlain.makeImage(OneiosMakeImageSteps.RUNTIME, OneiosToolFlow.End.REFUSED, OneiosMakeImageSteps.NO_KB, "x")
+        assertEquals("This runtime has no pairing files for this iOS", noKb.title)
+        assertTrue(noKb.line, noKb.line.contains("latest OneiOS runtime"))
     }
 
     /**

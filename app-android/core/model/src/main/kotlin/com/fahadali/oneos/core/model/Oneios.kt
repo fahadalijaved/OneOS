@@ -97,42 +97,16 @@ object OneiosSystem {
     const val NOT_THIS_PHONE_ACK = "I understand that iOS 27 (OneiOS) is mainly tested and working on the Galaxy S24 Ultra 5G " +
         "(SM-S928B); on this phone it may be unstable, miss pieces, or not come back to One UI, and that One UI stops while it runs."
 
-    /** The Galaxy S26 (base)'s sentence in the not-this-phone warning, on each of its three profiles. */
-    const val S26_BASE_NOTE = "On the Galaxy S26 this app makes and starts iOS 27 (24A446) with OneiOS's galaxy-s26 / " +
-        "galaxy-s26-exynos host row (1080x2340@120 fallback); another fork reports a session and a return in place on the " +
-        "SC-51G, but this switch, its watchdog hand-off and the return to One UI in place are not verified on a Galaxy S26 " +
-        "here. A return that fails restarts the phone into One UI."
-
     /**
-     * What is known of a phone the warning names, by profile id: facts another fork measured on it (OneiOS
-     * docs/s26.md). Still a WARN, never a refusal (the owner's 2026-11-16 rule; YMGPwcca/OneOS refuses the S26 Ultra,
-     * this fork does not: docs/oneios.md, "Scope").
+     * Per-phone warning note: comes from OneiOS's `devices.json` (`HostDeviceRow.note`), with a short fallback when
+     * offline and no cached/staged `devices.json` is available yet.
      */
-    val NOT_THIS_PHONE_NOTES: Map<String, String> = mapOf(
-        Profiles.ID_S_ULTRA_8850 to "On the Galaxy S26 Ultra iOS ran only in another fork's root-only test, never through " +
-            "this switch; its watchdog hand-off and the return to One UI in place are not verified there. A return that " +
-            "fails restarts the phone into One UI.",
-        Profiles.ID_S_ULTRA_8750 to "On the Galaxy S25 Ultra this app makes and starts iOS 27 (24A446) with OneiOS's " +
-            "galaxy-s25-ultra host row; another fork reports sessions and a return in place on an SM-S938B, but this " +
-            "switch, its watchdog hand-off and the return to One UI in place are not verified on a Galaxy S25 Ultra here. " +
-            "A return that fails restarts the phone into One UI.",
-        Profiles.ID_S_PLUS_8750 to "On the Galaxy S25+ this app makes and starts iOS 27 (24A446) with OneiOS's " +
-            "galaxy-s25-plus host row (1440x3120@120 fallback); this switch, its watchdog hand-off and the return to " +
-            "One UI in place are not verified on a Galaxy S25+ here. A return that fails restarts the phone into One UI.",
-        Profiles.ID_S_8750 to "On the Galaxy S25 this app makes and starts iOS 27 (24A446) with OneiOS's galaxy-s25 " +
-            "host row (1080x2340@120 fallback); this switch, its watchdog hand-off and the return to One UI in place are " +
-            "not verified on a Galaxy S25 here. A return that fails restarts the phone into One UI.",
-        Profiles.ID_S_8550 to "On the Galaxy S23 this app makes and starts iOS 27 (24A446) with OneiOS's galaxy-s23 " +
-            "host row (1080x2340@120 fallback; the SM-S911 base, dm1q, SM8550 — the S23+ and S23 Ultra have no OneiOS " +
-            "host row yet); this switch, its watchdog hand-off and the return to One UI in place are not verified on a " +
-            "Galaxy S23 here. A return that fails restarts the phone into One UI.",
-        Profiles.ID_S_8850 to S26_BASE_NOTE,
-        Profiles.ID_S_8850_JP to S26_BASE_NOTE,
-        Profiles.ID_S_9965 to S26_BASE_NOTE,
-        Profiles.ID_A56 to "On the Galaxy A56 this app makes and starts iOS 16.5 (20F66), not iOS 27. iOS 16.5 reached " +
-            "the lock screen there only in another fork (Musicalista/OneiOS-A56), and touch did not work there; this " +
-            "app's A56 path has not run on an A56 yet. A return that fails restarts the phone into One UI.",
-    )
+    fun notThisPhoneNote(profile: PhoneProfile?, hostDevice: HostDeviceRow? = null): String? =
+        hostDevice?.note?.takeIf { it.isNotBlank() } ?: when (profile?.id) {
+            Profiles.ID_A56 -> "On the Galaxy A56 this app makes and starts iOS 16.5 (20F66), not iOS 27; this path has not run on an A56 yet. A return that fails restarts the phone into One UI."
+            null, Profiles.ID_S_ULTRA_8650 -> null
+            else -> if (profile.id in PROFILE_IDS) "This phone is not verified on hardware through this switch yet. A return that fails restarts the phone into One UI." else null
+        }
 
     /** What the experimental tick says. */
     const val ACK = "I understand that iOS 27 (OneiOS) is experimental, has never been tested on a phone like this one, " +
@@ -164,7 +138,8 @@ object OneiosSystem {
         "One UI. Not tried on a phone yet."
 
     /** Whether the Switch sheet offers the Android takeover's toggle on this phone. */
-    fun takeoverOfferedOn(profile: PhoneProfile?): Boolean = profile != null && profile.enabled && profile.id in TAKEOVER_PROFILE_IDS
+    fun takeoverOfferedOn(profile: PhoneProfile?, hostDevice: HostDeviceRow? = null): Boolean =
+        (hostDevice?.takeover == true) || (profile != null && profile.enabled && profile.id in TAKEOVER_PROFILE_IDS)
 
     /** Root's switch verb's arguments: the versionCode, the tick, and the mode only for the takeover (hosted: two words, as before). */
     fun switchArgs(versionCode: Int, takeover: Boolean): List<String> =
@@ -177,25 +152,26 @@ object OneiosSystem {
         offeredOn(Profiles.resolve(model, device, soc, profiles).profile)
 
     /** The phone it is mainly tested on ([TESTED_PROFILE_IDS]): false means the not-this-phone warning and its tick. */
-    fun testedOn(profile: PhoneProfile?): Boolean = profile != null && profile.enabled && profile.id in TESTED_PROFILE_IDS
+    fun testedOn(profile: PhoneProfile?, hostDevice: HostDeviceRow? = null): Boolean =
+        hostDevice?.tested ?: (profile != null && profile.enabled && profile.id in TESTED_PROFILE_IDS)
 
     /**
      * The system-kind gate. On the Galaxy S24 Ultra: a WARN the user has to tick
      * ([ACK]) before every switch, as for an untested profile, and OK once [ticked]. On any other
      * phone, the Galaxy A56 included (the owner, 2026-11-16: they may try it): a WARN that says what to expect,
-     * with what is known of it ([NOT_THIS_PHONE_NOTES]), until [notThisPhoneTicked] ([NOT_THIS_PHONE_ACK] on the
-     * confirm screen), then OK.
+     * with what is known of it ([notThisPhoneNote] / `devices.json`), until [notThisPhoneTicked] ([NOT_THIS_PHONE_ACK]
+     * on the confirm screen), then OK.
      */
-    fun gate(profile: PhoneProfile?, ticked: Boolean, notThisPhoneTicked: Boolean = false): Finding = when {
-        !testedOn(profile) && !notThisPhoneTicked -> Finding(
+    fun gate(profile: PhoneProfile?, ticked: Boolean, notThisPhoneTicked: Boolean = false, hostDevice: HostDeviceRow? = null): Finding = when {
+        !testedOn(profile, hostDevice) && !notThisPhoneTicked -> Finding(
             GATE_ID, Level.WARN, "$NAME is mainly for the Galaxy S24 Ultra",
             "$NAME is mainly tested and working on the Galaxy S24 Ultra 5G (SM-S928B)" +
                 (profile?.let { "; this phone is the ${it.label}" } ?: "; this phone is unknown") +
                 ": on it the code may be unstable, miss pieces, or not come back to One UI." +
-                (profile?.let { NOT_THIS_PHONE_NOTES[it.id] }?.let { " $it" } ?: ""),
+                (notThisPhoneNote(profile, hostDevice)?.let { " $it" } ?: ""),
             R_NOT_THIS_PHONE,
         )
-        !testedOn(profile) -> Finding(GATE_ID, Level.OK, "$NAME: not the phone it is mainly tested on, acknowledged")
+        !testedOn(profile, hostDevice) -> Finding(GATE_ID, Level.OK, "$NAME: not the phone it is mainly tested on, acknowledged")
         !ticked -> Finding(GATE_ID, Level.WARN, "$NAME is experimental", ACK, R_EXPERIMENTAL)
         else -> Finding(GATE_ID, Level.OK, "$NAME: experimental, acknowledged")
     }
@@ -204,11 +180,7 @@ object OneiosSystem {
      * The supported OneiOS host devices, read from a `devices.json` manifest — the file
      * `oneios-tool devices --json` writes from the OneiOS repo's `runtime/bridges/hw/host_device.rs` (the source of
      * truth): every runtime package carries it (`lib/devices.json`, [OneiosKind]), OneiOS commits it at the repo root
-     * for the app's fetch ([OneiosHostDevices.REMOTE_URL]). This is the de-centralized source of what a phone is
-     * offered on: adding or updating a phone there puts it in `devices.json`, so the app needs no edit for the
-     * host-device list. The built-in [PROFILE_IDS] / [NOT_THIS_PHONE_NOTES] stay as the last fallback of
-     * [OneiosHostDevices.resolve]'s order (no fetch, no cache, no staged runtime) and as the gate's notes. Null on a
-     * manifest that does not parse.
+     * for the app's fetch ([OneiosHostDevices.REMOTE_URL]). Null on a manifest that does not parse.
      */
     fun hostDevicesOf(json: String): Set<HostDeviceRow>? {
         val root = runCatching { JsonRead.parse(json) }.getOrNull() as? Map<*, *> ?: return null
@@ -218,7 +190,11 @@ object OneiosSystem {
             val name = m["name"] as? String ?: return@mapNotNull null
             val models = (m["models"] as? List<*>)?.mapNotNull { it as? String }.orEmpty()
             val socs = (m["socs"] as? List<*>)?.mapNotNull { it as? String }.orEmpty()
-            HostDeviceRow(name, models, socs)
+            val takeover = m["takeover"] as? Boolean ?: false
+            val tested = m["tested"] as? Boolean ?: false
+            val note = (m["note"] as? String)?.takeIf { it.isNotBlank() }
+            val images = (m["images"] as? List<*>)?.mapNotNull { it as? String }.orEmpty()
+            HostDeviceRow(name, models, socs, takeover, tested, note, images)
         }.toSet()
     }
 
@@ -226,9 +202,13 @@ object OneiosSystem {
     fun HostDeviceRow.matches(model: String): Boolean =
         models.any { model.trim().uppercase(Locale.ROOT).startsWith(it.uppercase(Locale.ROOT)) }
 
+    /** The first matching OneiOS host-device row for this phone's model and SoC, or null. */
+    fun hostDeviceFor(devices: Set<HostDeviceRow>?, model: String, soc: String): HostDeviceRow? =
+        devices?.firstOrNull { it.matches(model) && it.socs.any { s -> s.equals(soc, ignoreCase = true) } }
+
     /** Whether any OneiOS host-device row covers this phone's model and SoC (the manifest's `matches` gate for [offeredOn]). */
     fun offeredOnHost(devices: Set<HostDeviceRow>, model: String, soc: String): Boolean =
-        devices.any { it.matches(model) && it.socs.any { s -> s.equals(soc, ignoreCase = true) } }
+        hostDeviceFor(devices, model, soc) != null
 
     /**
      * Whether this phone is offered the system: the built-in profiles ([offeredOn] above), or, when a resolved
@@ -242,7 +222,15 @@ object OneiosSystem {
 }
 
 /** One OneiOS host-device row from `lib/devices.json` (see [OneiosSystem.hostDevicesOf]). */
-data class HostDeviceRow(val name: String, val models: List<String>, val socs: List<String>)
+data class HostDeviceRow(
+    val name: String,
+    val models: List<String>,
+    val socs: List<String>,
+    val takeover: Boolean = false,
+    val tested: Boolean = false,
+    val note: String? = null,
+    val images: List<String> = emptyList(),
+)
 
 /** The two things OneOS stages for iOS; [word] is root's name for it, [manifestName] the file at its top. */
 enum class OneiosKind(val word: String, val manifestName: String, val label: String) {
@@ -294,6 +282,8 @@ data class OneiosManifest(
      * `kernel/xnu.macho`, as [kernel], and 24B156 at `kernel/24B156/xnu.macho`); empty for a runtime before it.
      */
     val kernels: List<OneiosKernel> = emptyList(),
+    /** Runtime: prelink pairing folders bundled under `lib/kb/<build>/` (`runtime.json`'s `kbs`), by Apple build. */
+    val kbs: Map<String, OneiosKb> = emptyMap(),
     /** Image set: Apple's build ("24A..."), the device it is of ("iPhone18,2"), "iOS". */
     val build: String? = null,
     val device: String? = null,
@@ -405,7 +395,7 @@ object OneiosManifests {
                 OneiosManifest(
                     kind, format, version, files, sessionAbi = abi, xnuhost = x, imageFormats = formats.distinct(),
                     placeholder = placeholder, minOneosFork = word("min_oneos_fork", required = false),
-                    kernel = kernelOf(root, name), kernels = kernelsOf(root, name),
+                    kernel = kernelOf(root, name), kernels = kernelsOf(root, name), kbs = kbsOf(root, name),
                 )
             }
             OneiosKind.IMAGE -> OneiosManifest(
@@ -476,6 +466,28 @@ object OneiosManifests {
         val got = list.mapIndexed { i, o -> kernelObject(o, name, "kernels[$i]", build = true) }
         got.groupBy { it.build }.filterValues { it.size > 1 }.keys.firstOrNull()?.let { error("$name: kernels names $it twice") }
         return got
+    }
+
+    /**
+     * `runtime.json`'s `kbs` object: one entry per Apple build whose pairing files are bundled under `lib/kb/<build>/`.
+     * Empty for older runtimes before runtime-bundled kb; malformed refuses the manifest.
+     */
+    private fun kbsOf(root: Map<*, *>, name: String): Map<String, OneiosKb> {
+        val raw = root["kbs"] ?: return emptyMap()
+        val obj = raw as? Map<*, *> ?: error("$name: kbs is not an object")
+        val out = LinkedHashMap<String, OneiosKb>()
+        for ((k, v) in obj) {
+            val build = k as? String ?: error("$name: kbs key is not a string")
+            if (!BUILD.matches(build)) error("$name: kbs key '$build' is not an Apple build")
+            val o = v as? Map<*, *> ?: error("$name: kbs.$build is not an object")
+            val path = o["path"] as? String ?: error("$name: kbs.$build has no path")
+            if (!validPath(path)) error("$name: kbs.$build path '$path' is not a plain relative path")
+            val device = (o["device"] as? String)?.takeIf { it.length in 1..40 } ?: error("$name: kbs.$build has no device")
+            val pin = (o["kernelcache_sha256"] as? String)?.lowercase(Locale.ROOT) ?: error("$name: kbs.$build has no kernelcache_sha256")
+            if (!HEX64.matches(pin)) error("$name: kbs.$build kernelcache_sha256 is malformed")
+            out[build] = OneiosKb(build, device, pin, path)
+        }
+        return out
     }
 
     private val BUILD = Regex("^[0-9A-Z]{3,20}$")
@@ -582,44 +594,22 @@ object OneiosManifests {
 }
 
 /**
- * The prelink inputs the app carries for a phone-built kernel, of one Apple build (`assets/kb/kb.json` for 24A446,
- * `assets/kb-24B156/kb.json` for iOS 27.2.1: [OneiosImageChoice.kbDirOf]): what they pair and their hashes.
+ * The prelink pairing inputs bundled in the OneiOS runtime (`runtime/lib/kb/<build>/kb.json`, indexed by `runtime.json`'s
+ * `kbs` and reported by root's `status` `rtkb` lines): the Apple build they pair, the device, the pinned decoded
+ * kernelcache SHA-256, and their runtime-relative folder (`lib/kb/<build>`).
  */
 data class OneiosKb(
     val build: String,
     val device: String,
     val kernelcacheSha256: String,
-    val files: Map<String, String>,
+    val path: String = "lib/kb/$build",
 ) {
-    /** The files `kbinput` gets, in the order it gets them: every file kb.json lists, sorted by name. */
-    val names: List<String> get() = files.keys.sorted()
-
     companion object {
-        /** The input files the stage needs, in the order `serve prelink` takes shape from them. */
-        val INPUTS: List<String> = listOf(
-            "kernelcache.macho", "profile.toml", "reviewed.json", "pairs.json", "stubs.json",
-            "lead.json", "user.json",
-        )
-
-        /**
-         * The pairing files' format (`kb.json`'s `kb`): 2 since 2026-11-22, the matcher folder `match/` with its
-         * reviewed fixtures alone (1 also had XnuPrelink's three Python sources, for the matcher signature of
-         * runtimes up to 0.1.13). A tool reads the format its `hello`'s `kb` names (absent: 1).
-         */
+        /** The pairing files' format (`kb.json`'s `kb`): 2 (matcher fixtures only, no Python). */
         const val FORMAT = 2
-
-        /** What `kb/kb.json` (24A446) pins (everything but the Apple kernelcache, which the kernel update downloads from Apple). */
-        val PINNED: List<String> = (INPUTS - "kernelcache.macho") + "match/fixtures/fileset-23F84-symbols.json" +
-            "match/fixtures/fileset-24A446-symbols.json" + "match/fixtures/fileset-26C5035r-symbols.json"
-
-        /**
-         * What every build's kb.json pins at least: the six inputs beside the kernelcache; the matcher's fixtures
-         * are each build's own (at least one), 24A446's exactly [PINNED].
-         */
-        val CORE: List<String> = INPUTS - "kernelcache.macho"
         private val HEX64 = Regex("^[0-9a-f]{64}$")
 
-        fun parse(text: String): Result<OneiosKb> = runCatching {
+        fun parse(text: String, path: String? = null): Result<OneiosKb> = runCatching {
             val root = JsonRead.parse(text) as? Map<*, *> ?: error("kb.json is not a JSON object")
             if (root["kb"] != FORMAT.toLong()) error("kb.json has no kb $FORMAT")
             val build = root["build"] as? String ?: error("kb.json has no build")
@@ -629,40 +619,9 @@ data class OneiosKb(
             val pin = (root["kernelcache_sha256"] as? String)?.lowercase(java.util.Locale.ROOT)
                 ?: error("kb.json has no kernelcache_sha256")
             if (!HEX64.matches(pin)) error("kb.json kernelcache_sha256 is malformed")
-            val files = root["files"] as? Map<*, *> ?: error("kb.json has no files")
-            if (files.isEmpty()) error("kb.json lists no files")
-            val got = files.entries.associate { (k, v) ->
-                val name = k as? String ?: error("kb.json names a file that is not a string")
-                if (!OneiosManifests.validPath(name)) error("kb.json file '$name' is not a plain relative path")
-                if (name == "kernelcache.macho" || !OneiosKbFiles.allowed(name)) error("kb.json file '$name' is not one root's kbinput takes")
-                val sha = (v as? String)?.lowercase(java.util.Locale.ROOT) ?: error("kb.json file '$name' has no SHA-256")
-                if (!HEX64.matches(sha)) error("kb.json file '$name' has a malformed SHA-256")
-                name to sha
-            }
-            for (need in if (build == OneiosImageChoice.IOS_27.build) PINNED else CORE) {
-                if (need !in got) error("kb.json lists no $need (the phone's prelink needs it)")
-            }
-            if (got.keys.none { it.startsWith("match/") }) error("kb.json lists no matcher file (match/)")
-            OneiosKb(build, device, pin, got)
+            OneiosKb(build, device, pin, path ?: "lib/kb/$build")
         }
     }
-}
-
-/**
- * The kernel-build input files `kbinput` takes (assets/kb/, the root script's allowlist); a test matches them with
- * kb.json. [NAMES] is 24A446's set; another build's kb (`kb-24B156`) may name other matcher fixtures ([allowed]).
- */
-object OneiosKbFiles {
-    val NAMES: Set<String> = setOf(
-        "kernelcache.macho", "profile.toml", "reviewed.json", "pairs.json", "stubs.json",
-        "lead.json", "user.json", "match/fixtures/fileset-23F84-symbols.json",
-        "match/fixtures/fileset-24A446-symbols.json", "match/fixtures/fileset-26C5035r-symbols.json",
-    )
-
-    /** Root's `kb_name`: the seven inputs, or a matcher fixture `match/fixtures/fileset-<id>-symbols.json` (id: 1 to 20 letters and digits). */
-    private val FIXTURE = Regex("^match/fixtures/fileset-[0-9A-Za-z]{1,20}-symbols\\.json$")
-
-    fun allowed(name: String): Boolean = name in OneiosKb.INPUTS || FIXTURE.matches(name)
 }
 /** The runtime package of one OneiOS release: the asset to download and the file holding its SHA-256. */
 data class OneiosRelease(

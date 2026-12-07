@@ -1,7 +1,7 @@
 package com.fahadali.oneos.core.root
 
 import com.fahadali.oneos.core.model.OneiosChecks
-import com.fahadali.oneos.core.model.OneiosKbFiles
+import com.fahadali.oneos.core.model.OneiosKb
 import com.fahadali.oneos.core.model.OneiosKind
 import com.fahadali.oneos.core.model.OneiosLogs
 import com.fahadali.oneos.core.model.OneiosManifests
@@ -186,7 +186,7 @@ object OneiosRoot {
             }
             Verb.KBINPUT -> {
                 if (args.size != 3 && args.size != 4) p += "kbinput takes 3 or 4 arguments, got ${args.size}"
-                args.getOrNull(0)?.let { if (!OneiosKbFiles.allowed(it)) p += "kbinput: '${it.take(40)}' is not a kernel-build input" }
+                args.getOrNull(0)?.let { if (it != "kernelcache.macho") p += "kbinput: '${it.take(40)}' is not kernelcache.macho" }
                 arg(1, DEC, "a size"); arg(2, HEX64, "a SHA-256"); arg(3, KBDIR, "kb-<BUILD>")
             }
             Verb.KBCACHE -> {
@@ -325,6 +325,8 @@ data class OneiosStatus(
     val kb: Kb = Kb(null, 0),
     /** The staged kernel-build inputs of other Apple builds (`kb-<BUILD>/`, root's `kbset` lines), by build. */
     val kbs: Map<String, Kb> = emptyMap(),
+    /** The prelink pairing tables bundled in the staged runtime (`runtime/lib/kb/<BUILD>/`, root's `rtkb` lines), by build. */
+    val runtimeKbs: Map<String, OneiosKb> = emptyMap(),
     /** "inplace", "failsafe" or "reboot": how the last session came back; null = none yet. */
     val lastReturn: String? = null,
     val lastReturnDetail: String? = null,
@@ -382,6 +384,9 @@ data class OneiosStatus(
                     "kbset" -> if (w.size >= 4 && Regex("^[0-9A-Z]{3,20}$").matches(w[1])) s = s.copy(
                         kbs = s.kbs + (w[1] to Kb(w[2].takeIf { it != "none" }, w[3].toIntOrNull()?.coerceIn(0, 999) ?: 0)),
                     )
+                    "rtkb" -> if (w.size >= 3 && Regex("^[0-9A-Z]{3,20}$").matches(w[1]) && Regex("^[0-9a-f]{64}$").matches(w[2])) {
+                        s = s.copy(runtimeKbs = s.runtimeKbs + (w[1] to OneiosKb(w[1], "iPhone18,2", w[2], "lib/kb/${w[1]}")))
+                    }
                     "session" -> s = s.copy(sessionOpen = w.getOrNull(1) == "open", sessionState = w.getOrNull(2))
                     "outcome" -> if (w.getOrNull(1) in setOf("inplace", "failsafe", "reboot")) {
                         s = s.copy(lastReturn = w[1], lastReturnDetail = rest(3))

@@ -43,231 +43,64 @@ class OneiosLogsTest {
     """
 
     @Test
-    fun aBootThatPanicsAfterSpringBoard() {
-        val s = OneiosLogs.summarize(
-            log(start) + log(toLaunchd) + log(
-                """
-                [286981.700] guest     oneios-display: framebuffer opened by backboardd[53], type 0: status 0, client IOMobileFramebufferUserClient
-                [286981.831] guest     [backboardd: killed] exiting with signal 9, force exiting the process
-                [286981.838] guest     sheng-exit: backboardd[53] status 0x9 reason ns 19 code 0x1: (no description)
-                [286982.302] guest     Process[53] crashed: backboardd. Too many corpses being created.
-                [286742.807] guest     sheng-exit: chronod[86] status 0x6 reason ns 2 code 0x6: (no description)
-                [288183.351] guest     [audiomxd: killed] exiting with signal 9, force exiting the process
-                [288183.451] guest     Text page corruption detected for pid 96
-                [288183.453] guest     Process[96] crashed: audiomxd. Too many corpses being created.
-                [288185.375] guest     Process[120] crashed: SpringBoard. Too many corpses being created.
-                [288194.264] guest     SpringBoard[124] triggered unnest of range 0x1e9c00000->0x1ebe00000 of DYLD shared region in VM map 0x1f562c5cb686e731.
-                [288205.541] guest     sheng-exit: SpringBoard[124] status 0x5 reason ns 2 code 0x5: (no description)
-                [288205.543] guest     Process[124] crashed: SpringBoard. Too many corpses being created.
-                [288206.000] guest     sheng-exit: SpringBoard[130] status 0x5 reason ns 2 code 0x5: (no description)
-                [288192.000] xnuhost E tasks: pid 152686: order 1 (va 0x191e49000, size 0x1000, prot 5) took long: answered after 1 s
-                [287167.735] guest     panic(cpu 1 caller 0xfffffff00ad8d2c4): Console I/O from interrupt-disabled context @serial_console.c:175
-                [287167.737] guest       frame 0xfffffff00b4aa0cc
-                [287167.934] xnuhost I stopping: the guest halted on cpu1 (reason 2, code 0)
-                """,
-            ) + log(cpus) + "[287168.353] xnuhost I exit 4",
+    fun parsesToolSummaryJsonAndRendersSummaryLines() {
+        val raw = mapOf(
+            "stage" to "SPRINGBOARD",
+            "stages" to listOf("HOST", "KERNEL_ENTERED", "KERNEL", "ROOT", "INIT", "LAUNCHD", "BACKBOARDD", "SPRINGBOARD"),
+            "last_boot_stage" to "KERNEL",
+            "panic" to "Console I/O from interrupt-disabled context @serial_console.c:175",
+            "panics" to 1,
+            "deaths" to listOf(
+                mapOf("name" to "SpringBoard", "count" to 3, "signals" to mapOf("5" to 2)),
+                mapOf("name" to "backboardd", "count" to 1, "signals" to mapOf("9" to 1)),
+            ),
+            "end" to mapOf(
+                "kind" to "PANIC",
+                "text" to "Kernel panic: Console I/O; xnuhost exit 4 (kernel panic or kernel fault)",
+                "short" to "exit 4 · kernel panic",
+                "exit_code" to 4,
+                "signal" to null,
+            ),
+            "restarts" to 1,
+            "lines" to 28,
+            "errors" to 1,
+            "signal_lines" to 0,
+            "complete" to true,
         )
+        val note = OneiosLogs.ReturnNote("2026-11-11", 36902, "watcher", "keys: Volume Up + Volume Down", "One UI restored in place (Enforcing).")
+        val s = OneiosLogs.parseSummaryJson(raw, returned = note)!!
         assertEquals(OneiosBootStage.SPRINGBOARD, s.stage)
-        assertTrue(s.stages.containsAll(listOf(OneiosBootStage.HOST, OneiosBootStage.KERNEL_ENTERED, OneiosBootStage.KERNEL, OneiosBootStage.ROOT,
-            OneiosBootStage.INIT, OneiosBootStage.LAUNCHD, OneiosBootStage.BACKBOARDD)))
-        assertFalse(OneiosBootStage.READY in s.stages)
-        assertEquals("Console I/O from interrupt-disabled context @serial_console.c:175", s.panic)
-        assertEquals(1, s.panics)
+        assertEquals(OneiosBootStage.KERNEL, s.lastBootStage)
         assertEquals(OneiosEndKind.PANIC, s.end.kind)
         assertEquals(4, s.end.exitCode)
         assertEquals("exit 4 · kernel panic", s.end.short)
-        assertTrue(s.end.text, s.end.text.contains("Kernel panic: Console I/O") && s.end.text.contains("xnuhost exit 4 (kernel panic or kernel fault)"))
-        // Each death once: three lines of one backboardd are one death; SpringBoard's three pids are three, two with a signal.
-        val deaths = s.deaths.associateBy { it.name }
-        assertEquals(setOf("SpringBoard", "backboardd", "chronod", "audiomxd"), deaths.keys)
-        assertEquals(OneiosLogs.Death("SpringBoard", 3, mapOf(5 to 2)), deaths["SpringBoard"])
-        assertEquals(OneiosLogs.Death("backboardd", 1, mapOf(9 to 1)), deaths["backboardd"])
-        assertEquals(OneiosLogs.Death("chronod", 1, mapOf(6 to 1)), deaths["chronod"])
-        assertEquals(OneiosLogs.Death("audiomxd", 1, mapOf(9 to 1)), deaths["audiomxd"])
-        assertEquals("SpringBoard ×3 (SIGTRAP ×2)", deaths.getValue("SpringBoard").text)
-        assertEquals("backboardd ×1 (SIGKILL)", deaths.getValue("backboardd").text)
-        assertEquals("SpringBoard", s.deaths.first().name)
-        assertEquals(1, s.errors)
+        assertTrue(s.end.text.contains("Return: the watcher:"))
+        assertEquals("SpringBoard ×3 (SIGTRAP ×2)", s.deaths[0].text)
+        assertEquals("backboardd ×1 (SIGKILL)", s.deaths[1].text)
         val text = OneiosLogs.summaryLines(s).joinToString("\n")
-        assertTrue(text, text.contains("Boot got to: SpringBoard (8 of 9)"))
-        assertTrue(text, text.contains("Processes that died: SpringBoard ×3 (SIGTRAP ×2), "))
+        assertTrue(text, text.contains("Boot got to: SpringBoard (8 of 9); the last boot got to kernel start"))
+        assertTrue(text, text.contains("Processes that died: SpringBoard ×3 (SIGTRAP ×2), backboardd ×1 (SIGKILL)"))
         assertTrue(text, text.contains("Ended: Kernel panic"))
+        assertTrue(text, text.contains("Guest restarts in place: 1"))
     }
 
     @Test
-    fun anEarlyPanicStopsAtTheKernel() {
-        val s = OneiosLogs.summarize(
-            log(start) + log(
-                """
-                [257833.321] guest     Security policy loaded: Guarded vnode policy (vnguard)
-                [257833.321] guest     panic(cpu 0 caller 0xfffffff0078c62dc): image4 interface not available @kern_trustcache.c:592
-                [257833.322] guest       frame 0xfffffff007bf8ed0
-                [257833.383] xnuhost I stopping: the guest halted on cpu0 (reason 2, code 0)
-                [257833.541] xnuhost I exit 4
-                exit 4
-                """,
-            ),
-        )
-        assertEquals(OneiosBootStage.KERNEL, s.stage)
-        assertEquals("image4 interface not available @kern_trustcache.c:592", s.panic)
-        assertTrue(s.deaths.isEmpty())
-        assertTrue(OneiosLogs.summaryLines(s).any { it == "Processes that died: none reported" })
-    }
-
-    @Test
-    fun aReadySessionEndedByTheReturnsSigterm() {
-        val body = log(start) + log(toLaunchd) + log(
-            """
-            [286240.062] xnuhost I display: a helper connected
-            [288300.000] guest     backboardd[61] triggered unnest of range 0x1e9c00000->0x1ebe00000 of DYLD shared region in VM map 0x1f562c5cb6794fa1.
-            [288301.000] xnuhost I guest ready: first frame
-            [288400.000] xnuhost I stopping: signal 15 (reason 0, code 0)
-            """,
-        ) + log(cpus) + "[288400.200] xnuhost I exit 0"
-        val notes = OneiosLogs.returns(
-            log(
-                """
-                2026-11-11 10:15:02 watcher: return asked (keys: Volume Up + Volume Down down for 3 s at 2026-11-11 10:15:01); returning to One UI
-                10:15:02 === Return to One UI (watcher), session state 'running', boot 1b2c ===
-                10:15:02 SIGTERM to xnuhost 4242 (20 s to end its tasks and flush the guest's data)
-                10:15:40 One UI restored in place (Enforcing).
-                """,
-            ),
-        )
-        assertEquals(1, notes.size)
-        assertTrue(notes[0].keys)
-        val note = OneiosLogs.returnFor(notes, "2026-11-11", 10 * 3600 + 15 * 60 + 3, newest = false)
-        assertNotNull(note)
-        val s = OneiosLogs.summarize(body, returned = note)
-        assertEquals(OneiosBootStage.READY, s.stage)
-        assertEquals(OneiosEndKind.STOP_SIGNAL, s.end.kind)
-        assertEquals(15, s.end.signal)
-        assertEquals(0, s.end.exitCode)
-        assertNull(s.panic)
-        assertTrue(s.end.text, s.end.text.contains("Stopped by SIGTERM") && s.end.text.contains("xnuhost exit 0"))
-        assertTrue(s.end.text, s.end.text.contains("Return: the watcher: return asked (keys: Volume Up + Volume Down down for 3 s at 2026-11-11 10:15:01); One UI restored in place (Enforcing)."))
-        // SpringBoard was never named: not seen on the way is said only of stages before the furthest.
-        assertFalse(OneiosBootStage.SPRINGBOARD in s.stages)
-        assertTrue(OneiosLogs.summaryLines(s).any { it == "Not seen on the way: SpringBoard" })
-    }
-
-    @Test
-    fun howASessionEnds() {
-        fun end(text: String) = OneiosLogs.summarize(log(start) + log(text)).end
-        // The guest shut down, or asked to return.
-        end("[1.000] xnuhost I stopping: PSCI SYSTEM_OFF (reason 0, code 0)\n[1.100] xnuhost I exit 0").let {
-            assertEquals(OneiosEndKind.GUEST_OFF, it.kind); assertEquals("exit 0 · the guest shut down", it.short)
-        }
-        end("[1.000] xnuhost I stopping: the guest halted on cpu2 (reason 3, code 0)\n[1.100] xnuhost I exit 0").let {
-            assertEquals(OneiosEndKind.GUEST_RETURN, it.kind)
-        }
-        // A restart that could not be done: exit 3.
-        end(
-            """
-            [1.000] xnuhost I stopping: PSCI SYSTEM_RESET (reason 1, code 0)
-            [1.050] xnuhost E the guest restarted 8 times without getting ready: not starting it again
-            [1.100] xnuhost I exit 3
-            """,
-        ).let {
-            assertEquals(OneiosEndKind.RESTART_FAILED, it.kind); assertEquals(3, it.exitCode)
-            assertTrue(it.text, it.text.contains("kept restarting without getting ready"))
-        }
-        // A kernel fault the kernel did not take: lines from signal context, then the stop.
-        end(
-            """
-            xnuhost !! kernel fault with no exception upcall: signal, address 0x000000000000000b 0x0000000000000010
-            xnuhost !!   pc, sp 0x0000002003dcc488 0x0000002005924000
-            [2.000] xnuhost I stopping: kernel fault (reason 2, code 0)
-            [2.100] xnuhost I exit 4
-            """,
-        ).let { assertEquals(OneiosEndKind.KERNEL_FAULT, it.kind); assertEquals("exit 4 · kernel fault", it.short) }
-        // A fault in xnuhost's own code: it re-raises the signal, so there is no exit line.
-        end(
-            """
-            xnuhost !! fault inside a host call: signal, address 0x000000000000000b 0x0000000000000000
-            xnuhost !!   pc, sp 0x00000055aa001234 0x0000007fff000000
-            xnuhost !!   x30, esr 0x00000055aa001200 0x0000000092000046
-            """,
-        ).let {
-            assertEquals(OneiosEndKind.HOST_FAULT, it.kind); assertEquals(11, it.signal); assertNull(it.exitCode)
-            assertTrue(it.text, it.text.contains("xnuhost crashed: SIGSEGV, a fault inside a host call"))
-        }
-        // Another stop of xnuhost's own is named as it is, not as a panic.
-        end("[1.000] xnuhost I stopping: the task factory is gone (reason 2, code 0)\n[1.100] xnuhost I exit 4").let {
-            assertEquals(OneiosEndKind.HOST_STOP, it.kind); assertTrue(it.text.contains("xnuhost stopped: the task factory is gone"))
-        }
-        // SIGTERM, then killed before it finished stopping.
-        end("[1.000] xnuhost I stopping: signal 15 (reason 0, code 0)").let {
-            assertEquals(OneiosEndKind.STOP_SIGNAL, it.kind); assertTrue(it.text, it.text.contains("no exit line after it"))
-        }
-        // No end at all: killed, a restart of the phone, or still running.
-        end("[1.000] guest     tx_flush:1185: disk6 tx xid 74 took 2257291 us to flush").let {
-            assertEquals(OneiosEndKind.UNKNOWN, it.kind); assertEquals("no end line", it.short)
-        }
-        // The same with the switch's inner shell's record (the app after 0.5.80): the phone, 2026-11-23 19:06.
-        val killed = "[1.000] guest     ONEIOS CODEC: counters: service opened 5 closed 3\n" +
-            "oneios inner: 2026-11-23 19:06:31 xnuhost 1043 ended: killed by signal 9 (SIGKILL)"
-        end(killed).let {
-            assertEquals(OneiosEndKind.UNKNOWN, it.kind); assertEquals("killed by SIGKILL", it.short); assertEquals(9, it.signal)
-            assertNull(it.exitCode)
-            assertTrue(it.text, it.text.contains("xnuhost was killed by SIGKILL and wrote nothing itself"))
-        }
-        assertEquals("killed by SIGKILL", OneiosLogs.endLine(log(killed)))
-        // xnuhost's last words (OneiOS after v0.1.19), then the inner shell's record of the same signal.
-        end(
-            """
-            xnuhost !! fatal signal 6 (SIGABRT) on thread 'gpu-3d' (tid 1050): code -6, sent by pid 1043 uid 0
-            xnuhost !!   pc, sp 0x00000055aa001234 0x0000007fff000000
-            oneios inner: 2026-11-23 19:06:31 xnuhost 1043 ended: killed by signal 6 (SIGABRT)
-            """,
-        ).let {
-            assertEquals(OneiosEndKind.HOST_FAULT, it.kind); assertEquals("xnuhost died (SIGABRT)", it.short); assertEquals(6, it.signal)
-            assertTrue(it.text, it.text.contains("xnuhost died of SIGABRT on its thread 'gpu-3d'"))
-        }
-        // Linux's numbers where Darwin's differ: SIGSYS is 31.
-        end("xnuhost !! fatal signal 31 (SIGSYS) on thread 'xnuhost' (tid 7): code 1, address 0x0").let { assertEquals("xnuhost died (SIGSYS)", it.short) }
-        // An exit the inner shell saw, where xnuhost wrote no exit line of its own.
-        end("oneios inner: 2026-11-23 19:06:31 xnuhost 1043 ended: exit 5").let { assertEquals(5, it.exitCode); assertEquals("exit 5 · no end line", it.short) }
-        // Setup: xnuhost never entered the kernel (exit 2 has no line of its own).
-        OneiosLogs.summarize(
-            log(
-                """
-                [5.000] xnuhost I xnuhost: session ABI 1, mode takeover, pid 77
-                [5.100] xnuhost E cannot read the kernel collection /data/image/overlay/kernel.kc: No such file or directory
-                """,
-            ),
-        ).let {
-            assertEquals(OneiosBootStage.HOST, it.stage)
-            assertEquals(OneiosEndKind.SETUP, it.end.kind)
-            assertTrue(it.end.text, it.end.text.contains("cannot read the kernel collection"))
-        }
-    }
-
-    @Test
-    fun aGuestRestartInPlaceStartsANewBoot() {
+    fun fallbackSummarizeHandlesStagesPanicsAndEndLine() {
         val s = OneiosLogs.summarize(
             log(start) + log(toLaunchd) + log(
                 """
-                [100.000] guest     sheng-exit: mobileassetd[40] status 0x9 reason ns 2 code 0x9: (no description)
-                [101.000] xnuhost I stopping: PSCI SYSTEM_RESET (reason 1, code 0)
-                [101.500] xnuhost I the guest asked for a restart: starting again (1)
-                """,
-            ) + log(start) + log(
-                """
-                [150.000] guest     sheng-exit: mobileassetd[40] status 0x9 reason ns 2 code 0x9: (no description)
-                [160.000] xnuhost I stopping: signal 15 (reason 0, code 0)
-                [160.100] xnuhost I exit 0
+                [286981.700] guest     backboardd[53]: ready
+                [287167.735] guest     panic(cpu 1 caller 0xfffffff00ad8d2c4): Console I/O @serial_console.c:175
+                [287167.934] xnuhost I stopping: the guest halted on cpu1 (reason 2, code 0)
+                [287168.353] xnuhost I exit 4
                 """,
             ),
         )
-        assertEquals(1, s.restarts)
-        assertEquals(OneiosBootStage.LAUNCHD, s.stage)
-        assertEquals(OneiosBootStage.KERNEL, s.lastBootStage)
-        // The same pid in the next boot is another process.
-        assertEquals(2, s.deaths.single().count)
-        // The end is the last boot's.
-        assertEquals(OneiosEndKind.STOP_SIGNAL, s.end.kind)
-        assertTrue(OneiosLogs.summaryLines(s).first().contains("the last boot got to kernel start"))
+        assertEquals(OneiosBootStage.BACKBOARDD, s.stage)
+        assertEquals("Console I/O @serial_console.c:175", s.panic)
+        assertEquals(OneiosEndKind.PANIC, s.end.kind)
+        assertEquals(4, s.end.exitCode)
+        assertEquals("exit 4 · kernel panic", s.end.short)
     }
 
     @Test

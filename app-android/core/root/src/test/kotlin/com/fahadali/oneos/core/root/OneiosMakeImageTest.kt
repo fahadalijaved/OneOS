@@ -1,9 +1,7 @@
 package com.fahadali.oneos.core.root
 
-import com.fahadali.oneos.core.model.Hashes
 import com.fahadali.oneos.core.model.OneiosImageChoice
 import com.fahadali.oneos.core.model.OneiosKb
-import com.fahadali.oneos.core.model.OneiosKbFiles
 import com.fahadali.oneos.core.model.OneiosPlain
 import com.fahadali.oneos.core.model.OneiosTool
 import com.fahadali.oneos.core.model.OneiosToolFlow
@@ -23,15 +21,16 @@ import org.junit.Test
  */
 class OneiosMakeImageTest {
     private val stage = "/data/local/tmp/oneios"
-    private val names = OneiosKbFiles.NAMES.filter { it != "kernelcache.macho" }
-    private val assets = names.associateWith { "kb-$it".toByteArray() }
-    private val kb = OneiosKb("24A446", "iPhone18,2", "3".repeat(64), assets.mapValues { Hashes.sha256(it.value) })
-    private val inputs = names.sorted().map { "kbinput $it" }
+    private val kb = OneiosKb("24A446", "iPhone18,2", "3".repeat(64), "lib/kb/24A446")
+    private val kb2 = OneiosKb("24B156", "iPhone18,2", "f6f31ac427bed2cdcf1353a6d84e3c2897354a86b2cc708f0e330a99be9a5939", "lib/kb/24B156")
+    private val runtimeKbs = mapOf("24A446" to kb, "24B156" to kb2)
 
     private val none = OneiosStatus(staged = false)
     private val oldRuntime = OneiosStatus(staged = true, runtime = OneiosStatus.Runtime("0.1.11", "1", "bin/xnuhost", "1"))
     private val withKernel = OneiosStatus(
-        staged = true, runtime = OneiosStatus.Runtime("0.1.12", "1", "bin/xnuhost", "1"), runtimeKernel = OneiosStatus.Kernel("xnu-12377-v54-326e2144aaaa", "12377"),
+        staged = true, runtime = OneiosStatus.Runtime("0.1.12", "1", "bin/xnuhost", "1"),
+        runtimeKernel = OneiosStatus.Kernel("xnu-12377-v54-326e2144aaaa", "12377"),
+        runtimeKbs = runtimeKbs,
     )
     private val newer = withKernel.copy(runtime = withKernel.runtime!!.copy(version = "0.1.13"))
     private val withMake = listOf("ping", "fetch", "prelink", OneiosTool.Cmd.MAKE_IMAGE, "pause", "resume")
@@ -83,11 +82,7 @@ class OneiosMakeImageTest {
         }
 
         override fun root(verb: OneiosRoot.Verb, args: List<String>, data: ByteArray?): String? {
-            ask(if (verb == OneiosRoot.Verb.KBINPUT) "kbinput ${args[0]}" + args.drop(3).joinToString("") { " $it" } else (listOf(verb.word) + args).joinToString(" "))
-            if (verb == OneiosRoot.Verb.KBINPUT) {
-                assertEquals(args[1], data!!.size.toString())
-                assertEquals(args[2], Hashes.sha256(data))
-            }
+            ask((listOf(verb.word) + args).joinToString(" "))
             return roots[verb]
         }
 
@@ -125,10 +120,10 @@ class OneiosMakeImageTest {
         override val stopped: Boolean get() = stop
     }
 
-    private fun flow() = OneiosMakeImage(stage, kb, assets)
+    private fun flow() = OneiosMakeImage(stage)
 
     private val finish = "finish image 21 1 27.0.1 24A446"
-    private val tail = inputs + listOf("begin image", "tool", "make-image", finish)
+    private val tail = listOf("begin image", "tool", "make-image", finish)
 
     @Test
     fun aFreshPhoneGetsTheRuntimeThenMakesAndStagesTheImage() {
@@ -137,14 +132,14 @@ class OneiosMakeImageTest {
         assertEquals(OneiosMakeImage.Outcome.Staged(21, 1, "27.0.1", "24A446", 13_200_000_000L, "a".repeat(64)), o)
         assertEquals(listOf("status", "runtime -", "status") + tail, io.asked)
         // The tool gets exactly the app's request (interface.md section 9): no fetch before it, no tweaks after it.
-        assertEquals(listOf(OneiosTool.makeImageRequest(stage).second), io.keys)
+        assertEquals(listOf(OneiosTool.makeImageRequest(stage, OneiosTool.IPSW_PROFILE, null, "runtime/lib/kb/24A446").second), io.keys)
         assertFalse(io.asked.any { it == OneiosTool.Cmd.FETCH || it == OneiosTool.Cmd.TWEAKS })
         assertEquals(
-            listOf(OneiosMakeImage.Phase.STATUS, OneiosMakeImage.Phase.RUNTIME, OneiosMakeImage.Phase.INPUTS, OneiosMakeImage.Phase.BEGIN,
+            listOf(OneiosMakeImage.Phase.STATUS, OneiosMakeImage.Phase.RUNTIME, OneiosMakeImage.Phase.BEGIN,
                 OneiosMakeImage.Phase.TOOL, OneiosMakeImage.Phase.BUILD, OneiosMakeImage.Phase.FINISH),
             io.phases,
         )
-        assertTrue(io.lines.toString(), io.lines.any { "0.1.12 is staged" in it } && io.lines.any { "pairing files" in it })
+        assertTrue(io.lines.toString(), io.lines.any { "0.1.12 is staged" in it })
     }
 
     @Test
@@ -185,7 +180,7 @@ class OneiosMakeImageTest {
         // v0.1.12's tool (before make-image): the newest runtime, then the tool again.
         val io = Fake(listOf(withKernel, newer), runtimes = listOf(OneiosMakeImage.Runtime.Staged("0.1.13")), tools = listOf(withoutMake, withMake), makeImage = made)
         assertTrue(flow().run(io) is OneiosMakeImage.Outcome.Staged)
-        assertEquals(listOf("status") + inputs + listOf("begin image", "tool", "close", "runtime 0.1.12", "status", "tool", "make-image", finish), io.asked)
+        assertEquals(listOf("status", "begin image", "tool", "close", "runtime 0.1.12", "status", "tool", "make-image", finish), io.asked)
         // The newest is the staged one: said in plain words, the tool never asked for make-image.
         val same = Fake(listOf(withKernel), runtimes = listOf(OneiosMakeImage.Runtime.Same("0.1.12")), tools = listOf(withoutMake))
         val o = flow().run(same) as OneiosMakeImage.Outcome.Stopped
@@ -249,16 +244,12 @@ class OneiosMakeImageTest {
         // No answer from root at all.
         val silent = Fake(emptyList())
         assertEquals(OneiosMakeImage.STEP_STATUS, (flow().run(silent) as OneiosMakeImage.Outcome.Stopped).step)
-        // A pairing file root does not take: nothing after it.
-        val kbinput = Fake(listOf(withKernel), roots = mapOf(OneiosRoot.Verb.KBINPUT to "kb/lead.json is a link"))
-        assertEquals(OneiosMakeImage.STEP_KBINPUT, (flow().run(kbinput) as OneiosMakeImage.Outcome.Stopped).step)
-        assertEquals(listOf("status", inputs.first()), kbinput.asked)
-        // The app's own files not the pinned ones: root is not asked for them.
-        val damaged = Fake(listOf(withKernel))
-        val d = OneiosMakeImage(stage, kb, assets + (names.first() to "not it".toByteArray())).run(damaged) as OneiosMakeImage.Outcome.Stopped
-        assertEquals(OneiosMakeImage.STEP_KBINPUT to "mismatch", d.step to d.code)
-        assertEquals(listOf("status"), damaged.asked)
-        assertEquals("This copy of OneOS is damaged", OneiosPlain.makeImage(d.step, d.end, d.code, d.text).title)
+        // A runtime without bundled lib/kb/<build> triggers runtime update and reports NO_KB if still absent.
+        val noKbStatus = withKernel.copy(runtimeKbs = emptyMap())
+        val noKb = Fake(listOf(noKbStatus), runtimes = listOf(OneiosMakeImage.Runtime.Same("0.1.12")))
+        val nk = flow().run(noKb) as OneiosMakeImage.Outcome.Stopped
+        assertEquals(OneiosMakeImage.STEP_RUNTIME to OneiosMakeImage.CODE_NO_KB, nk.step to nk.code)
+        assertEquals("This runtime has no pairing files for this iOS", OneiosPlain.makeImage(nk.step, nk.end, nk.code, nk.text).title)
         // begin refused: the tool is not started.
         val begin = Fake(listOf(withKernel), roots = mapOf(OneiosRoot.Verb.BEGIN to "could not make /data/local/tmp/oneios/image.new"))
         assertEquals(OneiosMakeImage.STEP_BEGIN, (flow().run(begin) as OneiosMakeImage.Outcome.Stopped).step)
@@ -268,7 +259,7 @@ class OneiosMakeImageTest {
     @Test
     fun aStopEndsTheFlowBeforeItsNextStep() {
         // After each step that ends well, a Stop: the next step is not started.
-        for ((after, next) in listOf("status" to OneiosMakeImage.STEP_KBINPUT, inputs.last() to OneiosMakeImage.STEP_BEGIN, "begin image" to OneiosMakeImage.STEP_TOOL, "tool" to OneiosTool.Cmd.MAKE_IMAGE)) {
+        for ((after, next) in listOf("status" to OneiosMakeImage.STEP_BEGIN, "begin image" to OneiosMakeImage.STEP_TOOL, "tool" to OneiosTool.Cmd.MAKE_IMAGE)) {
             val io = Fake(listOf(withKernel), tools = listOf(withMake), makeImage = made, stopAfter = after)
             val o = flow().run(io) as OneiosMakeImage.Outcome.Stopped
             assertEquals(after, OneiosToolFlow.End.CANCELLED, o.end)
@@ -301,18 +292,18 @@ class OneiosMakeImageTest {
         assertEquals(OneiosMakeImage.Outcome.Staged(21, 1, "16.5", "20F66", 13_200_000_000L, "a".repeat(64)), o)
         // Update the kernel's step 2 (fetch, im4p, the pin, kbcache), after the tool is up and before make-image.
         assertEquals(
-            listOf("status") + inputs + listOf("begin image", "tool", "fetch", "im4p", "kbcache 78000000 ${kb.kernelcacheSha256}", "make-image", "finish image 21 1 16.5 20F66"),
+            listOf("status", "begin image", "tool", "fetch", "im4p", "kbcache 78000000 ${kb.kernelcacheSha256}", "make-image", "finish image 21 1 16.5 20F66"),
             io.asked,
         )
         assertEquals(
-            listOf(OneiosTool.kernelcacheFetchRequest(stage).second, OneiosTool.kernelcacheDecodeRequest(stage).second, OneiosTool.makeImageRequest(stage, a56.profile).second),
+            listOf(OneiosTool.kernelcacheFetchRequest(stage).second, OneiosTool.kernelcacheDecodeRequest(stage).second, OneiosTool.makeImageRequest(stage, a56.profile, null, "runtime/lib/kb/24A446").second),
             io.keys,
         )
         // The kernelcache is the 27.0.1 profile's (24A446); make-image gets the 16.5 profile.
         assertEquals("$stage/${OneiosTool.IPSW_PROFILE}", io.keys[0]["profile"])
         assertEquals("$stage/runtime/lib/profiles/ios-16.5-a56.toml", io.keys[2]["profile"])
         assertEquals(
-            listOf(OneiosMakeImage.Phase.STATUS, OneiosMakeImage.Phase.INPUTS, OneiosMakeImage.Phase.BEGIN, OneiosMakeImage.Phase.TOOL,
+            listOf(OneiosMakeImage.Phase.STATUS, OneiosMakeImage.Phase.BEGIN, OneiosMakeImage.Phase.TOOL,
                 OneiosMakeImage.Phase.KERNELCACHE, OneiosMakeImage.Phase.BUILD, OneiosMakeImage.Phase.FINISH),
             io.phases,
         )
@@ -324,8 +315,8 @@ class OneiosMakeImageTest {
         val cached = withKernel.copy(kb = OneiosStatus.Kb(kb.kernelcacheSha256.uppercase(), 12))
         val io = Fake(listOf(cached), tools = listOf(withMake), makeImage = made16)
         assertTrue(flow16().run(io) is OneiosMakeImage.Outcome.Staged)
-        assertEquals(listOf("status") + inputs + listOf("begin image", "tool", "make-image", "finish image 21 1 16.5 20F66"), io.asked)
-        assertEquals(listOf(OneiosTool.makeImageRequest(stage, a56.profile).second), io.keys)
+        assertEquals(listOf("status", "begin image", "tool", "make-image", "finish image 21 1 16.5 20F66"), io.asked)
+        assertEquals(listOf(OneiosTool.makeImageRequest(stage, a56.profile, null, "runtime/lib/kb/24A446").second), io.keys)
         assertTrue(io.lines.toString(), io.lines.any { "already on this phone" in it })
         // Another kernelcache in kb/ (not the pin): fetched again.
         val other = Fake(listOf(withKernel.copy(kb = OneiosStatus.Kb("5".repeat(64), 12))), tools = listOf(withMake), makeImage = made16, fetch = fetched, im4p = decoded())
@@ -367,48 +358,38 @@ class OneiosMakeImageTest {
         for (st in listOf(withKernel, withKernel.copy(kb = OneiosStatus.Kb(kb.kernelcacheSha256, 12)))) {
             val today = Fake(listOf(st), tools = listOf(withMake), makeImage = made)
             val chosen = Fake(listOf(st), tools = listOf(withMake), makeImage = made)
-            assertEquals(flow().run(today), OneiosMakeImage(stage, kb, assets, s24).run(chosen))
+            assertEquals(flow().run(today), OneiosMakeImage(stage, s24).run(chosen))
             assertEquals(listOf("status") + tail, chosen.asked)
             assertEquals(today.asked, chosen.asked)
-            assertEquals(listOf(OneiosTool.makeImageRequest(stage).second), chosen.keys)
+            assertEquals(listOf(OneiosTool.makeImageRequest(stage, OneiosTool.IPSW_PROFILE, null, "runtime/lib/kb/24A446").second), chosen.keys)
             assertEquals(today.phases, chosen.phases)
             assertFalse(OneiosMakeImage.Phase.KERNELCACHE in chosen.phases)
         }
     }
 
-    private fun flow16() = OneiosMakeImage(stage, kb, assets, a56)
+    private fun flow16() = OneiosMakeImage(stage, a56)
 
     // --- iOS 27.2.1 (24B156), the user's second choice -----------------------------------------------------------
 
-    /** The 24B156 pairing files (a stand-in kb: the profile's kernelcache pin, stand-in file hashes; not pairing data). */
-    private val names2 = OneiosKb.CORE + "match/fixtures/fileset-24B156-symbols.json"
-    private val assets2 = names2.associateWith { "kb2-$it".toByteArray() }
-    private val kb2 = OneiosKb("24B156", "iPhone18,2", "f6f31ac427bed2cdcf1353a6d84e3c2897354a86b2cc708f0e330a99be9a5939", assets2.mapValues { Hashes.sha256(it.value) })
     private val made2 = made.copy(result = made.result!! + mapOf("version" to "27.2.1", "build" to "24B156"))
     private val path2 = "kernel/24B156/xnu.macho"
 
-    private fun flow2() = OneiosMakeImage(stage, kb2, assets2, OneiosImageChoice.IOS_27_2)
+    private fun flow2() = OneiosMakeImage(stage, OneiosImageChoice.IOS_27_2)
 
-    /**
-     * iOS 27.2.1 (the contract with OneiOS, 2026-11-25): its pairing files into `kb-24B156/` (root's `kbinput ...
-     * kb-24B156`), then the one make-image with its profile, `xnu` the runtime's 24B156 kernel and `kb` `kb-24B156`,
-     * and root's finish with its 27.2.1 result. No kernelcache step (its profile has the member).
-     */
     @Test
     fun iOs2721MakesItsSetWithItsOwnKernelAndKb() {
         val io = Fake(listOf(withKernel), tools = listOf(withMake), makeImage = made2, kernel2 = mapOf("0.1.12" to path2))
         val o = flow2().run(io)
         assertEquals(OneiosMakeImage.Outcome.Staged(21, 1, "27.2.1", "24B156", 13_200_000_000L, "a".repeat(64)), o)
         assertEquals(
-            listOf("status") + names2.sorted().map { "kbinput $it kb-24B156" } + listOf("begin image", "tool", "make-image", "finish image 21 1 27.2.1 24B156"),
+            listOf("status", "begin image", "tool", "make-image", "finish image 21 1 27.2.1 24B156"),
             io.asked,
         )
-        assertEquals(listOf(OneiosTool.makeImageRequest(stage, OneiosTool.IPSW_PROFILE_27_2, path2, "kb-24B156").second), io.keys)
+        assertEquals(listOf(OneiosTool.makeImageRequest(stage, OneiosTool.IPSW_PROFILE_27_2, path2, "runtime/lib/kb/24B156").second), io.keys)
         assertEquals("$stage/runtime/lib/profiles/ios-27.2.1-iPhone18-2.toml", io.keys.single()["profile"])
         assertEquals("$stage/runtime/$path2", io.keys.single()["xnu"])
-        assertEquals("$stage/kb-24B156", io.keys.single()["kb"])
+        assertEquals("$stage/runtime/lib/kb/24B156", io.keys.single()["kb"])
         assertFalse(OneiosMakeImage.Phase.KERNELCACHE in io.phases)
-        assertTrue(io.lines.toString(), io.lines.any { "pairing files are on this phone (${names2.size}" in it })
     }
 
     /**

@@ -12,7 +12,6 @@ import com.fahadali.oneos.core.model.OneiosFile
 import com.fahadali.oneos.core.model.OneiosImageChoice
 import com.fahadali.oneos.core.model.OneiosKind
 import com.fahadali.oneos.core.model.OneiosKb
-import com.fahadali.oneos.core.model.OneiosKbFiles
 import com.fahadali.oneos.core.model.OneiosManifest
 import com.fahadali.oneos.core.model.OneiosManifests
 import com.fahadali.oneos.core.model.OneiosPackage
@@ -284,7 +283,7 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
     @Volatile var tested: Boolean? = null
         private set
 
-    /** What is known of this phone for the not-this-phone tick ([OneiosSystem.NOT_THIS_PHONE_NOTES]); read with [offered]. */
+    /** What is known of this phone for the not-this-phone tick (`devices.json` / [OneiosSystem.notThisPhoneNote]); read with [offered]. */
     @Volatile var notThisPhoneNote: String? = null
         private set
 
@@ -317,16 +316,16 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
         runCatching {
             val facts = FactProbe(app).collect(RootProbe(app).signals())
             val profile = Profiles.resolve(facts).profile
-            takeoverOffered = OneiosSystem.takeoverOfferedOn(profile)
-            tested = OneiosSystem.testedOn(profile)
-            notThisPhoneNote = profile?.let { OneiosSystem.NOT_THIS_PHONE_NOTES[it.id] }
+            val devices = OneiosDevices.current(app).devices
+            val hostRow = OneiosSystem.hostDeviceFor(devices, facts.model, facts.socProps.model)
+            takeoverOffered = OneiosSystem.takeoverOfferedOn(profile, hostRow)
+            tested = OneiosSystem.testedOn(profile, hostRow)
+            notThisPhoneNote = OneiosSystem.notThisPhoneNote(profile, hostRow)
             val image = OneiosImageChoice.of(profile)
             choiceProfile = profile
-            untestedPhone = profile?.takeIf { OneiosSystem.offeredOn(it) && !OneiosSystem.testedOn(it) }
+            untestedPhone = profile?.takeIf { OneiosSystem.offeredOn(it) && !OneiosSystem.testedOn(it, hostRow) }
                 ?.let { "${it.label}, iOS ${image.version}, untested there" }
-            // The de-centralized device list (OneiosDevices): the built-in profiles, or a matching host row of the
-            // fetched / cached / staged devices.json when there is one. Never a network call here.
-            OneiosSystem.offeredOn(profile, OneiosDevices.current(app).devices, facts.model, facts.socProps.model)
+            OneiosSystem.offeredOn(profile, devices, facts.model, facts.socProps.model)
         }.getOrDefault(false)
 
     // --- What the app checked at staging (shown beside root's status) ----------------
@@ -547,30 +546,19 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
     // --- Kernel updates (docs/oneios.md, "Kernel updates") ------------------------------
 
     /**
-     * The app's `kb.json` of [kernelBuild] ([OneiosImageChoice.kbDirOf]: `kb/kb.json` for 24A446, as before;
-     * `kb-24B156/kb.json` for iOS 27.2.1): what Apple build the prelink inputs pair, their hashes and the
-     * kernelcache's pin. An app without that build's folder says so ([noKbFor]).
+     * The staged runtime's prelink pairing inputs for [kernelBuild] (`runtime/lib/kb/<BUILD>/kb.json`, reported by
+     * root's `status` `rtkb` lines). A runtime older than `lib/kb/` says so ([noKbFor]).
      */
-    internal fun kbInputs(app: Context, kernelBuild: String = OneiosImageChoice.IOS_27.build): OneiosKb {
-        val dir = OneiosImageChoice.kbDirOf(kernelBuild)
-        val text = try {
-            app.assets.open("$dir/kb.json").use { it.readBytes().toString(Charsets.UTF_8) }
-        } catch (e: java.io.FileNotFoundException) {
-            if (kernelBuild == OneiosImageChoice.IOS_27.build) throw e
-            throw NoKb(noKbFor(kernelBuild))
-        }
-        val kb = OneiosKb.parse(text).getOrElse { throw Failed("the app's kernel-build inputs are not valid: ${it.message}") }
-        if (kb.build != kernelBuild) throw Failed("the app's $dir/kb.json pairs ${kb.build}, not $kernelBuild: reinstall OneOS")
-        return kb
-    }
+    internal fun kbInputs(st: OneiosStatus?, kernelBuild: String = OneiosImageChoice.IOS_27.build): OneiosKb =
+        st?.runtimeKbs?.get(kernelBuild) ?: throw NoKb(noKbFor(kernelBuild))
 
-    /** This app carries no pairing files for a build ([kbInputs]): Make iOS image says it in plain words (OneiosPlain, `no-kb`). */
+    /** The staged runtime carries no pairing files for a build ([kbInputs]): update the OneiOS runtime first. */
     internal class NoKb(message: String) : IOException(message)
 
-    /** The words for an app without `assets/kb-<BUILD>/`. */
+    /** The words for a runtime without `lib/kb/<BUILD>/`. */
     internal fun noKbFor(kernelBuild: String): String {
         val name = OneiosImageChoice.ofBuild(kernelBuild)?.title ?: kernelBuild
-        return "this OneOS has no pairing files for $name (${OneiosImageChoice.kbDirOf(kernelBuild)}): update OneOS, or make iOS 27.0.1 (24A446)"
+        return "the staged OneiOS runtime carries no pairing files for $name (lib/kb/$kernelBuild): get the latest OneiOS runtime first"
     }
 
     /**
@@ -626,17 +614,6 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
     }
 
     /**
-     * The app's pairing files of [kb]'s build (everything Update the kernel stages but Apple's kernelcache: every file
-     * its kb.json lists, 24A446's the nine of [OneiosKbFiles.NAMES]), by name, as its assets hold them
-     * (`kb/`, `kb-24B156/`). [OneiosKernelUpdate] checks each against kb.json before root gets it; root checks it again.
-     */
-    internal fun kbAssets(app: Context, kb: OneiosKb): Map<String, ByteArray> {
-        val dir = OneiosImageChoice.kbDirOf(kb.build)
-        val names = if (kb.build == OneiosImageChoice.IOS_27.build) OneiosKbFiles.NAMES.filter { it != "kernelcache.macho" } else kb.names
-        return names.associateWith { name -> app.assets.open("$dir/$name").use { it.readBytes() } }
-    }
-
-    /**
      * Optional, with no download: Apple's decoded kernelcache from a file a PC wrote (OneiOS's image build leaves
      * `kernelcache.macho`), checked against the profile's pin of the staged set's build (the last status read), into
      * the stage's `kb/` (or `kb-24B156/`). Update the kernel fetches it from Apple itself, so this is only for a phone
@@ -644,8 +621,9 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
      */
     fun importKernelcache(ctx: Context, uri: Uri) =
         job(ctx, Phase.STAGING, OneiosFlow.Job.STAGE_KB, "Reading the kernelcache…") { app ->
-            val build = OneiosImageChoice.kernelBuildOf(state.status?.image?.build ?: OneiosImageChoice.IOS_27.build)
-            val kb = kbInputs(app, build)
+            val st = readStatus(app)
+            val build = OneiosImageChoice.kernelBuildOf(st.image?.build ?: OneiosImageChoice.IOS_27.build)
+            val kb = kbInputs(st, build)
             importKernelcache(app, kb, uri)
             "Apple's kernelcache is staged: it pairs only with the ${kb.build} prelink inputs."
         }
@@ -697,7 +675,7 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
         job(ctx, Phase.STAGING, OneiosFlow.Job.FINISH_KERNEL, "Activating the phone-built kernel…", onOk = { OneiosToolJob.kernelActivated(kcSha256) }) { app ->
             val st = readStatus(app)
             val build = OneiosImageChoice.kernelBuildOf(st.image?.build ?: OneiosImageChoice.IOS_27.build)
-            val kb = kbInputs(app, build)
+            val kb = kbInputs(st, build)
             val kernel = stagedKernel(app, st, build)
             OneiosManifests.kernelProblem(st.image?.build, kb, st.kbOf(build).kernelcacheSha256, kernel != null)?.let { throw Failed(it) }
             val bid = kernel?.buildId ?: throw Failed("the staged runtime carries no kernel")
@@ -729,10 +707,12 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
             return
         }
         job(ctx, Phase.SWITCHING, OneiosFlow.Job.SWITCH, "Checking phone profile and switch gates…") { app ->
-            val profile = Profiles.resolve(FactProbe(app).collect(RootProbe(app).signals())).profile
-            val gate = OneiosSystem.gate(profile, ticked, notThisPhoneTicked)
+            val facts = FactProbe(app).collect(RootProbe(app).signals())
+            val profile = Profiles.resolve(facts).profile
+            val hostRow = OneiosSystem.hostDeviceFor(OneiosDevices.current(app).devices, facts.model, facts.socProps.model)
+            val gate = OneiosSystem.gate(profile, ticked, notThisPhoneTicked, hostRow)
             if (gate.level != Level.OK) throw Failed(if (gate.level == Level.BLOCK) gate.detail else "Tick the box first: ${gate.title}.")
-            if (takeover && !OneiosSystem.takeoverOfferedOn(profile)) throw Failed("${OneiosSystem.TAKEOVER_TITLE} is not offered on this phone.")
+            if (takeover && !OneiosSystem.takeoverOfferedOn(profile, hostRow)) throw Failed("${OneiosSystem.TAKEOVER_TITLE} is not offered on this phone.")
             // This build's session scripts and boot screen, before every switch: an app update reaches the stage
             // without a new import. A refusal here (no stage yet, an open session) is not the answer: root's
             // preflight below gives that, and a stage that keeps its earlier scripts switches as it did before.

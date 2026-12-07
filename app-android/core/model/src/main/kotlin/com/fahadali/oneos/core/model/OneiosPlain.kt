@@ -375,11 +375,23 @@ object OneiosPlain {
      * ended, [code] and [text] the tool's (or root's) own words, kept as the detail. [cleaned]: the downloaded
      * parts were removed. The line says what to do and whether the download goes on from where it stopped.
      */
-    fun kernelUpdate(step: String, end: OneiosToolFlow.End, code: String?, text: String?, cleaned: Boolean = false): OneiosMessage {
+    fun kernelUpdate(
+        step: String,
+        end: OneiosToolFlow.End,
+        code: String?,
+        text: String?,
+        cleaned: Boolean = false,
+        plainTitle: String? = null,
+        plainLine: String? = null,
+    ): OneiosMessage {
         val raw = listOfNotNull(step, code, text).joinToString(": ")
         val t = text.orEmpty().lowercase()
         fun m(title: String, line: String, level: Level = Level.BLOCK) =
             OneiosMessage(title, line, OneiosFix.NONE, OneiosPart.OTHER, level, raw)
+        if (!plainTitle.isNullOrBlank() && !plainLine.isNullOrBlank()) {
+            val lvl = if (code in setOf("network", "changed", "heat", "battery")) Level.WARN else Level.BLOCK
+            return m(plainTitle.take(MAX_TITLE), plainLine.take(MAX_LINE), lvl)
+        }
         val goesOn = "Tap Update the kernel again: the download goes on from where it stopped."
         val download = step == OneiosTool.Cmd.FETCH || step == OneiosTool.Cmd.IM4P || step == "kbcache"
         return when {
@@ -433,11 +445,24 @@ object OneiosPlain {
      * the tool's `space` event, when it had one. The line says what to do, and whether the next run goes on from what
      * was downloaded (the tool keeps the fetched members in `make/inputs`; it removes everything else it wrote).
      */
-    fun makeImage(step: String, end: OneiosToolFlow.End, code: String?, text: String?, need: Long? = null, free: Long? = null): OneiosMessage {
+    fun makeImage(
+        step: String,
+        end: OneiosToolFlow.End,
+        code: String?,
+        text: String?,
+        need: Long? = null,
+        free: Long? = null,
+        plainTitle: String? = null,
+        plainLine: String? = null,
+    ): OneiosMessage {
         val raw = listOfNotNull(step, code, text).joinToString(": ")
         val t = text.orEmpty().lowercase()
         fun m(title: String, line: String, level: Level = Level.BLOCK) =
             OneiosMessage(title, line, OneiosFix.NONE, OneiosPart.IMAGE, level, raw)
+        if (!plainTitle.isNullOrBlank() && !plainLine.isNullOrBlank() && !(code == "space" && need != null && free != null)) {
+            val lvl = if (code in setOf("network", "changed", "heat", "battery")) Level.WARN else Level.BLOCK
+            return m(plainTitle.take(MAX_TITLE), plainLine.take(MAX_LINE), lvl)
+        }
         val again = "Tap Make iOS image again: it goes on from what it downloaded."
         return when {
             end == OneiosToolFlow.End.CANCELLED -> m(
@@ -457,9 +482,9 @@ object OneiosPlain {
                 "This runtime has no kernel for this iOS",
                 "Get the latest OneiOS runtime: this iOS needs one that carries its kernel. Until OneiOS releases one, make iOS 27.0.1 (24A446).",
             )
-            step == OneiosMakeImageSteps.KBINPUT && code == OneiosMakeImageSteps.NO_KB -> m(
-                "This OneOS can't make this iOS yet",
-                "It has no pairing files for this iOS build. Update OneOS, or make iOS 27.0.1 (24A446).",
+            step == OneiosMakeImageSteps.RUNTIME && code == OneiosMakeImageSteps.NO_KB -> m(
+                "This runtime has no pairing files for this iOS",
+                "Get the latest OneiOS runtime: prelink pairing files ship inside the runtime package.",
             )
             step == OneiosMakeImageSteps.RUNTIME && code == OneiosMakeImageSteps.NO_MAKE_IMAGE -> m(
                 "This runtime can't make the image yet",
@@ -534,7 +559,7 @@ object OneiosMakeImageSteps {
     /** The staged (and the newest) runtime has no `kernels[]` entry for the chosen build (iOS 27.2.1, 24B156). */
     const val NO_BUILD_KERNEL = "no-build-kernel"
 
-    /** This app has no pairing files (`assets/kb-<BUILD>/`) for the chosen build. */
+    /** The staged (and the newest) runtime has no `lib/kb/<BUILD>/` pairing files for the chosen build. */
     const val NO_KB = "no-kb"
 }
 

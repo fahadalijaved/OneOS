@@ -26,6 +26,7 @@ object OneiosTool {
         const val CPU = "cpu"
         const val LOG = "log"
         const val LOG_LIST = "log-list"
+        const val LOG_SUMMARY = "log-summary"
         const val IOSLOG_BOOTS = "ioslog-boots"
         const val IOSLOG_SHOW = "ioslog-show"
     }
@@ -83,20 +84,29 @@ object OneiosTool {
     /**
      * The `prelink` request that builds the phone's kernel (docs/oneios.md, "Kernel updates"): for the staged
      * runtime's kernel at [xnuPath] (its runtime.json's `kernel.path`, or the `kernels[]` entry's of the staged set's
-     * build), with the pairing files of [kb] (`kb`, or `kb-24B156` for iOS 27.2.1), every path under [stage] (the
-     * tool refuses anything outside it). No `reference` (the phone has none), no `keep_work`, no record commits.
+     * build), with Apple's decoded kernelcache in [kb] (`kb`, or `kb-24B156` for iOS 27.2.1) and the pairing files
+     * bundled inside the staged runtime at [runtimeKbPath] (`lib/kb/24A446`, `lib/kb/24B156`). Every path stays under
+     * [stage]. No `reference` (the phone has none), no `keep_work`, no record commits.
      */
-    fun prelinkRequest(xnuPath: String, stage: String, kb: String = KB): Pair<String, Map<String, Any?>> = Cmd.PRELINK to mapOf(
-        "kernel" to "$stage/runtime/$xnuPath",
-        "kernelcache" to "$stage/$kb/kernelcache.macho",
-        "profile" to "$stage/$kb/profile.toml",
-        "reviewed" to "$stage/$kb/reviewed.json",
-        "more_reviewed" to listOf("$stage/$kb/lead.json", "$stage/$kb/user.json"),
-        "pairs" to "$stage/$kb/pairs.json",
-        "stubs" to "$stage/$kb/stubs.json",
-        "xnuprelink" to "$stage/$kb/match",
-        "out" to "$stage/make-kernel/out",
-    )
+    fun prelinkRequest(
+        xnuPath: String,
+        stage: String,
+        kb: String = KB,
+        runtimeKbPath: String = "lib/kb/${if (kb.startsWith("kb-")) kb.removePrefix("kb-") else OneiosImageChoice.IOS_27.build}",
+    ): Pair<String, Map<String, Any?>> {
+        val rt = "$stage/runtime/$runtimeKbPath"
+        return Cmd.PRELINK to mapOf(
+            "kernel" to "$stage/runtime/$xnuPath",
+            "kernelcache" to "$stage/$kb/kernelcache.macho",
+            "profile" to "$rt/profile.toml",
+            "reviewed" to "$rt/reviewed.json",
+            "more_reviewed" to listOf("$rt/lead.json", "$rt/user.json"),
+            "pairs" to "$rt/pairs.json",
+            "stubs" to "$rt/stubs.json",
+            "xnuprelink" to "$rt/match",
+            "out" to "$stage/make-kernel/out",
+        )
+    }
 
     /**
      * Make iOS image's work folder (stage-relative; the tool's `make-image` `work`): `make/inputs/` holds the fetched
@@ -200,9 +210,9 @@ object OneiosTool {
 
         data class Ok(override val id: String, val cmd: String?, val seconds: Double?, val text: String?, override val raw: Map<String, Any?>) : Event()
 
-        data class Refused(override val id: String, val cmd: String?, val code: String?, val text: String, override val raw: Map<String, Any?>) : Event()
+        data class Refused(override val id: String, val cmd: String?, val code: String?, val text: String, override val raw: Map<String, Any?>, val plainTitle: String? = null, val plainLine: String? = null) : Event()
 
-        data class Failed(override val id: String, val cmd: String?, val code: String?, val text: String, override val raw: Map<String, Any?>) : Event()
+        data class Failed(override val id: String, val cmd: String?, val code: String?, val text: String, override val raw: Map<String, Any?>, val plainTitle: String? = null, val plainLine: String? = null) : Event()
 
         data class Cancelled(override val id: String, val cmd: String?, val by: String?, val removed: Long?, val text: String?, override val raw: Map<String, Any?>) : Event()
 
@@ -272,8 +282,8 @@ object OneiosTool {
             "resumed" -> Event.Paused(id, false, s("by"), s("text"), raw)
             "net" -> Event.Net(id, s("state"), (raw["next"] as? Number)?.let { Math.round(it.toDouble()) } ?: n("retry_in"), s("text"), raw)
             "ok" -> Event.Ok(id, s("cmd"), (raw["seconds"] as? Number)?.toDouble(), s("text"), raw)
-            "refused" -> Event.Refused(id, s("cmd"), s("code"), s("text") ?: "refused (${s("code") ?: "no reason"})", raw)
-            "failed" -> Event.Failed(id, s("cmd"), s("code"), s("text") ?: "failed (${s("code") ?: "no reason"})", raw)
+            "refused" -> Event.Refused(id, s("cmd"), s("code"), s("text") ?: "refused (${s("code") ?: "no reason"})", raw, s("plain_title"), s("plain_line"))
+            "failed" -> Event.Failed(id, s("cmd"), s("code"), s("text") ?: "failed (${s("code") ?: "no reason"})", raw, s("plain_title"), s("plain_line"))
             "cancelled" -> Event.Cancelled(id, s("cmd"), s("by"), n("removed"), s("text"), raw)
             else -> Event.Other(ev, raw)
         }
@@ -494,6 +504,9 @@ data class OneiosToolFlow(
     val text: String? = null,
     /** A refusal's or failure's code (`space`, `session`, `heat`, `mismatch`, `not-ported`, ...). */
     val code: String? = null,
+    /** Plain-English title/line supplied by `oneios-tool serve` on `refused`/`failed` events, if present. */
+    val plainTitle: String? = null,
+    val plainLine: String? = null,
     val result: Map<String, Any?>? = null,
 ) {
     enum class End { OK, REFUSED, FAILED, CANCELLED, LOST }
@@ -563,8 +576,8 @@ data class OneiosToolFlow(
         is OneiosTool.Event.Line -> copy(lines = (lines + e.text).takeLast(MAX_LINES))
         is OneiosTool.Event.Row -> copy(rows = (rows + e.raw).takeLast(MAX_ROWS))
         is OneiosTool.Event.Ok -> copy(end = End.OK, text = e.text, result = e.raw, eta = null, paused = null, held = false, netWaiting = null, netRetryIn = null)
-        is OneiosTool.Event.Refused -> copy(end = End.REFUSED, text = e.text, code = e.code, eta = null, paused = null, held = false, netWaiting = null, netRetryIn = null)
-        is OneiosTool.Event.Failed -> copy(end = End.FAILED, text = e.text, code = e.code, eta = null, paused = null, held = false, netWaiting = null, netRetryIn = null)
+        is OneiosTool.Event.Refused -> copy(end = End.REFUSED, text = e.text, code = e.code, plainTitle = e.plainTitle, plainLine = e.plainLine, eta = null, paused = null, held = false, netWaiting = null, netRetryIn = null)
+        is OneiosTool.Event.Failed -> copy(end = End.FAILED, text = e.text, code = e.code, plainTitle = e.plainTitle, plainLine = e.plainLine, eta = null, paused = null, held = false, netWaiting = null, netRetryIn = null)
         is OneiosTool.Event.Cancelled -> copy(end = End.CANCELLED, text = e.text, code = e.by, eta = null, paused = null, held = false, netWaiting = null, netRetryIn = null)
         else -> this
     }

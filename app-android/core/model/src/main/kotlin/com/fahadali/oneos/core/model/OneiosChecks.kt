@@ -84,54 +84,69 @@ object OneiosChecks {
     /**
      * What `oneios_root.sh check <id>` reported: the tool was not in the
      * runtime ([missing]), it was ended at the limit ([timeoutSeconds]), or it
-     * ended by itself with [exit]; [output] is everything it printed.
+     * ended by itself with [exit]; [output] is everything it printed, and
+     * [verdict] is the verdict computed by `oneios-tool checks classify` when
+     * the staged runtime provides it.
      */
-    data class Run(val missing: String? = null, val exit: Int? = null, val timeoutSeconds: Int? = null, val output: List<String> = emptyList())
+    data class Run(
+        val missing: String? = null,
+        val exit: Int? = null,
+        val timeoutSeconds: Int? = null,
+        val output: List<String> = emptyList(),
+        val verdict: OneiosCheckResult? = null,
+    )
 
     /**
      * Reads root's answer for one check: [results] are its `@@RESULT` lines
-     * (`check <id> missing <tool>`, `check <id> exit <n>`, `check <id> timeout
-     * <s>`), [lines] every other line; the tool's own output is the lines that
-     * begin with "| ". Null when root gave no result for [id].
+     * (`check <id> missing <tool>`, `check <id> exit <n>`, `check <id> timeout <s>`,
+     * and optional `verdict <id> <pass|fail|skipped> <line>` / `hint <id> <hint>`),
+     * [lines] every other line; the tool's own output is the lines that begin with "| ".
+     * Null when root gave no result for [id].
      */
     fun parseRun(id: String, results: List<String>, lines: List<String>): Run? {
         val output = lines.filter { it.startsWith("| ") || it == "|" }.map { it.removePrefix("|").removePrefix(" ").trimEnd('\r') }
+        var verdictOutcome: OneiosCheckOutcome? = null
+        var verdictLine: String? = null
+        var verdictHint: String? = null
+        for (r in results) {
+            val t = r.trim()
+            if (t.startsWith("verdict $id ")) {
+                val rest = t.removePrefix("verdict $id ")
+                val word = rest.substringBefore(' ')
+                val line = rest.substringAfter(' ', "").trim()
+                val outcome = OneiosCheckOutcome.entries.firstOrNull { it.word == word }
+                if (outcome != null && line.isNotEmpty()) {
+                    verdictOutcome = outcome
+                    verdictLine = line.take(300)
+                }
+            } else if (t.startsWith("hint $id ")) {
+                verdictHint = t.removePrefix("hint $id ").trim().takeIf { it.isNotEmpty() }?.take(300)
+            }
+        }
+        val verdict = if (verdictOutcome != null && verdictLine != null) OneiosCheckResult(verdictOutcome, verdictLine, verdictHint) else null
         for (r in results) {
             val w = r.trim().split(' ')
             if (w.size < 4 || w[0] != "check" || w[1] != id) continue
             when (w[2]) {
-                "missing" -> return Run(missing = w[3], output = output)
-                "exit" -> w[3].toIntOrNull()?.let { return Run(exit = it, output = output) }
-                "timeout" -> w[3].toIntOrNull()?.let { return Run(timeoutSeconds = it, output = output) }
+                "missing" -> return Run(missing = w[3], output = output, verdict = verdict)
+                "exit" -> w[3].toIntOrNull()?.let { return Run(exit = it, output = output, verdict = verdict) }
+                "timeout" -> w[3].toIntOrNull()?.let { return Run(timeoutSeconds = it, output = output, verdict = verdict) }
             }
         }
         return null
     }
 
-    private val CAMERAS = Regex("^back end: ([a-z]+), ([0-9]+) cameras$")
-    private val FRAMES = Regex("^frames: ([0-9]+) read, ([0-9]+) missed.*$")
-
-    /** OneiOS's `runtime/bridges/camera/README.md`, "What can go wrong, and what it means". */
-    private fun cameraHint(out: List<String>, hal: Boolean): String? {
-        fun has(vararg parts: String) = out.any { l -> parts.all { l.contains(it) } }
-        return when {
-            has("status -10013") -> "cameraserver could not ask system_server: expected in a session, not with One UI running."
-            has("hal: no service") -> "The camera provider has another instance name on this build (service list | grep camera.provider)."
-            has("exception -8", "camera status 2") -> "The camera is in use (One UI's Camera app, face unlock). Close it and run the check again."
-            has("configureStreams", "status 1") -> "The HAL refused the stream (size, usage or session parameters). Send the full output."
-            hal && has("no frame arrived") -> "The HAL's calls back into camctl are refused (dmesg | grep avc)."
-            has("(black") -> "The lens is covered, or the stream is not what it says."
-            else -> null
-        }
-    }
-
-    /** Pass, fail or skipped for [check], and the line its row shows. */
+    /**
+     * Pass, fail or skipped for [check], and the line its row shows. Prefers the verdict produced by the staged
+     * runtime's `oneios-tool checks classify` ([Run.verdict]); falls back to generic exit-code handling when an
+     * older runtime without `checks classify` ran the check.
+     */
     fun classify(check: OneiosCheck, run: Run): OneiosCheckResult {
+        run.verdict?.let { return it }
         val out = run.output.map { it.trimEnd() }.filter { it.isNotBlank() }
         val last = out.lastOrNull().orEmpty()
         fun pass(line: String) = OneiosCheckResult(OneiosCheckOutcome.PASS, line.take(300))
         fun fail(line: String, hint: String? = null) = OneiosCheckResult(OneiosCheckOutcome.FAIL, line.take(300), hint)
-        fun first(prefix: String) = out.firstOrNull { it.startsWith(prefix) }
 
         run.missing?.let { return OneiosCheckResult(OneiosCheckOutcome.SKIPPED, "Not in this runtime: bin/$it") }
         run.timeoutSeconds?.let { s ->
@@ -140,91 +155,11 @@ object OneiosChecks {
         val exit = run.exit ?: return fail("No result from root")
         if (exit == 2 && check.tool != "displayctl") return fail(last.ifEmpty { "exit 2" }, "This runtime's ${check.tool} does not take this command: stage a newer runtime.")
         if (exit > 128) return fail("${check.tool} was ended by signal ${exit - 128}" + if (last.isEmpty()) "" else " (last line: $last)")
-
-        return when (check.tool) {
-            // "ok", or "failed" under the reason it printed.
-            "bridgectl" -> when {
-                exit == 0 && last == "ok" -> pass(
-                    when (check.id) {
-                        "cpu" -> listOfNotNull(first("host: "), first("plan: ")).joinToString("; ").ifEmpty { "ok" }
-                        BLUETOOTH -> "ok: ${out.count { it.trimStart().startsWith("<- type") }} HCI events" + (first("address file: ")?.let { ", $it" } ?: "")
-                        else -> "ok"
-                    },
-                )
-                else -> {
-                    val why = out.dropLast(1).lastOrNull()?.trim()
-                    fail(
-                        if (last == "failed" && why != null) "failed: $why" else last.ifEmpty { "exit $exit" },
-                        if (check.id == BLUETOOTH) "Is Bluetooth off in One UI's settings? The check cannot take a controller One UI holds." else null,
-                    )
-                }
-            }
-            // Its last line is "ok" or "FAILED at: <step>: <reason>".
-            "gpuctl" -> when {
-                exit == 0 && last == "ok" -> pass(listOfNotNull(first("submit: ")?.substringBefore(';'), "ok").joinToString(": ").let { if (it.length > 200) "ok" else it })
-                else -> fail(out.lastOrNull { it.startsWith("FAILED at:") } ?: last.ifEmpty { "exit $exit" })
-            }
-            "displayctl" -> when {
-                exit == 0 && last == "displayctl: ok" -> pass(out.lastOrNull { it.startsWith("displayctl: ") && it.contains(" frames in ") }?.removePrefix("displayctl: ")?.let { "ok: $it" } ?: "ok")
-                else -> fail(out.lastOrNull { it.startsWith("displayctl: ") && it != "displayctl: FAILED" } ?: last.ifEmpty { "exit $exit" })
-            }
-            "brightctl" -> {
-                val ok = exit == 0 && last == "brightctl: ok"
-                val failure = out.lastOrNull { it.startsWith("brightctl: failed") } ?: last.ifEmpty { "exit $exit" }
-                when (check.id) {
-                    "brightness" -> {
-                        val panel = first("panel: ")
-                        when {
-                            ok && panel != null && panel != "panel: no backlight device" -> pass(panel)
-                            ok -> fail(panel ?: "no panel line", "The tool found no backlight device it can write.")
-                            else -> fail(failure)
-                        }
-                    }
-                    LEVELS -> {
-                        val restored = first("restored ")
-                        val steps = out.count { it.startsWith("slider ") }
-                        when {
-                            ok && restored != null && steps > 0 -> pass("ok: $steps steps, $restored")
-                            last == "brightctl: stopped" -> fail("stopped before the last step" + (restored?.let { ", $it" } ?: ""))
-                            ok -> fail("no step was written")
-                            else -> fail(failure)
-                        }
-                    }
-                    else -> {
-                        val readings = out.lastOrNull { it.contains(" readings in ") }
-                        when {
-                            ok -> pass(listOfNotNull("ok", readings, first("light sensor: ")).joinToString(": "))
-                            else -> fail(failure, if (readings != null) "The sensor is there and sent nothing." else null)
-                        }
-                    }
-                }
-            }
-            "camctl" -> {
-                val hal = check.id.contains("hal")
-                val hint = cameraHint(out, hal)
-                if (check.picture) {
-                    val frames = out.firstNotNullOfOrNull { FRAMES.matchEntire(it) }
-                    val read = frames?.groupValues?.get(1)?.toLongOrNull() ?: 0
-                    val wrote = out.any { it.startsWith("wrote ") && it.endsWith(".png") }
-                    val picture = first("picture: ")
-                    when {
-                        exit == 0 && read > 0 && wrote && picture?.contains("(black") == true ->
-                            fail("the picture is black: $picture", hint)
-                        exit == 0 && read > 0 && wrote ->
-                            pass(listOfNotNull("frames: $read read, ${frames!!.groupValues[2]} missed", first("fps: ")?.substringBefore(','), picture?.removePrefix("picture: ")).joinToString("; "))
-                        else -> fail(out.lastOrNull { !it.startsWith("system_server:") } ?: "exit $exit", hint)
-                    }
-                } else {
-                    val cameras = out.firstNotNullOfOrNull { CAMERAS.matchEntire(it) }
-                    when {
-                        exit == 0 && (cameras?.groupValues?.get(2)?.toIntOrNull() ?: 0) > 0 -> pass(cameras!!.value)
-                        cameras != null -> fail(cameras.value, hint ?: "The back end answered with no camera.")
-                        else -> fail(out.lastOrNull { !it.startsWith("system_server:") } ?: "exit $exit", hint)
-                    }
-                }
-            }
-            else -> if (exit == 0) pass(last.ifEmpty { "ok" }) else fail(last.ifEmpty { "exit $exit" })
-        }
+        if (exit == 0) return pass(last.ifEmpty { "ok" })
+        val prev = out.dropLast(1).lastOrNull()?.trim()
+        val line = if (last == "failed" && prev != null) "failed: $prev" else last.ifEmpty { "exit $exit" }
+        val hint = if (check.id == BLUETOOTH) "Is Bluetooth off in One UI's settings? The check cannot take a controller One UI holds." else null
+        return fail(line, hint)
     }
 
     fun skipped(why: String) = OneiosCheckResult(OneiosCheckOutcome.SKIPPED, why)

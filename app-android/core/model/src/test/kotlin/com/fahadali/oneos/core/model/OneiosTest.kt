@@ -139,128 +139,34 @@ class OneiosTest {
         assertEquals(Level.OK, OneiosSystem.gate(Profiles.S_ULTRA_8650, ticked = true).level)
     }
 
-    /** The S26 Ultra (SM-S948, m3q, SM8850): warned, not refused (YMGPwcca/OneOS refuses it), with what another fork
-     *  measured on it; once ticked it switches like any other phone. No other phone gets the note. */
+    /** Non-S24U offered phones are warned (never refused), prefer notes/takeover/tested from devices.json, and fall back offline. */
     @Test
-    fun theS26UltraIsWarnedWithWhatIsKnownNotRefused() {
-        val r = Profiles.resolve("SM-S948B", "m3q", "SM8850")
-        assertEquals(Profiles.ID_S_ULTRA_8850, r.profile?.id)
-        assertTrue(OneiosSystem.offeredOn(r.profile))
-        val g = OneiosSystem.gate(r.profile, ticked = true)
-        assertEquals(Level.WARN, g.level)
-        assertEquals(OneiosSystem.R_NOT_THIS_PHONE, g.reason)
-        assertTrue(g.detail, g.detail.contains("this phone is the Galaxy S26 Ultra"))
-        assertTrue(g.detail, g.detail.endsWith(OneiosSystem.NOT_THIS_PHONE_NOTES.getValue(Profiles.ID_S_ULTRA_8850)))
-        assertEquals(Level.OK, OneiosSystem.gate(r.profile, ticked = true, notThisPhoneTicked = true).level)
-        assertFalse(OneiosSystem.gate(Profiles.F8U, ticked = true).detail.contains("S26"))
-        assertFalse(OneiosSystem.gate(null, ticked = true).detail.contains("S26"))
-    }
+    fun nonS24UPhonesAreWarnedAndReadMetadataFromDevicesJson() {
+        val a56 = Profiles.resolve("SM-A566B", "a56x", "s5e8855").profile!!
+        val s26u = Profiles.resolve("SM-S948B", "m3q", "SM8850").profile!!
+        val s25u = Profiles.resolve("SM-S938B", "pa3q", "SM8750").profile!!
+        val s23 = Profiles.resolve("SM-S911B", "dm1q", "SM8550").profile!!
 
-    /**
-     * The Galaxy A56 (SM-A566, a56x, s5e8855; OneiOS issue 73): offered, but not the phone it is tested on, so the
-     * gate warns it with its note (iOS 16.5, not iOS 27; untested on an A56) until the not-this-phone tick, as any
-     * other phone. The S24 Ultra's gate and another phone's are as before.
-     */
-    @Test
-    fun theA56IsOfferedAndWarnedWithItsNote() {
-        val a56 = Profiles.resolve("SM-A566B", "a56x", "s5e8855").profile
-        assertEquals(Profiles.ID_A56, a56?.id)
-        val g = OneiosSystem.gate(a56, ticked = true)
-        assertEquals(Level.WARN, g.level)
-        assertEquals(OneiosSystem.R_NOT_THIS_PHONE, g.reason)
-        assertTrue(g.detail, g.detail.contains("this phone is the Galaxy A56"))
-        val note = OneiosSystem.NOT_THIS_PHONE_NOTES.getValue(Profiles.ID_A56)
-        assertTrue(g.detail, g.detail.endsWith(note))
-        for (words in listOf("iOS 16.5 (20F66), not iOS 27", "Musicalista/OneiOS-A56", "touch did not work", "has not run on an A56 yet", "restarts the phone into One UI")) {
-            assertTrue(words, note.contains(words))
-        }
-        assertEquals(Level.WARN, OneiosSystem.gate(a56, ticked = false).level)
-        assertEquals(Level.OK, OneiosSystem.gate(a56, ticked = false, notThisPhoneTicked = true).level)
-        // The S24 Ultra: the experimental tick only, as before; no phone note.
-        val s24 = OneiosSystem.gate(Profiles.S_ULTRA_8650, ticked = false)
-        assertEquals(Finding(OneiosSystem.GATE_ID, Level.WARN, "${OneiosSystem.NAME} is experimental", OneiosSystem.ACK, OneiosSystem.R_EXPERIMENTAL), s24)
-        assertEquals(Level.OK, OneiosSystem.gate(Profiles.S_ULTRA_8650, ticked = true).level)
-        // Another phone: warned as before, without the A56's note.
-        assertFalse(OneiosSystem.gate(Profiles.F8U, ticked = true).detail.contains("A56"))
-        assertFalse(OneiosSystem.gate(Profiles.S_ULTRA_8650, ticked = false).detail.contains("A56"))
-    }
-
-    /** The Galaxy S26 (base): each of its three profiles is warned with the S26 note, makes iOS 27, and OK once ticked. */
-    @Test
-    fun theGalaxyS26IsOfferedAndWarnedWithItsNote() {
-        for ((ids, label) in listOf(
-            Triple("SM-S942B", "m1q", "SM8850") to "Galaxy S26",
-            Triple("SC-51G", "m1q", "SM8850") to "Galaxy S26 (docomo)",
-            Triple("SM-S942B", "m1s", "s5e9965") to "Galaxy S26 (Exynos)",
-        )) {
-            val p = Profiles.resolve(ids.first, ids.second, ids.third).profile
-            assertTrue("$ids", p != null && p.id in OneiosSystem.PROFILE_IDS)
-            assertEquals(OneiosSystem.S26_BASE_NOTE, OneiosSystem.NOT_THIS_PHONE_NOTES[p!!.id])
+        for (p in listOf(a56, s26u, s25u, s23)) {
+            assertTrue(p.id, OneiosSystem.offeredOn(p))
+            assertFalse(p.id, OneiosSystem.testedOn(p))
             val g = OneiosSystem.gate(p, ticked = true)
             assertEquals(Level.WARN, g.level)
             assertEquals(OneiosSystem.R_NOT_THIS_PHONE, g.reason)
-            assertTrue(g.detail, g.detail.contains("this phone is the $label:"))
-            assertTrue(g.detail, g.detail.endsWith(OneiosSystem.S26_BASE_NOTE))
+            assertTrue(g.detail, g.detail.contains("this phone is the ${p.label}"))
             assertEquals(Level.OK, OneiosSystem.gate(p, ticked = false, notThisPhoneTicked = true).level)
-            assertEquals("24A446", OneiosImageChoice.of(p).build)
-            assertFalse(OneiosSystem.takeoverOfferedOn(p))
         }
-    }
-
-    /**
-     * OneiOS issue 100: the Galaxy S25 Ultra, S25+ and S25 (SM8750) get the card and the iOS page; each is warned with
-     * its own note naming its OneiOS host row until the not-this-phone tick, makes iOS 27, and has no takeover.
-     */
-    @Test
-    fun theGalaxyS25FamilyIsOfferedAndWarnedWithItsNote() {
-        for ((ids, want) in listOf(
-            Triple("SM-S938B", "pa3q", "SM8750") to Pair(Profiles.ID_S_ULTRA_8750, "galaxy-s25-ultra"),
-            Triple("SM-S936B", "pa2q", "SM8750") to Pair(Profiles.ID_S_PLUS_8750, "galaxy-s25-plus host row (1440x3120@120"),
-            Triple("SM-S931B", "pa1q", "SM8750") to Pair(Profiles.ID_S_8750, "galaxy-s25 host row (1080x2340@120"),
-        )) {
-            val p = Profiles.resolve(ids.first, ids.second, ids.third).profile
-            assertEquals("$ids", want.first, p?.id)
-            assertTrue("$ids", OneiosSystem.offeredOn(p))
-            assertFalse("$ids", OneiosSystem.testedOn(p))
-            val note = OneiosSystem.NOT_THIS_PHONE_NOTES.getValue(p!!.id)
-            assertTrue(note, note.contains(want.second))
-            assertTrue(note, note.contains("restarts the phone into One UI"))
-            val g = OneiosSystem.gate(p, ticked = true)
-            assertEquals(Level.WARN, g.level)
-            assertEquals(OneiosSystem.R_NOT_THIS_PHONE, g.reason)
-            assertTrue(g.detail, g.detail.contains("this phone is the ${p.label}:"))
-            assertTrue(g.detail, g.detail.endsWith(note))
-            assertEquals(Level.OK, OneiosSystem.gate(p, ticked = false, notThisPhoneTicked = true).level)
-            assertEquals("24A446", OneiosImageChoice.of(p).build)
-            assertFalse(OneiosSystem.takeoverOfferedOn(p))
-        }
-    }
-
-    /**
-     * OneiOS issue 111: the Galaxy S23 (base, SM-S911/dm1q/SM8550) gets the card and the iOS page, warned with its note
-     * naming the galaxy-s23 host row until the not-this-phone tick, makes iOS 27, and has no takeover. The S23+ and
-     * S23 Ultra (dm2q/dm3q) have no OneiOS host row yet, so they stay unoffered.
-     */
-    @Test
-    fun theGalaxyS23IsOfferedAndWarnedWithItsNote() {
-        val p = Profiles.resolve("SM-S911B", "dm1q", "SM8550").profile
-        assertEquals(Profiles.ID_S_8550, p?.id)
-        assertTrue(OneiosSystem.offeredOn(p))
-        assertFalse(OneiosSystem.testedOn(p))
-        val note = OneiosSystem.NOT_THIS_PHONE_NOTES.getValue(p!!.id)
-        assertTrue(note, note.contains("galaxy-s23"))
-        assertTrue(note, note.contains("restarts the phone into One UI"))
-        val g = OneiosSystem.gate(p, ticked = true)
-        assertEquals(Level.WARN, g.level)
-        assertEquals(OneiosSystem.R_NOT_THIS_PHONE, g.reason)
-        assertTrue(g.detail, g.detail.contains("this phone is the ${p.label}:"))
-        assertTrue(g.detail, g.detail.endsWith(note))
-        assertEquals(Level.OK, OneiosSystem.gate(p, ticked = false, notThisPhoneTicked = true).level)
-        assertEquals("24A446", OneiosImageChoice.of(p).build)
-        assertFalse(OneiosSystem.takeoverOfferedOn(p))
-        // The S23+ and the S23 Ultra have no OneiOS host row yet: same model family, but not this profile.
+        assertTrue(OneiosSystem.gate(a56, ticked = true).detail.contains("iOS 16.5 (20F66)"))
         assertFalse(OneiosSystem.offeredOn("SM-S916B", "dm2q", "SM8550"))
         assertFalse(OneiosSystem.offeredOn("SM-S918B", "dm3q", "SM8550"))
+
+        val devices = OneiosSystem.hostDevicesOf(
+            """{"format":1,"devices":[{"name":"galaxy-s25-ultra","models":["SM-S938"],"socs":["SM8750"],"takeover":false,"tested":false,"note":"From devices.json note.","images":["24A446","24B156"]}]}""",
+        )!!
+        val row = OneiosSystem.hostDeviceFor(devices, "SM-S938B", "SM8750")!!
+        assertEquals("From devices.json note.", row.note)
+        assertEquals(listOf("24A446", "24B156"), row.images)
+        assertTrue(OneiosSystem.gate(s25u, ticked = true, hostDevice = row).detail.endsWith("From devices.json note."))
     }
 
     /**
@@ -795,24 +701,25 @@ class OneiosTest {
 
     private val kbPin = "3".repeat(64)
 
-    private fun kb(build: String = "24A446") = OneiosKb(
-        build, "iPhone18,2", kbPin,
-        OneiosKbFiles.NAMES.filter { it != "kernelcache.macho" }.associateWith { "4".repeat(64) },
-    )
+    private fun kb(build: String = "24A446") = OneiosKb(build, "iPhone18,2", kbPin, "lib/kb/$build")
 
     @Test
-    fun kbJsonParsesAndNamesEveryPrelinkInput() {
-        val files = OneiosKbFiles.NAMES.filter { it != "kernelcache.macho" }
-            .joinToString(",") { "\"$it\": \"${"4".repeat(64)}\"" }
+    fun kbJsonParsesAndRuntimeManifestKbsParses() {
         val kb = OneiosKb.parse(
-            """{"kb": 2, "build": "24A446", "device": "iPhone18,2", "kernelcache_sha256": "$kbPin", "files": {$files}, "packed_by": "ci"}""",
+            """{"kb": 2, "build": "24A446", "device": "iPhone18,2", "kernelcache_sha256": "$kbPin", "files": {"pairs.json": "${"4".repeat(64)}"}, "packed_by": "ci"}""",
         ).getOrThrow()
         assertEquals("24A446", kb.build)
         assertEquals(kbPin, kb.kernelcacheSha256)
-        assertEquals(OneiosKb.PINNED.toSet(), kb.files.keys)
-        for (bad in listOf("{}", """{"kb": 2}""", """{"kb": 1, "build": "24A446", "device": "iPhone18,2", "kernelcache_sha256": "$kbPin", "files": {$files}}""", """{"kb": 2, "build": "24A446", "device": "x", "kernelcache_sha256": "$kbPin", "files": {}}""")) {
+        assertEquals("lib/kb/24A446", kb.path)
+        for (bad in listOf("{}", """{"kb": 2}""", """{"kb": 1, "build": "24A446", "device": "iPhone18,2", "kernelcache_sha256": "$kbPin"}""", """{"kb": 2, "build": "24A446", "device": "x", "kernelcache_sha256": "zz"}""")) {
             assertTrue(bad, OneiosKb.parse(bad).isFailure)
         }
+        val withKbs = runtimeJson().replace(
+            "\"files\":",
+            """ "kbs": {"24A446": {"path": "lib/kb/24A446", "build": "24A446", "device": "iPhone18,2", "kernelcache_sha256": "$kbPin"}}, "files":""",
+        )
+        val m = OneiosManifests.parse(OneiosKind.RUNTIME, withKbs).getOrThrow()
+        assertEquals(kb, m.kbs["24A446"])
     }
 
     @Test
@@ -918,17 +825,17 @@ class OneiosTest {
         // 24A446: byte for byte the requests of before.
         assertEquals(OneiosTool.prelinkRequest("kernel/xnu.macho", s), OneiosTool.prelinkRequest("kernel/xnu.macho", s, "kb"))
         assertEquals(OneiosTool.kernelcacheFetchRequest(s), OneiosTool.kernelcacheFetchRequest(s, OneiosTool.IPSW_PROFILE))
-        // 24B156: its own kernel, kb-24B156 and the 27.2.1 profile.
+        // 24B156: its own kernel, cached kernelcache in kb-24B156, pairing files in runtime/lib/kb/24B156, and 27.2.1 profile.
         val (cmd, keys) = OneiosTool.prelinkRequest("kernel/24B156/xnu.macho", s, "kb-24B156")
         assertEquals("prelink", cmd)
         assertEquals("$s/runtime/kernel/24B156/xnu.macho", keys["kernel"])
         assertEquals("$s/kb-24B156/kernelcache.macho", keys["kernelcache"])
-        assertEquals("$s/kb-24B156/profile.toml", keys["profile"])
-        assertEquals("$s/kb-24B156/reviewed.json", keys["reviewed"])
-        assertEquals(listOf("$s/kb-24B156/lead.json", "$s/kb-24B156/user.json"), keys["more_reviewed"])
-        assertEquals("$s/kb-24B156/pairs.json", keys["pairs"])
-        assertEquals("$s/kb-24B156/stubs.json", keys["stubs"])
-        assertEquals("$s/kb-24B156/match", keys["xnuprelink"])
+        assertEquals("$s/runtime/lib/kb/24B156/profile.toml", keys["profile"])
+        assertEquals("$s/runtime/lib/kb/24B156/reviewed.json", keys["reviewed"])
+        assertEquals(listOf("$s/runtime/lib/kb/24B156/lead.json", "$s/runtime/lib/kb/24B156/user.json"), keys["more_reviewed"])
+        assertEquals("$s/runtime/lib/kb/24B156/pairs.json", keys["pairs"])
+        assertEquals("$s/runtime/lib/kb/24B156/stubs.json", keys["stubs"])
+        assertEquals("$s/runtime/lib/kb/24B156/match", keys["xnuprelink"])
         assertEquals("$s/make-kernel/out", keys["out"])
         assertEquals("$s/runtime/lib/profiles/ios-27.2.1-iPhone18-2.toml", OneiosTool.kernelcacheFetchRequest(s, OneiosImageChoice.ipswProfileOf("24B156")!!).second["profile"])
     }
@@ -991,23 +898,10 @@ class OneiosTest {
     @Test
     fun aKbJsonOfAnotherBuildParses() {
         val pin = "f6f31ac427bed2cdcf1353a6d84e3c2897354a86b2cc708f0e330a99be9a5939"
-        val names = OneiosKb.CORE + "match/fixtures/fileset-24B156-symbols.json"
-        fun json(build: String, list: List<String>) = """{"kb": 2, "build": "$build", "device": "iPhone18,2", "kernelcache_sha256": "$pin", "files": {${list.joinToString(",") { "\"$it\": \"${"4".repeat(64)}\"" }}}}"""
-        val kb = OneiosKb.parse(json("24B156", names)).getOrThrow()
+        val kb = OneiosKb.parse("""{"kb": 2, "build": "24B156", "device": "iPhone18,2", "kernelcache_sha256": "$pin"}""").getOrThrow()
         assertEquals("24B156", kb.build)
         assertEquals(pin, kb.kernelcacheSha256)
-        assertEquals(names.sorted(), kb.names)
-        // No matcher file, a missing input, a name root does not take: refused.
-        assertTrue(OneiosKb.parse(json("24B156", OneiosKb.CORE)).isFailure)
-        assertTrue(OneiosKb.parse(json("24B156", names - "pairs.json")).isFailure)
-        assertTrue(OneiosKb.parse(json("24B156", names + "xnu.macho")).isFailure)
-        assertTrue(OneiosKb.parse(json("24B156", names + "kernelcache.macho")).isFailure)
-        assertTrue(OneiosKb.parse(json("24B156", names + "match/fixtures/fileset-a.b-symbols.json")).isFailure)
-        // 24A446's: exactly PINNED, as before (its own fixtures, not 24B156's).
-        assertTrue(OneiosKb.parse(json("24A446", names)).isFailure)
-        assertTrue(OneiosKb.parse(json("24A446", OneiosKb.PINNED)).isSuccess)
-        for (n in names) assertTrue(n, OneiosKbFiles.allowed(n))
-        assertFalse(OneiosKbFiles.allowed("match/xnuprelink.py"))
+        assertEquals("lib/kb/24B156", kb.path)
     }
 
     /**
@@ -1047,12 +941,12 @@ class OneiosTest {
         assertEquals("prelink", cmd)
         assertEquals("${OneiosSystem.STAGE}/runtime/kernel/xnu.macho", keys["kernel"])
         assertEquals("${OneiosSystem.STAGE}/kb/kernelcache.macho", keys["kernelcache"])
-        assertEquals("${OneiosSystem.STAGE}/kb/profile.toml", keys["profile"])
-        assertEquals("${OneiosSystem.STAGE}/kb/reviewed.json", keys["reviewed"])
-        assertEquals(listOf("${OneiosSystem.STAGE}/kb/lead.json", "${OneiosSystem.STAGE}/kb/user.json"), keys["more_reviewed"])
-        assertEquals("${OneiosSystem.STAGE}/kb/pairs.json", keys["pairs"])
-        assertEquals("${OneiosSystem.STAGE}/kb/stubs.json", keys["stubs"])
-        assertEquals("${OneiosSystem.STAGE}/kb/match", keys["xnuprelink"])
+        assertEquals("${OneiosSystem.STAGE}/runtime/lib/kb/24A446/profile.toml", keys["profile"])
+        assertEquals("${OneiosSystem.STAGE}/runtime/lib/kb/24A446/reviewed.json", keys["reviewed"])
+        assertEquals(listOf("${OneiosSystem.STAGE}/runtime/lib/kb/24A446/lead.json", "${OneiosSystem.STAGE}/runtime/lib/kb/24A446/user.json"), keys["more_reviewed"])
+        assertEquals("${OneiosSystem.STAGE}/runtime/lib/kb/24A446/pairs.json", keys["pairs"])
+        assertEquals("${OneiosSystem.STAGE}/runtime/lib/kb/24A446/stubs.json", keys["stubs"])
+        assertEquals("${OneiosSystem.STAGE}/runtime/lib/kb/24A446/match", keys["xnuprelink"])
         assertEquals("${OneiosSystem.STAGE}/make-kernel/out", keys["out"])
         assertEquals(9, keys.size)
         // The request line the app writes: one JSON object, every path in it.

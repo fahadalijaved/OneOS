@@ -40,12 +40,9 @@ import com.fahadali.oneos.core.model.OneiosToolFlow
  */
 class OneiosMakeImage(
     private val stage: String,
-    private val kb: OneiosKb,
-    /** The app's `kb/` files by name ([OneiosKbInput.NAMES]), as read from its assets. */
-    private val assets: Map<String, ByteArray>,
     /**
      * Which image this phone makes (the user's pick of [OneiosImageChoice.choicesOf] its profile); iOS 27.0.1 by default, as
-     * before. iOS 27.2.1 sends make-image its kernel ([Io.kernelPath]) and `kb-24B156` ([OneiosImageChoice.kb]).
+     * before. iOS 27.2.1 sends make-image its kernel ([Io.kernelPath]) and runtime pairing files (`runtime/lib/kb/24B156`).
      */
     private val image: OneiosImageChoice = OneiosImageChoice.IOS_27,
 ) {
@@ -60,6 +57,9 @@ class OneiosMakeImage(
          * Asked only for a build that is not 24A446 (iOS 27.2.1): 24A446's is the tool's default, `kernel.path`.
          */
         fun kernelPath(st: OneiosStatus, kernelBuild: String): String? = null
+
+        /** The staged runtime's prelink pairing inputs for [kernelBuild] (`runtime/lib/kb/<build>/`); null when absent. */
+        fun runtimeKb(st: OneiosStatus, kernelBuild: String): OneiosKb? = st.runtimeKbs[kernelBuild]
 
         /** The latest OneiOS release's runtime downloaded and staged, unless its version is [unless] (the staged one). */
         fun latestRuntime(unless: String?): Runtime
@@ -118,6 +118,7 @@ class OneiosMakeImage(
         data class Stopped(
             val step: String, val end: OneiosToolFlow.End, val code: String?, val text: String?,
             val need: Long? = null, val free: Long? = null,
+            val plainTitle: String? = null, val plainLine: String? = null,
         ) : Outcome()
     }
 
@@ -142,16 +143,7 @@ class OneiosMakeImage(
             missing(io, st)?.let { return it }
         }
 
-        // 2. The pairing files (the prelink's inputs besides Apple's kernelcache, which make-image decodes itself).
-        if (io.stopped) return cancelled(STEP_KBINPUT)
-        io.phase(Phase.INPUTS)
-        OneiosKbInput.put(kb, assets, { verb, args, data -> io.root(verb, args, data) }, { io.stopped }, image.kb)?.let { r ->
-            if (r === OneiosKbInput.STOPPED) return cancelled(STEP_KBINPUT)
-            return refused(STEP_KBINPUT, r.code, r.text)
-        }
-        io.done("The pairing files are on this phone (${kb.names.size}, each the pinned one).")
-
-        // 3. An empty image.new and its lists.
+        // 2. An empty image.new and its lists (pairing files already live in runtime/lib/kb/<build>/).
         if (io.stopped) return cancelled(STEP_BEGIN)
         io.phase(Phase.BEGIN)
         io.root(OneiosRoot.Verb.BEGIN, listOf("image"))?.let { return refused(STEP_BEGIN, null, it) }
@@ -179,8 +171,10 @@ class OneiosMakeImage(
             if (OneiosTool.Cmd.MAKE_IMAGE !in cmds) return tooOld(st.runtime?.version)
         }
 
+        val kb = io.runtimeKb(st, image.kernelBuild) ?: return noRuntimeKb(st.runtime?.version)
+
         // 4b. A profile without a kernelcache member (the Galaxy A56's iOS 16.5): Apple's 24A446 kernelcache in kb/
-        // first, as Update the kernel's step 2 gets it (its rule for what a stop leaves, too). Untested on an A56.
+        // first, as Update the kernel's step 1 gets it (its rule for what a stop leaves, too). Untested on an A56.
         if (image.needsKernelcache) {
             io.phase(Phase.KERNELCACHE)
             val k = OneiosKernelUpdate.kernelcache(
@@ -193,7 +187,7 @@ class OneiosMakeImage(
                     io.done("Apple's 24A446 kernelcache is on this phone: downloaded from Apple, decoded and the pinned one (${k.bytes / 1_000_000} MB).")
                 is OneiosKernelUpdate.Kernelcache.Stopped -> {
                     if (k.clean) io.root(OneiosRoot.Verb.KBCLEAN, emptyList())
-                    return Outcome.Stopped(k.step, k.end, k.code, k.text)
+                    return Outcome.Stopped(k.step, k.end, k.code, k.text, plainTitle = k.plainTitle, plainLine = k.plainLine)
                 }
             }
         }
@@ -201,12 +195,11 @@ class OneiosMakeImage(
         // 5. The image set, made by the tool.
         if (io.stopped) return cancelled(OneiosTool.Cmd.MAKE_IMAGE)
         io.phase(Phase.BUILD)
-        // iOS 27.0.1 and the A56: the tool's defaults for the kernel and kb/, as before; iOS 27.2.1 names its own.
         val xnu = if (image.usesDefaultKernel) null else io.kernelPath(st, image.kernelBuild) ?: return noBuildKernel(st.runtime?.version)
-        val (cmd, keys) = OneiosTool.makeImageRequest(stage, image.profile, xnu, if (image.usesDefaultKernel) null else image.kb)
+        val (cmd, keys) = OneiosTool.makeImageRequest(stage, image.profile, xnu, "runtime/${kb.path}")
         val made = io.tool(cmd, keys)
         if (made.end != OneiosToolFlow.End.OK) {
-            return Outcome.Stopped(cmd, made.end ?: OneiosToolFlow.End.LOST, made.code, made.text, made.spaceNeed, made.spaceFree)
+            return Outcome.Stopped(cmd, made.end ?: OneiosToolFlow.End.LOST, made.code, made.text, made.spaceNeed, made.spaceFree, made.plainTitle, made.plainLine)
         }
 
         // 6. Root's finish with the four fields of make-image's ok.
@@ -249,10 +242,17 @@ class OneiosMakeImage(
             "${image.kernelBuild}): get the latest OneiOS runtime",
     )
 
-    /** Why the staged runtime cannot make [image] ([noKernel], [noBuildKernel]); null when it can. */
+    /** A runtime without bundled `lib/kb/<BUILD>/` pairing files for [image]'s kernel build: "get the latest OneiOS runtime". */
+    private fun noRuntimeKb(version: String?) = refused(
+        STEP_RUNTIME, CODE_NO_KB,
+        "the OneiOS runtime${version?.let { " ($it)" }.orEmpty()} carries no pairing files for ${image.title} (lib/kb/${image.kernelBuild}): get the latest OneiOS runtime",
+    )
+
+    /** Why the staged runtime cannot make [image] ([noKernel], [noBuildKernel], [noRuntimeKb]); null when it can. */
     private fun missing(io: Io, st: OneiosStatus): Outcome.Stopped? = when {
         !canBuild(st) -> noKernel(st.runtime?.version)
         !image.usesDefaultKernel && io.kernelPath(st, image.kernelBuild) == null -> noBuildKernel(st.runtime?.version)
+        io.runtimeKb(st, image.kernelBuild) == null -> noRuntimeKb(st.runtime?.version)
         else -> null
     }
 

@@ -1,8 +1,6 @@
 package com.fahadali.oneos.core.root
 
-import com.fahadali.oneos.core.model.OneiosImageChoice
 import com.fahadali.oneos.core.model.OneiosKb
-import com.fahadali.oneos.core.model.OneiosKbFiles
 import com.fahadali.oneos.core.model.OneiosTool
 import com.fahadali.oneos.core.model.OneiosToolFlow
 
@@ -36,11 +34,9 @@ class OneiosKernelUpdate(
     private val kb: OneiosKb,
     /** The staged runtime's kernel (`runtime.json`'s `kernel.path`, e.g. `kernel/xnu.macho`, or the `kernels[]` path of [kb]'s build). */
     private val xnuPath: String,
-    /** The app's pairing files of [kb]'s build by name ([OneiosKb.names]), as read from its assets. */
-    private val assets: Map<String, ByteArray>,
-    /** The stage's pairing-files folder of [kb]'s build ([OneiosImageChoice.kbDirOf]): `kb`, or `kb-24B156`. */
+    /** The stage's cached kernelcache folder of [kb]'s build ([OneiosImageChoice.kbDirOf]): `kb`, or `kb-24B156`. */
     private val kbDir: String = OneiosTool.KB,
-    /** The IPSW profile whose kernelcache member step 2 fetches ([OneiosImageChoice.ipswProfileOf] of [kb]'s build). */
+    /** The IPSW profile whose kernelcache member step 1 fetches ([OneiosImageChoice.ipswProfileOf] of [kb]'s build). */
     private val ipswProfile: String = OneiosTool.IPSW_PROFILE,
 ) {
     /** The Apple build this update pairs: the staged set's kernel build. */
@@ -82,7 +78,15 @@ class OneiosKernelUpdate(
         data class Built(val sha256: String, val bytes: Long?, val downloaded: Boolean) : Outcome()
 
         /** The [step] (the tool's command, or root's verb) that did not end with ok: its end, code and words. */
-        data class Stopped(val step: String, val end: OneiosToolFlow.End, val code: String?, val text: String?, val cleaned: Boolean) : Outcome()
+        data class Stopped(
+            val step: String,
+            val end: OneiosToolFlow.End,
+            val code: String?,
+            val text: String?,
+            val cleaned: Boolean,
+            val plainTitle: String? = null,
+            val plainLine: String? = null,
+        ) : Outcome()
     }
 
     /**
@@ -105,23 +109,21 @@ class OneiosKernelUpdate(
         data class Kept(val bytes: Long) : Kernelcache()
 
         /** The [step] that did not end well; [clean]: the work folder goes (root's `kbclean`), by the class's rule. */
-        data class Stopped(val step: String, val end: OneiosToolFlow.End, val code: String?, val text: String?, val clean: Boolean) : Kernelcache()
+        data class Stopped(
+            val step: String,
+            val end: OneiosToolFlow.End,
+            val code: String?,
+            val text: String?,
+            val clean: Boolean,
+            val plainTitle: String? = null,
+            val plainLine: String? = null,
+        ) : Kernelcache()
     }
 
     /** [cachedSha256]: root's `kb` line, the SHA-256 recorded for `kb/kernelcache.macho`; null = none there. */
     fun run(io: Io, cachedSha256: String?): Outcome {
-        // 1. The pairing files, each the pinned one, before root is asked for anything.
-        io.phase(Phase.INPUTS)
-        OneiosKbInput.put(kb, assets, { verb, args, data -> io.root(verb, args, data) }, { io.stopped }, kbDir) { i, n, name ->
-            io.detail("Pairing file $i of $n: $name", i.toLong(), n.toLong())
-        }?.let { r ->
-            if (r === OneiosKbInput.STOPPED) return cancelled("kbinput", io)
-            return stopped("kbinput", OneiosToolFlow.End.REFUSED, r.code, r.text, io, clean = false)
-        }
-        io.detail("")
-        io.done("The pairing files are on this phone (${kb.names.size}, each the pinned one).")
-
-        // 2. Apple's kernelcache: the cached one, or fetched from Apple and decoded on this phone.
+        // 1. Apple's kernelcache: the cached one, or fetched from Apple and decoded on this phone.
+        // The prelink pairing files already live in the staged runtime (runtime/lib/kb/<build>/).
         val cached = when (val k = kernelcache(stage, kb, cachedSha256, { cmd, keys -> io.tool(cmd, keys) }, { verb, args -> io.root(verb, args) }, { io.stopped }, io::phase, ipswProfile, kbDir)) {
             Kernelcache.Cached -> {
                 io.done("Apple's kernelcache is already on this phone (the pinned one): not downloaded again.")
@@ -131,13 +133,13 @@ class OneiosKernelUpdate(
                 io.done("Apple's kernelcache is on this phone: downloaded from Apple, decoded and the pinned one (${k.bytes / 1_000_000} MB).")
                 false
             }
-            is Kernelcache.Stopped -> return stopped(k.step, k.end, k.code, k.text, io, k.clean)
+            is Kernelcache.Stopped -> return stopped(k.step, k.end, k.code, k.text, io, k.clean, k.plainTitle, k.plainLine)
         }
 
-        // 3. The build.
+        // 2. The build (pairing files from runtime/lib/kb/<build>/, kernelcache from <stage>/<kbDir>/).
         if (io.stopped) return cancelled(OneiosTool.Cmd.PRELINK, io)
         io.phase(Phase.BUILD)
-        val (buildCmd, buildKeys) = OneiosTool.prelinkRequest(xnuPath, stage, kbDir)
+        val (buildCmd, buildKeys) = OneiosTool.prelinkRequest(xnuPath, stage, kbDir, kb.path)
         val built = io.tool(buildCmd, buildKeys)
         if (built.end != OneiosToolFlow.End.OK) return ended(buildCmd, built, io)
         val kc = (built.result?.get("sha256") as? String)?.lowercase()
@@ -151,19 +153,28 @@ class OneiosKernelUpdate(
     private fun ended(cmd: String, v: OneiosToolFlow, io: Io): Outcome {
         val end = v.end ?: OneiosToolFlow.End.LOST
         // (a Stop the tool did not answer in time is still a Stop: the work goes)
-        return stopped(cmd, end, v.code, v.text, io, clean = io.stopped || !keeps(end, v.code))
+        return stopped(cmd, end, v.code, v.text, io, clean = io.stopped || !keeps(end, v.code), plainTitle = v.plainTitle, plainLine = v.plainLine)
     }
 
     private fun cancelled(step: String, io: Io): Outcome =
         stopped(step, OneiosToolFlow.End.CANCELLED, null, "stopped", io, clean = true)
 
-    private fun stopped(step: String, end: OneiosToolFlow.End, code: String?, text: String?, io: Io, clean: Boolean): Outcome {
+    private fun stopped(
+        step: String,
+        end: OneiosToolFlow.End,
+        code: String?,
+        text: String?,
+        io: Io,
+        clean: Boolean,
+        plainTitle: String? = null,
+        plainLine: String? = null,
+    ): Outcome {
         var cleaned = false
         if (clean) {
             io.phase(Phase.CLEAN)
             cleaned = io.root(OneiosRoot.Verb.KBCLEAN, emptyList()) == null
         }
-        return Outcome.Stopped(step, end, code, text, cleaned)
+        return Outcome.Stopped(step, end, code, text, cleaned, plainTitle, plainLine)
     }
 
     companion object {
@@ -202,7 +213,7 @@ class OneiosKernelUpdate(
             // (a Stop the tool did not answer in time is still a Stop: the work goes)
             fun ended(cmd: String, v: OneiosToolFlow): Kernelcache {
                 val end = v.end ?: OneiosToolFlow.End.LOST
-                return Kernelcache.Stopped(cmd, end, v.code, v.text, clean = stopped() || !keeps(end, v.code))
+                return Kernelcache.Stopped(cmd, end, v.code, v.text, clean = stopped() || !keeps(end, v.code), plainTitle = v.plainTitle, plainLine = v.plainLine)
             }
 
             if (stopped()) return cancelled(OneiosTool.Cmd.FETCH)

@@ -1,9 +1,7 @@
 package com.fahadali.oneos.core.root
 
-import com.fahadali.oneos.core.model.Hashes
 import com.fahadali.oneos.core.model.OneiosImageChoice
 import com.fahadali.oneos.core.model.OneiosKb
-import com.fahadali.oneos.core.model.OneiosKbFiles
 import com.fahadali.oneos.core.model.OneiosTool
 import com.fahadali.oneos.core.model.OneiosToolFlow
 import org.junit.Assert.assertEquals
@@ -22,9 +20,7 @@ class OneiosKernelUpdateTest {
     private val stage = "/data/local/tmp/oneios"
     private val pin = "349c4692a6a85df0d396681f28d2d48dc04b95c6d60df0f94d84501e3d0c57e3"
     private val kc = "e".repeat(64)
-    private val names = OneiosKbFiles.NAMES.filter { it != "kernelcache.macho" }
-    private val assets = names.associateWith { "kb-$it".toByteArray() }
-    private val kb = OneiosKb("24A446", "iPhone18,2", pin, assets.mapValues { Hashes.sha256(it.value) })
+    private val kb = OneiosKb("24A446", "iPhone18,2", pin, "lib/kb/24A446")
 
     /** What a stand-in answers: per command, the end and the result. */
     private class Fake(
@@ -49,11 +45,7 @@ class OneiosKernelUpdateTest {
         }
 
         override fun root(verb: OneiosRoot.Verb, args: List<String>, data: ByteArray?): String? {
-            asked += if (verb == OneiosRoot.Verb.KBINPUT) "kbinput ${args[0]}" + args.drop(3).joinToString("") { " $it" } else (listOf(verb.word) + args).joinToString(" ")
-            if (verb == OneiosRoot.Verb.KBINPUT) {
-                assertEquals(args[1], data!!.size.toString())
-                assertEquals(args[2], Hashes.sha256(data))
-            }
+            asked += (listOf(verb.word) + args).joinToString(" ")
             return roots[verb]
         }
 
@@ -77,39 +69,29 @@ class OneiosKernelUpdateTest {
         OneiosTool.Cmd.PRELINK to ok("kc" to "$stage/make-kernel/out/kernel.kc", "bytes" to 100L, "sha256" to kc),
     )
 
-    private fun update() = OneiosKernelUpdate(stage, kb, "kernel/xnu.macho", assets)
+    private fun update() = OneiosKernelUpdate(stage, kb, "kernel/xnu.macho")
 
-    private val inputs = names.sorted().map { "kbinput $it" }
-
-    /**
-     * Update the kernel over an iOS 27.2.1 (24B156) set: the app's `kb-24B156` files into the stage's `kb-24B156/`,
-     * the 27.2.1 profile's kernelcache member, its decoded SHA-256 against that kb.json's pin
-     * (f6f31ac4...e9a5939), root's `kbcache ... kb-24B156`, and the prelink of the runtime's 24B156 kernel with the
-     * `kb-24B156` inputs. A stand-in kb: the profile's pin, stand-in file hashes, not pairing data.
-     */
     @Test
     fun a2721SetPairsItsOwnKbKernelAndKernelcache() {
         val pin2 = "f6f31ac427bed2cdcf1353a6d84e3c2897354a86b2cc708f0e330a99be9a5939"
-        val names2 = OneiosKb.CORE + "match/fixtures/fileset-24B156-symbols.json"
-        val assets2 = names2.associateWith { "kb2-$it".toByteArray() }
-        val kb2 = OneiosKb("24B156", "iPhone18,2", pin2, assets2.mapValues { Hashes.sha256(it.value) })
+        val kb2 = OneiosKb("24B156", "iPhone18,2", pin2, "lib/kb/24B156")
         val profile2 = OneiosImageChoice.ipswProfileOf("24B156")!!
-        val update2 = OneiosKernelUpdate(stage, kb2, "kernel/24B156/xnu.macho", assets2, "kb-24B156", profile2)
+        val update2 = OneiosKernelUpdate(stage, kb2, "kernel/24B156/xnu.macho", "kb-24B156", profile2)
         assertEquals("24B156", update2.build)
         val io = Fake(good + (OneiosTool.Cmd.IM4P to ok("kind" to "krnl", "bytes" to 78_500_000L, "sha256" to pin2)))
         val o = update2.run(io, cachedSha256 = null)
         assertEquals(OneiosKernelUpdate.Outcome.Built(kc, 100L, downloaded = true), o)
-        assertEquals(names2.sorted().map { "kbinput $it kb-24B156" } + listOf("fetch", "im4p", "kbcache 78500000 $pin2 kb-24B156", "prelink"), io.asked)
+        assertEquals(listOf("fetch", "im4p", "kbcache 78500000 $pin2 kb-24B156", "prelink"), io.asked)
         assertEquals(
             listOf(
                 OneiosTool.kernelcacheFetchRequest(stage, profile2).second, OneiosTool.kernelcacheDecodeRequest(stage).second,
-                OneiosTool.prelinkRequest("kernel/24B156/xnu.macho", stage, "kb-24B156").second,
+                OneiosTool.prelinkRequest("kernel/24B156/xnu.macho", stage, "kb-24B156", "lib/kb/24B156").second,
             ),
             io.keys,
         )
         assertEquals("$stage/runtime/lib/profiles/ios-27.2.1-iPhone18-2.toml", io.keys[0]["profile"])
         assertEquals("$stage/kb-24B156/kernelcache.macho", io.keys[2]["kernelcache"])
-        assertTrue(io.lines.toString(), io.lines.any { "pairing files are on this phone (${names2.size}" in it })
+        assertEquals("$stage/runtime/lib/kb/24B156/pairs.json", io.keys[2]["pairs"])
         // The 24A446 kernelcache is not the 24B156 one: refused, nothing kept, the work removed.
         val wrong = Fake(good)
         val w = update2.run(wrong, null) as OneiosKernelUpdate.Outcome.Stopped
@@ -119,7 +101,7 @@ class OneiosKernelUpdateTest {
         // Cached in kb-24B156/ already (root's kbset line): nothing fetched.
         val cached = Fake(good)
         update2.run(cached, pin2)
-        assertEquals(names2.sorted().map { "kbinput $it kb-24B156" } + "prelink", cached.asked)
+        assertEquals(listOf("prelink"), cached.asked)
         assertEquals(
             listOf("prelink"),
             OneiosKernelUpdate.toolRequests(stage, "kernel/24B156/xnu.macho", cached = true, kbDir = "kb-24B156", ipswProfile = profile2).map { it.first },
@@ -131,14 +113,14 @@ class OneiosKernelUpdateTest {
         val io = Fake(good)
         val o = update().run(io, cachedSha256 = null)
         assertEquals(OneiosKernelUpdate.Outcome.Built(kc, 100L, downloaded = true), o)
-        assertEquals(inputs + listOf("fetch", "im4p", "kbcache 78135296 $pin", "prelink"), io.asked)
+        assertEquals(listOf("fetch", "im4p", "kbcache 78135296 $pin", "prelink"), io.asked)
         // The requests' keys are the tool's (OneiosTest checks each), in this order.
         assertEquals(
             listOf(OneiosTool.kernelcacheFetchRequest(stage).second, OneiosTool.kernelcacheDecodeRequest(stage).second, OneiosTool.prelinkRequest("kernel/xnu.macho", stage).second),
             io.keys,
         )
         assertEquals(
-            listOf(OneiosKernelUpdate.Phase.INPUTS, OneiosKernelUpdate.Phase.DOWNLOAD, OneiosKernelUpdate.Phase.DECODE, OneiosKernelUpdate.Phase.KEEP, OneiosKernelUpdate.Phase.BUILD),
+            listOf(OneiosKernelUpdate.Phase.DOWNLOAD, OneiosKernelUpdate.Phase.DECODE, OneiosKernelUpdate.Phase.KEEP, OneiosKernelUpdate.Phase.BUILD),
             io.phases,
         )
         assertEquals(listOf("fetch", "im4p", "prelink"), OneiosKernelUpdate.toolRequests(stage, "kernel/xnu.macho", cached = false).map { it.first })
@@ -151,7 +133,7 @@ class OneiosKernelUpdateTest {
         // (root's `kb` line, as status prints it; any case)
         val o = update().run(io, cachedSha256 = pin.uppercase())
         assertEquals(OneiosKernelUpdate.Outcome.Built(kc, 100L, downloaded = false), o)
-        assertEquals(inputs + "prelink", io.asked)
+        assertEquals(listOf("prelink"), io.asked)
         assertTrue(OneiosKernelUpdate.Phase.CACHED in io.phases)
         assertEquals(listOf("prelink"), OneiosKernelUpdate.toolRequests(stage, "kernel/xnu.macho", cached = true).map { it.first })
         // Another file in kb/ (an older pin): fetched again.
@@ -169,16 +151,16 @@ class OneiosKernelUpdateTest {
         assertTrue(o.text!!, "the profile pins $pin" in o.text!!)
         assertTrue(o.cleaned)
         // Never into kb/, never built: the work folder goes.
-        assertEquals(inputs + listOf("fetch", "im4p", "kbclean"), io.asked)
+        assertEquals(listOf("fetch", "im4p", "kbclean"), io.asked)
         // Root's own check refusing it (root hashes the file again) is the same refusal.
         val rootSays = Fake(good, roots = mapOf(OneiosRoot.Verb.KBCACHE to "the fetched kernelcache is not the one the profile pins (its SHA-256 differs): nothing was kept"))
         val r = update().run(rootSays, null) as OneiosKernelUpdate.Outcome.Stopped
         assertEquals("kbcache" to "mismatch", r.step to r.code)
-        assertEquals(inputs + listOf("fetch", "im4p", "kbcache 78135296 $pin", "kbclean"), rootSays.asked)
+        assertEquals(listOf("fetch", "im4p", "kbcache 78135296 $pin", "kbclean"), rootSays.asked)
         // The tool's own pin of the IPSW member (the profile's SHA-384): refused before anything is decoded.
         val member = Fake(good + (OneiosTool.Cmd.FETCH to no(OneiosToolFlow.End.REFUSED, "mismatch", "kernelcache.release.v54: sha384 ab, the profile pins cd")))
         assertEquals("mismatch", (update().run(member, null) as OneiosKernelUpdate.Outcome.Stopped).code)
-        assertEquals(inputs + listOf("fetch", "kbclean"), member.asked)
+        assertEquals(listOf("fetch", "kbclean"), member.asked)
     }
 
     @Test
@@ -215,7 +197,7 @@ class OneiosKernelUpdateTest {
             val o = update().run(io, null) as OneiosKernelUpdate.Outcome.Stopped
             assertEquals(end to code, o.end to o.code)
             assertFalse("$end $code", o.cleaned)
-            assertEquals(inputs + "fetch", io.asked)
+            assertEquals(listOf("fetch"), io.asked)
         }
         // A server file that changed, a decode or a build that failed: nothing to go on from.
         for ((cmd, v) in listOf(
@@ -231,21 +213,6 @@ class OneiosKernelUpdateTest {
         // The room for the decode short: the IM4P stays for the next run.
         val room = Fake(good + (OneiosTool.Cmd.IM4P to no(OneiosToolFlow.End.REFUSED, "space", "Not enough free space")))
         assertFalse((update().run(room, null) as OneiosKernelUpdate.Outcome.Stopped).cleaned)
-    }
-
-    @Test
-    fun theAppsPairingFilesMustBeThePinnedOnesBeforeRootIsAsked() {
-        val bad = assets + (names.first() to "not it".toByteArray())
-        val io = Fake(good)
-        val o = OneiosKernelUpdate(stage, kb, "kernel/xnu.macho", bad).run(io, null) as OneiosKernelUpdate.Outcome.Stopped
-        assertEquals("kbinput" to "mismatch", o.step to o.code)
-        assertTrue(o.text!!, "not the pinned one" in o.text!!)
-        assertEquals(emptyList<String>(), io.asked)
-        // Root refusing one (a session, a link): stopped there, nothing of the tool asked.
-        val refused = Fake(good, roots = mapOf(OneiosRoot.Verb.KBINPUT to "an iOS session is running: return to One UI first"))
-        val r = update().run(refused, null) as OneiosKernelUpdate.Outcome.Stopped
-        assertEquals("kbinput", r.step)
-        assertEquals(listOf(inputs.first()), refused.asked)
     }
 
     @Test

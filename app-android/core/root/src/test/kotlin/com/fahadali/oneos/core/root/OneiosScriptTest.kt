@@ -4,7 +4,6 @@ import com.fahadali.oneos.core.model.Hashes
 import com.fahadali.oneos.core.model.OneiosCheckOutcome
 import com.fahadali.oneos.core.model.OneiosChecks
 import com.fahadali.oneos.core.model.OneiosEndKind
-import com.fahadali.oneos.core.model.OneiosKbFiles
 import com.fahadali.oneos.core.model.OneiosLogs
 import com.fahadali.oneos.core.model.OneiosToolFlow
 import org.junit.After
@@ -516,13 +515,15 @@ class OneiosScriptTest {
         // No fallback kept yet: restoring refuses and changes nothing.
         assertRefused(f.verb(OneiosRoot.Verb.RESTORE, listOf("kernel")), "no previous kernel set")
         assertEquals("$kc1Sha  kernel.kc", shaLine(File(f.stage, "image.sha256"), "kernel.kc"))
-        // The prelink inputs, then the user's kernelcache.
-        kbInputs(f)
+        // Runtime-bundled pairing table (rtkb) and the user's kernelcache.
+        runtimeKb(f, "24A446", "3".repeat(64))
         assertTrue(runCatching { f.verb(OneiosRoot.Verb.KBINPUT, listOf("xnu.macho", "10", "a".repeat(64)), ByteArray(10)) }.isFailure)
         val kcIn = ByteArray(300) { (it * 3).toByte() }
         val kcInSha = Hashes.sha256(kcIn)
         assertOk(f.verb(OneiosRoot.Verb.KBINPUT, listOf("kernelcache.macho", kcIn.size.toString(), kcInSha), kcIn))
-        assertEquals(10, f.verb(OneiosRoot.Verb.STATUS).status.kb.inputs)  // 9 pairing files and the kernelcache
+        val stKb = f.verb(OneiosRoot.Verb.STATUS).status
+        assertEquals(1, stKb.kb.inputs)
+        assertEquals("3".repeat(64), stKb.runtimeKbs["24A446"]?.kernelcacheSha256)
         // A phone-built kernel from this xnu and this kernelcache.
         val kc2 = ByteArray(6000) { (it % 251).toByte() }
         val kc2Sha = Hashes.sha256(kc2)
@@ -566,7 +567,7 @@ class OneiosScriptTest {
         File(f.control, "state").writeText("running\n")
         assertRefused(f.verb(OneiosRoot.Verb.FINISH, listOf("kernel", kc2Sha, bid)), "session is running")
         assertRefused(f.verb(OneiosRoot.Verb.RESTORE, listOf("kernel")), "session is running")
-        assertRefused(f.verb(OneiosRoot.Verb.KBINPUT, listOf("profile.toml", "3", Hashes.sha256("a".toByteArray())), "a".toByteArray()), "session is running")
+        assertRefused(f.verb(OneiosRoot.Verb.KBINPUT, listOf("kernelcache.macho", "1", Hashes.sha256("a".toByteArray())), "a".toByteArray()), "session is running")
         assertEquals(kc1Sha, Hashes.sha256(File(f.stage, "image/kernel.kc").readBytes()))
     }
 
@@ -601,7 +602,7 @@ class OneiosScriptTest {
         assertOk(f.receive("image", "kernel.kc.hashes", "hashes-1".toByteArray(), "0644"))
         assertOk(f.receive("image", "os.img", ByteArray(100)))
         assertOk(f.verb(OneiosRoot.Verb.FINISH, listOf("image", "4", "1", "27.0.1", "24A446")))
-        kbInputs(f)
+        runtimeKb(f, "24A446", "3".repeat(64))
         val kcIn = ByteArray(300) { (it * 3).toByte() }
         val kcInSha = Hashes.sha256(kcIn)
         assertOk(f.verb(OneiosRoot.Verb.KBINPUT, listOf("kernelcache.macho", kcIn.size.toString(), kcInSha), kcIn))
@@ -838,23 +839,18 @@ class OneiosScriptTest {
             assertOk(f.verb(OneiosRoot.Verb.FINISH, listOf("image", "4", "1", version, build)))
         }
         image("27.0.1", "24A446")
-        // The 24B156 pairing files, one fixture of its own among them.
-        val names = (OneiosKbFiles.NAMES - "kernelcache.macho" - "match/fixtures/fileset-24A446-symbols.json") + "match/fixtures/fileset-24B156-symbols.json"
-        for (name in names.sorted()) {
-            val bytes = "kb2-$name".toByteArray()
-            assertOk(f.verb(OneiosRoot.Verb.KBINPUT, listOf(name, bytes.size.toString(), Hashes.sha256(bytes), "kb-24B156"), bytes))
-        }
-        assertTrue(File(f.stage, "kb-24B156/match/fixtures/fileset-24B156-symbols.json").isFile)
+        // The 24B156 pairing files live inside the staged runtime (runtime/lib/kb/24B156/kb.json).
+        val kcIn = ByteArray(300) { (it * 5).toByte() }
+        val kcInSha = Hashes.sha256(kcIn)
+        runtimeKb(f, "24B156", kcInSha)
         assertFalse(File(f.stage, "kb").exists())
         var st = f.verb(OneiosRoot.Verb.STATUS).status
         assertEquals(OneiosStatus.Kb(null, 0), st.kb)
-        assertEquals(OneiosStatus.Kb(null, names.size), st.kbOf("24B156"))
+        assertEquals(kcInSha, st.runtimeKbs["24B156"]?.kernelcacheSha256)
         // Apple's 24B156 kernelcache as Update the kernel fetches and decodes it, kept in kb-24B156/ by kbcache.
         val work = File(f.stage, "make-kernel")
         File(work, "inputs").mkdirs()
         Files.setPosixFilePermissions(work.toPath(), java.nio.file.attribute.PosixFilePermissions.fromString("rwxr-xr-x"))
-        val kcIn = ByteArray(300) { (it * 5).toByte() }
-        val kcInSha = Hashes.sha256(kcIn)
         File(work, "kernelcache.macho").writeBytes(kcIn)
         Files.setPosixFilePermissions(File(work, "kernelcache.macho").toPath(), java.nio.file.attribute.PosixFilePermissions.fromString("rw-r--r--"))
         assertOk(f.verb(OneiosRoot.Verb.KBCACHE, listOf(kcIn.size.toString(), kcInSha, "kb-24B156")))
@@ -862,7 +858,7 @@ class OneiosScriptTest {
         assertFalse(File(f.stage, "kb/kernelcache.macho").exists())
         st = f.verb(OneiosRoot.Verb.STATUS).status
         assertEquals(null, st.kb.kernelcacheSha256)
-        assertEquals(OneiosStatus.Kb(kcInSha, names.size + 1), st.kbOf("24B156"))
+        assertEquals(OneiosStatus.Kb(kcInSha, 1), st.kbOf("24B156"))
         // A kernel built from the 24B156 xnu and that kernelcache.
         val kc2 = ByteArray(6000) { (it % 239).toByte() }
         val kc2Sha = Hashes.sha256(kc2)
@@ -907,8 +903,8 @@ class OneiosScriptTest {
         assertOk(f.receive("runtime", "bin/xnuhost", ELF, "0755"))
         assertOk(f.receive("runtime", "lib/profiles/ios-27.0.1-iPhone18-2.toml", profile!!.readBytes()))
         assertOk(f.verb(OneiosRoot.Verb.FINISH, listOf("runtime", "3", "0.1.0", "1", "bin/xnuhost", "1", "0", "none", "none", "none")))
-        val kb = com.fahadali.oneos.core.model.OneiosKb.parse(File(Shipped.fullAssets, "kb/kb.json").readText()).getOrThrow()
-        val assets = OneiosKbFiles.NAMES.filter { it != "kernelcache.macho" }.associateWith { File(Shipped.fullAssets, "kb/$it").readBytes() }
+        val kb = com.fahadali.oneos.core.model.OneiosKb("24A446", "iPhone18,2", "349c4692a6a85df0d396681f28d2d48dc04b95c6d60df0f94d84501e3d0c57e3", "lib/kb/24A446")
+        runtimeKb(f, "24A446", kb.kernelcacheSha256)
         File(f.stage, "tool").mkdirs()
         fun once(): Pair<OneiosKernelUpdate.Outcome, List<String>> {
             val s = OneiosToolSession(
@@ -937,7 +933,7 @@ class OneiosScriptTest {
                     override val stopped = false
                 }
                 val cached = f.verb(OneiosRoot.Verb.STATUS).status.kb.kernelcacheSha256
-                return OneiosKernelUpdate(f.stage.path, kb, "kernel/xnu.macho", assets).run(io, cached) to asked.filter { it != "kbinput" }
+                return OneiosKernelUpdate(f.stage.path, kb, "kernel/xnu.macho").run(io, cached) to asked
             } finally {
                 s.close()
             }
@@ -988,8 +984,7 @@ class OneiosScriptTest {
         assertOk(f.receive("runtime", "kernel/xnu.macho", xnu))
         assertOk(f.receive("runtime", "lib/profiles/test.toml", profile.toByteArray()))
         assertOk(f.verb(OneiosRoot.Verb.FINISH, listOf("runtime", "4", "0.1.13", "1", "bin/xnuhost", "1", "0", "xnu-12377-test-aaaaaaaaaaaa", Hashes.sha256(xnu), "12377")))
-        val kb = com.fahadali.oneos.core.model.OneiosKb.parse(File(Shipped.fullAssets, "kb/kb.json").readText()).getOrThrow()
-        val assets = OneiosKbInput.NAMES.associateWith { File(Shipped.fullAssets, "kb/$it").readBytes() }
+        runtimeKb(f, "24A446", "349c4692a6a85df0d396681f28d2d48dc04b95c6d60df0f94d84501e3d0c57e3")
         File(f.stage, "tool").mkdirs()
 
         class Run(val env: Map<String, String>) : OneiosMakeImage.Io {
@@ -1035,7 +1030,7 @@ class OneiosScriptTest {
         fun once(env: Map<String, String>): Pair<OneiosMakeImage.Outcome, Run> {
             val io = Run(env)
             try {
-                return OneiosMakeImage(f.stage.path, kb, assets).run(io) to io
+                return OneiosMakeImage(f.stage.path).run(io) to io
             } finally {
                 io.closeTool()
             }
@@ -1062,15 +1057,13 @@ class OneiosScriptTest {
         val (short, a) = once(mapOf("ONEIOS_SERVE_TEST_FREE" to "1000"))
         short as OneiosMakeImage.Outcome.Stopped
         assertEquals("make-image" to "space", short.step to short.code)
-        assertEquals(listOf("status") + List(12) { "kbinput" } + listOf("begin", "tool", "make-image"), a.asked)
+        assertEquals(listOf("status", "begin", "tool", "make-image"), a.asked)
         assertEquals(1, a.events.count { it is com.fahadali.oneos.core.model.OneiosTool.Event.Space })
         assertEquals(1000L, short.free)
         assertTrue("${short.need}", (short.need ?: 0) > 1000)
         assertEquals("Not enough space", com.fahadali.oneos.core.model.OneiosPlain.makeImage(short.step, short.end, short.code, short.text, short.need, short.free).title)
         assertFalse(File(f.stage, "make/inputs").exists())
         nothingLeft("space")
-        // The pairing files are in kb/, each the APK's.
-        for (name in OneiosKbInput.NAMES) assertTrue(name, File(f.stage, "kb/$name").readBytes().contentEquals(assets.getValue(name)))
 
         // 2. With room: the app's request is taken whole, every member fetched from the profile's URL, the stop at
         // place (the stand-in OS image is no APFS volume), everything written removed but the fetched members.
@@ -1193,7 +1186,7 @@ class OneiosScriptTest {
         addon?.let { assertOk(f.receive("image", "kernel.kc.gpuaddon", it, "0644")) }
         val files = if (addon != null) "6" else "5"
         assertOk(f.verb(OneiosRoot.Verb.FINISH, listOf("image", files, "1", version, build)))
-        kbInputs(f)
+        runtimeKb(f, "24A446", "3".repeat(64))
         val kcIn = ByteArray(300) { (it * 3).toByte() }
         assertOk(f.verb(OneiosRoot.Verb.KBINPUT, listOf("kernelcache.macho", kcIn.size.toString(), Hashes.sha256(kcIn)), kcIn))
         f.scripts()
@@ -1396,7 +1389,7 @@ class OneiosScriptTest {
         val bid = "xnu-12377.121.6-ios-27.0.1-24A446-abcdef012345"
         val xnu = ByteArray(100) { it.toByte() }
         confStage(f, kernelBid = bid, xnu = xnu)
-        kbInputs(f)
+        runtimeKb(f, "24A446", "3".repeat(64))
         val kcIn = ByteArray(300) { (it * 3).toByte() }
         assertOk(f.verb(OneiosRoot.Verb.KBINPUT, listOf("kernelcache.macho", kcIn.size.toString(), Hashes.sha256(kcIn)), kcIn))
         val kc2 = ByteArray(6000) { (it % 251).toByte() }
@@ -1525,10 +1518,17 @@ class OneiosScriptTest {
     private fun shaLine(list: File, path: String) =
         list.readLines().single { it.endsWith("  $path") }
 
-    private fun kbInputs(f: Fake) {
-        for (name in OneiosKbFiles.NAMES.filter { it != "kernelcache.macho" }) {
-            val bytes = "kb-$name".toByteArray()
-            assertOk(f.verb(OneiosRoot.Verb.KBINPUT, listOf(name, bytes.size.toString(), Hashes.sha256(bytes)), bytes))
+    private fun runtimeKb(f: Fake, build: String, kcSha: String) {
+        val rel = "lib/kb/$build/kb.json"
+        val file = File(f.stage, "runtime/$rel").apply { parentFile!!.mkdirs() }
+        val bytes = """{"kb":2,"build":"$build","device":"iPhone18,2","kernelcache_sha256":"$kcSha","files":{}}""".toByteArray()
+        file.writeBytes(bytes)
+        val sums = File(f.stage, "runtime.sha256")
+        if (sums.isFile) sums.appendText("${Hashes.sha256(bytes)}  $rel\n")
+        val ids = File(f.stage, "runtime.ids")
+        if (ids.isFile) {
+            val id = ProcessBuilder("stat", "-c", "%d:%i:%s:%Y", file.path).start().inputStream.readBytes().toString(Charsets.UTF_8).trim()
+            ids.appendText("$id $rel\n")
         }
     }
 
@@ -1607,7 +1607,7 @@ class OneiosScriptTest {
         bad(OneiosRoot.Verb.FINISH, "kernel", h)
         bad(OneiosRoot.Verb.FINISH, "kernel", "zz", "xnu-1")
         good(OneiosRoot.Verb.KBINPUT, "kernelcache.macho", "12", h)
-        good(OneiosRoot.Verb.KBINPUT, "match/fixtures/fileset-24A446-symbols.json", "12", h)
+        bad(OneiosRoot.Verb.KBINPUT, "match/fixtures/fileset-24A446-symbols.json", "12", h)
         bad(OneiosRoot.Verb.KBINPUT, "xnu.macho", "12", h)
         bad(OneiosRoot.Verb.KBINPUT, "../kernelcache.macho", "12", h)
         good(OneiosRoot.Verb.RESTORE, "kernel")
@@ -1619,12 +1619,12 @@ class OneiosScriptTest {
         bad(OneiosRoot.Verb.KBCACHE, "1", "zz")
         // Another Apple build's pairing files and kernel (iOS 27.2.1): kb-<BUILD> as the last word, and finish kernel's
         // two more words (the folder and the runtime's xnu path for that build); 24A446's lines stay the ones above.
-        good(OneiosRoot.Verb.KBINPUT, "profile.toml", "12", h, "kb-24B156")
-        good(OneiosRoot.Verb.KBINPUT, "match/fixtures/fileset-24B156-symbols.json", "12", h, "kb-24B156")
-        bad(OneiosRoot.Verb.KBINPUT, "profile.toml", "12", h, "kb")
-        bad(OneiosRoot.Verb.KBINPUT, "profile.toml", "12", h, "kb-24b156")
-        bad(OneiosRoot.Verb.KBINPUT, "profile.toml", "12", h, "kb-24B156", "x")
-        bad(OneiosRoot.Verb.KBINPUT, "match/fixtures/fileset-24.B156-symbols.json", "12", h, "kb-24B156")
+        good(OneiosRoot.Verb.KBINPUT, "kernelcache.macho", "12", h, "kb-24B156")
+        bad(OneiosRoot.Verb.KBINPUT, "profile.toml", "12", h, "kb-24B156")
+        bad(OneiosRoot.Verb.KBINPUT, "kernelcache.macho", "12", h, "kb")
+        bad(OneiosRoot.Verb.KBINPUT, "kernelcache.macho", "12", h, "kb-24b156")
+        bad(OneiosRoot.Verb.KBINPUT, "kernelcache.macho", "12", h, "kb-24B156", "x")
+        bad(OneiosRoot.Verb.KBINPUT, "match/fixtures/fileset-24B156-symbols.json", "12", h, "kb-24B156")
         good(OneiosRoot.Verb.KBCACHE, "78135296", h, "kb-24B156")
         bad(OneiosRoot.Verb.KBCACHE, "78135296", h, "kb-../x")
         good(OneiosRoot.Verb.FINISH, "kernel", h, "xnu-1-2-3", "kb-24B156", "kernel/24B156/xnu.macho")

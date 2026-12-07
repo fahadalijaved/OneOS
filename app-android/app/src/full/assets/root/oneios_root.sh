@@ -296,6 +296,16 @@ do_status() {
         is_dec "$kbn" || kbn=0
         say "@@RESULT kbset ${d##*/kb-} $kcs $kbn"
     done
+    # The prelink pairing tables bundled in the staged runtime ($STAGE/runtime/lib/kb/<BUILD>/kb.json):
+    # one line per build with its pinned decoded kernelcache SHA-256.
+    for d in "$STAGE"/runtime/lib/kb/*; do
+        [ -d "$d" ] && mine "$d" && [ -f "$d/kb.json" ] && [ ! -L "$d/kb.json" ] || continue
+        rtb=${d##*/}
+        case "$rtb" in ''|*[!0-9A-Z]*) continue ;; esac
+        rts=$(sed -n 's/.*"kernelcache_sha256"[[:space:]]*:[[:space:]]*"\([0-9a-f]*\)".*/\1/p' "$d/kb.json" 2>/dev/null | head -n 1)
+        is_hex64 "$rts" || continue
+        say "@@RESULT rtkb $rtb $rts"
+    done
     st=$(cat "$STAGE/control/state" 2>/dev/null)
     if session_open; then say "@@RESULT session open ${st:-running}"; else say "@@RESULT session none ${st:-never}"; fi
     o=$(head -n 1 "$STAGE/return.outcome" 2>/dev/null | cut -c1-200)
@@ -539,13 +549,7 @@ kbd_ok() { # [kb-<BUILD>]
 kb_name() { # <name> [kb-<BUILD>]: the input's path, or nothing when it is not a kernel-build input
     d=$(kbd_ok "$2") || return 0
     case "$1" in
-        kernelcache.macho|profile.toml|reviewed.json|pairs.json|stubs.json|lead.json|user.json)
-            echo "$d/$1" ;;
-        match/fixtures/fileset-*-symbols.json)
-            id=${1#match/fixtures/fileset-}
-            id=${id%-symbols.json}
-            case "$id" in ''|*[!0-9A-Za-z]*) return 0 ;; esac
-            [ ${#id} -le 20 ] && echo "$d/$1" ;;
+        kernelcache.macho) echo "$d/$1" ;;
     esac
     return 0
 }
@@ -1568,6 +1572,37 @@ do_check() {
         say "@@RESULT check $id timeout $limit"
     else
         say "@@RESULT check $id exit $rc"
+    fi
+    # When the staged runtime carries oneios-tool, ask it to classify the tool's output so tool-specific
+    # stdout parsing stays in OneiOS rather than duplicated in OneOS.
+    tool="$STAGE/runtime/bin/oneios-tool"
+    if [ -f "$tool" ] && [ ! -L "$tool" ] && [ -x "$tool" ]; then
+        twant=$(awk '$2 == "bin/oneios-tool" { print $1 }' "$STAGE/runtime.sha256" 2>/dev/null | head -n 1)
+        if [ -n "$twant" ] && [ "$(sha "$tool")" = "$twant" ]; then
+            if [ $timed = 1 ]; then
+                cflag="--timeout $limit"
+            else
+                cflag="--exit $rc"
+            fi
+            v_out=
+            v_line=
+            v_hint=
+            while IFS= read -r kv; do
+                case "$kv" in
+                    outcome=*) v_out=${kv#outcome=} ;;
+                    line=*) v_line=${kv#line=} ;;
+                    hint=*) v_hint=${kv#hint=} ;;
+                esac
+            done <<EOF
+$("$tool" checks classify "$id" $cflag --kv < "$log" 2>/dev/null)
+EOF
+            case "$v_out" in
+                pass|fail|skipped)
+                    [ -n "$v_line" ] && say "@@RESULT verdict $id $v_out $v_line"
+                    [ -n "$v_hint" ] && say "@@RESULT hint $id $v_hint"
+                    ;;
+            esac
+        fi
     fi
     say "@@OK check $id"
 }

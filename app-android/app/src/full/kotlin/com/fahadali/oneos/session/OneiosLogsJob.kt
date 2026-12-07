@@ -171,6 +171,7 @@ object OneiosLogsJob : BackgroundJob<OneiosLogsJob.State>(State(), "oneos-oneios
         val file = state.list?.files?.firstOrNull { it.id == id }
         val session = id == OneiosLogs.SESSION || id.startsWith("xnuhost-")
         if (first && session && file != null) returned = returnNote(app, file)
+        val toolSummary = if (first && session) toolLogSummary(id, returned) else null
         var read = 0L
         while (true) {
             val o = mine() ?: return
@@ -189,7 +190,7 @@ object OneiosLogsJob : BackgroundJob<OneiosLogsJob.State>(State(), "oneos-oneios
                 state.copy(
                     open = now.copy(
                         size = c.size, start = start, lines = lines, problem = null,
-                        summary = if (session) OneiosLogs.summarize(lines, complete = start == 0L, returned = returned) else null,
+                        summary = if (session) (toolSummary ?: OneiosLogs.summarize(lines, complete = start == 0L, returned = returned)) else null,
                     ),
                 ),
             )
@@ -350,7 +351,7 @@ object OneiosLogsJob : BackgroundJob<OneiosLogsJob.State>(State(), "oneos-oneios
                     val (c, _) = chunk(app, latest.id, 0, OneiosLogs.FIRST_CHUNK)
                     if (c != null) {
                         val returned = runCatching { returnNote(app, latest) }.getOrNull()
-                        summary = OneiosLogs.summarize(c.lines, complete = c.first, returned = returned)
+                        summary = toolLogSummary(latest.id, returned) ?: OneiosLogs.summarize(c.lines, complete = c.first, returned = returned)
                     }
                 }
                 OneiosBugReport.issueMarkdown(versions, summary, logName, iosLogIncluded = false)
@@ -449,8 +450,39 @@ object OneiosLogsJob : BackgroundJob<OneiosLogsJob.State>(State(), "oneos-oneios
         }
     }
 
+    /**
+     * Best-effort whole-log summary via `oneios-tool serve log-summary` (read-only mode), falling back to null when
+     * no runtime is staged or the staged tool is older than `log-summary`.
+     */
+    private fun toolLogSummary(id: String, returned: OneiosLogs.ReturnNote?): OneiosLogs.Summary? {
+        if (OneiosToolJob.state.busy) return null
+        val session = OneiosToolSession(
+            OneiosRoot.launcher(OneiosRoot.Verb.TOOL, listOf("read"), BuildConfig.ONEIOS_ROOT_SHA256, BuildConfig.ONEIOS_ROOT_BYTES),
+            silenceMs = 15_000,
+            helloMs = 10_000,
+            closeWaitMs = 3_000,
+        )
+        return try {
+            val start = session.start() as? OneiosToolSession.Start.Ready ?: return null
+            if (OneiosTool.Cmd.LOG_SUMMARY !in start.hello.cmds) return null
+            var result: OneiosLogs.Summary? = null
+            session.call(OneiosTool.Cmd.LOG_SUMMARY, mapOf("file" to id, "complete" to true)) { e ->
+                if (e is OneiosTool.Event.Ok) {
+                    val map = e.raw["summary"] as? Map<*, *>
+                    if (map != null) result = OneiosLogs.parseSummaryJson(map, returned)
+                }
+            }
+            result
+        } catch (_: Exception) {
+            null
+        } finally {
+            runCatching { session.close() }
+        }
+    }
+
     private fun summaryOf(app: Context, id: String, f: File): OneiosLogs.Summary {
         val returned = state.list?.files?.firstOrNull { it.id == id }?.let { runCatching { returnNote(app, it) }.getOrNull() }
+        toolLogSummary(id, returned)?.let { return it }
         return f.bufferedReader().useLines { OneiosLogs.summarize(it.asIterable(), complete = true, returned = returned) }
     }
 
