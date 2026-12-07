@@ -1,0 +1,16 @@
+# framework overlays built by scripts/make-overlays.sh with the storage, installd, power, sysrq, weaver, biometric, gatekeeper, pdb, apexd, appid15000, nousers, nativeservices, wipesecrets and ksuappid guards, and the secims carve-out (com.sec.imsservice kept in android.uid.system from /system_ext/priv-app/OneOSSecIms only)
+# biometric-remove guard: services_patched.jar never removes One UI's fingerprint or face templates (patches/guest_no_biometric_remove.py)
+# ONEOS_GUEST_FP_CHAIN: services_patched.jar + patches/guest_no_biometric_remove.py, patches/guest_udfps_location.py, patches/guest_seh_touch.py, patches/guest_seh_arm.py, patches/guest_fp_own.py (helper OneOSGuestFp), patches/guest_face_own.py, patches/guest_fp_own_cleanup.py, patches/guest_prox_hover.py
+# installd and IOemNetd codes read on the phone at runtime (OneOSInstalldCodes, OneOSOemNetdCodes): One UI 9.0 and 9.5 phones
+# charger power from Samsung's charging_type in BatteryService (OneOSChargePower)
+# guest vold name: gvld (vold_patched, service.incremental_patched.so and services_patched.jar)
+# framework_patched.jar: the image's framework.jar with One UI's camera transaction codes (patches/pixel_camera_abi.py)
+# telephony-common_patched.jar: the SMS service centre as an international number (patches/guest_smsc_international.py); SEND_SMS error 66 (sent, no result payload) counted as sent (patches/guest_sms_invalid_response.py)
+# libcamera_client_patched.so, libcameracompatbilityinfo_patched.so: the native camera client with One UI's codes (patches/pixel_camera_native.py)
+8806de4eccb59bce581b48e9457ff8531894af2ac791056d256dc91362412e54  services_patched.jar
+87e87c6ae8445c2746e91468f9e27a1e50b30d6b31682dae395510d9a0b5adf1  vold_patched
+35b71269e787c2f6ae6bf061ec422f41a7263db5158a6d730166c9cfb2929ec1  service.incremental_patched.so
+4421363531a9035594de68fa2bd4a1ddedc97406715b7072dae74198398930cd  framework_patched.jar
+0b319b0350e3d787976b298b7d642c2838ac84c241622fe72f77c421e8e76b22  telephony-common_patched.jar
+95234c04fa5dd846cf85f677ad370ada8a4092dcc596d36e150f9f2f3a71f579  libcamera_client_patched.so
+a41af2b14c348ae4d241cdecbbcc66f2aad9a4242e5dc9a983c1da3100782c85  libcameracompatbilityinfo_patched.so

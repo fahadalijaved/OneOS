@@ -5,7 +5,7 @@ import android.net.Uri
 import com.fahadali.oneos.BuildConfig
 import android.os.SystemClock
 import com.fahadali.oneos.core.device.FactProbe
-import com.fahadali.oneos.core.model.ByteMeter
+import com.fahadali.oneos.core.model.TransferMeter
 import com.fahadali.oneos.core.model.Hashes
 import com.fahadali.oneos.core.model.Level
 import com.fahadali.oneos.core.model.OneiosFile
@@ -53,7 +53,7 @@ import java.security.MessageDigest
  * over the file when its manifest comes first, every listed file hashed by the
  * app on the way and by root once it has landed. Nothing replaces what is
  * staged until `finish`. While it runs [OneiosService] keeps the app alive and
- * the screen hears of the bytes four times a second ([ByteMeter], as setup does).
+ * the screen hears of the bytes four times a second ([TransferMeter], as setup does).
  *
  * The screens read the state through [State.flow] ([OneiosFlow]): which step is done, what to do
  * now, and a refusal in plain words. For that the state also keeps which job ran ([State.job],
@@ -110,8 +110,8 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
         val progressLine: String?
             get() = if (!busy || total <= 0) null else listOfNotNull(
                 "${Units.bytes(done)} of ${Units.bytes(total)} (${(done * 100 / total).coerceIn(0, 100)}%)",
-                ByteMeter.speed(bytesPerSecond),
-                etaSeconds?.let(ByteMeter::left),
+                TransferMeter.speed(bytesPerSecond),
+                etaSeconds?.let(TransferMeter::left),
             ).joinToString(" · ")
     }
 
@@ -757,7 +757,7 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
         ZstdInputStream(BufferedInputStream(raw, 1 shl 20)).setContinuous(false).setLongMax(27)
 
     /** The bytes of a long copy, as setup counts them: the screen hears of them every 250 ms. */
-    private val meter = ByteMeter(SystemClock::elapsedRealtime, updateMs = 250, estimateMs = 5000)
+    private val meter = TransferMeter(SystemClock::elapsedRealtime, updateMs = 250, estimateMs = 5000)
 
     /** A new step: shown at once. */
     private fun step(what: String, file: String? = null) {

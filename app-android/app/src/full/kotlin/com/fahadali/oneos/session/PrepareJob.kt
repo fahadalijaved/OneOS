@@ -4,7 +4,6 @@ import android.content.Context
 import android.net.Uri
 import android.os.SystemClock
 import com.fahadali.oneos.BuildConfig
-import com.fahadali.oneos.core.model.ByteMeter
 import com.fahadali.oneos.core.model.Finding
 import com.fahadali.oneos.core.model.GatePhase
 import com.fahadali.oneos.core.model.Hashes
@@ -18,6 +17,7 @@ import com.fahadali.oneos.core.model.Plain
 import com.fahadali.oneos.core.model.PlainMessage
 import com.fahadali.oneos.core.model.Profiles
 import com.fahadali.oneos.core.model.SessionEnv
+import com.fahadali.oneos.core.model.SpaceRule
 import com.fahadali.oneos.core.model.Units
 import com.fahadali.oneos.core.root.RootProbe
 import com.fahadali.oneos.core.root.RootScript
@@ -53,11 +53,12 @@ import java.util.zip.GZIPInputStream
 object PrepareJob : BackgroundJob<PrepareJob.State>(State(), "oneos-prepare") {
     enum class Phase { IDLE, RUNNING, DONE, FAILED, STOPPED }
 
-    /** The three steps the Setting up screen shows (four with an in-app download, later). */
+    /** The three steps the Setting up screen shows (the in-app download is the first of the first, 0.5.57). */
     enum class UserStep { CHECK_DOWNLOAD, INSTALL, FINISH }
 
     enum class Step(val label: String, val userStep: UserStep) {
         CHECK("Check this phone and the stage", UserStep.CHECK_DOWNLOAD),
+        FETCH("Download the system", UserStep.CHECK_DOWNLOAD),
         HASH("Check the download", UserStep.CHECK_DOWNLOAD),
         DOWNLOAD("Download this system's OneOS files", UserStep.CHECK_DOWNLOAD),
         BEGIN("Stage folder", UserStep.INSTALL),
@@ -101,6 +102,8 @@ object PrepareJob : BackgroundJob<PrepareJob.State>(State(), "oneos-prepare") {
         /** The current step's own progress (0.4.41): bytes of this step done, of [stepTotal] (0 = not measured). */
         val stepDone: Long = 0,
         val stepTotal: Long = 0,
+        /** True when this run downloads the system image itself (the "Download the system" row shows). */
+        val fetching: Boolean = false,
         /** The gate that refused before anything was written, for Details. */
         val finding: Finding? = null,
         /** Why it failed or stopped, in plain words. */
@@ -115,12 +118,18 @@ object PrepareJob : BackgroundJob<PrepareJob.State>(State(), "oneos-prepare") {
 
     @Volatile private var cancelled = false
 
+    /** The image download's live connections: a cancel closes them so a blocked read ends at once. */
+    private val fetchConnections: MutableSet<java.net.HttpURLConnection> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
     fun start(ctx: Context, plan: Plan = Plan.AUTO) {
         if (state.busy || StageCheck.state.busy || LaunchJob.state.busy || LogJob.state.busy) return
         val app = ctx.applicationContext
         cancelled = false
-        meter.reset()
-        update(State(Phase.RUNNING, Step.CHECK, detail = "Checking root…"))
+        Rate.reset()
+        // The "Download the system" row shows from the first moment of a run that downloads the image.
+        val fetching = SessionPrefs.source(app) == SessionPrefs.Source.DOWNLOAD && SessionPrefs.picked(app)?.let { ImageFetcher.isDownloaded(app, it.uri) } == true
+        update(State(Phase.RUNNING, Step.CHECK, detail = "Checking root…", fetching = fetching))
+        lastBytesUpdateMs = 0L
         PrepareService.start(app)
         executor.execute {
             try {
@@ -175,6 +184,7 @@ object PrepareJob : BackgroundJob<PrepareJob.State>(State(), "oneos-prepare") {
         cancelled = true
         StageCheck.cancel()
         RootVerbs.cancel()
+        fetchConnections.forEach { runCatching { it.disconnect() } }
     }
 
     private class Stop(message: String, val finding: Finding? = null, val plain: PlainMessage? = null) : Exception(message)
@@ -194,20 +204,57 @@ object PrepareJob : BackgroundJob<PrepareJob.State>(State(), "oneos-prepare") {
 
     private fun detail(d: String) = update(state.copy(detail = d))
 
-    /**
-     * The byte rate, the time left (shown after 30 s of byte flow) and how often the screen hears of
-     * the bytes: at most every 250 ms (0.4.41). [ByteMeter], shared with the OneiOS import.
-     */
-    private val meter = ByteMeter(SystemClock::elapsedRealtime, updateMs = 250, estimateMs = 30_000)
+    /** Bytes per second, a moving average; the ETA shows after [ESTIMATE_MS] of byte flow. */
+    private object Rate {
+        private const val ESTIMATE_MS = 30_000L
+        private var startMs = 0L
+        private var lastMs = 0L
+        private var lastBytes = 0L
+        private var bps = 0.0
+
+        fun reset() {
+            startMs = 0
+            lastMs = 0
+            lastBytes = 0
+            bps = 0.0
+        }
+
+        fun eta(done: Long, total: Long): Int? {
+            val now = SystemClock.elapsedRealtime()
+            if (startMs == 0L) {
+                startMs = now
+                lastMs = now
+                lastBytes = done
+                return null
+            }
+            val dt = now - lastMs
+            if (dt >= 1000) {
+                val sample = (done - lastBytes) * 1000.0 / dt
+                bps = if (bps == 0.0) sample else bps * 0.8 + sample * 0.2
+                lastMs = now
+                lastBytes = done
+            }
+            if (now - startMs < ESTIMATE_MS || bps <= 0.0) return null
+            return ((total - done).coerceAtLeast(0) / bps).toInt()
+        }
+    }
+
+    /** When the screen last got a byte count: at most [UPDATE_MS] apart (0.4.41). */
+    @Volatile private var lastBytesUpdateMs = 0L
+    private const val UPDATE_MS = 250L
 
     /**
      * [base] bytes of the steps before this one plus [n] of this one. The screen hears of it at
-     * most every 250 ms, or when [force]: one update per network chunk kept a CPU core busy
+     * most every [UPDATE_MS], or when [force]: one update per network chunk kept a CPU core busy
      * redrawing the setup screen and slowed the 0.4.41 download to a sixth of the phone's speed.
      */
     private fun bytes(base: Long, n: Long, stepDone: Long = state.stepDone, force: Boolean = false, detail: (() -> String)? = null) {
-        val m = meter.tick(base + n, state.bytesTotal, force) ?: return
-        update(state.copy(bytesDone = m.done, etaSeconds = m.etaSeconds, stepDone = stepDone, detail = detail?.invoke() ?: state.detail))
+        val done = base + n
+        val eta = Rate.eta(done, state.bytesTotal)
+        val now = SystemClock.elapsedRealtime()
+        if (!force && now - lastBytesUpdateMs < UPDATE_MS) return
+        lastBytesUpdateMs = now
+        update(state.copy(bytesDone = done, etaSeconds = eta, stepDone = stepDone, detail = detail?.invoke() ?: state.detail))
     }
 
     private fun verb(
@@ -277,16 +324,56 @@ object PrepareJob : BackgroundJob<PrepareJob.State>(State(), "oneos-prepare") {
         val onPhone = source == SessionPrefs.Source.ON_PHONE
         if (onPhone && mode != RootScript.BeginMode.KEEP) throw Stop("The image already on this phone can only be used when the stage is kept.")
 
-        // Sizes for the progress: the hash (when needed), the image, the files.
-        val hashNeeded = !onPhone && picked != null && picked.sha256 == null
+        // 0.5.57: "Download in OneOS" registered the file-to-be as the picked image; the first step downloads it.
+        val wantsFetch = !onPhone && SessionPrefs.source(app) == SessionPrefs.Source.DOWNLOAD && picked != null &&
+            candidate != null && ImageFetcher.isDownloaded(app, picked.uri)
+        update(state.copy(fetching = wantsFetch))
+
+        // Sizes for the progress: the download, the hash (when needed), the image, the files.
+        val hashNeeded = !onPhone && !wantsFetch && picked != null && picked.sha256 == null
         val gzBytes = candidate?.gzBytes ?: picked?.bytes ?: 0L
         val set0 = candidate?.let { i -> profile.choice(i.id)?.packageSetId?.let { PackageSets.byId(it) } }
-        update(state.copy(bytesTotal = (if (hashNeeded) gzBytes else 0L) + (if (onPhone) 0L else gzBytes) + (set0?.approxBytes ?: 0L)))
+        val fetchBytes = if (wantsFetch) gzBytes else 0L
+        update(state.copy(bytesTotal = fetchBytes + (if (hashNeeded) gzBytes else 0L) + (if (onPhone) 0L else gzBytes) + (set0?.approxBytes ?: 0L)))
+
+        // 1b. "Download the system" (0.5.57): the .img.gz fetched here, verified, then registered as a picked file with
+        // its hash known, so the steps after it are the same as for a file the user picked ("Check the download"
+        // finds nothing left to hash). Room first: what is still to download, plus what staging the image takes.
+        var base = 0L
+        if (wantsFetch) {
+            val img = candidate ?: throw Stop("Pick the system first.")
+            val left = (img.gzBytes - ImageFetcher.haveBytes(app, img)).coerceAtLeast(0)
+            val need = left + SpaceRule.toStage(img, set0, keepsData = mode == RootScript.BeginMode.KEEP)
+            val free = ImageFetcher.free(app)
+            if (free < need) {
+                throw Stop("Not enough free space: ${Units.bytes(need)} are needed to download ${img.name} and set it up, ${Units.bytes(free)} are free.")
+            }
+            step(Step.FETCH, "Starting the download…")
+            update(state.copy(stepTotal = img.gzBytes))
+            try {
+                ImageFetcher.fetch(app, img, { cancelled }, fetchConnections) { p ->
+                    when (p.phase) {
+                        ImageFetcher.Phase.VERIFYING -> bytes(0, img.gzBytes, stepDone = p.done) { p.line() }
+                        else -> bytes(0, p.done, stepDone = p.done) { p.line() }
+                    }
+                }
+            } catch (e: ImageFetcher.Failed) {
+                if (cancelled) throw Stop(STOPPED)
+                throw Stop(e.message ?: "The download failed.")
+            }
+            if (cancelled) throw Stop(STOPPED)
+            val uri = android.net.Uri.fromFile(ImageFetcher.file(app, img))
+            SessionPrefs.setPicked(app, uri, img.gzName, img.gzBytes)
+            SessionPrefs.setSource(app, SessionPrefs.Source.GZ)
+            SessionPrefs.setChecked(app, uri, img.gzSha256, img.gzBytes)
+            picked = SessionPrefs.picked(app)
+            base = fetchBytes
+            bytes(0, base, stepDone = img.gzBytes, force = true) { "Downloaded and checked" }
+        }
 
         // 2. "Check the download": the picked .gz hashed here when Check file did not, so the identity gate can pass.
-        var base = 0L
         if (hashNeeded) {
-            val p = picked
+            val p = picked ?: throw Stop("Pick the image first.")
             step(Step.HASH, "Checking the download…")
             update(state.copy(stepTotal = gzBytes))
             val (sha, n) = try {
@@ -354,6 +441,8 @@ object PrepareJob : BackgroundJob<PrepareJob.State>(State(), "oneos-prepare") {
             // "stopped" was reported instead of Drive's quota page or a damaged file).
             val firstFailure = java.util.concurrent.atomic.AtomicReference<Throwable?>(null)
             val connections: MutableSet<java.net.HttpURLConnection> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+            // The server the latest file is coming from (0.5.57: "from Hugging Face" on the line, as for the system download).
+            val server = java.util.concurrent.atomic.AtomicReference<String?>(null)
             val started = SystemClock.elapsedRealtime()
             val pool = java.util.concurrent.Executors.newFixedThreadPool(minOf(3, downloads.size)) { r -> Thread(r, "oneos-download") }
             val stepBase = base
@@ -361,7 +450,7 @@ object PrepareJob : BackgroundJob<PrepareJob.State>(State(), "oneos-prepare") {
                 val futures = downloads.mapIndexed { i, (f, ids) ->
                     pool.submit {
                         try {
-                            SetDownloader.fetch(app, f, ids, { cancelled || abort.get() }, connections) { n ->
+                            SetDownloader.fetch(app, f, ids, { cancelled || abort.get() }, connections, { server.set(it) }) { n ->
                                 partial.set(i, n)
                                 lastByteAt.set(SystemClock.elapsedRealtime())
                             }
@@ -385,9 +474,11 @@ object PrepareJob : BackgroundJob<PrepareJob.State>(State(), "oneos-prepare") {
                     val idle = (now - lastByteAt.get()) / 1000
                     val secs = (now - started) / 1000.0
                     val rate = if (secs >= 2 && idle < 3) " · ${Units.bytes((got / secs).toLong())}/s" else ""
-                    val waiting = if (idle >= 3) " · waiting for Google Drive ${idle} s" else ""
+                    val from = server.get()
+                    val waiting = if (idle >= 3) " · waiting for ${from ?: "the server"} ${idle} s" else ""
+                    val source = if (from != null && idle < 3) " · from $from" else ""
                     bytes(stepBase, got, stepDone = got, force = true) {
-                        "${finished.get()} of ${downloads.size} files · ${Units.bytes(got)} of ${Units.bytes(need)}$rate$waiting"
+                        "${finished.get()} of ${downloads.size} files · ${Units.bytes(got)} of ${Units.bytes(need)}$rate$source$waiting"
                     }
                 }
                 firstFailure.get()?.let { throw Stop("Downloading this system's OneOS files: ${it.message ?: it}") }
@@ -495,6 +586,12 @@ object PrepareJob : BackgroundJob<PrepareJob.State>(State(), "oneos-prepare") {
         if (mode == RootScript.BeginMode.KEEP) BringAppsJob.carry(app, st.marker?.takeIf { st.ours }, after.marker)
         // Downloads no list of this app names any more (a set before an update) go.
         runCatching { SetDownloader.prune(app, AppAssets.allSetHashes(app)) }
+        // 0.5.57: the system is installed, so the .img.gz this app downloaded goes (a failed setup keeps it, so
+        // Retry does not download again; a new setup downloads again).
+        picked?.uri?.takeIf { ImageFetcher.isDownloaded(app, it) }?.let { uri ->
+            runCatching { java.io.File(uri.path!!).delete() }
+            SessionPrefs.clearPicked(app)
+        }
         update(
             state.copy(
                 phase = Phase.DONE, step = null, done = Step.entries.toSet(), detail = null, bytesDone = state.bytesTotal, etaSeconds = 0,

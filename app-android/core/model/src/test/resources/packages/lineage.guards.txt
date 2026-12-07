@@ -7,10 +7,10 @@
 # libcamera_client_patched.so, libcameracompatbilityinfo_patched.so: the native camera client with One UI's codes (patches/pixel_camera_native.py)
 # 0.5.07 r4: services_patched.jar with patches/guest_sp_migration_tolerant.py (a synthetic password Keystore refuses no longer stops system_server; S26 Ultra b5edb256)
 # 0.5.10 r5: services_patched.jar + patches/guest_local_lock.py (the guest's own screen lock; LineageOS keeps getCredentialType's answer in p0), scripts/patch-built-jar.sh on r4's jar
-b96b24539499b566e0bd1fc80aa181d44841ac205f10e49c61b5d5fb0739b1a8  services_patched.jar
+850620ad20fb40f54bc92b2bd2e9b2c676115a50315bd3687d39c72cbe332764  services_patched.jar
 edcf391437b107dc9a86a5c1435c7aba9a572373344aa62d9c972c7ab2d36dc2  vold_patched
 0235d2312e659dfb00b7bab3e6b8189e36ccd2b61d1c298f01347e8d4615bc5d  service.incremental_patched.so
-8eeb43db3299c6735887582769f69d78fbd09a7f24c12b919d5c7017639da6db  telephony-common_patched.jar
+ba8a2d9e0bb930e84eb9e2a3d4fb8e97788f70e6e4fa317f7512d39a1de6fed0  telephony-common_patched.jar
 a736ff42026ee1b6e5095349f21bfa5b01d5e765d8a2c87c05047e4798c95984  libcamera_client_patched.so
 # 0.5.14 r6: the current OneOSGuest.apk (LineageOS artwork); samcam_a.tar (the Galaxy A36's Samsung Camera, One UI 9 A366BXXUCDZIF) and samcam_bar.tar (the S26 Ultra's) built for this image with scripts/samsung-camera/build-cached.sh, guest_prepare.sh picks one per phone
 7d8a358c209adedab8d5c29ce78f8229a0c1d6ffa8932f9b86390343435d0670  framework_patched.jar
@@ -24,3 +24,7 @@ a736ff42026ee1b6e5095349f21bfa5b01d5e765d8a2c87c05047e4798c95984  libcamera_clie
 # 0.5.55 r15: services_patched.jar + patches/guest_local_lock_hat.py (the guest lock's enrolment handle: face and fingerprint enrolment in LineageOS's Settings and setup crashed with 'Unable to request Gatekeeper HAT'; A55 Oxielina 228fdea9; r5's guest lock predates the 0.5.17 handle)
 # 0.5.55 (lineage_r16): framework_patched_oneui95.jar + patches/cci_oneui95_read_fix.py (the sixth CameraCompatibilityInfo read on a kept copy of the Parcel: R8 had put the last readByte into the Parcel register, the verifier rejected the class and the guest zygote aborted on every One UI 9.5 phone; S26 Ultra Infinity-X 4611f1b8 on 0.5.54, broken since 0.5.51's read)
 # 0.5.56 r17: patches/guest_power_guards.py also rebootCustom, shutdownInner, beginShutdownSequence (the power menu's Restart via StatusBarManagerService.reboot -> rebootCustom ran the whole shutdown sequence on the phone: modem down, One UI failed after the return, kernel panic; A36 Evolution X 11-30)
+# 0.5.57 lineage r18: services_patched.jar + patches/guest_udfps_location.py, patches/guest_seh_touch.py, patches/guest_seh_arm.py, patches/guest_fp_own.py and patches/guest_fp_own_cleanup.py: the guest's own fingerprints under a throwaway secure user (uid 90, as Evolution X), One UI's never touched (owner 12-03: "bring fp in guest to pixelos n lineageos too")
+# 0.5.57 lineage r19: services_patched.jar + patches/guest_prox_hover.py (proximity from Samsung's hover sensor when the guest finds none), patches/guest_seh_touch_refresh.py (OneOSSehTouch: local HBM off sticks through panel power-on, arm state for the keeper) and patches/guest_face_own.py (the guest's own face in Samsung's face HAL, user 90); telephony-common_patched.jar + patches/guest_signal_gate.py (same-level signal strength updates skipped for 10 s / 60 s screen off). Tested live on the A36 12-03.
+# 0.5.58 r20: services_patched.jar + patches/guest_face_own.py null-session guard (a face HAL that gives no session for the throwaway user fails the start instead of killing system_server; S23 SM-S911U LineageOS r19 boot loop 12-04)
+# 0.5.59 r21: services_patched.jar + patches/guest_face_own.py: the null-session guard waits 5 s before the next try (0.5.58's retried about 4,000 times a second: S23 LineageOS r20 bf53646b)

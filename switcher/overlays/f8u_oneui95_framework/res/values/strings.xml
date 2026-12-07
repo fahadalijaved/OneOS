@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="config_mainBuiltInDisplayCutout" />
+    <string name="config_mainBuiltInDisplayCutoutForUDC">M 192.6666666666667,0 M 192.6666666666667,7.333333333333333 a 13.66666666666667,13.66666666666667 0 1,0 0,27.33333333333333 a 13.66666666666667,13.66666666666667 0 1,0 0,-27.33333333333333 z @dp</string>
+    <string name="config_secondaryBuiltInDisplayCutout">@string/config_subBuiltInDisplayCutout</string>
+    <string name="config_subBuiltInDisplayCutout">M 0,0 H -11.66666666666667 V 36 H 11.66666666666667 V 0 H 0 Z @dp</string>
+</resources>

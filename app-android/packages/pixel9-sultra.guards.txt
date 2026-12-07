@@ -19,10 +19,11 @@
 # 0.4.64: services_patched.jar + guest_soundtrigger_no_reboot.py (a refused sound model does not reboot One UI's audio HAL)
 # 0.5.00: services_patched.jar + guest_pdb_frp_writes_fail.py (with One UI's FRP active a guest PDB write fails as an I/O error instead of killing system_server's main thread: no black screen at the first start)
 # 0.5.01: framework_patched.jar + guest_secims_ready.py (Samsung IMS hears telephony is ready for a call's callbacks once telephony attaches to the session: calls end in the guest)
-1487023a74a82160c8334ffeb276d1f2e3b7ce9b2f46b4af4447cc86e4902836  services_patched.jar
+db4e639cddf489a45149134b1d10290c74c5b87ddb1989f8c413f2321fd435ab  services_patched.jar
 607ae15ccbe753fb25ef8e3d40f72a3ec8a2243dc3828adea78089731eca64aa  vold_patched
 8f76de6d0c7c74e6526efc7678ae81b1cf344121f39b3d27e618116ed5d41f51  service.incremental_patched.so
 107584dbfb0b85939745a10a6ce39bbd722ce10a1e39c95cd9102e2f7e1db4a4  framework_patched.jar
 34bec0671259777da74a17bad23a4499c623887082e2c08118451020feffa877  telephony-common_patched.jar
 8d4838e51620832ea9d1260f446f6c018d5e3d1e1caaa58033e6f985ad94cc15  libcamera_client_patched.so
 576beea05ff164071db53dc2139efa98c9781ff844c8a9a61b8005066ff1b95a  libcameracompatbilityinfo_patched.so
+# 0.5.57 pixel9-sultra r21: services_patched.jar + patches/guest_local_lock.py (the guest's own screen lock; the Pixel 9 set predated it: A56 Pixel 9 report 8126c2f1, Settings' new PIN or pattern was silently refused); OneOSGuestLock in its own classes5.dex (classes2 is past 65536 references)

@@ -168,6 +168,17 @@ for p in $(pidof surfaceflinger 2>/dev/null) $(pidof system_server 2>/dev/null);
     if [ -n "$GNS" ] && [ "$(readlink "/proc/$p/ns/mnt" 2>/dev/null)" = "$GNS" ]; then gp=$p; break; fi
     if [ -n "$GRD" ] && [ "$(stat -L -c %d "/proc/$p/root/" 2>/dev/null)" = "$GRD" ]; then gp=$p; break; fi
 done
+# 0.5.59 (owner: if the screen timed out, the OneOS return screen stayed hidden until One UI was unlocked): a
+# screen that is off when the return starts is woken through the guest while its framework still runs, so the
+# return splash shows from here on (the wakelock above keeps it on through the teardown).
+if [ -n "$gp" ] && [ -n "$BB" ]; then
+    lit=0
+    for b in /sys/class/backlight/*/brightness; do v=$(cat "$b" 2>/dev/null); case "$v" in ''|0|*[!0-9]*) ;; *) lit=1 ;; esac; done
+    if [ $lit = 0 ]; then
+        timeout 5 "$BB" nsenter -t "$gp" -m /system/bin/sh /data/oneos_genv.sh /system/bin/input keyevent 224 >/dev/null 2>&1
+        echo "Return: the screen was off; woken through the guest for the return splash"
+    fi
+fi
 if [ -n "$BB" ] && [ -n "$gp" ] && [ ! -L "$DR" ] && rm -rf "$DR" 2>/dev/null && mkdir -p "$DR" 2>/dev/null; then
     gd() { timeout 8 "$BB" nsenter -t "$gp" -m /system/bin/sh /data/oneos_genv.sh /system/bin/dumpsys "$@" 2>&1; }
     gd bluetooth_manager | "$BB" awk 'length($0) >= 60 && $0 ~ /^[A-Za-z0-9+\/=]+$/ { n++; next } { print } END { if (n) print "(" n " base64 lines left out)" }' > "$DR/bluetooth_manager.txt" 2>&1 &
@@ -197,6 +208,14 @@ if [ -n "$BB" ] && [ -n "$gp" ] && [ ! -L "$DR" ] && rm -rf "$DR" 2>/dev/null &&
     p6=$!
     gd sensorservice | "$BB" grep -i -A 12 'hinge' > "$DR/sensor_hinge.txt" 2>&1 &
     p7=$!
+    # Screen timeout (0.5.57, A26 Nothing OS/LineageOS: the picker could lower it once, then not change it; two
+    # reports had nothing after the taps): the settings history's screen_off_timeout writes (value, package,
+    # time) and the power service's timeout state. Only those lines: the full settings dump holds personal values.
+    { gd settings | "$BB" grep -i 'screen_off_timeout\|adaptive_sleep'
+      echo "== power"
+      gd power | "$BB" grep -E 'mScreenOffTimeoutSetting|MaximumScreenOffTimeout|mAttentive|mSleepTimeout|Screen off timeout|mUserActivityTimeoutOverride|mIsSettingEnabled|mMaxExtensionMillis|BatterySaverEnabled|Battery Saver is currently'
+    } > "$DR/screen_timeout.txt" 2>&1 &
+    p8=$!
     for t in /sys/class/sec/tsp*; do
         [ -r "$t/get_lp_dump" ] || continue
         echo "== $t (support_feature $(cat "$t/support_feature" 2>/dev/null))"
@@ -208,7 +227,7 @@ if [ -n "$BB" ] && [ -n "$gp" ] && [ ! -L "$DR" ] && rm -rf "$DR" 2>/dev/null &&
       done
       echo "audio HAL pid: $(timeout 3 dumpsys --pid android.hardware.audio.core.IModule/default 2>/dev/null | head -n 1)"
     } > "$DR/bt_props.txt" 2>&1
-    wait $p1 $p2 $p3 $p4 $p5 $p6 $p7 2>/dev/null
+    wait $p1 $p2 $p3 $p4 $p5 $p6 $p7 $p8 2>/dev/null
     echo "$(date +%T) Guest Bluetooth, audio and location at the return (pid $gp's namespace): $(ls "$DR" 2>/dev/null | tr '\n' ' ')in $DR"
 else
     why="no guest surfaceflinger or system_server"

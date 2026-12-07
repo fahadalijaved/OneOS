@@ -48,7 +48,10 @@ class PackagesTest {
     @Test
     fun buildPacksEachSetFromItsFolder() {
         val rows = Regex("""^\s+"([a-z0-9-]+)" to \(File\(repoRoot, "([^"]+)"\) to listOf\(([^)]*)\)\),?$""", RegexOption.MULTILINE)
-            .findAll(build).associate { m -> m.groupValues[1] to (m.groupValues[2] to Regex(""""([^"]+)"""").findAll(m.groupValues[3]).map { it.groupValues[1] }.toList()) }
+            .findAll(build).associate { m -> m.groupValues[1] to (m.groupValues[2] to Regex(""""([^"]+)"""").findAll(m.groupValues[3]).map { it.groupValues[1] }.toList()) } +
+            // testing-only sets the build adds under a flag: put("<id>", File(repoRoot, "<dir>") to listOf(...))
+            Regex("""put\("([a-z0-9-]+)", File\(repoRoot, "([^"]+)"\) to listOf\(([^)]*)\)\)""")
+                .findAll(build).associate { m -> m.groupValues[1] to (m.groupValues[2] to Regex(""""([^"]+)"""").findAll(m.groupValues[3]).map { it.groupValues[1] }.toList()) }
         assertEquals(PackageSets.ALL.map { it.id }, rows.keys.toList())
         for (s in PackageSets.ALL) {
             val (dir, left) = rows.getValue(s.id)

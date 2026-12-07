@@ -1,5 +1,5 @@
-#  OneOS package set evox: sha256sum of out/overlays_evox_garnet_r5 (scripts/make-overlays.sh on the Evolution X 12.4 Redmi Note 13 Pro 5G build EvolutionX-17.0-20261117-garnet-12.4-Official, MysticGSI --type=custom --no-debloat, ONEOS_CAMERA_NO_AUX_FILTER=1, 2026-11-29), minus tethering_payload.img cellbroadcast_payload.img; services_patched.jar + guest_no_biometric_remove, guest_udfps_location, guest_seh_touch; PixelOS's OneOSPixelDoze, OneOSBrightnessRange(34), OneOSTabletQs; r3: samcam_a.tar + samcam_bar.tar (samsung-camera/build-cached.sh), guest PIN change and ParanoidSense face removal fixes in services_patched.jar; r5: One UI 9.5 camera files (framework_patched_oneui95.jar, libcamera_client_patched_oneui95.so).
-#  app/build.gradle.kts packs exactly these files into the APK and fails the build when out/overlays_evox_garnet_r5 differs.
+#  OneOS package set evox: sha256sum of out/overlays_evox_garnet_r6 (scripts/make-overlays.sh on the Evolution X 12.4 Redmi Note 13 Pro 5G build EvolutionX-17.0-20261117-garnet-12.4-Official, MysticGSI --type=custom --no-debloat, ONEOS_CAMERA_NO_AUX_FILTER=1, 2026-11-29), minus tethering_payload.img cellbroadcast_payload.img; services_patched.jar + guest_no_biometric_remove, guest_udfps_location, guest_seh_touch; PixelOS's OneOSPixelDoze, OneOSBrightnessRange(34), OneOSTabletQs; r3: samcam_a.tar + samcam_bar.tar (samsung-camera/build-cached.sh), guest PIN change and ParanoidSense face removal fixes in services_patched.jar; r5: One UI 9.5 camera files (framework_patched_oneui95.jar, libcamera_client_patched_oneui95.so); r6: camera_aux_id_filter.py Evolution X shape in framework_patched.jar and framework_patched_oneui95.jar (whole status map walked, IDs 0 and 1 kept).
+#  app/build.gradle.kts packs exactly these files into the APK and fails the build when out/overlays_evox_garnet_r6 differs.
 87d0f0e64e9e35c186851a9db95ff8770c437c5a947bbb2059174f910a608adc  OneOSBrightnessRange.apk
 d2d8f8b76b1b67ab71b5252330dcb3e265ebbf9f0d32288a9937d87ffe460ac7  OneOSBrightnessRange34.apk
 a2efd9b1170675a011ce4e667dcdd1b277c419617656dd3c1b77ff537f000afd  OneOSFoldCutout.apk
@@ -16,9 +16,9 @@ a27cc0da97a853d071ef590af69689f4ad3f2f6f559c98582a3f5f96938d6945  configinfrastr
 c9ab75dd86f8f2607dc347623d8fbe7e804a42b19a9ca38916939c22c434f6c3  conscrypt_payload.img
 0976ec15b34e5368a82d0ca6cb0c169068e3e947ec80388188e41852bd39dc1d  crashrecovery_payload.img
 db6e2d3534abbd47afab7dd58a1ecc0e55c3bb22388c0840a86e32fb0190c8ec  extservices_payload.img
-61561199aec16fd06a946d15a84fef8f08d1305abd6e0e799c21a4bf077edbc2  framework_patched.jar
+2b006f0a64ba0f9b5f7e7ec6a3d07d88bca6bef93ae5c2ecee510b2949fdf756  framework_patched.jar
 151f4134e6e464aa4d6a161ea515612beb886aba0bd6f2d9e16f6c26e8032f3e  gmssystem_payload.img
-5215d95c47dd47dd7fbb863c922e5f6380575f2f4329e79dc70866abeb67f620  guards.txt
+9614bba664e4e647ed3b259c79d52de0e8c4588fa7c74975cd2ea9729b7c52d2  guards.txt
 b9f19de9ecf60456435bbbbcc71a3a2fa940a0d003732bebc3b8251818256c48  healthfitness_payload.img
 607453a2b7d3968f26e6b59e46a2c65c2c6c2895590555919553700f4645700e  i18n_payload.img
 aa05a431c972a7e1d53d4e2a06a8183fb6fa661c3f291ec2b6ac42ba1bab5690  ims-ext-common_patched.jar
@@ -42,5 +42,5 @@ f9e815742f5281ebb472e82ec24d959b3668f6996cfb42098cf39054399ba225  services_patch
 3ec5f949e81ad21b96e1b062f20456b183012d21eefd7dbf829d01188e056739  telephonycore_payload.img
 8b97e24af8ae686dfaf268dfb49c7c0c5ddd26c611a20ac3d8b9f4ed1a068074  vold_patched
 b06c5f64889eff67475c2f264d8a29a3c3cdd7ed15737b61815c18d56e22cd2c  wifi_payload.img
-97004560b96ad4223711c7a5e77ba6103ca8d822f4bcf69046f842c14c482b12  framework_patched_oneui95.jar
+514eacc0740ede80a66c8e72405d08b9d37c1c6bab08139a293b384ed14ccd14  framework_patched_oneui95.jar
 7b05d7a4af2b3e5b350e7f7c5ca18f43c65bd99b07b303822f203c58db0ce857  libcamera_client_patched_oneui95.so

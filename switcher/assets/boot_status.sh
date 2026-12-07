@@ -133,7 +133,7 @@ oneos_boot_begin() {
         case "$restart_verbose" in 1) ;; *) restart_verbose=0 ;; esac
         oneos_boot_write verbose "$restart_verbose"
         oneos_boot_image=$(sed -n 's/.*"image"[[:space:]]*:[[:space:]]*"\([a-z0-9-]*\)".*/\1/p' /data/local/tmp/oneos/.oneos_stage)
-        case "$oneos_boot_image" in pixel*) oneos_boot_name='Pixel';; evox*) oneos_boot_name='Evolution X';; hyper*) oneos_boot_name='HyperOS';; nothing*) oneos_boot_name='Nothing OS 5.0';; infinity*) oneos_boot_name='Infinity-X 4.1';; lineage*) oneos_boot_name='LineageOS 24';; oxygen*) oneos_boot_name='OxygenOS 16';; originos*) oneos_boot_name='OriginOS 7';; oneui*) oneos_boot_name='One UI 9.5';; *) oneos_boot_name='ColorOS 17';; esac
+        case "$oneos_boot_image" in pixel18*) oneos_boot_name='Pixel 18';; android18*) oneos_boot_name='Android 18';; pixel*) oneos_boot_name='Pixel';; evox*) oneos_boot_name='Evolution X';; hyper*) oneos_boot_name='HyperOS';; nothing*) oneos_boot_name='Nothing OS 5.0';; infinity*) oneos_boot_name='Infinity-X 4.1';; lineage*) oneos_boot_name='LineageOS 24';; oxygen*) oneos_boot_name='OxygenOS 16';; originos*) oneos_boot_name='OriginOS 7';; oneui*) oneos_boot_name='One UI 9.5';; *) oneos_boot_name='ColorOS 17';; esac
         oneos_boot_write system_name "$oneos_boot_name"
         if [ "$1" = restart ]; then oneos_boot_write title "Restarting $oneos_boot_name"
         else oneos_boot_write title "Launching into $oneos_boot_name"; fi
@@ -231,8 +231,12 @@ if [ "${1:-}" = supervise ]; then
     trap 'exit 0' HUP INT TERM
     end=$(( $(date +%s) + ${worker_max:-600} ))
     saw_animation=0
+    # A worker that dies at once, again and again, is not started again: the Android 18 preview's runtime
+    # crashed it in ART's start-up 58 times in two minutes (A36 12-05). Five in a row under 3 s each.
+    quick=0
     while current && [ "$(date +%s)" -lt "$end" ]; do
         sf=$(pidof surfaceflinger 2>/dev/null)
+        started=$(date +%s)
         CLASSPATH=$(oneos_boot_file /data/local/tmp/oneos/OneOSBootStatus.dex) app_process /system/bin OneOSBootStatus "$ONEOS_BOOT_DIR" "$generation" $worker_max &
         worker=$!
         [ "$source" != ios ] || oneos_boot_write worker "$worker"
@@ -256,6 +260,11 @@ if [ "${1:-}" = supervise ]; then
             rm -f "$ONEOS_BOOT_DIR/ready"
         fi
         current || break
+        if [ $(( $(date +%s) - started )) -lt 3 ]; then quick=$((quick + 1)); else quick=0; fi
+        if [ "$quick" -ge 5 ]; then
+            echo "boot status: the splash worker died at start 5 times in a row; not started again this boot" >&2
+            break
+        fi
         sleep 0.5
     done
 fi

@@ -9,15 +9,18 @@
 # libcamera_client_patched.so, libcameracompatbilityinfo_patched.so: the native camera client with One UI's codes (patches/pixel_camera_native.py)
 # guest vold name: gvld (vold_patched, service.incremental_patched.so, services_patched.jar and framework_patched.jar: patches/guest_own_vold.py and --framework for Samsung's AppLockPolicy, set r10)
 # oneui95-a16 r4 (oneui8test7): services_patched.jar, framework_patched.jar and telephony-common_patched.jar also call the connectivity members One UI 8's Android 16 tethering module does not have only in a try block with the Android 16 fallback (patches/a16_connectivity_compat.py)
-3b52be633261a02ffb915fa397841cbdfd8f76f2b1d5fb8c8bb5e30b2574f8ed  services_patched.jar
-1720f00ef2c84bb0c0d8c7eecaacde7501907a7c9d632feccb0d77a84701163c  framework_patched.jar
-b4e084d4d0412f80b60ec3c25d3c68d61c37356409526451189af96b1124565c  telephony-common_patched.jar
-23d98173e40ce788bc66d4a9678d06869fe5010ade40f001128b30c17ea57e7a  libcamera_client_patched.so
+0d2446558b5556ebfe18edd9a5f4cd90dfb505bce9447103afa0f869b118f679  services_patched.jar
+737bff2adedb94e0c3693c2dc01f25f5337e437cc7d8fdd32beb937242e22eb3  framework_patched.jar
+f3837d309a75396324712b51b877fee0068f0f39c848a9e077fd61d302ce14db  telephony-common_patched.jar
+fa8e9a30492053683100eb30103c8dc872234b759e113c549ac11abd01fc2476  libcamera_client_patched.so
 720014ae5f57472b16183a563e1761798df3369a9dabe48a834158a5e2a9ce40  libcameracompatbilityinfo_patched.so
-22c4b0b701d623fc523f3be7e852716b4db384a00783fb6aad0cca9d6c30e941  vold_patched
-1ba375398bf0735df28af2d8e6ab5cd3e5609669e11f1f6dad503bc6e1568655  service.incremental_patched.so
+7c5ee3bd425be24b3146a1291464459142c6e7ef3e45ddec1a9e45a92daba93a  vold_patched
+be9e3089a6faf274492688ced75c41ec90f0a5321aacb5344421ee5d95b07981  service.incremental_patched.so
 # r7 (0.5.39): framework_patched_oneui8.jar, framework_patched.jar with One UI 8's camera codes (switcher/patches/a16_camera.py, host_camera_oneui8.txt; guest_prepare.sh binds it on a One UI 8 phone and turns the camera on)
-8048477f623e812581e6080feb68d53f3b093d2abf57bf0b853ebbab89272704  framework_patched_oneui8.jar
+2c0255146b3e2b0268977050674dcf6d0971338e2dd1af247d8048d7297e97cc  framework_patched_oneui8.jar
 # 0.5.42 (oneui95_a16_r8): services_patched.jar with the guest's own screen lock (patches/guest_local_lock.py, adapted to One UI 9.5's R8 build); OneOSGuest.apk = the current OneOS app (0.15) without the Knox provider authority (scripts/build-guest-manager.sh oneui95)
 # 0.5.45 (oneui95_a16_r9): framework_patched_oneui85.jar, framework_patched.jar with One UI 8.5's camera codes (switcher/patches/a16_camera.py with ONEOS_A16_CAMERA_HOST=oneui85, host_camera_oneui85.txt: One UI 8's numbering, CameraCompatibilityInfo as One UI 9.0 writes it; guest_prepare.sh binds it on a One UI 8.5 phone, where the One UI 8 jar left cameraserver a NullPointerException on every call)
-13686c81469ffbba8bcb05c80b655e91fad202262423a75f06053a5e5798d969  framework_patched_oneui85.jar
+c8119c470da8a83677e9b8d2af09c809852bf37735e5ba752c6a833438f7142d  framework_patched_oneui85.jar
+# 0.5.57 (oneui95_a16_r10): One UI 9.5 beta 2 (S948BXXU6ZZKU). r9's jars and image modules were beta 1 (ZZKN) builds running on beta 2's libandroid_runtime (S22 Ultra 54c45fc5, df7c9850: system_server died in the ActivityManagerService constructor, Debug.getMemInfo "outLen < MEMINFO_LIGHT_COUNT"; MemInfoReader's light array 14 in beta 1, 31 in beta 2). services_patched.jar, framework_patched.jar, telephony-common_patched.jar = oneui95_r14's (beta 2, all of its patches kept) with r9's a16 patches again in r9's order: a16_connectivity_compat.py on all three, then a16_call_listener_stub.py and a16_boot_phase_attribution.py on services; framework_patched_oneui8.jar / framework_patched_oneui85.jar = a16_camera.py (ONEOS_A16_CAMERA_HOST oneui8 / oneui85, with a16_camera_batch_off.py and a16_camera_result_extras.py) on that framework_patched.jar with the beta 2 image's camera classes; no framework_patched_oneui95.jar. r14's files for every other file the plain set has (payloads, samsung.shell beta 2, vold_patched, service.incremental_patched.so, libcamera_client_patched.so, OneOSGuest.apk, oneos-telephony, oneui_floating_add.txt); samsung.media.imagecodec.system, tzdata, uwb payloads from the beta 2 image (the other image-only modules and tethering_connectivity_native_a17.so are byte-identical in beta 2)
+b2194c6adbf47d7e3834c444f113ca9ea4dbc2da407acc22179b0db59a87493a  service-bluetooth_patched.jar
+# 0.5.58 (oneui95_a16_r11): service-bluetooth_patched.jar, the bt payload's /javalib/service-bluetooth.jar with BluetoothManagerService.getSecBTAIDLServiceMockable asking for vendor.samsung.hardware.bluetooth.ISehBluetooth/default with checkService instead of waitForService (patches/oneui_sehbt_nowait.py; Galaxy A06 on One UI 8, R1545: the wait never returned and the watchdog killed system_server 12 minutes in); guest_prepare.sh binds it only when the phone has no ISehBluetooth (ONEOS_GUEST_SEHBT_NOWAIT)

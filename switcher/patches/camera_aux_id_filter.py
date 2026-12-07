@@ -18,6 +18,10 @@ camera — as its default back camera (Telegram on the Galaxy A15 opened the
 wide lens instead of camera 0). The existing status and device-policy checks
 still run unchanged. Refuse unless the known method shape matches exactly.
 
+Evolution X caps the loop with Math.min(size, 2) instead (A34 garnet build,
+board R1494: SystemUI saved camera 23, the torch tile greyed out): the policy
+result becomes true so the whole map is walked, and only IDs 0 and 1 are kept.
+
 Usage: camera_aux_id_filter.py <apktool decoded framework.jar dir>
 Prints the one smali directory changed.
 """
@@ -134,6 +138,69 @@ def patch(root):
             "    invoke-virtual {v9, v8}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z\n\n"
             "    move-result v9\n\n"
             "    if-eqz v9, :goto_1\n\n"
+            "    :oneos_camera_aux_allowed\n"
+        )
+        body = body.replace(key, key + camera_id)
+        body = body.replace("    .locals 8\n", "    .locals 10\n", 1)
+        text = text[:hit.start()] + body + text[hit.end():]
+        with open(path, "w", encoding="utf-8", newline="") as output:
+            output.write(text)
+        return os.path.relpath(path, root).split(os.sep, 1)[0]
+
+    # Evolution X (A34 garnet build, board R1494): size = exposeAuxCamera ? map.size() : Math.min(map.size(), 2),
+    # then a loop over the first `size` entries. The map is in hash order, so camera 23 got in and SystemUI's
+    # flashlight saved it, then ignored the torch callbacks for camera 0 (tile greyed out). The policy result
+    # becomes true so the loop walks the whole map, and every entry but the public IDs 0 and 1 is skipped,
+    # as in the Infinity-X shape below.
+    expose_min = re.compile(
+        r"^    invoke-static \{\}, Landroid/hardware/Camera;->shouldExposeAuxCamera\(\)Z\n\n"
+        r"    move-result (v\d+)\n"
+        r"(?=.*?    invoke-static \{v\d+, v\d+\}, Ljava/lang/Math;->min\(II\)I\n)",
+        re.M | re.S,
+    )
+    found = list(expose_min.finditer(body))
+    if found:
+        if len(found) != 1:
+            die(f"Evolution X shouldExposeAuxCamera + Math.min matched {len(found)} times (one expected)")
+        if locals_hits != ["8"]:
+            die(f"Evolution X extractCameraIdListLocked locals are {locals_hits}, expected ['8']")
+        e = found[0]
+        if not re.search(
+            r"    if-eqz " + e.group(1) + r", :cond_\d+\n\n"
+            r"(?:    :try_start_\d+\n)?"
+            r"    invoke-virtual \{v\d+\}, Landroid/util/ArrayMap;->size\(\)I\n",
+            body[e.end():],
+        ):
+            die("Evolution X: the policy register does not pick the full map size")
+        body = (
+            body[:e.start()]
+            + "    invoke-static {}, Landroid/hardware/Camera;->shouldExposeAuxCamera()Z\n\n"
+            + "    # OneOS: walk the whole status map; the IDs are filtered below.\n"
+            + f"    const/4 {e.group(1)}, 0x1\n"
+            + body[e.end():]
+        )
+        key = (
+            "    check-cast v6, "
+            "Landroid/hardware/camera2/CameraManager$CameraManagerGlobal$DeviceCameraInfo;\n"
+        )
+        if body.count(key) != 1:
+            die(f"Evolution X device-info loop key matched {body.count(key)} times (one expected)")
+        tail = body[body.index(key):]
+        if not re.search(r"^    :goto_2\n    add-int/lit8 v4, v4, 0x1\n", tail, re.M):
+            die("Evolution X: the loop continue label is not :goto_2")
+        camera_id = (
+            "\n"
+            f"    {MARKER}\n"
+            "    invoke-static {v6}, Landroid/hardware/camera2/CameraManager$CameraManagerGlobal$DeviceCameraInfo;->-$$Nest$fgetmCameraId(Landroid/hardware/camera2/CameraManager$CameraManagerGlobal$DeviceCameraInfo;)Ljava/lang/String;\n\n"
+            "    move-result-object v8\n\n"
+            "    const-string v9, \"0\"\n\n"
+            "    invoke-virtual {v9, v8}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z\n\n"
+            "    move-result v9\n\n"
+            "    if-nez v9, :oneos_camera_aux_allowed\n\n"
+            "    const-string v9, \"1\"\n\n"
+            "    invoke-virtual {v9, v8}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z\n\n"
+            "    move-result v9\n\n"
+            "    if-eqz v9, :goto_2\n\n"
             "    :oneos_camera_aux_allowed\n"
         )
         body = body.replace(key, key + camera_id)

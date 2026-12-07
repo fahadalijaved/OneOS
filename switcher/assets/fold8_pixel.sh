@@ -42,6 +42,11 @@ bar_prepare() {
     elif grep -q '^  "image": "pixel9proxl-komodo",$' "$STAGE/.oneos_stage" && grep -q '^  "set": "pixel9-sultra",$' "$STAGE/.oneos_stage"; then
         bar_bind OneOSPixelSystemUI.apk "$SUI" e2072d91e7fe553256de6b6bfdbce00691e67a0b99fb90db3afb3dff9285c91b SystemUI
         bar_bind OneOSPixelLauncher.apk "$LCH" 28866dd3953784fe154ffcc5c44d76461b12a304e20b9806a1a91338310b4bb0 'Pixel Launcher'
+    elif grep -q '^  "image": "pixel18-panther",$' "$STAGE/.oneos_stage" && grep -q '^  "set": "pixel18",$' "$STAGE/.oneos_stage"; then
+        # Pixel 18 on the A36/A27 (12-06): Google's own lock screen double tap turned on, the
+        # home screen's from the launcher (both checked live on the A36).
+        bar_bind OneOSPixelSystemUI.apk "$SUI" 860106d483fd3fd0113013a6f2e55a1276608dd4e2f52f208fe4e41830857185 SystemUI
+        bar_bind OneOSPixelLauncher.apk "$LCH" 8267e65d623bdbd6262741abd0910423beeefe0a2186917eea979e0edd5039c9 'Pixel Launcher'
     fi
 }
 case "$1" in

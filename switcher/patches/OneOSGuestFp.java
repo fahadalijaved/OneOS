@@ -1,6 +1,8 @@
 package com.android.server.locksettings;
 
 import android.os.IBinder;
+import android.os.Parcel;
+import android.util.Log;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -32,6 +34,8 @@ import java.util.Arrays;
 public final class OneOSGuestFp {
     /** The throwaway gatekeeper user id the guest's fingerprints live under. Not an Android user. */
     public static final int GUEST_UID = 90;
+    /** Logcat tag: every step that leaves the guest without its own fingerprint says why (Android 18 preview, 12-05). */
+    private static final String TAG = "OneOSGuestFp";
     /** guest_prepare.sh writes this for ONEOS_GUEST_FP_OWN=1; absent -> this class does nothing. */
     static final String FLAG = "oneos_guest_fp_own";
     /** The gatekeeper password handle for GUEST_UID, kept in the guest's data. */
@@ -117,6 +121,7 @@ public final class OneOSGuestFp {
                 if (sHandle != null) {
                     writeHandle(sHandle);
                 }
+                Log.i(TAG, "onPinVerified: uid " + GUEST_UID + " enrolled: " + (sHandle != null));
             } else if (!verifies(sHandle, credential)) {
                 // The guest PIN was changed. Settings had the old PIN confirmed earlier in this session
                 // (previous): re-enrol with it as the current password, which keeps the throwaway user's
@@ -141,6 +146,7 @@ public final class OneOSGuestFp {
             }
         } catch (Throwable t) {
             // leave the guest without a fingerprint rather than fail the unlock
+            Log.w(TAG, "onPinVerified failed", t);
         }
     }
 
@@ -151,18 +157,21 @@ public final class OneOSGuestFp {
      */
     public static synchronized byte[] hatForChallenge(long challenge) {
         if (!on() || sHandle == null || sPin == null) {
+            Log.w(TAG, "hatForChallenge: not ready (on " + on() + ", handle " + (sHandle != null) + ", pin " + (sPin != null) + ")");
             return null;
         }
         try {
-            Object gk = service();
-            if (gk == null) {
-                return null;
-            }
-            Object resp = gk.getClass()
-                    .getMethod("verifyChallenge", int.class, long.class, byte[].class, byte[].class)
-                    .invoke(gk, GUEST_UID, challenge, sHandle, sPin);
-            return payloadIfOk(resp);
+            Parcel data = Parcel.obtain();
+            data.writeInterfaceToken(GK_SERVICE);
+            data.writeInt(GUEST_UID);
+            data.writeLong(challenge);
+            data.writeByteArray(sHandle);
+            data.writeByteArray(sPin);
+            byte[] hat = call(TX_VERIFY_CHALLENGE, data);
+            Log.i(TAG, "hatForChallenge: challenge " + (challenge != 0) + ", token " + (hat != null));
+            return hat;
         } catch (Throwable t) {
+            Log.w(TAG, "hatForChallenge failed", t);
             return null;
         }
     }
@@ -188,15 +197,60 @@ public final class OneOSGuestFp {
 
     // ---- gatekeeper plumbing (reflection on the hidden IGateKeeperService) ----
 
-    private static Object service() throws Throwable {
+    // The phone's gatekeeperd is One UI's: its IGateKeeperService codes are the same in every guest framework checked
+    // (enroll 1, verify 2, verifyChallenge 3, clearSecureUserId 5), but the Android 18 preview rewrote
+    // GateKeeperResponse as a size-prefixed parcelable with a new field, so its own class read One UI's flat reply
+    // as garbage and every success looked like a failure (A36 Pixel 18 12-05: gatekeeperd "enroll ret = 0, uid = 90",
+    // no handle kept, the enrolment token stayed challenge 0). The calls go straight to the binder and the reply is
+    // read in One UI's format: exception header, non-null marker, code; 1 = retry (timeout); 0 = OK (re-enrol flag,
+    // payload size, payload).
+    private static final int TX_ENROLL = 1;
+    private static final int TX_VERIFY = 2;
+    private static final int TX_VERIFY_CHALLENGE = 3;
+    private static final int TX_CLEAR_SECURE_USER_ID = 5;
+
+    private static IBinder binder() throws Throwable {
         // ServiceManager is a hidden API: reach it by reflection so this compiles against the SDK.
         Class<?> sm = Class.forName("android.os.ServiceManager");
-        Object b = sm.getMethod("getService", String.class).invoke(null, GK_SERVICE);
-        if (b == null) {
-            return null;
+        return (IBinder) sm.getMethod("getService", String.class).invoke(null, GK_SERVICE);
+    }
+
+    /** One transaction; the payload of an OK response, else null (data is recycled). */
+    private static byte[] call(int code, Parcel data) throws Throwable {
+        Parcel reply = Parcel.obtain();
+        try {
+            IBinder b = binder();
+            if (b == null) {
+                Log.w(TAG, "no " + GK_SERVICE);
+                return null;
+            }
+            b.transact(code, data, reply, 0);
+            reply.readException();
+            if (code == TX_CLEAR_SECURE_USER_ID) {
+                return new byte[0];
+            }
+            if (reply.readInt() == 0) {
+                Log.w(TAG, "gatekeeper call " + code + ": null response");
+                return null;
+            }
+            int rc = reply.readInt();
+            if (rc != 0) {
+                Log.w(TAG, "gatekeeper call " + code + ": response code " + rc);
+                return null;
+            }
+            reply.readInt(); // re-enrol flag
+            int n = reply.readInt();
+            if (n <= 0 || n > 4096) {
+                Log.w(TAG, "gatekeeper call " + code + ": payload size " + n);
+                return null;
+            }
+            byte[] out = new byte[n];
+            reply.readByteArray(out);
+            return out;
+        } finally {
+            reply.recycle();
+            data.recycle();
         }
-        Class<?> stub = Class.forName(GK_SERVICE + "$Stub");
-        return stub.getMethod("asInterface", IBinder.class).invoke(null, (IBinder) b);
     }
 
     private static byte[] enroll(byte[] pin) throws Throwable {
@@ -205,32 +259,29 @@ public final class OneOSGuestFp {
 
     /** Gatekeeper enroll; with the current handle and password the secure user id stays the same. */
     private static byte[] enroll(byte[] handle, byte[] current, byte[] pin) throws Throwable {
-        Object gk = service();
-        if (gk == null) {
-            return null;
-        }
-        Object resp = gk.getClass()
-                .getMethod("enroll", int.class, byte[].class, byte[].class, byte[].class)
-                .invoke(gk, GUEST_UID, handle, current, pin);
-        return payloadIfOk(resp);
+        Parcel data = Parcel.obtain();
+        data.writeInterfaceToken(GK_SERVICE);
+        data.writeInt(GUEST_UID);
+        data.writeByteArray(handle);
+        data.writeByteArray(current);
+        data.writeByteArray(pin);
+        return call(TX_ENROLL, data);
     }
 
     private static boolean verifies(byte[] handle, byte[] pin) throws Throwable {
-        Object gk = service();
-        if (gk == null) {
-            return false;
-        }
-        Object resp = gk.getClass()
-                .getMethod("verify", int.class, byte[].class, byte[].class)
-                .invoke(gk, GUEST_UID, handle, pin);
-        return payloadIfOk(resp) != null;
+        Parcel data = Parcel.obtain();
+        data.writeInterfaceToken(GK_SERVICE);
+        data.writeInt(GUEST_UID);
+        data.writeByteArray(handle);
+        data.writeByteArray(pin);
+        return call(TX_VERIFY, data) != null;
     }
 
     private static void clear() throws Throwable {
-        Object gk = service();
-        if (gk != null) {
-            gk.getClass().getMethod("clearSecureUserId", int.class).invoke(gk, GUEST_UID);
-        }
+        Parcel data = Parcel.obtain();
+        data.writeInterfaceToken(GK_SERVICE);
+        data.writeInt(GUEST_UID);
+        call(TX_CLEAR_SECURE_USER_ID, data);
     }
 
     /** GateKeeperResponse: code 0 is OK; return its payload (handle or HAT), else null. */
@@ -240,12 +291,15 @@ public final class OneOSGuestFp {
                 return null;
             }
             Method code = resp.getClass().getMethod("getResponseCode");
-            if (((Integer) code.invoke(resp)) != 0) {
+            int rc = (Integer) code.invoke(resp);
+            if (rc != 0) {
+                Log.w(TAG, "gatekeeper response code " + rc);
                 return null;
             }
             Object p = resp.getClass().getMethod("getPayload").invoke(resp);
             return (byte[]) p;
         } catch (Throwable t) {
+            Log.w(TAG, "gatekeeper response unreadable", t);
             return null;
         }
     }

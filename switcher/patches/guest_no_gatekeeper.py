@@ -58,7 +58,7 @@ MODS = r"(?:private |public |protected |final |static |synchronized )*"
 SLCI = re.compile(
     r"^\.method " + MODS +
     r"setLockCredentialInternal\(Lcom/android/internal/widget/LockscreenCredential;"
-    r"Lcom/android/internal/widget/LockscreenCredential;IZ\)Z$")
+    r"Lcom/android/internal/widget/LockscreenCredential;IZ(?:ZI)?\)Z$")  # (...IZZI)Z: Android 18 preview
 SLCWTIL = re.compile(
     r"^\.method " + MODS +
     r"setLockCredentialWithTokenInternalLocked\(Lcom/android/internal/widget/LockscreenCredential;J\[BI\)Z$")

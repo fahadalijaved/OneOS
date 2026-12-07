@@ -1,6 +1,6 @@
 package com.fahadali.oneos.core.root
 
-import com.fahadali.oneos.core.model.ByteMeter
+import com.fahadali.oneos.core.model.TransferMeter
 import com.fahadali.oneos.core.model.OneiosFile
 import com.fahadali.oneos.core.model.OneiosKind
 import com.fahadali.oneos.core.model.OneiosManifests
@@ -121,7 +121,7 @@ class OneiosImportBench {
             var single = false
             try {
                 timed(name) {
-                    val meter = ByteMeter(System::currentTimeMillis)
+                    val meter = TransferMeter(System::currentTimeMillis)
                     val r = OneiosImport(OneiosKind.IMAGE, f.asRoot, object : OneiosImport.Listener {
                         override fun bytes(done: Long, total: Long) {
                             if (meter.tick(done, total) != null) updates++

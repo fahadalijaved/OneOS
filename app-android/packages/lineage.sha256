@@ -1,5 +1,5 @@
-#  OneOS package set lineage: sha256sum of out/overlays_lineage_r17 (LineageOS 24.0, OnePlus 15 infiniti nightly of 2026-11-11, CP2A.260605.016; r1 of 2026-11-13 from scripts/make-overlays.sh with the gvld pins for its vold and service.incremental.so), minus tethering_payload.img and cellbroadcast_payload.img (One UI's modules stay, as for Infinity-X). No gmssystem payload: One UI's Google apps are laid over the guest's product partition at session time (guest_google.sh FULL mode). 0.5.06 r2: r1 plus OneOSPixelDoze.apk (AOD), 2026-11-14. 0.5.07 r3: r2 plus libbootanimation_preapex_patched.so (boot animation on every panel), 2026-11-14. 0.5.07 r4: services_patched.jar with patches/guest_sp_migration_tolerant.py, 2026-11-14. r14: services_patched.jar with guest_no_biometric_remove.py (One UI's fingerprints in LineageOS, from vdcoolok's pull request #152 work), 2026-11-28.
-#  app/build.gradle.kts packs exactly these files into the APK and fails the build when out/overlays_lineage_r17 differs.
+#  OneOS package set lineage: sha256sum of out/overlays_lineage_r21 (LineageOS 24.0, OnePlus 15 infiniti nightly of 2026-11-11, CP2A.260605.016; r1 of 2026-11-13 from scripts/make-overlays.sh with the gvld pins for its vold and service.incremental.so), minus tethering_payload.img and cellbroadcast_payload.img (One UI's modules stay, as for Infinity-X). No gmssystem payload: One UI's Google apps are laid over the guest's product partition at session time (guest_google.sh FULL mode). 0.5.06 r2: r1 plus OneOSPixelDoze.apk (AOD), 2026-11-14. 0.5.07 r3: r2 plus libbootanimation_preapex_patched.so (boot animation on every panel), 2026-11-14. 0.5.07 r4: services_patched.jar with patches/guest_sp_migration_tolerant.py, 2026-11-14. r14: services_patched.jar with guest_no_biometric_remove.py (One UI's fingerprints in LineageOS, from vdcoolok's pull request #152 work), 2026-11-28. 0.5.57 r18: services_patched.jar with the guest's own fingerprints (patches/guest_udfps_location.py, patches/guest_seh_touch.py, patches/guest_seh_arm.py, patches/guest_fp_own.py and patches/guest_fp_own_cleanup.py), 2026-12-03.
+#  app/build.gradle.kts packs exactly these files into the APK and fails the build when out/overlays_lineage_r21 differs.
 #  0.5.14 r6: r5 with the current OneOSGuest.apk and Samsung Camera (samcam_a.tar for A/M phones, samcam_bar.tar for bar phones).
 #  0.5.15 r7: framework_patched.jar with Samsung slow motion's three-output high-speed session; samcam_a.tar without libmediaresourcehelper (A-series video).
 a2efd9b1170675a011ce4e667dcdd1b277c419617656dd3c1b77ff537f000afd  OneOSFoldCutout.apk
@@ -16,7 +16,7 @@ b13193e04f1d0cdd4a56050f407ba3c7462f3a67ed4afacdee621b19ac569779  conscrypt_payl
 9fa45636eda370af4330b21c0152d9911ac187a77cae974d3a542f282cc07dc5  crashrecovery_payload.img
 bfaf436768693e7c70062d19a2b61657f1392b8962dc924d8a665c626a0cb912  extservices_payload.img
 7d8a358c209adedab8d5c29ce78f8229a0c1d6ffa8932f9b86390343435d0670  framework_patched.jar
-f807cb24c98d4eeaa667ba94dc24fe29af85befad259b1a981282f57e9fda186  guards.txt
+0f02b5b7e55ee7eb49beebbf03442f0e75bd1468cef3c3e2ca2ae5152bbfe230  guards.txt
 28622e1658232edfbc3c05dd90be6d44e140593a7c06343268b2791fc6aa0102  healthfitness_payload.img
 adcf96e676fa1307eceea2f6c069a4c4a52f4fedf3713293d145a0cd12f25613  i18n_payload.img
 67dd101873bafdf90336fcf07e4576655cbd0c404f076a4f41608a40fc9cef50  ims-ext-common_patched.jar
@@ -33,8 +33,8 @@ b41e93245094fed4ef3f8122923573f41e72dfa9fe1defffd0feccb0b89cfa2b  permission_pay
 bdfa0709054f5b23b1a80d064e4cf3fc32f751d81fd7fe11f53878da7426e856  runtime_payload.img
 d373a66a2b56c4ffcd2f62a6c9542dd7e7436d40f902ae02760aa8d6377ceb8c  sdkext_payload.img
 0235d2312e659dfb00b7bab3e6b8189e36ccd2b61d1c298f01347e8d4615bc5d  service.incremental_patched.so
-b96b24539499b566e0bd1fc80aa181d44841ac205f10e49c61b5d5fb0739b1a8  services_patched.jar
-8eeb43db3299c6735887582769f69d78fbd09a7f24c12b919d5c7017639da6db  telephony-common_patched.jar
+850620ad20fb40f54bc92b2bd2e9b2c676115a50315bd3687d39c72cbe332764  services_patched.jar
+ba8a2d9e0bb930e84eb9e2a3d4fb8e97788f70e6e4fa317f7512d39a1de6fed0  telephony-common_patched.jar
 e47bdd2692863f919b63b1e995d581a32714058558c68473bbc44136724dd7f7  telephonycore_payload.img
 edcf391437b107dc9a86a5c1435c7aba9a572373344aa62d9c972c7ab2d36dc2  vold_patched
 5792ef451f842b008ead2fdb849535b5135d3cff5b181cf1cc1e9341eaaaba1e  wifi_payload.img

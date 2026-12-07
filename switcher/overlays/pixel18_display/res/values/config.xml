@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The colour matrix goes to SurfaceFlinger (it composes it on the GPU here), as on a Pixel. -->
+    <bool name="config_setColorTransformAccelerated">true</bool>
+    <bool name="config_nightDisplayAvailable">true</bool>
+    <!-- Natural (0) and Boosted (1): both are SurfaceFlinger saturation on the panel's one (native) colour mode;
+         Saturated and Adaptive need vendor render intents this panel's composer does not offer. -->
+    <integer-array name="config_availableColorModes">
+        <item>0</item>
+        <item>1</item>
+    </integer-array>
+</resources>

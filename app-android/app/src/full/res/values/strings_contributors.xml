@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 0.5.57: the Contributors bubble card on About. -->
+    <string name="contributors_title">Contributors</string>
+    <string name="contributors_hint">Drag to explore · Pinch to zoom · Tap for details</string>
+    <string name="contributors_card_description">Contributors, %1$d people. Swipe up or down to move between them, double-tap to open the one in the middle.</string>
+    <string name="contributors_open_github">Open GitHub</string>
+    <string name="contributors_close">Close</string>
+    <string name="contributors_avatar_description">Profile picture of %1$s</string>
+    <string name="contributors_no_browser">No browser found to open the link</string>
+</resources>

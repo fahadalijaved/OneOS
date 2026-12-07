@@ -508,11 +508,11 @@ object SwitchGates {
         return if (f.sdk in sdks) {
             Finding(ID_ANDROID, Level.OK, "Android ${AndroidRelease.name(f.sdk)}", "SDK ${f.sdk}, the same as the image.")
         } else if (experimental) {
+            // 0.5.57 (owner: "bring COS and OneUI 9.5 to S22 series and others on OneUI 8/8.5 to ... Stable"): the
+            // pair passes like a same-version system, no warning or tick; its sets read One UI 8's codes at runtime.
             Finding(
-                ID_ANDROID, Level.WARN, "Experimental: One UI 9.5 on Android $have",
-                "This phone runs Android $have (SDK ${f.sdk}); One UI 9.5 is Android 17 (SDK 37). This test build lets it " +
-                    "start next to One UI 8 anyway: the camera is off in it, and parts of One UI 9.5 may not work.",
-                R_ANDROID_EXPERIMENTAL,
+                ID_ANDROID, Level.OK, "Android $have",
+                "This phone runs Android $have (SDK ${f.sdk}); this system's OneOS files are made for it.",
             )
         } else if (image != null && Experimental.a17OnA16Offered(f.sdk, profile, a17OnA16, images)) {
             // Another system of this phone in the tester build: it needs One UI's own Android version.
@@ -636,9 +636,8 @@ object SwitchGates {
             R_STAGE_BRIDGE,
         )
         s.unfinishedSession -> block(
-            ID_STAGE, "The last session did not end",
-            "The last session was interrupted (a force restart), so One UI is still on the guest's settings. " +
-                "Open Last session > Restore One UI's settings, then switch again.",
+            ID_STAGE, "The phone restarted during the last session",
+            "A few of One UI's settings are still the other system's. Continue puts them back first.",
             R_STAGE_UNFINISHED,
         )
         s.sessionActive -> block(

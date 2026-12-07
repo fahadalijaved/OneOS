@@ -192,7 +192,7 @@ data class HomeState(
             val stageGate = r?.find(SwitchGates.ID_STAGE)?.finding
             if (stageGate?.reason == SwitchGates.R_STAGE_UNFINISHED) return state(Kind.RESTORE, stageGate)
             if (i.status?.unfinishedSession == true) {
-                val f = Finding(SwitchGates.ID_STAGE, Level.BLOCK, "The last session did not end", "", SwitchGates.R_STAGE_UNFINISHED)
+                val f = Finding(SwitchGates.ID_STAGE, Level.BLOCK, "The phone restarted during the last session", "", SwitchGates.R_STAGE_UNFINISHED)
                 return state(Kind.RESTORE, f)
             }
             // 2. A job.

@@ -142,6 +142,8 @@ object Images {
     const val ID_ONEUI95 = "oneui95-s948b"
     const val ID_PIXELOS_ONYX = "pixelos17-onyx"
     const val ID_EVOX_GARNET = "evox17-garnet"
+    const val ID_ANDROID18_GSI = "android18-gsi"
+    const val ID_PIXEL18_PANTHER = "pixel18-panther"
 
     /** Where root stages the unpacked image. */
     const val STAGE_NAME = "system.raw"
@@ -653,12 +655,13 @@ object Images {
         blurb = "Samsung's One UI 9.5 (Android 17) from the Galaxy S26 Ultra, for phones on One UI 9. With Google apps.",
         downloadUrl = SHARED_FOLDER_URL,
         sdk = 37,
-        buildId = "S948BXXU6ZZKN",
-        gzName = "OneOS_OneUI9.5_S26Ultra.img.gz",
-        gzBytes = 7_890_863_374L,
-        gzSha256 = "2cf64284a3d72a7a2e4d9ce759010c4adcd5d43817f8c18c36d296f272c93a34",
-        rawBytes = 14_259_888_128L,
-        rawSha256 = "82ddc8561a2687f041c2820a0d910f266b3b71753582a65ebff0cec7e8d0bbe4",
+        // 0.5.57 (oneui95-beta2 branch): One UI 9.5 beta 2 (S948BXXU6ZZKU, 2026-12-05 patch); beta 1 was S948BXXU6ZZKN.
+        buildId = "S948BXXU6ZZKU",
+        gzName = "OneOS_OneUI9.5b2_S26Ultra.img.gz",
+        gzBytes = 7_922_328_828L,
+        gzSha256 = "5685da06cd728a086d6c9e663d06bc7e567d8a5d6b9410b08f556610773f46bb",
+        rawBytes = 14_280_736_768L,
+        rawSha256 = "b3056a4613afe4584bb1f9ee40561a98f70e0898ceeafec2b4d156c0a59f6523",
         testedOn = null,
         cpuRequired = emptyList(),
         cpuUsedByApps = emptyList(),
@@ -739,7 +742,70 @@ object Images {
         family = SystemFamily.PIXEL,
     )
 
-    val ALL: List<ImageRef> = listOf(FIND_N6, FIND_X9U_IN_1105, PIXEL_YOGI, PIXEL_KODIAK, PIXEL_KOMODO, INFINITYX, HYPEROS_LHASA, HYPEROS_HONGKONG, NOTHING_METROID, NOTHING_ASTEROIDS, OXYGEN16, OXYGEN17_PAD, ORIGINOS7, LINEAGE24, ONEUI95, PIXELOS_ONYX, EVOX_GARNET)
+    /**
+     * Android 18 Developer Preview (testing on the Galaxy A36, owner 12-05: "Android18 is up. Wanna try it on A36"):
+     * Google's own GSI with Google's apps, gsi_gms_arm64-exp-DP21.261120.006 from developer.android.com (SDK 37.2,
+     * security patch 2026-11-05), prepared with MysticGSI (--type=custom, no debloat). Its linker64 carries MOPS, SME and
+     * SVE paths behind runtime CPU checks, as PixelOS's did. In the Pixel family for its data (Google's launcher), with
+     * a card of its own (its default wallpaper behind "18 Android").
+     */
+    val ANDROID18_GSI = ImageRef(
+        id = ID_ANDROID18_GSI,
+        label = "Android 18 Developer Preview, Google GSI",
+        shortName = "Android 18",
+        name = "Android 18",
+        variant = null,
+        blurb = "Android 18 Developer Preview: Google's own build with Google's apps. A preview: expect rough edges.",
+        downloadUrl = SHARED_FOLDER_URL,
+        sdk = 37,
+        buildId = "DP21.261120.006",
+        gzName = "OneOS_Android18_GSI_DP21.img.gz",
+        gzBytes = 2_132_809_999L,
+        gzSha256 = "9bb2391ff46e16ac10b4579782966c66d339a1584c3e282ac8d104defcacf532",
+        rawBytes = 4_274_835_456L,
+        rawSha256 = "276649ea4a7af0c2dc8bf540dc5c59eb130592601ae244eda170a5b4fdcbfa22",
+        testedOn = null,
+        cpuRequired = emptyList(),
+        cpuUsedByApps = emptyList(),
+        googleServices = true,
+        // Google's apps are in its product partition: no gmssystem module staged, nothing to present.
+        presentsGms = false,
+        family = SystemFamily.PIXEL,
+    )
+
+    /**
+     * Android 18 Developer Preview for the Pixel 7 (testing on the Galaxy A36, owner 12-05: "this GSI seems very basic.
+     * Could we maybe try Pixel's firmware"): Google's factory image panther_beta-dp21.261120.006 (system, system_ext,
+     * product), prepared with MysticGSI (--type=pixel, no debloat). The Pixel 7's Tensor G2 has the A36's core generation
+     * (Cortex-X1/A78/A55): no PAuth retaa/braa or RCpc2 ldapur in linker64, libc, libbinder, libhwui, surfaceflinger, init
+     * or libandroid_runtime (the Pixel 9 builds stop on those). The same DP21 platform as [ANDROID18_GSI], so the same
+     * preview handling; Google's apps from its product partition. Pixel family for its data, a card of its own.
+     */
+    val PIXEL18_PANTHER = ImageRef(
+        id = ID_PIXEL18_PANTHER,
+        label = "Pixel 18 (Android 18 Developer Preview, Pixel 7 build)",
+        shortName = "Pixel 18",
+        name = "Pixel 18",
+        variant = null,
+        blurb = "Android 18 Developer Preview with the full Pixel experience, from the Pixel 7's build. A preview: expect rough edges.",
+        downloadUrl = SHARED_FOLDER_URL,
+        sdk = 37,
+        buildId = "DP21.261120.006",
+        gzName = "OneOS_Pixel7_Android18_DP21.img.gz",
+        gzBytes = 3_300_412_688L,
+        gzSha256 = "ee241b04ddaf599c4a4f0458279fd810d87d129377bc33a0019896ac2cdba95e",
+        rawBytes = 6_322_204_672L,
+        rawSha256 = "8c3185baffaba2844286de8d9c8a1aaf5d7da3685b48abfb3a4bc866d68bc0e1",
+        testedOn = null,
+        cpuRequired = emptyList(),
+        cpuUsedByApps = emptyList(),
+        googleServices = true,
+        // Google Play services from its product APEX, staged as gmssystem_payload.img (as PixelOS).
+        presentsGms = true,
+        family = SystemFamily.PIXEL,
+    )
+
+    val ALL: List<ImageRef> = listOf(FIND_N6, FIND_X9U_IN_1105, PIXEL_YOGI, PIXEL_KODIAK, PIXEL_KOMODO, INFINITYX, HYPEROS_LHASA, HYPEROS_HONGKONG, NOTHING_METROID, NOTHING_ASTEROIDS, OXYGEN16, OXYGEN17_PAD, ORIGINOS7, LINEAGE24, ONEUI95, PIXELOS_ONYX, EVOX_GARNET, ANDROID18_GSI, PIXEL18_PANTHER)
 
     fun byId(id: String, images: List<ImageRef> = ALL): ImageRef? = images.firstOrNull { it.id == id }
 

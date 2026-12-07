@@ -1,5 +1,5 @@
-#  OneOS package set pixelos: sha256sum of out/overlays_pixelos_onyx_r9 (scripts/make-overlays.sh on the PixelOS 17 POCO F7 build PixelOS_onyx-17.0-20261115-0723, MysticGSI --type=custom --no-debloat, 2026-11-21), minus tethering_payload.img cellbroadcast_payload.img. 0.5.35 r2: r1 plus OneOSPixelDoze.apk (AOD), 2026-11-21. 0.5.35 r3: services_patched.jar with the biometric removal guard (patches/guest_no_biometric_remove.py), so the guest declares fingerprint and face, 2026-11-21. 0.5.35 r4: services_patched.jar with the in-display sensor place (guest_udfps_location.py) and the optical sensor touch (guest_seh_touch.py); OneOSBrightnessRange.apk and OneOSBrightnessRange34.apk (One UI's slider range), 2026-11-22.
-#  app/build.gradle.kts packs exactly these files into the APK and fails the build when out/overlays_pixelos_onyx_r9 differs.
+#  OneOS package set pixelos: sha256sum of out/overlays_pixelos_onyx_r10 (scripts/make-overlays.sh on the PixelOS 17 POCO F7 build PixelOS_onyx-17.0-20261115-0723, MysticGSI --type=custom --no-debloat, 2026-11-21), minus tethering_payload.img cellbroadcast_payload.img. 0.5.35 r2: r1 plus OneOSPixelDoze.apk (AOD), 2026-11-21. 0.5.35 r3: services_patched.jar with the biometric removal guard (patches/guest_no_biometric_remove.py), so the guest declares fingerprint and face, 2026-11-21. 0.5.35 r4: services_patched.jar with the in-display sensor place (guest_udfps_location.py) and the optical sensor touch (guest_seh_touch.py); OneOSBrightnessRange.apk and OneOSBrightnessRange34.apk (One UI's slider range), 2026-11-22. 0.5.57 r10: services_patched.jar with the guest's own fingerprints (patches/guest_seh_arm.py, patches/guest_fp_own.py and patches/guest_fp_own_cleanup.py), 2026-12-03.
+#  app/build.gradle.kts packs exactly these files into the APK and fails the build when out/overlays_pixelos_onyx_r10 differs.
 87d0f0e64e9e35c186851a9db95ff8770c437c5a947bbb2059174f910a608adc  OneOSBrightnessRange.apk
 d2d8f8b76b1b67ab71b5252330dcb3e265ebbf9f0d32288a9937d87ffe460ac7  OneOSBrightnessRange34.apk
 a2efd9b1170675a011ce4e667dcdd1b277c419617656dd3c1b77ff537f000afd  OneOSFoldCutout.apk
@@ -18,7 +18,7 @@ c3e06f6095b70ff3f8e0afca99134c45cf27c5462771c5146215dfe19ed284b8  adservices_pay
 40c43b34f4c7a6672e7f28645ce6b31ce8c885a6f0427ffc2ae94a76f0bc2fe0  extservices_payload.img
 60490985a8d1ff6cc7f9762613a07dc44e24777f0cd6322b30405cb9c13d65f5  framework_patched.jar
 b3c723acd61d8135ce33a94d23087edaf56431d4436dcb7fa8df16969c318346  gmssystem_payload.img
-7dfb692cb1fae3e5e6aba62622969e5067562b10938e24d0dba274516caf6e09  guards.txt
+0f6050c35642e0caf71d9ab6a4e691c0cd10e8e00e4c75ec4e30dc1337321af4  guards.txt
 200aaa10df0e113537cf9871db038cf7f00ae4f5a5970b1b3531806cafd0d6cb  healthfitness_payload.img
 47be1d7c21f9c1f45e9d702aab8cb193b1000bba1bec64c9b04dc4e5e37239e8  i18n_payload.img
 4370fcfaf2092edd08e122978f1e3511fd73acf8f6f920060da4b95df1ea7d2a  ims-ext-common_patched.jar
@@ -35,7 +35,7 @@ caf07adfe030636010875411e9bc6b34438c45c307648cc02ecbc3035f6c94f1  oneos-telephon
 871115de917889b0b2f043d76c7ed5ec0f1ab5f96e2972f9212586f465d877ba  runtime_payload.img
 aed09fe174febd06a307e33c51bc082db86838e6faed6df9927d2a3c84cc00be  sdkext_payload.img
 49c634585f6163c26bfad10155aa1e51b5fdf01df9f4de7de3e8cd8e72fc6b39  service.incremental_patched.so
-c3b28ff9b29f8a24f55cd079a3f91e4fb760436774d06cdf173f63f791f8abe0  services_patched.jar
+df9b943b9a5d2811fd1ae7486c8ab2c6fd55d2f35fa3ccb531179fd9bbb2bab6  services_patched.jar
 02f551487ab656a540140b27ae87d68044f97db4279c115358ae04d9c9f97062  telephony-common_patched.jar
 61cd728f2b8ed795dfb553d397791232fec6090745b8912431b4c4ce21e88145  telephonycore_payload.img
 53424d591211bb917cfe66247f4d0d89b886fb44f5a4cdc4fcac5034867862e4  vold_patched

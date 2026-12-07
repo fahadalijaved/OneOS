@@ -127,6 +127,14 @@ def main(root):
                 j -= 1
             if lines[j].strip() == f"check-cast {r}, Ljava/lang/String;":
                 hits.append((k, r))
+            # The Android 18 preview: the refused path (null) jumps to a label between the check-cast and the
+            # shared return; the call then goes right after the check-cast, before the label.
+            elif re.match(r":goto_\w+$", lines[j].strip()):
+                c = j - 1
+                while lines[c].strip() == "" or lines[c].lstrip().startswith(".line"):
+                    c -= 1
+                if lines[c].strip() == f"check-cast {r}, Ljava/lang/String;":
+                    hits.append((c + 1, r))
         if len(hits) != 1:
             sys.exit(f"{d}/{CLASS}: expected one String result return, found {len(hits)}")
         k, r = hits[0]

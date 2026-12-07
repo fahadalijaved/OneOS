@@ -48,7 +48,8 @@ import sys
 CLS = "Lcom/android/server/am/ActiveServices;"
 SR = "Lcom/android/server/am/ServiceRecord;"
 FIELD = f"{SR}->mIsNativeIsolated:Z"
-HEADER = re.compile(r"^\.method .*\bbringUpServiceInnerLocked\(" + re.escape(SR) + r"[^)]*\)Ljava/lang/String;$")
+# The Android 18 preview puts a psc/ServiceStateUpdate first; the ServiceRecord register is found from the code.
+HEADER = re.compile(r"^\.method .*\bbringUpServiceInnerLocked\((?:Lcom/android/server/am/psc/ServiceStateUpdate;)?" + re.escape(SR) + r"[^)]*\)Ljava/lang/String;$")
 START = re.compile(r"^\s*invoke-virtual(/range)? \{([^}]*)\}, Lcom/android/server/am/ActivityManagerService;->"
                    r"startProcessLocked\(Ljava/lang/String;Landroid/content/pm/ApplicationInfo;ZILcom/android/server/am/HostingRecord;[^)]*\)"
                    r"Lcom/android/server/am/ProcessRecord;\s*$")

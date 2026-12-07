@@ -107,6 +107,40 @@ LOOP = re.compile("\n".join([
     rf"add-int/lit16 (?P<r2>{R}), (?P=size), 0x2710",
     r"return (?P=r2)",
 ]))
+# The Android 18 preview GSI (DP21.261120.006): the same loop, compiled with one shared return. Each of the three
+# results goes to one register and jumps to (or falls through to) the label in front of "return": found
+# (i + 10000), full (-1), appended (size + 10000). p0 may hold the list once the result is decided.
+LOOP_GOTO = re.compile("\n".join([
+    rf"iget-object (?P<l0>{R}), p0, {L}",
+    rf"invoke-virtual \{{(?P=l0)\}}, {W}->size\(\)I",
+    rf"move-result (?P<size>{R})",
+    rf"iget (?P<first>{R}), p0, {F}",
+    rf"add-int/lit16 (?P<i>{R}), (?P=first), -0x2710",
+    r"(?P<loop>:\w+)",
+    r"if-ge (?P=i), (?P=size), (?P<full>:\w+)",
+    rf"iget-object (?P<l1>{R}), p0, {L}",
+    rf"invoke-virtual \{{(?P=l1), (?P=i)\}}, {W}->get\(I\)Ljava/lang/Object;",
+    rf"move-result-object (?P<o>{R})",
+    r"if-nez (?P=o), (?P<next>:\w+)",
+    rf"iget-object (?P<l2>{R}), p0, {L}",
+    rf"invoke-virtual \{{(?P=l2), (?P=i), p1\}}, {W}->set\(ILjava/lang/Object;\)Ljava/lang/Object;",
+    rf"add-int/lit16 (?P<r1>{R}), (?P=i), 0x2710",
+    r"goto(?:/16|/32)? (?P<ret>:\w+)",
+    r"(?P=next)",
+    r"add-int/lit8 (?P=i), (?P=i), 0x1",
+    r"goto(?:/16|/32)? (?P=loop)",
+    r"(?P=full)(?:\nnop)?",
+    rf"const/16 (?P<k>{R}), 0x270f",
+    r"if-le (?P=size), (?P=k), (?P<append>:\w+)",
+    r"const/4 (?P<m>(?P=r1)), -0x1",
+    r"goto(?:/16|/32)? (?P=ret)",
+    r"(?P=append)",
+    rf"iget-object (?P<l3>{R}), p0, {L}",
+    rf"invoke-virtual \{{(?P=l3), p1\}}, {W}->add\(Ljava/lang/Object;\)Z",
+    r"add-int/lit16 (?P<r2>(?P=r1)), (?P=size), 0x2710",
+    r"(?P=ret)",
+    r"return (?P=r1)",
+]))
 # vivo's method (OriginOS 17): restoreAppIds, the first-boot MediaProvider id 10000,
 # the stock loop (with sub-int/2addr), then a rescan from index 0 when full.
 FB = re.escape(f"{CLS}->mFirstBoot:Z")
@@ -322,6 +356,8 @@ def main(root):
         sys.exit(f"{rel}: acquireAndRegisterNewAppId: expected .locals >= 2 after the header")
     end = lines.index(".end method", i)
     code = LOOP.fullmatch("\n".join(instructions(lines[i + 2:end])))
+    if not code:
+        code = LOOP_GOTO.fullmatch("\n".join(instructions(lines[i + 2:end])))
     one_ui = False
     if not code:
         code = SAMSUNG.fullmatch("\n".join(instructions(lines[i + 2:end])))

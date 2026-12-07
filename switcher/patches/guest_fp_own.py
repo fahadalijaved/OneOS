@@ -154,6 +154,18 @@ def main(root, helper_smali=None):
     )
     t = insert_before(fsu_text, FSU_CREATESESSION, map_block)
     if t is None:
+        # Another register allocation of the same call (ColorOS 17: {v1, v4, v3, v5}, after OPPO's own
+        # hookTargetUserIdToGid): remap whatever register carries createSession's user id (its 3rd argument).
+        import re
+        m = re.search(r"^ *invoke-interface \{(v\d+), (v\d+), (v\d+), (v\d+)\}, "
+                      r"Landroid/hardware/biometrics/fingerprint/IFingerprint;->createSession\(IIL"
+                      r"android/hardware/biometrics/fingerprint/ISessionCallback;\)"
+                      r"Landroid/hardware/biometrics/fingerprint/ISession;$", fsu_text, re.M)
+        if m and int(m.group(3)[1:]) < 16:
+            reg = m.group(3)
+            block = map_block.replace("{v3}", "{" + reg + "}").replace("move-result v3", "move-result " + reg)
+            t = insert_before(fsu_text, m.group(0).strip(), block)
+    if t is None:
         sys.exit("guest_fp_own: could not place mapUser before createSession")
     open(fsu, "w", encoding="utf-8").write(t)
     changed.add(smali_dir(fsu, root))

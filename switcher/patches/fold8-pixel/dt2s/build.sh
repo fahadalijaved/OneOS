@@ -5,7 +5,7 @@
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd); R=$(cd "$HERE/../../../.." && pwd)
 SDK=${ANDROID_HOME:-/opt/android-sdk}; JAR=$(ls -d "$SDK"/platforms/android-* | sort -V | tail -1)/android.jar
-BT=$(ls -d "$SDK"/build-tools/* | sort -V | tail -1); APKTOOL=$(ls "$R"/mysticgsi/tools/apktool/*.jar | head -1)
+BT=$(ls -d "$SDK"/build-tools/* | sort -V | tail -1); APKTOOL=${APKTOOL:-$(ls "$R"/mysticgsi/tools/apktool/*.jar | head -1)}
 build() {  # $1 sources, $2 smali output (cleared), $3 package path
     W=$(mktemp -d)
     javac --release 17 -cp "$JAR" -d "$W/c" $(find "$1" -name '*.java')

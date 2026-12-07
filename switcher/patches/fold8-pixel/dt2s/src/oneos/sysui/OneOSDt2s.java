@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.res.Resources;
 import android.graphics.Rect;
 import android.os.PowerManager;
 import android.os.SystemClock;
@@ -140,6 +141,86 @@ public final class OneOSDt2s {
         return false;
     }
 
+    /**
+     * Now Playing's song line (AmbientIndicationContainer.onAttachedToWindow, Pixel 18): Google's
+     * lock screen puts it right under the fingerprint icon, where a Pixel's high sensor leaves
+     * room; under the A36's low circle it ran off the bottom of the screen (owner, 12-06). Once
+     * laid out it is moved up when needed, to just above the lock screen text line, which OneOS
+     * keeps above the sensor circle (keyguard_indication_margin_bottom, OneOSIndicationBottom). The lift is
+     * added to the line's own translation (ambientY): Google's binder writes its burn-in offset there
+     * (KeyguardAmbientIndicationAreaViewBinder), and a plain setTranslationY was undone by it (test14).
+     */
+    public static void fitAmbient(View v) {
+        v.removeOnLayoutChangeListener(AMBIENT_FIT);
+        v.addOnLayoutChangeListener(AMBIENT_FIT);
+    }
+
+    /** Per song line view (Google's lock screen has more than one): {Google's offset, OneOS's lift}. */
+    private static final java.util.WeakHashMap<View, float[]> AMBIENT = new java.util.WeakHashMap<>();
+
+    private static float[] ambient(View v) {
+        float[] s = AMBIENT.get(v);
+        if (s == null) AMBIENT.put(v, s = new float[2]);
+        return s;
+    }
+
+    /**
+     * AmbientIndicationContainer.setTranslationY (added by build-systemui-bar.py): Google's offset (its
+     * AOD burn-in shift) is kept, and the lift fitAmbient worked out is added to it.
+     */
+    public static float ambientY(View v, float y) {
+        float[] s = ambient(v);
+        s[0] = y;
+        return y + lift(v, s);
+    }
+
+    /**
+     * AmbientIndicationContainer.onDozingChanged (build-systemui-bar.py): AOD and lock screen lift differ. (The lock
+     * screen window drawn at 0.65 alpha on AOD, 12-06, made locking slow and AOD no dimmer to the owner: gone.)
+     */
+    public static void ambientDoze(View v, boolean dozing) {
+        float[] s = AMBIENT.get(v);
+        if (s != null) v.setTranslationY(s[0]);
+    }
+
+    /**
+     * On AOD Google's clock and date sit lower than on the lock screen (A36: about 110 px), and the lock screen's
+     * lift put the song under the date and weather (owner, 12-06): there it is lifted 20dp less, between the date
+     * and the battery line (47dp less ran into the battery line).
+     */
+    private static float lift(View v, float[] s) {
+        if (s[1] >= 0f) return s[1];
+        PowerManager pm = v.getContext().getSystemService(PowerManager.class);
+        boolean aod = pm != null && !pm.isInteractive();
+        return aod ? Math.min(0f, s[1] + 20 * v.getResources().getDisplayMetrics().density) : s[1];
+    }
+
+    private static final View.OnLayoutChangeListener AMBIENT_FIT = new View.OnLayoutChangeListener() {
+        @Override
+        public void onLayoutChange(View v, int l, int t, int r, int b, int ol, int ot, int or, int ob) {
+            try {
+                Resources res = v.getResources();
+                int id = res.getIdentifier("keyguard_indication_margin_bottom", "dimen", v.getContext().getPackageName());
+                int h = v.getRootView().getHeight();
+                if (id == 0 || h <= 0 || v.getHeight() <= 0) return;
+                int[] loc = new int[2];
+                v.getLocationInWindow(loc);
+                float top = loc[1] - v.getTranslationY();
+                float target = h - res.getDimensionPixelSize(id) - 32 * res.getDisplayMetrics().density;
+                float lift = top > h / 2f ? Math.min(0f, target - (top + v.getHeight())) : 0f;
+                float[] s = ambient(v);
+                if (Math.abs(s[1] - lift) > 0.5f) {
+                    s[1] = lift;
+                    v.setTranslationY(s[0]);
+                    Log.d(TAG, "Now Playing line " + Integer.toHexString(System.identityHashCode(v)) + " moved up " + (int) -lift
+                            + " px (window " + h + ", top " + (int) top + ", height " + v.getHeight() + ")");
+                }
+            } catch (RuntimeException e) {
+                Log.w(TAG, "Now Playing line", e);
+            }
+        }
+    };
+
     /** PowerManager.wakeUp(time, WAKE_REASON_TAP, details), hidden, by reflection (SystemUI may). */
     static void wake(Context c, String where) {
         try {
@@ -157,10 +238,30 @@ public final class OneOSDt2s {
         }
     }
 
+    /**
+     * PowerManager.goToSleep, hidden, by reflection. On Android 18 (it has
+     * GO_TO_SLEEP_REASON_DOUBLE_TAP) the plain call's "application" reason waits for the
+     * lock-after-timeout delay (owner, Pixel 18 on the A36: locked only after 5 s), so the
+     * power key's reason is used: it locks at once when "Power button instantly locks" is on.
+     * Not DOUBLE_TAP itself: its sleep animation starts from the lock screen's own last double
+     * tap position, which the home screen's never sets (black lock screen afterwards, 12-06).
+     * Older images keep the plain call.
+     */
     static void sleep(Context c, String where) {
         try {
             PowerManager pm = c.getSystemService(PowerManager.class);
-            PowerManager.class.getMethod("goToSleep", long.class).invoke(pm, SystemClock.uptimeMillis());
+            int reason = -1;
+            try {
+                PowerManager.class.getField("GO_TO_SLEEP_REASON_DOUBLE_TAP");
+                reason = PowerManager.class.getField("GO_TO_SLEEP_REASON_POWER_BUTTON").getInt(null);
+            } catch (ReflectiveOperationException ignored) {
+            }
+            if (reason >= 0) {
+                PowerManager.class.getMethod("goToSleep", long.class, int.class, int.class)
+                        .invoke(pm, SystemClock.uptimeMillis(), reason, 0);
+            } else {
+                PowerManager.class.getMethod("goToSleep", long.class).invoke(pm, SystemClock.uptimeMillis());
+            }
             Log.i(TAG, "double tap on the " + where + ": sleep");
         } catch (ReflectiveOperationException | RuntimeException e) {
             Log.w(TAG, "double tap on the " + where + ": goToSleep failed", e);

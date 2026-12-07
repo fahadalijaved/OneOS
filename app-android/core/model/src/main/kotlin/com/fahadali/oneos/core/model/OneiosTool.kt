@@ -552,8 +552,8 @@ data class OneiosToolFlow(
                 else -> "$d $unit"
             }
             val items = if (itemsDone != null && itemsTotal != null) "$itemsDone of $itemsTotal files" else null
-            val speed = rate?.takeIf { bytes }?.let { ByteMeter.speed(it) }
-            val left = eta?.let { ByteMeter.left(it.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()) }
+            val speed = rate?.takeIf { bytes }?.let { TransferMeter.speed(it) }
+            val left = eta?.let { TransferMeter.left(it.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()) }
             return listOfNotNull(amount, items, speed, left).joinToString(" · ")
         }
 

@@ -25,7 +25,7 @@ import java.util.concurrent.TimeUnit
  * the 0.4.41 download to a sixth of the phone's speed; the OneiOS import of
  * 0.4.76 sent one per MiB, each rebuilding its whole screen.
  */
-class ByteMeter(
+class TransferMeter(
     private val clock: () -> Long,
     private val updateMs: Long = 250,
     private val estimateMs: Long = 30_000,

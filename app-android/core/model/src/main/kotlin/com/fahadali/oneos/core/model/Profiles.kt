@@ -114,6 +114,9 @@ object Profiles {
     const val ID_S_ULTRA_9925 = "s-ultra-9925"
     const val ID_S_ULTRA_8450 = "s-ultra-8450"
     const val ID_S_ULTRA_8450_JP = "s-ultra-8450-jp"
+    const val ID_S_8450_JP = "s-8450-jp"
+    const val ID_S_8450_DCM = "s-8450-dcm"
+    const val ID_S_ULTRA_8450_DCM = "s-ultra-8450-dcm"
     const val ID_FLIP8 = "flip8"
     const val ID_A36 = "a36"
     const val ID_FOLD5 = "f5"
@@ -130,6 +133,7 @@ object Profiles {
     const val ID_TAB_S9_ULTRA = "tab-s9-ultra"
     const val ID_TAB_S11 = "tab-s11"
     const val ID_TAB_S11_ULTRA = "tab-s11-ultra"
+    const val ID_TAB_S11_ULTRA_5G = "tab-s11-ultra-5g"
     const val ID_S_ULTRA_8550 = "s-ultra-8550"
     const val ID_FLIP6 = "flip6"
     const val ID_S_9945 = "s-9945"
@@ -232,7 +236,7 @@ object Profiles {
     /** 0.5.35: the Z Fold8's own One UI 9.5 set, with Josh's Fold8 files ([PackageSets.ONEUI95_F8]). */
     private val ONEUI95_F8_CHOICE = ImageChoice(Images.ID_ONEUI95, PackageSets.ID_ONEUI95_F8, tested = false)
     /** Tester builds: One UI 9.5 on a One UI 8 phone, with the image's own modules One UI 8 cannot lend ([PackageSets.ONEUI95_A16]). */
-    private val ONEUI95_A16_CHOICE = ImageChoice(Images.ID_ONEUI95, PackageSets.ID_ONEUI95_A16, tested = false)
+    private val ONEUI95_A16_CHOICE = ImageChoice(Images.ID_ONEUI95, PackageSets.ID_ONEUI95_A16, tested = true)
 
     /**
      * HyperOS (0.4.31, owner: "Allow all users to try"), made for the Z Fold8 Ultra
@@ -382,7 +386,7 @@ object Profiles {
             // 0.5.15 (owner 2026-11-15: "infinity, nothingos, lineage all worked perfectly on f8u, we tested it
             // ourselves"): tested by the team on this phone.
             INFINITYX_TESTED, LINEAGE_CHOICE.copy(tested = true), HYPEROS_CHOICE, HYPEROS_HK_CHOICE, NOTHING_CHOICE.copy(tested = true),
-            ORIGINOS_TESTED, ONEUI95_CHOICE,
+            ORIGINOS_TESTED, ONEUI95_F8_CHOICE, // 0.5.57: the Fold8 set on the F8U too (owner: "integrate the same f8 fixes for f8u")
         ),
     ))
 
@@ -803,9 +807,12 @@ object Profiles {
         // 0.5.15: Nothing OS for the A series (the Phone (3a) build, plain ARMv8 code, its own brightness range), untested, last.
         // 0.5.35: PixelOS 17 (the POCO F7 build), the Pixel-style system these CPUs can run, untested.
         // 0.5.56: Evolution X 12.4 (the Redmi Note 13 Pro 5G build, same CPU cores), testing (owner).
+        // Android 18 Developer Preview (Google's GSI with Google's apps), testing (owner 12-05).
         choices = listOf(X9U_IN_1105_CHOICE, INFINITYX_CHOICE, LINEAGE_CHOICE, HYPEROS_CHOICE, HYPEROS_HK_CHOICE, NOTHING_A_CHOICE,
             ImageChoice(Images.ID_PIXELOS_ONYX, PackageSets.ID_PIXELOS, tested = false),
-            ImageChoice(Images.ID_EVOX_GARNET, PackageSets.ID_EVOX, tested = false)) + ONEUI95_CHOICE,
+            ImageChoice(Images.ID_EVOX_GARNET, PackageSets.ID_EVOX, tested = false),
+            ImageChoice(Images.ID_ANDROID18_GSI, PackageSets.ID_ANDROID18, tested = false),
+            ImageChoice(Images.ID_PIXEL18_PANTHER, PackageSets.ID_PIXEL18, tested = false)) + ONEUI95_CHOICE,
         notes = listOf(OLDER_VENDOR),
     ))
 
@@ -1322,6 +1329,15 @@ object Profiles {
     val S_ULTRA_8450_JP = withPixelOs(S_ULTRA_8450.copy(id = ID_S_ULTRA_8450_JP, label = "Galaxy S22 Ultra (au)", modelPrefix = "SCG14", codename = "SCG14"))
 
     /**
+     * 0.5.57 (owner: "Make sure all S22s i.e exynos, snapdragon are added"): the other Japanese S22s, by their own model
+     * numbers as the au S22 Ultra (their ro.product.device is the model number; the vendor device is r0q / b0q):
+     * the au S22 (SCG13), the docomo S22 (SC-51C) and the docomo S22 Ultra (SC-52C). The Snapdragon S22's systems.
+     */
+    val S_8450_JP = withPixelOs(S_8450.copy(id = ID_S_8450_JP, label = "Galaxy S22 (au)", modelPrefix = "SCG13", codename = "SCG13"))
+    val S_8450_DCM = withPixelOs(S_8450.copy(id = ID_S_8450_DCM, label = "Galaxy S22 (docomo)", modelPrefix = "SC-51C", codename = "SC-51C"))
+    val S_ULTRA_8450_DCM = withPixelOs(S_ULTRA_8450.copy(id = ID_S_ULTRA_8450_DCM, label = "Galaxy S22 Ultra (docomo)", modelPrefix = "SC-52C", codename = "SC-52C"))
+
+    /**
      * The au Galaxy S23 Ultra, from 0.4.92: findings of 2026-11-11 (SCG20, ro.product.device SCG20,
      * vendor device dm3q, SM8550, One UI 9.0, Android 17 build CP2A.260605.016, vendor API 33, density
      * 450, KernelSU; its installd table is the 85 methods of host_installd.txt). The [S_ULTRA_8550]'s
@@ -1490,11 +1506,14 @@ object Profiles {
      */
     val TAB_S11_ULTRA = TAB_S11.copy(id = ID_TAB_S11_ULTRA, label = "Galaxy Tab S11 Ultra", modelPrefix = "SM-X930", codename = "gts11uwifi")
 
+    /** Galaxy Tab S11 Ultra 5G (SM-X936B, gts11u, MT6991): the Wi-Fi model's chip and systems, from findings of 2026-12-01 (Trefeul, findingssmx936b-293bece5; untested). */
+    val TAB_S11_ULTRA_5G = TAB_S11_ULTRA.copy(id = ID_TAB_S11_ULTRA_5G, label = "Galaxy Tab S11 Ultra 5G", modelPrefix = "SM-X936", codename = "gts11u")
+
     /**
      * The Galaxy Tab profiles: the tablet system and, since 0.5.48 (owner), One UI 9.5 on every Tab (its own model kept,
      * as on the Tab S9 FE); never the tester build's One UI 9.5 on One UI 8 set ([withOneUi95OnA16]).
      */
-    val TABLETS: List<PhoneProfile> = listOf(TAB_S9, TAB_S10_FE, TAB_S10_FE_WIFI, TAB_S10_FE_PLUS_WIFI, TAB_S12_ULTRA, TAB_S9_FE_PLUS, TAB_S9_FE, TAB_S9_FE_5G, TAB_S9_ULTRA, TAB_S11, TAB_S11_ULTRA)
+    val TABLETS: List<PhoneProfile> = listOf(TAB_S9, TAB_S10_FE, TAB_S10_FE_WIFI, TAB_S10_FE_PLUS_WIFI, TAB_S12_ULTRA, TAB_S9_FE_PLUS, TAB_S9_FE, TAB_S9_FE_5G, TAB_S9_ULTRA, TAB_S11, TAB_S11_ULTRA, TAB_S11_ULTRA_5G, TAB_S11_ULTRA_5G)
 
     /** Every profile with the choices of a normal build ([BUILT_IN] unless this is a tester build). */
     val STABLE: List<PhoneProfile> = listOf(
@@ -1504,8 +1523,8 @@ object Profiles {
         S_ULTRA_8550, FLIP6, S_9945, S_EDGE_8750, S_FE_9945, A26, A17, A16, S_9965, A16_4G, A16_S166, A35, A54, A27, A17_5G, FLIP7_FE,
         A06, A07_5G, A15, A24, A25, A33, A34, A53, E55, S_FE_9925, S_FE_8450, S_PLUS_9925, S_ULTRA_9925, S_ULTRA_8450,
         A55, S25_FE, S_8450, M55S, S_ULTRA_8450_JP, S_PLUS_9945, S_ULTRA_8550_JP, S_9925, A16_MTK, S_8550_JP, M35, M36, A15_5G, S_PLUS_8650,
-        S26_FE, S_PLUS_8450, TAB_S9, TAB_S10_FE, TAB_S10_FE_WIFI, TAB_S10_FE_PLUS_WIFI, TAB_S12_ULTRA, TAB_S9_FE_PLUS, TAB_S9_FE, TAB_S9_FE_5G, TAB_S9_ULTRA, TAB_S11, TAB_S11_ULTRA,
-        S_8750_JP,
+        S26_FE, S_PLUS_8450, TAB_S9, TAB_S10_FE, TAB_S10_FE_WIFI, TAB_S10_FE_PLUS_WIFI, TAB_S12_ULTRA, TAB_S9_FE_PLUS, TAB_S9_FE, TAB_S9_FE_5G, TAB_S9_ULTRA, TAB_S11, TAB_S11_ULTRA, TAB_S11_ULTRA_5G,
+        S_8750_JP, S_8450_JP, S_8450_DCM, S_ULTRA_8450_DCM,
     )
 
     /**
@@ -1517,9 +1536,11 @@ object Profiles {
      * place (the A35 34c9856c on One UI 8 got the plain set and died on the test2 libandroid.so symbol). It is that
      * set plus files guest_prepare.sh uses only on an SDK 36 phone, so a One UI 9 phone boots as before.
      */
-    fun withOneUi95OnA16(profiles: List<PhoneProfile>): List<PhoneProfile> = profiles.map { p ->
+    fun withOneUi95OnA16(profiles: List<PhoneProfile>, hostSdk: Int = Experimental.hostSdk): List<PhoneProfile> = profiles.map { p ->
         when {
             !p.enabled -> p
+            // A One UI 9 phone (SDK 37 and up) keeps the plain One UI 9.5 set ([Experimental.hostSdk]).
+            hostSdk != 0 && hostSdk != Experimental.A16_HOST_SDK -> p
             p.choices.all { it.imageId == Images.ID_OXYGEN17_PAD } -> p
             p.choices.any { it.imageId == Images.ID_ONEUI95 && it.packageSetId == PackageSets.ID_ONEUI95 } -> p.copy(choices = p.choices.map {
                 if (it.imageId == Images.ID_ONEUI95 && it.packageSetId == PackageSets.ID_ONEUI95) it.copy(packageSetId = PackageSets.ID_ONEUI95_A16) else it
@@ -1529,11 +1550,11 @@ object Profiles {
         }
     }
 
-    /** ColorOS 17 Find X9 Ultra IN on One UI 8 (0.5.51) with its One UI 8 set; untested. */
-    private val X9U_IN_1105_A16_CHOICE = ImageChoice(Images.ID_FIND_X9U_IN_1105, PackageSets.ID_X9U_IN_1105_A16, tested = false)
+    /** ColorOS 17 Find X9 Ultra IN on One UI 8 (0.5.51) with its One UI 8 set; stable from 0.5.57 (booted on both S22 Ultras, coloros22test11-13). */
+    private val X9U_IN_1105_A16_CHOICE = ImageChoice(Images.ID_FIND_X9U_IN_1105, PackageSets.ID_X9U_IN_1105_A16, tested = true)
 
     /** The S22s held on One UI 8 that get ColorOS 17 with its One UI 8 set (root's COLOROS_A16_PROFILES). */
-    val COLOROS_A16_PROFILES: Set<String> = setOf(ID_S_9925, ID_S_8450, ID_S_PLUS_9925, ID_S_PLUS_8450, ID_S_ULTRA_9925, ID_S_ULTRA_8450, ID_S_ULTRA_8450_JP)
+    val COLOROS_A16_PROFILES: Set<String> = setOf(ID_S_9925, ID_S_8450, ID_S_PLUS_9925, ID_S_PLUS_8450, ID_S_ULTRA_9925, ID_S_ULTRA_8450, ID_S_ULTRA_8450_JP, ID_S_8450_JP, ID_S_8450_DCM, ID_S_ULTRA_8450_DCM)
 
     /**
      * 0.5.51 (owner: "Since S22 can boot One UI 9.5 now, lets try ColorOS 17 for them"): the S22s also offer ColorOS 17
@@ -1548,14 +1569,55 @@ object Profiles {
         }
     }
 
+    /** Nothing OS 5 (Asteroids) on One UI 8 (0.5.59, pull request #416 by ItsJustJoshDev) with its One UI 8 set; tested on the S22 S901E only. */
+    private val NOTHING_A_A16_CHOICE = ImageChoice(Images.ID_NOTHING_ASTEROIDS, PackageSets.ID_NOTHING_A_A16, tested = false)
+
     /**
-     * The profiles this build switches: [STABLE], with [withOneUi95OnA16] in an a17OnA16 build, and [withColorOsOnA16]
-     * as well in the ColorOS testing APK (Experimental.colorOsOnA16). Read once, at first use.
+     * 0.5.59 (pull request #416, ItsJustJoshDev: "Nothing OS 5 S22 Support", owner approved): the S22s in
+     * [COLOROS_A16_PROFILES] also offer Nothing OS 5 with its One UI 8 set ([PackageSets.NOTHING_A_A16]), after
+     * ColorOS 17 (else after One UI 9.5); a phone that already lists that image keeps its own choice. Root's
+     * a17_on_a16_set routes the same pairs.
+     */
+    fun withNothingOnA16(profiles: List<PhoneProfile>): List<PhoneProfile> = profiles.map { p ->
+        if (!p.enabled || p.id !in COLOROS_A16_PROFILES || p.choices.any { it.imageId == Images.ID_NOTHING_ASTEROIDS }) p
+        else {
+            val at = (p.choices.indexOfFirst { it.packageSetId == PackageSets.ID_X9U_IN_1105_A16 }.takeIf { it >= 0 }
+                ?: p.choices.indexOfFirst { it.imageId == Images.ID_ONEUI95 }).let { if (it < 0) p.choices.size else it + 1 }
+            p.copy(choices = p.choices.subList(0, at) + NOTHING_A_A16_CHOICE + p.choices.subList(at, p.choices.size))
+        }
+    }
+
+    /**
+     * 0.5.57 testing APK (owner 12-03: "add evox to s22 this build", "post a test apk with EvoX in testing topic"): the S22s
+     * in [COLOROS_A16_PROFILES] also offer the AOSP-family systems of [Experimental.AOSP_A16_SETS] with their One UI 8
+     * sets (Evolution X: [PackageSets.EVOX_A16]), untested, after ColorOS 17 (else after One UI 9.5); a phone that
+     * already lists the image keeps its own choice. Root's AOSP_A16 rows (oneos_root.sh a17_on_a16_set) agree.
+     */
+    fun withAospOnA16(profiles: List<PhoneProfile>): List<PhoneProfile> = profiles.map { p ->
+        if (!p.enabled || p.id !in COLOROS_A16_PROFILES) p
+        else {
+            val add = Experimental.AOSP_A16_SETS.filter { (image, _) -> p.choices.none { it.imageId == image } }
+                .map { (image, set) -> ImageChoice(image, set, tested = false) }
+            if (add.isEmpty()) p
+            else {
+                val at = (p.choices.indexOfFirst { it.packageSetId == PackageSets.ID_X9U_IN_1105_A16 }.takeIf { it >= 0 }
+                    ?: p.choices.indexOfFirst { it.imageId == Images.ID_ONEUI95 }).let { if (it < 0) p.choices.size else it + 1 }
+                p.copy(choices = p.choices.subList(0, at) + add + p.choices.subList(at, p.choices.size))
+            }
+        }
+    }
+
+    /**
+     * The profiles this build switches: [STABLE], with [withOneUi95OnA16] and [withNothingOnA16] in an a17OnA16 build,
+     * [withColorOsOnA16] as well in the ColorOS testing APK (Experimental.colorOsOnA16), and [withAospOnA16] in the 0.5.57 Evolution X
+     * testing APK (Experimental.aospOnA16). Read once, at first use.
      */
     val BUILT_IN: List<PhoneProfile> = when {
         !Experimental.a17OnA16 -> STABLE
-        Experimental.colorOsOnA16 -> withColorOsOnA16(withOneUi95OnA16(STABLE))
         else -> withOneUi95OnA16(STABLE)
+            .let { if (Experimental.colorOsOnA16) withColorOsOnA16(it) else it }
+            .let { withNothingOnA16(it) }
+            .let { if (Experimental.aospOnA16) withAospOnA16(it) else it }
     }
 
     /**
@@ -1567,7 +1629,17 @@ object Profiles {
      */
     private fun withPixelOs(p: PhoneProfile): PhoneProfile {
         val oneUi = p.choices.indexOfFirst { it.imageId == Images.ID_ONEUI95 }
-        if (p.form != FormFactor.BAR || oneUi < 0) return p
+        if (oneUi < 0) return p
+        // 0.5.57 (owner: "add support for ... Fold/Flip series too for EvoX under experimental"): Evolution X on the
+        // Folds and Flips on One UI 9, untested, on the main screen like the other bar-phone systems there (Nothing OS,
+        // PixelOS on the Flip5): no cover screen or hinge handling of its own. After PixelOS where a phone has it, else
+        // right before One UI 9.5.
+        if (p.form != FormFactor.BAR) {
+            if (p.choices.any { it.imageId == Images.ID_EVOX_GARNET }) return p
+            val px = p.choices.indexOfFirst { it.imageId == Images.ID_PIXELOS_ONYX }
+            val i = if (px >= 0) px + 1 else oneUi
+            return p.copy(choices = p.choices.subList(0, i) + ImageChoice(Images.ID_EVOX_GARNET, PackageSets.ID_EVOX, tested = false) + p.choices.subList(i, p.choices.size))
+        }
         var c = p.choices
         if (c.none { it.imageId == Images.ID_PIXELOS_ONYX }) {
             c = c.subList(0, oneUi) + ImageChoice(Images.ID_PIXELOS_ONYX, PackageSets.ID_PIXELOS, tested = false) + c.subList(oneUi, c.size)
@@ -1578,6 +1650,12 @@ object Profiles {
         if (c.none { it.imageId == Images.ID_EVOX_GARNET }) {
             val i = c.indexOfFirst { it.imageId == Images.ID_PIXELOS_ONYX } + 1
             c = c.subList(0, i) + ImageChoice(Images.ID_EVOX_GARNET, PackageSets.ID_EVOX, tested = false) + c.subList(i, c.size)
+        }
+        // 0.5.61 (owner 12-06: "Build for publishing all bar devices"): Google's Pixel 18 (Android 18 preview, Pixel 7
+        // build) after Evolution X on the same bar phones, untested beyond the A36.
+        if (c.none { it.imageId == Images.ID_PIXEL18_PANTHER }) {
+            val i = c.indexOfFirst { it.imageId == Images.ID_EVOX_GARNET } + 1
+            c = c.subList(0, i) + ImageChoice(Images.ID_PIXEL18_PANTHER, PackageSets.ID_PIXEL18, tested = false) + c.subList(i, c.size)
         }
         return if (c == p.choices) p else p.copy(choices = c)
     }

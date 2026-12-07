@@ -59,9 +59,18 @@ public final class OneOSFpTouch implements Runnable {
     private volatile boolean mHold;
     /** The running keeper thread, joined at the lift so it cannot light the spot again after it went off. */
     private volatile Thread mKeeper;
+    /** This instance arms the spot while a scan waits (armLoop) instead of holding it (keep). */
+    private final boolean mArm;
+    /** The finger down reached the sensor through OPPO's touch-down, so the lift goes the same way. */
+    private boolean mViaOppo;
 
     private OneOSFpTouch(OneOSFpTouch owner) {
+        this(owner, false);
+    }
+
+    private OneOSFpTouch(OneOSFpTouch owner, boolean arm) {
         mOwner = owner;
+        mArm = arm;
         mProvider = null;
         mDevice = null;
         mScaleX = 0;
@@ -73,6 +82,7 @@ public final class OneOSFpTouch implements Runnable {
 
     private OneOSFpTouch(Object provider, String device, float sx, float sy, int cx, int cy, int r) {
         mOwner = null;
+        mArm = false;
         mProvider = provider;
         mDevice = device;
         mScaleX = sx;
@@ -92,10 +102,14 @@ public final class OneOSFpTouch implements Runnable {
             if (t == null || u == null || t.length < 5 || u.length < 3) return;
             float sx = Float.parseFloat(t[3]) / (Integer.parseInt(t[1]) + 1);
             float sy = Float.parseFloat(t[4]) / (Integer.parseInt(t[2]) + 1);
-            Thread th = new Thread(new OneOSFpTouch(provider, t[0], sx, sy,
-                    Integer.parseInt(u[0]), Integer.parseInt(u[1]), Integer.parseInt(u[2])), TAG);
+            OneOSFpTouch w = new OneOSFpTouch(provider, t[0], sx, sy,
+                    Integer.parseInt(u[0]), Integer.parseInt(u[1]), Integer.parseInt(u[2]));
+            Thread th = new Thread(w, TAG);
             th.setDaemon(true);
             th.start();
+            Thread arm = new Thread(new OneOSFpTouch(w, true), TAG + "Arm");
+            arm.setDaemon(true);
+            arm.start();
             sStarted = true;
             Log.i(TAG, "watching " + t[0] + " for the sensor at " + u[0] + "," + u[1] + " r " + u[2]);
         } catch (Throwable e) {
@@ -117,7 +131,11 @@ public final class OneOSFpTouch implements Runnable {
     @Override
     public void run() {
         if (mOwner != null) {
-            mOwner.keep();
+            if (mArm) {
+                mOwner.armLoop();
+            } else {
+                mOwner.keep();
+            }
             return;
         }
         byte[] ev = new byte[24];
@@ -221,7 +239,32 @@ public final class OneOSFpTouch implements Runnable {
             pcClass.getField("minor").setFloat(pc, mR);
             pcClass.getField("major").setFloat(pc, mR);
             pcClass.getField("time").setLong(pc, SystemClock.uptimeMillis());
-            if (down) oplusTouch(true);
+            long t0 = SystemClock.uptimeMillis();
+            if (down) {
+                oplusTouch(true);
+                // ColorOS 17's FingerprintServiceProviderExtImpl hands OPPO's touch-down to the scan itself ("dispatch to
+                // Auth"): one more onPointerDown here was a second finger down that restarted the capture (A36 12-02:
+                // matched on the third capture, ~2 s after the touch). Only where it did not reach the sensor.
+                mViaOppo = sehAt("sDownAt") >= t0;
+                for (int i = 0; i < 6 && !mViaOppo; i++) {
+                    SystemClock.sleep(10);
+                    mViaOppo = sehAt("sDownAt") >= t0;
+                }
+                if (mViaOppo) {
+                    Log.i(TAG, "finger down for " + client.getClass().getSimpleName() + " (through OPPO's touch-down)");
+                    return true;
+                }
+            } else if (mViaOppo) {
+                mViaOppo = false;
+                oplusTouch(false);
+                if (sehAt("sUpAt") < t0) {
+                    Method m = mProvider.getClass().getMethod("onPointerUp", long.class, int.class, pcClass);
+                    m.invoke(mProvider, requestId, sensorId, pc);
+                }
+                off();
+                Log.i(TAG, "finger up for " + client.getClass().getSimpleName() + " (through OPPO's touch-up)");
+                return true;
+            }
             Method m = mProvider.getClass().getMethod(down ? "onPointerDown" : "onPointerUp", long.class, int.class, pcClass);
             m.invoke(mProvider, requestId, sensorId, pc);
             if (!down) {
@@ -281,6 +324,44 @@ public final class OneOSFpTouch implements Runnable {
             return client != null && udfps(client.getClass());
         } catch (Throwable e) {
             return true;
+        }
+    }
+
+    /** OneOSSehTouch's last down() or up() time (uptime ms), 0 when it cannot be read. */
+    private static long sehAt(String field) {
+        try {
+            return Class.forName("com.android.server.biometrics.sensors.fingerprint.aidl.OneOSSehTouch")
+                    .getField(field).getLong(null);
+        } catch (Throwable e) {
+            return 0;
+        }
+    }
+
+    /**
+     * The spot armed (local HBM 1, source off) while a scan waits and off again when none does, as One UI keeps it from
+     * the moment its fingerprint icon shows: a touch's 2 then lights it at once. ColorOS shows its overlay only at the
+     * touch, so the overlay hook armed it too late and the first capture ran before the spot was lit (A36 12-02;
+     * Evolution X, armed early, matched on the first). Checked every 300 ms; never while a finger holds the spot.
+     */
+    private void armLoop() {
+        String lhbm = "/sys/class/lcd/panel/local_hbm";
+        while (true) {
+            try {
+                Thread.sleep(300);
+                if (mHold) continue;
+                String[] v = line(lhbm);
+                if (v == null) return;
+                boolean scan = scanning();
+                if (scan && "0".equals(v[0])) {
+                    spot("1");
+                } else if (!scan && "1".equals(v[0]) && !mHold) {
+                    spot("0");
+                }
+            } catch (InterruptedException e) {
+                return;
+            } catch (Throwable e) {
+                // Next round.
+            }
         }
     }
 

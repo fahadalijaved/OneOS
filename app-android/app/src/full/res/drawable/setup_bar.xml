@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The running step's bar (0.5.58): a rounded track and a blue-to-purple fill. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@android:id/background">
+        <shape>
+            <corners android:radius="4dp" />
+            <solid android:color="@color/oneos_ring_track" />
+        </shape>
+    </item>
+    <item android:id="@android:id/progress">
+        <clip android:clipOrientation="horizontal" android:gravity="start">
+            <shape>
+                <corners android:radius="4dp" />
+                <gradient android:angle="0" android:startColor="@color/oneos_primary_text" android:endColor="@color/oneos_purple_text" />
+            </shape>
+        </clip>
+    </item>
+</layer-list>

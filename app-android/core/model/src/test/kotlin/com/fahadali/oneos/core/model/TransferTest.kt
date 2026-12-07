@@ -16,7 +16,7 @@ class TransferTest {
     @Test
     fun theScreenHearsOfTheBytesFourTimesASecondAtMost() {
         var now = 1000L
-        val meter = ByteMeter({ now }, updateMs = 250, estimateMs = 5000)
+        val meter = TransferMeter({ now }, updateMs = 250, estimateMs = 5000)
         val total = 10_000L * (1 shl 20)
         var samples = 0
         // A buffer every millisecond for ten seconds, as a fast copy sends them.
@@ -26,7 +26,7 @@ class TransferTest {
         }
         assertTrue("$samples updates in 10 s", samples in 38..41)
         // The first count is shown at once, and a forced one in any case.
-        val fresh = ByteMeter({ now })
+        val fresh = TransferMeter({ now })
         assertNotNull(fresh.tick(0, 100))
         assertNull(fresh.tick(1, 100))
         assertNotNull(fresh.tick(2, 100, force = true))
@@ -35,9 +35,9 @@ class TransferTest {
     @Test
     fun theSpeedAndTheTimeLeftComeFromTheByteFlow() {
         var now = 0L
-        val meter = ByteMeter({ now }, updateMs = 250, estimateMs = 5000)
+        val meter = TransferMeter({ now }, updateMs = 250, estimateMs = 5000)
         val total = 100_000_000_000L
-        var last: ByteMeter.Sample? = null
+        var last: TransferMeter.Sample? = null
         // 400 MB/s for eight seconds.
         for (ms in 0..8000 step 10) {
             now = ms.toLong()
@@ -47,10 +47,10 @@ class TransferTest {
         val s = last!!
         assertEquals(400_000_000.0, s.bytesPerSecond.toDouble(), 4_000_000.0)
         assertEquals((total - s.done) / 400_000_000.0, s.etaSeconds!!.toDouble(), 3.0)
-        assertEquals("400 MB/s", ByteMeter.speed(s.bytesPerSecond))
-        assertNull(ByteMeter.speed(0))
-        assertEquals("less than a minute left", ByteMeter.left(40))
-        assertEquals("about 3 min left", ByteMeter.left(170))
+        assertEquals("400 MB/s", TransferMeter.speed(s.bytesPerSecond))
+        assertNull(TransferMeter.speed(0))
+        assertEquals("less than a minute left", TransferMeter.left(40))
+        assertEquals("about 3 min left", TransferMeter.left(170))
         meter.reset()
         assertEquals(0L, meter.tick(0, total)!!.bytesPerSecond)
     }
