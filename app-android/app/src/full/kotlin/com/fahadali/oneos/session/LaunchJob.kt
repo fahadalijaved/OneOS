@@ -249,6 +249,7 @@ object LaunchJob : BackgroundJob<LaunchJob.State>(State(), "oneos-launch") {
         )
         if (!dryRun) com.fahadali.oneos.report.UsageCheckIn.switchStarted(app)
         update(state.copy(detail = "Root is checking everything again and starting the switch…"))
+        val features = GuestFeatures.optionsForLaunch(app, profile, image.id)
         val reply = RootVerbs.run(
             app, RootScript.Verb.LAUNCH,
             listOf(
@@ -256,7 +257,8 @@ object LaunchJob : BackgroundJob<LaunchJob.State>(State(), "oneos-launch") {
                 if (SessionPrefs.heatCap(app)) "1" else "0", if (secIms) "1" else "0", if (edmStub) "1" else "0",
                 if (SessionPrefs.verboseBoot(app)) "1" else "0", if (SessionPrefs.fullLogs(app)) "1" else "0",
                 if (SessionPrefs.shareFiles(app)) "1" else "0",
-                if (GuestFeatures.optionsForLaunch(app, profile, image.id).mediaChip) "1" else "0",
+                if (features.mediaChip) "1" else "0",
+                if (features.nowPlaying) "1" else "0",
             ),
             silenceMs = 5 * 60_000L,
         )

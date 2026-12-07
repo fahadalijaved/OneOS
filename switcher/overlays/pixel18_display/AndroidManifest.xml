@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Night Light and the Colors setting for Google's Android 18 preview (pixel18-panther) on a Galaxy. A Pixel turns
+     both on in its own vendor framework overlay (the panther device overlay); the guest runs on One UI's vendor, so
+     config_nightDisplayAvailable (which Pixel's framework takes from config_setColorTransformAccelerated) was false and
+     config_availableColorModes empty: no Night Light, no Display > Colors (A36, 12-06). The colour service reads
+     them at boot, so static, in the guest's /oem/overlay (guest_prepare.sh), mapped by name;
+     scripts/build-pixel18-display-rro.sh builds it. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="oneos.overlay.pixel18.display">
+    <application android:hasCode="false"/>
+    <overlay android:targetPackage="android"
+        android:isStatic="true"
+        android:priority="3"/>
+</manifest>

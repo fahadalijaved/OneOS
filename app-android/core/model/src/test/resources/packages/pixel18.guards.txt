@@ -1,0 +1,19 @@
+# framework overlays built by scripts/make-overlays.sh with the storage, installd, power, sysrq, weaver, biometric, gatekeeper, pdb, apexd, appid15000, nousers, nativeservices, wipesecrets and ksuappid guards, and the secims carve-out (com.sec.imsservice kept in android.uid.system from /system_ext/priv-app/OneOSSecIms only)
+# biometric-remove guard: services_patched.jar never removes One UI's fingerprint or face templates (patches/guest_no_biometric_remove.py)
+# ONEOS_GUEST_FP_CHAIN: services_patched.jar + patches/guest_no_biometric_remove.py, patches/guest_udfps_location.py, patches/guest_seh_touch.py, patches/guest_seh_arm.py, patches/guest_fp_own.py (helper OneOSGuestFp), patches/guest_face_own.py, patches/guest_fp_own_cleanup.py, patches/guest_prox_hover.py
+# installd and IOemNetd codes read on the phone at runtime (OneOSInstalldCodes, OneOSOemNetdCodes): One UI 9.0 and 9.5 phones
+# charger power from Samsung's charging_type in BatteryService (OneOSChargePower)
+# guest vold name: gvld (vold_patched, service.incremental_patched.so and services_patched.jar)
+# framework_patched.jar: the image's framework.jar with One UI's camera transaction codes (patches/pixel_camera_abi.py)
+# telephony-common_patched.jar: the SMS service centre as an international number (patches/guest_smsc_international.py); SEND_SMS error 66 (sent, no result payload) counted as sent (patches/guest_sms_invalid_response.py)
+# libcamera_client_patched.so, libcameracompatbilityinfo_patched.so: the native camera client with One UI's codes (patches/pixel_camera_native.py)
+e8af5cce2cafe8599ecb2d12f7c014f312d7ffdd880be3818cf612cf7953756b  services_patched.jar
+0f378298cf9832b6ac7903135f4a1860a86f685da8493ad66a0687fcf135f21b  vold_patched
+172c2fe51fc2b9ee99046d854a36ae1a198c1e4fab2586a9ab3386d174aae360  service.incremental_patched.so
+4752bd2c9183dc0c91a92ae84ba0d749db68df2ccdd24a13fcf5f41256a0ab29  framework_patched.jar
+a7d347f9df7669929bec0ea6ac5cfccf5b0518f268f3456f8985599347234c65  telephony-common_patched.jar
+a61dc916dfb0e0133c11d579cf8dc81fe3f2b986034d0e45883f700920837c13  libcamera_client_patched.so
+9fbf5ce3d223f7c6cc1e219392d2b8eaab5741975452505c8ed76bb9a6de803b  libcameracompatbilityinfo_patched.so
+# 0.5.62 pixel18 r7: services_patched.jar + patches/guest_sysui_restart.py (a guest's Restart SystemUI restarts SystemUI only, not the framework); One UI 9.5 phones' camera codes (host_camera_oneui95.txt, ONEOS_CAMERA_KEEP_COMPAT=1; this framework already writes and reads One UI 9.5's sixth CameraCompatibilityInfo field, cci_oneui95.py changed nothing): framework_patched_oneui95.jar and libcamera_client_patched_oneui95.so, bound by guest_prepare.sh when ro.build.version.oneui >= 90500
+6f33f527b8241dd711e73440c0afad2c2fd536f617e862be3c98dd3162c77996  framework_patched_oneui95.jar
+64f4de728669109e95784218ef8d09c296792d843ef56c95ef65e9c0dc439b31  libcamera_client_patched_oneui95.so

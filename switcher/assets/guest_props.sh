@@ -2150,6 +2150,39 @@ ro.miui.backdrop_sampling_enabled=true"
     # The image's own values for the session through the override list, so `remove` puts One UI's back
     # before One UI's system_server reads them. Any other guest, and One UI 9.5 on a One UI 9 phone, already
     # has the phone's version. The minor version (sdk_full) goes with it, so the block below leaves it.
+    # A preview image (the Android 18 Developer Preview GSI, DP21.261120.006: ro.build.version.codename=DEV on SDK
+    # 37.2): its platform jars (framework-graphics, framework-location, ...) say min_sdk_version DEV in their classpath
+    # fragments, and derive_classpath installs them only when the running codename is one of those. With One UI's REL
+    # it left them out ("not installing /system/framework/framework-graphics.jar with min_sdk_version DEV") and the
+    # zygote died preloading (NoClassDefFoundError; A36 first run 12-05); it also wants the codename in
+    # known_codenames, which One UI's list (up to CinnamonBun) lacks (second run). The image's codename props for the session,
+    # through the override list as below, so `remove` puts One UI's back before its own system_server reads them.
+    pv_code=$(sed -n 's/^ro.build.version.codename=//p' "$ROOTFS/system/build.prop" 2>/dev/null | tail -n 1)
+    if [ -n "$pv_code" ] && [ "$pv_code" != REL ] && [ "$(getprop ro.build.version.codename)" = REL ]; then
+        for key in ro.build.version.codename ro.build.version.all_codenames ro.build.version.release_or_codename \
+                   ro.build.version.release_or_preview_display ro.build.version.preview_sdk ro.build.version.preview_sdk_fingerprint \
+                   ro.build.version.sdk_full ro.build.version.known_codenames; do
+            g=$(sed -n "s/^$key=//p" "$ROOTFS/system/build.prop" 2>/dev/null | tail -n 1)
+            h=$(getprop "$key")
+            case "$g" in ""|*[!A-Za-z0-9.,_-]*) continue ;; esac
+            [ -n "$h" ] && [ "$g" != "$h" ] || continue
+            echo "$key=$h" >> "$OVR" && "$RP" -n "$key" "$g" 2>/dev/null &&
+                echo "guest_props: $key=$g for the session (preview image; One UI: $h)"
+        done
+        # What Settings shows (owner 12-05: "doesnt show Android 18 anywhere", "Build no says CP2A from A36"): the
+        # version the preview is of (its base release + 1, display only; apps read release and the SDK level) and
+        # the image's build id as the build number (MysticGSI rewrote its display id; the shared area kept One UI's).
+        pv_rel=$(sed -n 's/^ro.build.version.release=//p' "$ROOTFS/system/build.prop" 2>/dev/null | tail -n 1)
+        pv_id=$(sed -n 's/^ro.build.id=//p' "$ROOTFS/system/build.prop" 2>/dev/null | tail -n 1)
+        case "$pv_rel" in ""|*[!0-9]*) pv_rel="" ;; *) pv_rel=$((pv_rel + 1)) ;; esac
+        case "$pv_id" in ""|*[!A-Za-z0-9._-]*) pv_id="" ;; esac
+        for kv in "ro.build.version.release_or_preview_display=$pv_rel" "ro.build.display.id=$pv_id"; do
+            key=${kv%%=*}; g=${kv#*=}; h=$(getprop "$key")
+            [ -n "$g" ] && [ -n "$h" ] && [ "$g" != "$h" ] || continue
+            grep -q "^$key=" "$OVR" 2>/dev/null || echo "$key=$h" >> "$OVR"
+            "$RP" -n "$key" "$g" 2>/dev/null && echo "guest_props: $key=$g for the session (preview image, shown in Settings; One UI: $h)"
+        done
+    fi
     a17_host=$(getprop ro.build.version.sdk)
     a17_guest=$(sed -n 's/^ro.build.version.sdk=//p' "$ROOTFS/system/build.prop" 2>/dev/null | tail -n 1)
     # 0.5.51: also another Android 17 image whose set brings its Android 17 modules for One UI 8 (ColorOS 17 on the

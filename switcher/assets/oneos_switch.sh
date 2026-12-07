@@ -2185,7 +2185,7 @@ else
         BT_WATCH=""
         case "$(getprop ro.product.model):$(getprop ro.soc.model)" in
             SM-S928*:SM8650)
-                grep -q -E '^  "image": "(pixel9proxl-komodo|pixelos17-onyx|lineage24-infiniti|infinityx41-findx9u|evox17-garnet)",$' "$STAGE/.oneos_stage" 2>/dev/null &&
+                grep -q -E '^  "image": "(pixel9proxl-komodo|pixelos17-onyx|lineage24-infiniti|infinityx41-findx9u|evox17-garnet|pixel18-panther)",$' "$STAGE/.oneos_stage" 2>/dev/null &&
                     BT_WATCH=--watch-replacements ;;
         esac
         (umask 027; $BB nohup "$STAGE/oneos_btaudio" $BT_WATCH > "$STAGE/oneos_btaudio.log" 2>&1 </dev/null &)
@@ -2288,6 +2288,11 @@ fi
 rm -f "$STAGE/data/oneos_overlay_dimen.dex"
 if [ -f "$STAGE/OneOSOverlayDimen.dex" ] && [ ! -L "$STAGE/OneOSOverlayDimen.dex" ]; then
     cp -f "$STAGE/OneOSOverlayDimen.dex" "$STAGE/data/oneos_overlay_dimen.dex" && chmod 644 "$STAGE/data/oneos_overlay_dimen.dex"
+fi
+# Now Playing's injection client (12-06, patches/now-playing): the UI activator runs it in Pixel guests.
+rm -f "$STAGE/data/oneos_ambient_trigger.dex"
+if [ -f "$STAGE/OneOSAmbientTrigger.dex" ] && [ ! -L "$STAGE/OneOSAmbientTrigger.dex" ]; then
+    cp -f "$STAGE/OneOSAmbientTrigger.dex" "$STAGE/data/oneos_ambient_trigger.dex" && chmod 644 "$STAGE/data/oneos_ambient_trigger.dex"
 fi
 # HyperOS: the launcher for hyos_spawner (guest_start.sh), from its set only.
 rm -f "$STAGE/data/socket_exec"
@@ -2755,6 +2760,8 @@ fi
 # An OxygenOS image (its stable display size resource, see "stable display size"
 # in the UI activator).
 GUEST_OXYGEN=0; grep -q '^  "image": "oxygenos' "$STAGE/.oneos_stage" 2>/dev/null && GUEST_OXYGEN=1
+# Google's own Android 18 preview for the A36/A27 (pixel18-panther): its AOD and screen-off fingerprint (12-06, below).
+GUEST_P18=0; grep -q '^  "image": "pixel18-' "$STAGE/.oneos_stage" 2>/dev/null && GUEST_P18=1
 # Start UI Activator daemon. One pass per boot of the guest: after a soft
 # reboot of it (guest_softreboot.sh bumps tmp/softreboot.gen, 0.4.39) the
 # same steps run again for the new boot; it ends with the session.
@@ -3751,6 +3758,13 @@ while true; do
             for p in com.google.android.factoryota com.infinity.updater; do
                 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/pm disable-user --user 0 \$p >/dev/null 2>&1 || true
             done
+            # Pixel's Google Camera needs Tensor (libgxp.so) and its own camera tuning; on a Galaxy its photo
+            # mode crashes at start (Pixel 18 on the A36, 12-05: \"static_metadata_list can not be empty\").
+            # Hidden where the guest has Samsung Camera (owner, 12-05); Settings > Apps can turn it back on.
+            if $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/pm path com.sec.android.app.camera >/dev/null 2>&1 &&
+                $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/pm disable-user --user 0 com.google.android.GoogleCamera >/dev/null 2>&1; then
+                echo \"[UI Activator] Google Camera hidden (Samsung Camera is the camera here)\"
+            fi
             # ColorOS's updater stays enabled for its About phone banner (owner, 0.5.20: the banner went
             # with the disabled app) but without network: chain3 (OEM deny) for its uid first, enabled after;
             # if the block does not take, it is disabled as before.
@@ -4157,6 +4171,25 @@ while true; do
                     gxo enable --user 0 com.android.shell:OneOSWifiOnlyData && WOON=\"\$WOON OneOSWifiOnlyData\"
                 echo \"[UI Activator] Wi-Fi-only device: telephony capability overlays on:\${WOON:- none}\"
             fi
+            # Mid-range Galaxy A/M with an AOSP-based guest (owner, A36 Pixel 18 12-06: app open/close \"sluggish as
+            # fuck\", scrolling fine): Google's launcher puts a blurred scrim under an opening or closing app
+            # (config_enableAppLaunchBlur; with it the launcher's depth blur of the home screen, 30 dp = 84 px). The
+            # Adreno 710 composed those on the GPU past the 8.3 ms of a 120 Hz frame: 723 missed frames in 20 s of
+            # opening and closing apps, each while a blur was on screen, the GPU at its top clock. Off: frames 33/42 ms
+            # apart went from ~300 to 7 in 30 s (owner: \"definitely way better going in/out\"). Drawer, shade and
+            # home blur stay as Google made them (the guest's own Reduce blur setting turns those off).
+            # ONEOS_GUEST_LIGHT_BLUR=0 leaves it.
+            case \"\$(getprop ro.product.model)\" in
+                SM-A*|SM-M*)
+                    if [ $GUEST_AOSP_SYSUI = 1 ] && [ \"${ONEOS_GUEST_LIGHT_BLUR:-1}\" = 1 ]; then
+                        if gxo fabricate --target android --name OneOSNoLaunchBlur android:bool/config_enableAppLaunchBlur 0x12 0x0 &&
+                           gxo enable --user 0 com.android.shell:OneOSNoLaunchBlur; then
+                            echo \"[UI Activator] app open/close blur off (mid-range Galaxy)\"
+                        else
+                            echo \"[UI Activator] app open/close blur overlay not made (no config_enableAppLaunchBlur in this image?)\"
+                        fi
+                    fi ;;
+            esac
             # The corner radius for the guests the block below leaves out (0.4.76,
             # host_corner_radius; see where the switch saves it): ColorOS on any
             # phone, every guest on a Fold. Made after the block.
@@ -4317,13 +4350,19 @@ while true; do
                                    r=\$(gdim OneOSNtStatusBar com.android.systemui com.android.systemui:dimen/status_bar_padding_start=\$NPS com.android.systemui:dimen/status_bar_padding_end=\$NPS com.android.systemui:dimen/status_bar_padding_top=\$NPT)
                                    case \"\$r\" in registered*) OVS=\"\$OVS OneOSNtStatusBar\" ;; *) DIMS=\"\$DIMS Nothing status bar \$NPS/\$NPT px: \$r;\" ;; esac
                                fi
-                               # 0.5.17 (owner, A36): Nothing's screen-off animation closes into the power button at
-                               # physical_power_button_center_screen_location_y (620 px, Nothing's phone; One UI keeps the
-                               # same 620, so it says nothing about a Galaxy). A phone measured on the device (A36: 1050 of
-                               # 2340 px), else 45% of the height One UI runs the panel at: a Galaxy bar phone's key sits
-                               # just under its volume rocker (owner: \"universal for each device\"). Bar phones only.
-                               # Scaled to the resolution the guest runs at; its SystemUI reads it at start, so from
-                               # the next session on.
+                           fi
+                           # 0.5.17 (owner, A36): Nothing's screen-off animation closes into the power button at
+                           # physical_power_button_center_screen_location_y (620 px, Nothing's phone; One UI keeps the
+                           # same 620, so it says nothing about a Galaxy). A phone measured on the device (A36: 1050 of
+                           # 2340 px), else 45% of the height One UI runs the panel at: a Galaxy bar phone's key sits
+                           # just under its volume rocker (owner: \"universal for each device\"). Bar phones only.
+                           # Scaled to the resolution the guest runs at; its SystemUI reads it at start, so from
+                           # the next session on.
+                           # 12-06: every AOSP SystemUI the same (owner, A36 Pixel 18: the lock animation went to
+                           # Google's 620 px; live with 1050: \"lock location is correct now\"). Nothing keeps its name.
+                           if [ $GUEST_AOSP_SYSUI = 1 ]; then
+                               PKN=OneOSPowerKey
+                               { [ -e $STAGE/rootfs/system_ext/framework/nt-telephony-common.jar ] || [ -e $STAGE/rootfs/system/system_ext/framework/nt-telephony-common.jar ]; } && PKN=OneOSNtPowerKey
                                PBY=''
                                case \"$(getprop ro.product.device 2>/dev/null)\" in
                                    a36xq) PBY=1050 ;;
@@ -4331,8 +4370,8 @@ while true; do
                                esac
                                if [ -n \"\$PBY\" ]; then
                                    PBY=\$(awk -v y=\"\$PBY\" -v k=\"\$SBK\" 'BEGIN { if (split(k, a, \" \") == 2 && a[2] > 0) y = y * a[1] / a[2]; print int(y + 0.5) }')
-                                   r=\$(gdim OneOSNtPowerKey com.android.systemui com.android.systemui:dimen/physical_power_button_center_screen_location_y=\$PBY)
-                                   case \"\$r\" in registered*) OVS=\"\$OVS OneOSNtPowerKey\" ;; *) DIMS=\"\$DIMS Nothing power key \$PBY px: \$r;\" ;; esac
+                                   r=\$(gdim \$PKN com.android.systemui com.android.systemui:dimen/physical_power_button_center_screen_location_y=\$PBY)
+                                   case \"\$r\" in registered*) OVS=\"\$OVS \$PKN\" ;; *) DIMS=\"\$DIMS power key \$PBY px: \$r;\" ;; esac
                                fi
                            fi ;;
                     esac
@@ -4699,6 +4738,27 @@ while true; do
                            gxo enable --user 0 com.android.shell:OneOSDozeBlank; then
                             echo \"[UI Activator] AOD: Evolution X at its slider's brightness, no panel doze state, straight to AOD on the power key\"
                         fi
+                    elif [ $GUEST_P18 = 1 ] && [ \"\${ONEOS_GUEST_P18_AOD:-1}\" = 1 ]; then
+                        # 12-06, Pixel 18 on the A36 (owner, live): with the panel's doze state AOD came up dim and then
+                        # ramped to Samsung's fixed low-power level (\"flickers a few times then settles\"), and every
+                        # local HBM write in that low-power mode made the panel driver report the panel dead and power
+                        # it off and on (dmesg \"Report Panel Dead\", HWC DOZE -> OFF -> DOZE: one flicker each; the
+                        # fingerprint failed until AOD settled). So AOD stays in the panel's normal mode (\"stays same
+                        # brightness\"). There the guest moved between 60 and 120 Hz on every AOD frame burst, which an
+                        # OLED shows as flicker at that brightness; a 60 Hz zone at brightness 0 (AOD only: the slider's
+                        # lowest is above it; DisplayModeDirector's low zone, set through device_config) stopped it
+                        # (\"flicker gone\"), awake stays at 120 Hz. Screen-off fingerprint unlock on, so SystemUI
+                        # listens on AOD; oneos_aodfp.sh (below the UI activator) brings it the press. The values are
+                        # local overrides as well (device_config override): plain puts were reset by the next flag sync
+                        # after a few minutes, and AOD flickered again for a moment every 5-10 minutes (owner, 12-06).
+                        gxo disable --user 0 com.android.shell:OneOSDozeDisplayState
+                        timeout 20 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/sh -c 'for kv in refresh_rate_in_zone=60 peak_refresh_rate_brightness_thresholds=1 peak_refresh_rate_ambient_thresholds=-1; do device_config override display_manager \${kv%%=*} \${kv#*=}; device_config put display_manager \${kv%%=*} \${kv#*=}; done' >/dev/null 2>&1
+                        if [ ! -d $STAGE/data/oneos_screen_off_fp_default ]; then
+                            SOF=\$(timeout 20 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings get secure screen_off_udfps_enabled 2>/dev/null | tr -d '\r')
+                            [ \"\$SOF\" = null ] && timeout 20 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings put secure screen_off_udfps_enabled 1 >/dev/null 2>&1
+                            mkdir $STAGE/data/oneos_screen_off_fp_default 2>/dev/null
+                        fi
+                        echo \"[UI Activator] AOD: Pixel 18 in the panel's normal mode, 60 Hz at AOD brightness, screen-off fingerprint \$(timeout 20 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings get secure screen_off_udfps_enabled 2>/dev/null | tr -d '\r')\"
                     else
                         DDS=\$(timeout 20 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/cmd overlay lookup com.android.systemui com.android.systemui:bool/doze_display_state_supported 2>/dev/null | tr -d '\r' | head -n 1)
                         if [ \"\$DDS\" = false ]; then
@@ -4708,6 +4768,27 @@ while true; do
                         fi
                     fi
                 fi
+            fi
+            # Now Playing (12-06, Pixel 18 on the A36, owner: working): Google's music detector refused by Samsung's
+            # sound-trigger HAL loads on the framework's fake module instead (services_patched.jar,
+            # patches/guest_soundtrigger_ambient.py: only while oneos.ambient_st is 1), whose injection client
+            # OneOSAmbientTrigger reports music every oneos.ambient_interval seconds (default 60); ASI records and
+            # matches the song itself. ASI is restarted once so it picks its module again. Private Compute Services'
+            # Now Playing relay flags on (device_personalization_services): off, the Now Playing app could not reach
+            # ASI, so the Cloud Search choice was never kept and its sheet came back every time (owner).
+            # Opt in (owner: a flag, if a user wants it): the app's Now Playing feature flag on the Pixel 18
+            # card sets ONEOS_GUEST_NOW_PLAYING=1 for the launch (root's launch verb); off, nothing of this runs.
+            if [ \"${ONEOS_GUEST_NOW_PLAYING:-0}\" = 1 ] && [ -f $STAGE/data/oneos_ambient_trigger.dex ] &&
+               timeout 20 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/sh -c 'test -f /product/etc/firmware/music_detector.sound_model && pm path com.google.android.as >/dev/null' 2>/dev/null; then
+                timeout 30 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/sh -c 'for f in PcsNowPlaying__enable_now_playing_relay_service NowPlaying__enable_now_playing_ipc NowPlaying__enable_now_playing_updates; do device_config put device_personalization_services \$f true; device_config override device_personalization_services \$f true; done; setprop oneos.ambient_st 1' >/dev/null 2>&1
+                if ! timeout 20 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/ps -A -o ARGS 2>/dev/null | grep -q '^app_process /system/bin oneos.OneOSAmbientTrigger'; then
+                    $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/sh -c 'cd /; CLASSPATH=/data/oneos_ambient_trigger.dex exec /system/bin/app_process /system/bin oneos.OneOSAmbientTrigger' </dev/null >/dev/null 2>&1 &
+                    sleep 3
+                    timeout 20 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/sh -c 'for p in \$(pidof com.google.android.as); do kill \$p; done' >/dev/null 2>&1
+                fi
+                echo \"[UI Activator] Now Playing: on the fake sound-trigger module (helper \$(timeout 20 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/ps -A -o PID,ARGS 2>/dev/null | grep 'app_process /system/bin oneos.OneOSAmbientTrigger' | awk '{print \$1}' | head -n 1)), Private Compute Services relay on\"
+            else
+                timeout 20 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/setprop oneos.ambient_st 0 >/dev/null 2>&1
             fi
             # Fold test (fold layout only). On every lid switch event record what
             # the guest did: device state, layout, both touch mappers and
@@ -5165,6 +5246,65 @@ COLORMODEEOF
     chmod 700 "$STAGE/oneos_colormode.sh"
     $BB sh -c "echo \$\$ > /sys/fs/cgroup/cgroup.procs 2>/dev/null; exec /system/bin/sh $STAGE/oneos_colormode.sh $STAGE $BB" </dev/null >/dev/null 2>&1 &
     echo "Screen colour mode: ColorOS's setting drives Samsung's mDNIe ($STAGE/colormode.log)"
+fi
+
+# Fingerprint from AOD, Pixel 18 on an optical in-display sensor (12-06, owner, A36: "fingerprint on aod doesnt work").
+# On AOD Samsung's touch IC is in its low-power gesture mode and reports nothing at the sensor until One UI has asked
+# for it (fod_enable,1,1,0 + fod_lp_mode,1 + set_fod_rect; ColorOS needed the same, 11-18); then it reports each
+# press as "FOD PRESS"/"FOD RELEASE" (a uevent and a kernel line), never as a touch. A Pixel gets that press from its
+# own touch firmware; here this helper hands it to SystemUI (cmd statusbar udfps simFingerDown/simFingerUp), whose
+# fingerprint path lights the spot and asks Samsung's HAL as for any touch. The IC sends a press in bursts 30 ms
+# apart, so the finger is up only after 300 ms without a press (2 s at most). Needs the panel's normal mode on AOD
+# (UI activator, above): a local HBM write in the low-power mode reports the panel dead. Live: "fingerprint opens on
+# first attempt". The commands go again every 20 s (One UI's own service may change them); gone with the guest.
+# ONEOS_GUEST_AOD_FP=0 leaves it out.
+if [ $GUEST_P18 = 1 ] && [ "${ONEOS_GUEST_AOD_FP:-1}" = 1 ] && [ -f "$STAGE/data/system/oneos_fp_lhbm" ] &&
+   [ -w /sys/class/sec/tsp/cmd ] && grep -q 'fod_lp_mode' /sys/class/sec/tsp/cmd_list 2>/dev/null &&
+   [ -s "$STAGE/data/system/oneos_udfps" ]; then
+    cat > "$STAGE/oneos_aodfp.sh" <<'AODFPEOF'
+#!/system/bin/sh
+# Fingerprint from AOD: oneos_aodfp.sh <stage> <busybox>. Samsung's touch IC press on the sensor -> SystemUI's udfps.
+STAGE=$1
+BB=${2:-busybox}
+L=$STAGE/aodfp.log
+T=/sys/class/sec/tsp
+D=$STAGE/aodfp.d
+mkdir -p $D; echo 0 > $D/tok; echo up > $D/st
+set -- $(cat $STAGE/data/system/oneos_udfps)
+X=$1; Y=$2; R=$3
+RECT="$((X - R)),$((Y - R)),$((X + R)),$((Y + R))"
+fod() { for c in fod_enable,1,1,0 fod_lp_mode,1 set_fod_rect,$RECT; do echo $c > $T/cmd 2>/dev/null; done; }
+fod
+echo "$(date +%T) start: sensor $X,$Y r$R, the touch IC $(cat $T/cmd_result 2>/dev/null)" > $L
+n=0
+sb() {
+    G=''
+    for p in $(pidof system_server); do [ -e /proc/$p/root/data/oneos_genv.sh ] && G=$p; done
+    [ -n "$G" ] && $BB timeout 10 $BB nsenter -t $G -m /system/bin/sh /data/oneos_genv.sh /system/bin/cmd statusbar udfps $1 >/dev/null 2>&1
+    n=$((n + 1)); [ $n -le 20 ] && echo "$(date +%T) $1" >> $L
+}
+up() { if [ "$(cat $D/tok)" = "$1" ] && [ "$(cat $D/st)" = down ]; then echo up > $D/st; sb simFingerUp; fi; }
+# The IC's settings again every 20 s, and the end of the session.
+( while [ -s $STAGE/guest_mntns ] && [ ! -f $STAGE/data/oneos_rec_stop ]; do sleep 20; fod; done
+  for p in $(pidof dmesg); do grep -q ONEOS_AODFP /proc/$p/environ 2>/dev/null && kill $p; done ) &
+ONEOS_AODFP=1 /system/bin/dmesg -w 2>/dev/null | while read -r l; do
+    case "$l" in
+        *"sec_cmd_send_gesture_uevent: FOD PRESS"*)
+            t=$(($(cat $D/tok) + 1)); echo $t > $D/tok
+            # Awake, the IC reports the finger as a touch and SystemUI has it already.
+            if [ "$(cat $D/st)" = up ] && [ "$(cat $T/enabled 2>/dev/null)" != 1 ]; then
+                echo down > $D/st; sb simFingerDown
+                ( sleep 2; up $t ) &
+            fi ;;
+        *"sec_cmd_send_gesture_uevent: FOD RELEASE"*)
+            t=$(cat $D/tok); ( sleep 0.3; up $t ) & ;;
+    esac
+done
+echo "$(date +%T) stop" >> $L
+AODFPEOF
+    chmod 700 "$STAGE/oneos_aodfp.sh"
+    $BB sh -c "echo \$\$ > /sys/fs/cgroup/cgroup.procs 2>/dev/null; exec /system/bin/sh $STAGE/oneos_aodfp.sh $STAGE $BB" </dev/null >/dev/null 2>&1 &
+    echo "Fingerprint from AOD: Samsung's touch IC press on the sensor goes to SystemUI ($STAGE/aodfp.log)"
 fi
 
 # Heat cap (S25 Ultra af6c2b17; owner 2026-10-27: cap only when hot). One UI's

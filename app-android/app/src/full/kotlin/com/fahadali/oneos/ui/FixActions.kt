@@ -234,9 +234,12 @@ internal object FixActions {
                     }
                     .setNegativeButton(android.R.string.cancel, null)
                     .show()
+            // 0.5.62 (S22 One UI 9.5 beta 1 -> beta 2, Wigetta: "keeps showing choose the One UI 9.5 download"): the new
+            // image is not on the phone yet, so its download choices open (Download in OneOS, I have the file), as
+            // Download again does. The systems screen it opened before showed the same card and button: a loop.
             else -> {
                 toast(a, a.getString(R.string.confirm_choose_download, system))
-                a.startActivity(Intent(a, SystemsActivity::class.java))
+                SystemsNav.download(a, image)
             }
         }
     }

@@ -1233,3 +1233,24 @@ New in 0.5.61: **Dolby pumping fixed**, Evolution X's setup on One UI 8 phones, 
   systems (it crashed on its first page); add your Google account in Settings.
 - **Reports**: when the other system stops, its last log lines are in the report even with Full session logs off.
 - **Battery**: a OneOS helper checks less often after the first 2 minutes of a session.
+
+New in 0.5.62: **Pixel 18 (Android 18 Developer Preview) on every bar phone on One UI 9**, untested beyond the
+Galaxy A36, and Dolby's Auto profile gone on every phone.
+- **Pixel 18**: Google's own Android 18 preview from the Pixel 7, with Google's apps, offered after Evolution X on
+  the bar phones that have PixelOS. On the A36: double tap to sleep on the lock screen and home screen, Night Light
+  and Display › Colors, always-on display without flicker, fingerprint from the always-on display, face enrolment
+  with a progress ring, Samsung Camera (Google Camera hidden), screen corners at the phone's radius.
+  On One UI 9.5 phones its camera uses One UI 9.5's camera codes, as in Evolution X; Restart SystemUI restarts only
+  SystemUI. The start screen and the OneOS app in the other system now say Pixel 18 (the Android 18 GSI said ColorOS 17).
+- **Now Playing on Pixel 18** (new option on the Pixel 18 card, off by default): songs playing nearby named on the
+  lock screen and always-on display, from Pixel's offline song list, without Pixel's audio chip.
+- **Android 18 GSI** (Google's generic build with Google's apps) on the Galaxy A36 and A27, for testing.
+- **Dolby** in the other system: never Auto on any phone (0.5.61's fix did not reach some phones, such as the S25
+  in Evolution X); without a choice recorded in One UI it starts on, with Music.
+- **Smoother app open and close** in the AOSP-based systems on A and M Galaxies: no blur behind the animation.
+- **Nothing OS on the Galaxy S22 series**: camera on, and the system no longer stops about a minute in on the S22
+  Ultra (Exynos).
+- **PixelOS**: a Network Stack start failure that left Wi-Fi and mobile data off on some phones fixed.
+- **ColorOS**: the face unlock loop that heated some phones (S25 Ultra, A36) fixed.
+- **Update now** with a new system image not on the phone yet opens the download choices instead of showing the
+  same screen again.
