@@ -13034,6 +13034,11 @@
    "why": "both"
   },
   {
+   "original": "0xfffffe0007ed8038",
+   "native": "__ZN12IOUserClient9metaClassE",
+   "why": "reviewed"
+  },
+  {
    "original": "0xfffffe0007ed8060",
    "native": "__ZTV12IOUserClient",
    "why": "both"
@@ -13074,6 +13079,11 @@
    "native": "__ZN18IOTimerEventSource9metaClassE",
    "why": "both",
    "port": "review: 0xfffffe0007ef54a0 -> 0xfffffe0007f05598: data, 8 bytes before the pair 0xfffffe0007ef54a8 -> 0xfffffe0007f055a0, the words between the same"
+  },
+  {
+   "original": "0xfffffe0007f055d0",
+   "native": "__ZN18IOMemoryDescriptor9metaClassE",
+   "why": "reviewed"
   },
   {
    "original": "0xfffffe0007f055e8",

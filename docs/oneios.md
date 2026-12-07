@@ -332,7 +332,9 @@ bytes to download (its 13 members, 10.91 GiB) and about 36 GiB of room at the pe
   `assets/kb-<BUILD>/` (`OneiosImageChoice.kbDirOf`: `kb-24B156`), the same layout, with its own `kb.json`
   (`"build": "24B156"`, `kernelcache_sha256` `f6f31ac427bed2cdcf1353a6d84e3c2897354a86b2cc708f0e330a99be9a5939`, the
   six inputs and its matcher fixtures). They are written by OneiOS's `oneios-tool app kb 24B156` from its records
-  (OneiOS `ios272/base`, 2026-11-25; `app kb 24A446 --check` says `assets/kb/` is the records' too); on the build
+  (OneiOS `ios272/base`, 2026-11-25; refreshed 2026-12-07 for both `kb/` and `kb-24B156/` with
+  `IOMemoryDescriptor::metaClass` and `IOUserClient::metaClass` pairings for OneiOS issue #134; `app kb 24A446 --check`
+  and `app kb 24B156 --check` both match OneiOS's records); on the build
   laptop the phone's own `prelink build` from these files alone made the same `kernel.kc` as OneiOS's
   `kernel/prelink/build.sh` (`09df2833...`, audit 0 failures). An app without them stops Make iOS image of 27.2.1 with
   "This OneOS can't make this iOS yet" (`no-kb`) and Update the kernel over a 24B156 set with the same words. `EditionsTest.theKernelBuildInputsAreThePinnedOnes`

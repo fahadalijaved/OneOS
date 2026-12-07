@@ -6,10 +6,10 @@
   "match/fixtures/fileset-23F84-symbols.json": "63ebc5b6e549baf22898a070b7c2f9ebe8aa27505cd5effd9facf2c77f9ef644",
   "match/fixtures/fileset-24A446-symbols.json": "026fb497af4d9bc3afc28b6a22be3210ba52ae0c4b5193ce9b34a4b72792b5d8",
   "match/fixtures/fileset-26C5035r-symbols.json": "90cedab8cba99c7abdef1cc2739312d3016187206656391b8c1a456e5cdb6fd3",
-  "pairs.json": "4c13855a837ca0fc2570ad4b79f85b60df2b0c9b364dcebd59fb5c90fc087c1c",
+  "pairs.json": "3925d62d4363c54ef508bc82f4487f7868534378f902406423a216d14196683c",
   "profile.toml": "7979875de660b0a876618f01e9bd669f1df46cef9add2bf79354ba77509257a1",
-  "reviewed.json": "c5c4f4d5271a66685e80a4c4d03c55e5f9c78f2650285f61b7419c8258d803c4",
-  "stubs.json": "cc7e7eaada1d2788ec6a596b12d87d137a025619700c6bdc43e186ff5179b4b7",
+  "reviewed.json": "4c33e8f631db813bb3df2998037612cf9d9fd620ad65cd62f6dade9a43d11725",
+  "stubs.json": "8e1de52b43bf2c6e266b25661b4dec565b3abae41749b2c6fa0e48a29b524405",
   "user.json": "33143f7e34271c5878ad7bc0a4ebfb2b716dc768434e58085c1468c24b0a7704"
  },
  "kb": 2,

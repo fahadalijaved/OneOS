@@ -6509,6 +6509,16 @@
    "original": "0xfffffe000b7b1498",
    "native_symbol": "__ZN16IODMAEventSource10gMetaClassE",
    "evidence": "The metaclass object the factory at 0xfffffe000b3351d8 allocates from (adrp/add x0, then the alloc slot); that factory is IODMAEventSource::dmaEventSource by the import-table order of the DMA, SPI and serial drivers."
+  },
+  {
+   "original": "0xfffffe0007ef54d8",
+   "native_symbol": "__ZN18IOMemoryDescriptor9metaClassE",
+   "evidence": "In kernelcache 24A446 __DATA_CONST, the 8-byte chained-fixup word at 0xfffffe0007ef54d8 (0x00100000047ad750) resolves to 0xfffffe000b7b1750 (__ZN18IOMemoryDescriptor10gMetaClassE). Leaving it unpaired caused IOSurface's OSMetaClassBase::safeMetaCast(IOMultiMemoryDescriptor*, IOMemoryDescriptor::metaClass) to read unrelated native data and return NULL, panicking in IOMultiMemoryDescriptor::initWithDescriptors when switching Camera to Video."
+  },
+  {
+   "original": "0xfffffe0007ec7f60",
+   "native_symbol": "__ZN12IOUserClient9metaClassE",
+   "evidence": "In kernelcache 24A446 __DATA_CONST, the 8-byte chained-fixup word at 0xfffffe0007ec7f60 (0x00300000047ae7e0, 0x28 bytes before __ZTV12IOUserClient at 0xfffffe0007ec7f88) resolves to 0xfffffe000b7b27e0 (__ZN12IOUserClient10gMetaClassE), matching 10 import sites across AppleARMPlatform, AppleEmbeddedPCIE, AppleFirmwareKit, IOStreamFamily, and IOUSBHostFamily."
   }
  ]
 }

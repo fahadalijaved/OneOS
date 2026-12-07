@@ -1047,41 +1047,6 @@
    "port": "review: 0xfffffe00070446b8 -> 0xfffffe0007044788: data, 8 bytes before the pair 0xfffffe00070446c0 -> 0xfffffe0007044790, the words between the same"
   },
   {
-   "original": "0xfffffe0007ed8038",
-   "why": "no counterpart chosen: the candidates between its neighbours are not told apart by the code yet",
-   "between": "",
-   "callers": 10,
-   "kexts": [
-    "driver.AppleARMPlatform",
-    "driver.AppleEmbeddedPCIE",
-    "driver.AppleFirmwareKit",
-    "iokit.IOStreamFamily",
-    "iokit.IOUSBHostFamily"
-   ],
-   "evidence": "on the stub (data: unpaired) in the Linux collection of 2026-11-11 too, which booted to the Home Screen on the phone without calling it"
-  },
-  {
-   "original": "0xfffffe0007f055d0",
-   "why": "no counterpart chosen: the candidates between its neighbours are not told apart by the code yet",
-   "between": "",
-   "callers": 34,
-   "kexts": [
-    "driver.AppleFirmwareKit",
-    "driver.DiskImages",
-    "driver.DiskImages.RAMBackingStore",
-    "filesystems.lifs",
-    "iokit.IOBiometricFamily",
-    "iokit.IOHIDFamily",
-    "iokit.IOPCIFamily",
-    "iokit.IOReportFamily",
-    "iokit.IOSkywalkFamily",
-    "iokit.IOStorageFamily",
-    "iokit.IOSurface",
-    "iokit.IOUSBHostFamily"
-   ],
-   "evidence": "on the stub (data: unpaired) in the Linux collection of 2026-11-11 too, which booted to the Home Screen on the phone without calling it"
-  },
-  {
    "original": "0xfffffe000b793ce8",
    "why": "no counterpart chosen: the candidates between its neighbours are not told apart by the code yet",
    "between": "",
