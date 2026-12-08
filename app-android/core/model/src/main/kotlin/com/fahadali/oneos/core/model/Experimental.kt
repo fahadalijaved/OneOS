@@ -69,6 +69,7 @@ object Experimental {
         on && hostSdk == A16_HOST_SDK && image != null && image.sdk == A17_IMAGE_SDK &&
             (image.id == Images.ID_ONEUI95 || (image.id == Images.ID_FIND_X9U_IN_1105 && setId == PackageSets.ID_X9U_IN_1105_A16) ||
                 (image.id == Images.ID_NOTHING_ASTEROIDS && setId == PackageSets.ID_NOTHING_A_A16) ||
+                (image.id == Images.ID_OXYGEN17_PAD && setId == PackageSets.ID_OXYGEN17_PAD) ||
                 (setId != null && AOSP_A16_SETS[image.id] == setId))
 
     /** [profile] offers One UI 9.5 to this SDK [hostSdk] phone in a build with [on] (no system chosen yet). */

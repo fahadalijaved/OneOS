@@ -258,6 +258,7 @@ profile_info() {
         f6) echo "SM-F956 q6q SM8650 fold" ;;
         f5) echo "SM-F946 q5q SM8550 fold" ;;
         f4) echo "SM-F936 q4q SM8475 fold" ;;
+        gta9) echo "SM-X115 gta9 MT8781V/CA bar" ;;
         tab-s9) echo "SM-X710 gts9wifi SM8550 bar" ;;
         tab-s10-fe) echo "SM-X526 gts10fe s5e8855 bar" ;;
         tab-s10-fe-wifi) echo "SM-X520 gts10fewifi s5e8855 bar" ;;
@@ -767,6 +768,7 @@ profile_set() {
         # 0.4.91: OxygenOS 16 for the S23s still on One UI 8.0/8.5 (the owner, 2026-11-11), untested there.
         "f4 oxygenos16-cph2745") echo oxygen16 ;;
         # 0.5.41: Galaxy Tabs, OxygenOS 17 for tablets only (testing).
+        "gta9 oxygenos17-opd2514") echo oxygen17pad ;;
         "tab-s9 oxygenos17-opd2514") echo oxygen17pad ;;
         "tab-s10-fe oxygenos17-opd2514") echo oxygen17pad ;;
         "tab-s10-fe-wifi oxygenos17-opd2514") echo oxygen17pad ;;
@@ -1332,7 +1334,7 @@ env_value() {
         ONEOS_SPLASH_COMPONENT) echo "$SPLASH_COMPONENT" ;;
         ONEOS_WALLPAPER_PROBE|ONEOS_RECORD) echo 0 ;;
         # 0.5.44: Galaxy Tabs (profiles tab-*) run ColorOS as a tablet (oplus.hardware.type.tablet).
-        ONEOS_GUEST_FORM) if [ "$2" = fold ]; then echo fold; else case "$3" in tab-*) echo tablet ;; *) echo phone ;; esac; fi ;;
+        ONEOS_GUEST_FORM) if [ "$2" = fold ]; then echo fold; else case "$3" in tab-*|gta9) echo tablet ;; *) echo phone ;; esac; fi ;;
         ONEOS_GUEST_FOLD) if [ "$2" = fold ]; then echo layout; else echo off; fi ;;
         ONEOS_COVER_TSP|ONEOS_GUEST_FOLD_CONTINUE|ONEOS_GUEST_UNFOLD_PORTRAIT|ONEOS_GUEST_COMPACT_WINDOW|ONEOS_GUEST_WALLPAPER_GRID)
             if [ "$2" = fold ]; then echo 1; else echo 0; fi ;;
@@ -1394,6 +1396,8 @@ a17_on_a16() {
     [ "$ONEOS_A17_ON_A16" = 1 ] && [ "$(image_sdk "$1")" = 37 ] && [ "$(getprop ro.build.version.sdk)" = 36 ] || return 1
     case "$1" in
         oneui95-s948b) return 0 ;;
+        # ColorOS 17 Pad on the Galaxy Tab A9 (gta9): the tablet set reads the codes at runtime too.
+        oxygenos17-opd2514) return 0 ;;
         # ColorOS 17 on the phones held on One UI 8 (a17_on_a16_set; 0.5.51 the S22s); its set reads the codes at runtime too.
         coloros17-findx9u-in-1105) in_list "${M_PROFILE:-${P_PROFILE:-}}" "$COLOROS_A16_PROFILES" ;;
         # 0.5.57 testing APK (ONEOS_AOSP_ON_A16=1): Evolution X on the same S22s; its set reads the codes at runtime too.
@@ -1405,6 +1409,48 @@ a17_on_a16() {
         *) return 1 ;;
     esac
 }
+# Some images' /etc/preloaded-classes list classes that live on the system server
+# classpath (services.jar and family), not the zygote boot classpath; the guest
+# zygote dies preloading them (NoClassDefFoundError, e.g. Galaxy Tab A9 with
+# OxygenOS 17 Pad). The image is read-only and SHA-pinned, so instead of editing
+# it, bind-mount a scrubbed copy over the guest rootfs's /etc/preloaded-classes
+# after guest_prepare.sh materializes $STAGE/rootfs and before the pivot (a bind
+# mount works onto a read-only target). system_server still loads the classes
+# itself later. No-op when the image lists none of the known entries.
+preload_scrub_bind() {
+    bb=$1
+    stage=$2
+    n=0
+    while [ $n -lt 900 ]; do
+        f="$stage/rootfs/etc/preloaded-classes"
+        if [ -f "$f" ] && [ -f "$stage/rootfs/system/build.prop" ]; then
+            s1=$(wc -c < "$f" 2>/dev/null)
+            sleep 2
+            s2=$(wc -c < "$f" 2>/dev/null)
+            [ "$s1" = "$s2" ] || { sleep 1; n=$((n + 1)); continue; }
+            clean="$stage/preloaded-classes.clean"
+            before=$(wc -l < "$f" 2>/dev/null)
+            "$bb" grep -vE \
+                '^android\.app\.SystemServiceRegistry|^android\.telecom\.TelecomFrameworkInitializer|^android\.telephony\.TelephonyFrameworkInitializer|^android\.telephony\.TelephonyServicesInitializer|^android\.npumanager\.NpuManagerFrameworkInitializer|^android\.content\.pm\.webapp\.WebAppFrameworkInitializer|^android\.nfc\.NfcFrameworkInitializer' \
+                "$f" > "$clean" 2>/dev/null || { sleep 1; n=$((n + 1)); continue; }
+            chmod 0644 "$clean"
+            chown root:root "$clean" 2>/dev/null
+            chcon u:object_r:system_file:s0 "$clean" 2>/dev/null || true
+            after=$(wc -l < "$clean" 2>/dev/null)
+            if [ "$after" = "$before" ]; then
+                rm -f "$clean"
+            else
+                "$bb" mount --bind "$clean" "$f" 2>>"$stage/preload_scrub.log"
+                echo "preload scrub: bind-mounted $before -> $after lines ($(date '+%F %T'))" >> "$stage/preload_scrub.log"
+            fi
+            return 0
+        fi
+        sleep 1
+        n=$((n + 1))
+    done
+    echo "preload scrub: no rootfs preloaded-classes seen in 900 s" >> "$stage/preload_scrub.log"
+}
+
 check_table() { # <file> <image id>
     f=$1
     if [ "$(image_sdk "$2")" = 36 ]; then carried=$INSTALLD_SHA_36 ok=$INSTALLD_OK_36
@@ -1849,6 +1895,7 @@ do_launch() {
     check_env "$STAGE/session.env" "$form" "$M_PROFILE" "$M_IMAGE"
     find_tools
     [ -n "$BB" ] || refuse "no busybox at the root manager's paths"
+    preload_scrub_bind "$BB" "$STAGE" &
     for a in sh nsenter setsid; do
         "$BB" --list 2>/dev/null | grep -q -x "$a" || refuse "$BB lacks $a"
     done
