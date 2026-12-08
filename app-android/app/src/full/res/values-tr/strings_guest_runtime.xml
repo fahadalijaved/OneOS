@@ -1,0 +1,4 @@
+<resources>
+    <string name="guest_root_shared_kernel_title">Misafir Root erişimi tüm telefona erişim sağlar</string>
+    <string name="guest_root_shared_kernel_summary">Misafir sistemde verilen Root erişimi, bu telefonun paylaşılan çekirdeğinde de Root yetkisi sağlar. Ayrı uygulama izinleri, modüller ve Xposed durumu, ayrıcalıklı kodları One UI'dan tamamen izole etmez.</string>
+</resources>
