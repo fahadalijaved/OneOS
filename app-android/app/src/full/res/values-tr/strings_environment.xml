@@ -1,0 +1,35 @@
+<resources>
+    <string name="environment_boot">%1$s sistemine önyükleme yap</string>
+    <string name="environment_root">Root</string>
+    <string name="environment_storage">Depolama alanı</string>
+    <string name="environment_battery">Pil</string>
+    <string name="environment_lock">Ekran kilidi</string>
+    <string name="environment_guest_root">Misafir Root erişimi</string>
+    <string name="environment_guest_root_status">OneOS'un mevcut misafir Root köprüsü tarafından etkinleştirildi</string>
+    <string name="environment_no_root">Root algılanmadı</string>
+    <string name="environment_lock_off">Kapalı</string>
+    <string name="environment_lock_on">Açık</string>
+    <string name="environment_unknown">Kontrol edilmedi</string>
+    <string name="environment_free">%1$s boş alan</string>
+    <string name="environment_active">%1$s etkin</string>
+    <string name="environment_apps">Uygulamalar</string>
+    <string name="environment_bring_summary">One UI'daki uygulamalarınızı verileri ve oturum açma bilgilerinizle birlikte taşıyın</string>
+    <string name="environment_report">Sorunu OneOS ekibine bildirin</string>
+    <string name="environment_checking">Telefon ve hazırlanan sistem kontrol ediliyor…</string>
+    <string name="environment_busy_logs">Son oturumun günlükleri kaydediliyor (kişisel veriler kaldırıldı). Bu işlem tamamlandığında, genellikle birkaç dakika içinde Önyükleme ve Güncelleme işlemleri başlatılabilir.</string>
+    <string name="environment_busy_other">OneOS başka bir görevi tamamlıyor. İşlem bittiğinde Önyükleme ve Güncelleme başlatılabilir.</string>
+    <string name="environment_preview">Önizleme modu · simüle edilmiş ortam ve önyükleme</string>
+    <string name="switch_blocked_now">Son kontrolden bu yana bir şey değişti. İşlemi engelleyen nedeni görmek için sistemin sayfasını inceleyin.</string>
+    <string name="boot_cannot_cancel">Şu anda iptal edilemiyor</string>
+    <string name="boot_cannot_cancel_line">Sistem geçişi artık durdurulamayacak aşamaya ulaştı. İşlem kısa süre içinde tamamlanacak.</string>
+    <string name="environment_boot_cancelled">Önyükleme iptal edildi</string>
+    <string name="environment_boot_cancelling">İptal ediliyor…</string>
+    <string name="environment_update">%1$s sistemini güncelleyin</string>
+    <string name="environment_restage_title">%1$s sisteminin yeniden kurulması gerekiyor</string>
+    <string name="environment_restage_summary">Önceki kurulum tamamlanmadı. Önyükleme yapmadan önce sistem kurulumunu güncelleyin.</string>
+    <string name="logs_skip">Günlük kaydını atla</string>
+    <string name="logs_skip_summary">Son oturumun günlüklerinin kaydedilmesini durdurarak hemen sistem değiştirebilmenizi veya güncelleme yapabilmenizi sağlar. Hiçbir veri gönderilmez. Bir sonraki sistem geçişinize kadar günlükleri Son oturum bölümünden kaydedebilirsiniz.</string>
+    <string name="logs_keep">Kaydetmeye devam et</string>
+    <string name="logs_stopping">Günlük kaydı durduruluyor…</string>
+    <string name="environment_busy_logs_stopping">Günlük kaydı durduruluyor. Önyükleme ve Güncelleme işlemleri kısa süre içinde kullanılabilir olacak.</string>
+</resources>
