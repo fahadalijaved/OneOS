@@ -1,0 +1,5 @@
+<resources>
+    <string name="verbose_boot_title">Ayrıntılı önyükleme</string>
+    <string name="verbose_boot_summary">Misafir sisteme geçerken ve One UI'ye dönerken işlem ve sistem hizmeti olaylarını anlık olarak gösterir.</string>
+    <string name="splash_launching_into">%1$s sistemine başlatılıyor</string>
+</resources>
