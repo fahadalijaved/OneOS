@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 0.5.58: the refreshed page of a set-up system (EnvironmentActivity). -->
+<resources>
+    <string name="system_page_checks">Önyükleme öncesi kontroller</string>
+    <string name="system_page_ready">Önyüklemeye hazır</string>
+    <string name="system_page_ready_line">%2$d kontrolün tamamı (%1$d) başarıyla geçildi</string>
+    <string name="system_page_checking">Telefon kontrol ediliyor…</string>
+    <string name="system_page_checking_line">Root, depolama alanı, pil ve ekran kilidi</string>
+    <string name="system_page_update">Güncelleme mevcut</string>
+    <string name="system_page_blocked">Henüz önyükleme yapılamıyor</string>
+    <string name="system_page_attention">Hazır, ancak bir uyarı var</string>
+    <string name="system_page_passed">%1$d/%2$d</string>
+    <string name="system_page_patches">Yamalar</string>
+    <string name="system_page_root">Root ve modüller</string>
+    <string name="system_page_help">Yardım</string>
+    <string name="system_page_report_line">Günlükleri ve yaşananları OneOS ekibine gönderin</string>
+    <string name="system_page_patch_updates">Yama güncellemeleri</string>
+    <string name="system_page_guest_root">Misafir Root</string>
+    <string name="system_page_reading">Okunuyor…</string>
+    <string name="system_page_needs_update">Güncelleme gerekiyor</string>
+    <string name="system_page_on">Açık</string>
+    <string name="system_page_off">Kapalı</string>
+    <string name="system_page_turn_on">Etkinleştir</string>
+    <string name="system_page_modules">Modüller</string>
+    <string name="system_page_bring_line">Veriler ve oturum açma bilgileriyle birlikte</string>
+    <string name="system_page_report">Sorun bildir</string>
+    <string name="system_page_remove">Kaldır</string>
+</resources>
