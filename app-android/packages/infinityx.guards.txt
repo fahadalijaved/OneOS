@@ -19,7 +19,7 @@
 efeff31c080f7d92c2713fe7d7df79b95c149c9db47426a702f212e86fb28389  oplus-services_patched.jar
 654dcfa788bcfde4fc539935ffbcb707a3b0c2001e31b6de27edec5afe5de404  vold_patched
 d853cfa2f60c477a5c5224cf9972665f09a733fa66e659d71f43d521589fceb7  service.incremental_patched.so
-3fe63b68a43dbf62af8b2afd5244f97622e929c89d5e244f0f7dea89afcf8e66  framework_patched.jar
+7b7f67ae42952c447a9b26d0a532b49a57bd4b3f2cbd8f8a651009c14f6c1dca  framework_patched.jar
 1ba6a3b21d5321b225e93d93d024332936e339e5002a082f98e6e7a51c9449bd  libcamera_client_patched.so
 f91a0e15d5d21c7476258b058264b24cf5dc1788b555a43c64629f50bcfd0038  telephony-common_patched.jar
 # 0.5.37 (infinityx_r19): One UI 9.5 phones' camera codes (host_camera_oneui95.txt; guest_prepare.sh binds these when ro.build.version.oneui >= 90500): framework_patched_oneui95.jar libcamera_client_patched_oneui95.so
@@ -31,3 +31,4 @@ e7db225e6165082dd39b9124fd14249374ab510d6cb6d7b14c3ecab873143dff  framework_patc
 # 0.5.53 r23: services_patched.jar + patches/guest_local_lock.py (the guest's own screen lock: a PIN, pattern or password kept and checked in the guest; A57 9adfa581: 'Lock screen password doesn't work'); the enrolment handle was already there
 # 0.5.55 (infinityx_r24): framework_patched_oneui95.jar + patches/cci_oneui95_read_fix.py (the sixth CameraCompatibilityInfo read on a kept copy of the Parcel: R8 had put the last readByte into the Parcel register, the verifier rejected the class and the guest zygote aborted on every One UI 9.5 phone; S26 Ultra Infinity-X 4611f1b8 on 0.5.54, broken since 0.5.51's read)
 # 0.5.56 r25: patches/guest_power_guards.py also rebootCustom, shutdownInner, beginShutdownSequence (the power menu's Restart via StatusBarManagerService.reboot -> rebootCustom ran the whole shutdown sequence on the phone: modem down, One UI failed after the return, kernel panic; A36 Evolution X 11-30)
+# 0.5.64 r26: framework_patched.jar + patches/camera_aux_id_filter.py (scripts/patch-built-jar.sh): CameraManager walks the whole camera status map and keeps only IDs 0 and 1 for every caller (the first two entries in hash order could be Samsung's camera 23: SystemUI's flashlight saved it and the torch tile greyed out, as on the A34 Evolution X build, report 75d807056ff06967-1ff44809); framework_patched_oneui95.jar already had it

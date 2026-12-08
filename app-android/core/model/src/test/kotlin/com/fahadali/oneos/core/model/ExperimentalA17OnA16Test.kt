@@ -126,6 +126,24 @@ class ExperimentalA17OnA16Test {
         assertTrue(choice.tested)
     }
 
+    /** 0.5.64 (owner 12-07): the other phones held on One UI 8.0/8.5 (S23 FE, A25, A33, A53, A06, A07 5G, E55) get ColorOS 17 too. */
+    @Test
+    fun colorOsAndPixel18OnOtherOneUi8Phones() {
+        val built = Profiles.withPixel18OnA16(Profiles.withColorOsOnA16(tester))
+        for (prof in listOf(Profiles.S_FE_9925, Profiles.S_FE_8450, Profiles.A25, Profiles.A33, Profiles.A53, Profiles.A06, Profiles.A07_5G, Profiles.E55)) {
+            val p = built.first { it.id == prof.id }
+            if (!p.enabled) continue
+            assertEquals(prof.id, PackageSets.ID_X9U_IN_1105_A16, p.choice(Images.ID_FIND_X9U_IN_1105)?.packageSetId)
+            assertFalse(prof.id, p.choice(Images.ID_FIND_X9U_IN_1105)!!.tested)
+            assertEquals(prof.id, PackageSets.ID_PIXEL18_A16, p.choice(Images.ID_PIXEL18_PANTHER)?.packageSetId)
+            assertEquals(prof.id, PackageSets.ID_ONEUI95_A16, p.choice(Images.ID_ONEUI95)?.packageSetId)
+        }
+        // Nothing OS 5 stays on the S22s and the A24.
+        assertNull(Profiles.withNothingOnA16(built).first { it.id == Profiles.S_FE_9925.id }.choice(Images.ID_NOTHING_ASTEROIDS))
+        // The Fold4 keeps OxygenOS 16 and One UI 9.5.
+        assertNull(built.first { it.id == Profiles.FOLD4.id }.choice(Images.ID_FIND_X9U_IN_1105))
+    }
+
     /**
      * Evolution X on the S22s (0.5.57 testing APK, [Experimental.aospOnA16]): its own One UI 8 set only, untested, after
      * ColorOS 17; the plain evox set is refused on such a phone; no other phone takes it.
@@ -141,8 +159,8 @@ class ExperimentalA17OnA16Test {
         assertEquals(p.choices.indexOfFirst { it.packageSetId == PackageSets.ID_X9U_IN_1105_A16 } + 1, p.choices.indexOf(choice))
         // Without the flag's step the S22 has no Evolution X; other phones keep their choices.
         assertNull(cos.first { it.id == Profiles.S_ULTRA_8450.id }.choice(Images.ID_EVOX_GARNET))
-        assertEquals(cos.filter { it.id !in Profiles.COLOROS_A16_PROFILES }, aosp.filter { it.id !in Profiles.COLOROS_A16_PROFILES })
-        assertTrue(Profiles.COLOROS_A16_PROFILES.all { id -> aosp.first { it.id == id }.let { !it.enabled || it.choice(Images.ID_EVOX_GARNET)?.packageSetId == PackageSets.ID_EVOX_A16 } })
+        assertEquals(cos.filter { it.id !in Profiles.S22_A16_PROFILES }, aosp.filter { it.id !in Profiles.S22_A16_PROFILES })
+        assertTrue(Profiles.S22_A16_PROFILES.all { id -> aosp.first { it.id == id }.let { !it.enabled || it.choice(Images.ID_EVOX_GARNET)?.packageSetId == PackageSets.ID_EVOX_A16 } })
         val image = Images.byId(Images.ID_EVOX_GARNET)
         assertTrue(Experimental.a17OnA16Pair(36, image, true, PackageSets.ID_EVOX_A16))
         assertFalse(Experimental.a17OnA16Pair(36, image, true, PackageSets.ID_EVOX))
@@ -155,15 +173,23 @@ class ExperimentalA17OnA16Test {
         }
     }
 
-    /** Pixel 18 on the S22s (0.5.62 tester APK, [Experimental.aospOnA16]): its own One UI 8 set only, untested, after Evolution X. */
+    /**
+     * Pixel 18 on One UI 8 (0.5.62 tester APK on the S22s; every build from 0.5.64, [Profiles.withPixel18OnA16]): its own One UI 8
+     * set only, untested, right after ColorOS 17, on every phone ColorOS 17 runs on with One UI 8 (S23 FE, A25, ...) and no other.
+     */
     @Test
     fun pixel18OnS22UltraOnOneUi8() {
-        val aosp = Profiles.withAospOnA16(Profiles.withColorOsOnA16(tester))
+        val cos = Profiles.withColorOsOnA16(tester)
+        val aosp = Profiles.withPixel18OnA16(cos)
         val p = aosp.first { it.id == Profiles.S_ULTRA_8450.id }
         val choice = p.choice(Images.ID_PIXEL18_PANTHER)!!
         assertEquals(PackageSets.ID_PIXEL18_A16, choice.packageSetId)
         assertFalse(choice.tested)
-        assertEquals(p.choices.indexOfFirst { it.imageId == Images.ID_EVOX_GARNET } + 1, p.choices.indexOf(choice))
+        assertEquals(p.choices.indexOfFirst { it.packageSetId == PackageSets.ID_X9U_IN_1105_A16 } + 1, p.choices.indexOf(choice))
+        assertEquals(cos.filter { it.id !in Profiles.COLOROS_A16_PROFILES }, aosp.filter { it.id !in Profiles.COLOROS_A16_PROFILES })
+        assertTrue(Profiles.COLOROS_A16_PROFILES.all { id -> aosp.first { it.id == id }.let { !it.enabled || it.choice(Images.ID_PIXEL18_PANTHER)?.packageSetId == PackageSets.ID_PIXEL18_A16 } })
+        // The testing APK's step adds nothing more for Pixel 18 on top.
+        assertEquals(p.choices.count { it.imageId == Images.ID_PIXEL18_PANTHER }, Profiles.withAospOnA16(aosp).first { it.id == p.id }.choices.count { it.imageId == Images.ID_PIXEL18_PANTHER })
         val image = Images.byId(Images.ID_PIXEL18_PANTHER)
         assertTrue(Experimental.a17OnA16Pair(36, image, true, PackageSets.ID_PIXEL18_A16))
         assertFalse(Experimental.a17OnA16Pair(36, image, true, PackageSets.ID_PIXEL18))
@@ -188,8 +214,8 @@ class ExperimentalA17OnA16Test {
         assertFalse(choice.tested)
         assertEquals(p.choices.indexOfFirst { it.packageSetId == PackageSets.ID_X9U_IN_1105_A16 } + 1, p.choices.indexOf(choice))
         assertNull(cos.first { it.id == Profiles.S_8450.id }.choice(Images.ID_NOTHING_ASTEROIDS))
-        assertEquals(cos.filter { it.id !in Profiles.COLOROS_A16_PROFILES }, nt.filter { it.id !in Profiles.COLOROS_A16_PROFILES })
-        assertTrue(Profiles.COLOROS_A16_PROFILES.all { id -> nt.first { it.id == id }.let { !it.enabled || it.choice(Images.ID_NOTHING_ASTEROIDS)?.packageSetId == PackageSets.ID_NOTHING_A_A16 } })
+        assertEquals(cos.filter { it.id !in Profiles.S22_A16_PROFILES }, nt.filter { it.id !in Profiles.S22_A16_PROFILES })
+        assertTrue(Profiles.S22_A16_PROFILES.all { id -> nt.first { it.id == id }.let { !it.enabled || it.choice(Images.ID_NOTHING_ASTEROIDS)?.packageSetId == PackageSets.ID_NOTHING_A_A16 } })
         val image = Images.byId(Images.ID_NOTHING_ASTEROIDS)
         assertTrue(Experimental.a17OnA16Pair(36, image, true, PackageSets.ID_NOTHING_A_A16))
         assertFalse(Experimental.a17OnA16Pair(36, image, true, PackageSets.ID_NOTHING_A))

@@ -1,5 +1,5 @@
-#  OneOS package set lineage: sha256sum of out/overlays_lineage_r21 (LineageOS 24.0, OnePlus 15 infiniti nightly of 2026-11-11, CP2A.260605.016; r1 of 2026-11-13 from scripts/make-overlays.sh with the gvld pins for its vold and service.incremental.so), minus tethering_payload.img and cellbroadcast_payload.img (One UI's modules stay, as for Infinity-X). No gmssystem payload: One UI's Google apps are laid over the guest's product partition at session time (guest_google.sh FULL mode). 0.5.06 r2: r1 plus OneOSPixelDoze.apk (AOD), 2026-11-14. 0.5.07 r3: r2 plus libbootanimation_preapex_patched.so (boot animation on every panel), 2026-11-14. 0.5.07 r4: services_patched.jar with patches/guest_sp_migration_tolerant.py, 2026-11-14. r14: services_patched.jar with guest_no_biometric_remove.py (One UI's fingerprints in LineageOS, from vdcoolok's pull request #152 work), 2026-11-28. 0.5.57 r18: services_patched.jar with the guest's own fingerprints (patches/guest_udfps_location.py, patches/guest_seh_touch.py, patches/guest_seh_arm.py, patches/guest_fp_own.py and patches/guest_fp_own_cleanup.py), 2026-12-03.
-#  app/build.gradle.kts packs exactly these files into the APK and fails the build when out/overlays_lineage_r21 differs.
+#  OneOS package set lineage: sha256sum of out/overlays_lineage_r22 (LineageOS 24.0, OnePlus 15 infiniti nightly of 2026-11-11, CP2A.260605.016; r1 of 2026-11-13 from scripts/make-overlays.sh with the gvld pins for its vold and service.incremental.so), minus tethering_payload.img and cellbroadcast_payload.img (One UI's modules stay, as for Infinity-X). No gmssystem payload: One UI's Google apps are laid over the guest's product partition at session time (guest_google.sh FULL mode). 0.5.06 r2: r1 plus OneOSPixelDoze.apk (AOD), 2026-11-14. 0.5.07 r3: r2 plus libbootanimation_preapex_patched.so (boot animation on every panel), 2026-11-14. 0.5.07 r4: services_patched.jar with patches/guest_sp_migration_tolerant.py, 2026-11-14. r14: services_patched.jar with guest_no_biometric_remove.py (One UI's fingerprints in LineageOS, from vdcoolok's pull request #152 work), 2026-11-28. 0.5.57 r18: services_patched.jar with the guest's own fingerprints (patches/guest_udfps_location.py, patches/guest_seh_touch.py, patches/guest_seh_arm.py, patches/guest_fp_own.py and patches/guest_fp_own_cleanup.py), 2026-12-03. 0.5.64 r22: framework_patched.jar and framework_patched_oneui95.jar + patches/camera_aux_id_filter.py (CameraManager keeps only camera IDs 0 and 1 from the whole status map: the flashlight tile greyed out on Samsung's camera 23, scripts/patch-built-jar.sh), 2026-12-08.
+#  app/build.gradle.kts packs exactly these files into the APK and fails the build when out/overlays_lineage_r22 differs.
 #  0.5.14 r6: r5 with the current OneOSGuest.apk and Samsung Camera (samcam_a.tar for A/M phones, samcam_bar.tar for bar phones).
 #  0.5.15 r7: framework_patched.jar with Samsung slow motion's three-output high-speed session; samcam_a.tar without libmediaresourcehelper (A-series video).
 a2efd9b1170675a011ce4e667dcdd1b277c419617656dd3c1b77ff537f000afd  OneOSFoldCutout.apk
@@ -15,8 +15,8 @@ c6ed8d24bb1456f8d8b6fa6fca8aecbd3d447b2360cdb2b27cb212f62c242747  configinfrastr
 b13193e04f1d0cdd4a56050f407ba3c7462f3a67ed4afacdee621b19ac569779  conscrypt_payload.img
 9fa45636eda370af4330b21c0152d9911ac187a77cae974d3a542f282cc07dc5  crashrecovery_payload.img
 bfaf436768693e7c70062d19a2b61657f1392b8962dc924d8a665c626a0cb912  extservices_payload.img
-7d8a358c209adedab8d5c29ce78f8229a0c1d6ffa8932f9b86390343435d0670  framework_patched.jar
-0f02b5b7e55ee7eb49beebbf03442f0e75bd1468cef3c3e2ca2ae5152bbfe230  guards.txt
+f764be99d5aa74a849e37b8de8481d2d5c1f72a2a2d5371bbdbc042ca9efb047  framework_patched.jar
+066c07d5dc317e335b5f2f0375fa0c7f8302b927e36fc09562dd4255c90f7ccb  guards.txt
 28622e1658232edfbc3c05dd90be6d44e140593a7c06343268b2791fc6aa0102  healthfitness_payload.img
 adcf96e676fa1307eceea2f6c069a4c4a52f4fedf3713293d145a0cd12f25613  i18n_payload.img
 67dd101873bafdf90336fcf07e4576655cbd0c404f076a4f41608a40fc9cef50  ims-ext-common_patched.jar
@@ -42,5 +42,5 @@ edcf391437b107dc9a86a5c1435c7aba9a572373344aa62d9c972c7ab2d36dc2  vold_patched
 11191f7bb7c3597250a150bda7ebb1e6a87d1ce25a92c3d396fc12d4d88fff07  libbootanimation_preapex_patched.so
 bf80b005ea633d41b71117213d231cf6a867dd45bb6da92b35749879dffa2f73  samcam_a.tar
 4aa119a92b8c9409b2b9ed9fca636613d369d57e8a72abcf2aed3de511c2fe6c  samcam_bar.tar
-2a101dad3ae23052cbeaee94856ff4807e533521b1cef0f9cfa038b6938a15ae  framework_patched_oneui95.jar
+ce85e88e52dc7325377f7bb69d37979865f0c869e984410a92e68a4e5b191bb8  framework_patched_oneui95.jar
 7db5428181d4ea708e0ff8524afb8148bd92f54072a59507916806a2bd846734  libcamera_client_patched_oneui95.so

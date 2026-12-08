@@ -61,7 +61,7 @@ val packageSets: Map<String, Pair<File, List<String>>> = linkedMapOf(
     // Find X9 Ultra IN image (0.3.3-0.3.6, again from 0.4.11), the bar phones:
     // the CN set's files (shared by hash) and its cell broadcast module.
     // 0.5.02: the newer Find X9 Ultra IN build (CPH2841IN, 2026-11-01), offered next to the older one.
-    "x9u-in-1105-sultra" to (File(repoRoot, "out/overlays_x9u_in_1105_r23") to listOf("tethering_payload.img", "OneOSWallpapersFoldGrid.apk")),
+    "x9u-in-1105-sultra" to (File(repoRoot, "out/overlays_x9u_in_1105_r24") to listOf("tethering_payload.img", "OneOSWallpapersFoldGrid.apk")),
     // Pixel 11 Fold image (0.3.7), Z Fold (F8U): everything a Pixel session uses,
     // OneOSGuest.apk included, and the fold hinge (scripts/make-fold8-pixel.py --variant f8u).
     "pixel-f8u" to (File(repoRoot, "out/overlays_pixel_f8u_r21") to listOf("tethering_payload.img")),
@@ -72,12 +72,12 @@ val packageSets: Map<String, Pair<File, List<String>>> = linkedMapOf(
     "pixel9-sultra" to (File(repoRoot, "out/overlays_pixel_komodo_r21") to listOf("tethering_payload.img")),
     // Infinity-X image (0.4.27), every phone: one set from that image. Its cellbroadcast module
     // is built from source (0.4.28): the guest keeps One UI's, like tethering.
-    "infinityx" to (File(repoRoot, "out/overlays_infinityx_r25") to listOf("tethering_payload.img", "cellbroadcast_payload.img")),
+    "infinityx" to (File(repoRoot, "out/overlays_infinityx_r26") to listOf("tethering_payload.img", "cellbroadcast_payload.img")),
     // HyperOS image (docs/hyperos.md), made for the Z Fold8 Ultra and Z Fold8, on every phone from 0.4.31: Xiaomi's guarded jars,
     // the signal poll and the image's payloads.
-    "hyper-f8u" to (File(repoRoot, "out/overlays_hyperos_r33") to listOf("tethering_payload.img")),
+    "hyper-f8u" to (File(repoRoot, "out/overlays_hyperos_r34") to listOf("tethering_payload.img")),
     // HyperOS 4 Global (0.5.27): Xiaomi's global build OS4.0.5.0.XFRMIXM with Google apps (gmssystem payload). Tethering never mounts.
-    "hyper-hk" to (File(repoRoot, "out/overlays_hyperos_hk_r7") to listOf("tethering_payload.img")),
+    "hyper-hk" to (File(repoRoot, "out/overlays_hyperos_hk_r8") to listOf("tethering_payload.img")),
     // Nothing OS 5.0 (0.4.33), the Z Fold8 Ultra only: its chips need SVE/SME.
     "nothing-f8u" to (File(repoRoot, "out/overlays_nothing_r43") to listOf("tethering_payload.img")),
     "nothing-a" to (File(repoRoot, "out/overlays_nothing_a_r8") to listOf("tethering_payload.img")),
@@ -91,10 +91,10 @@ val packageSets: Map<String, Pair<File, List<String>>> = linkedMapOf(
     // LineageOS 24 (0.5.06, experimental): the OnePlus 15 nightly, on every phone that offers Infinity-X. No gmssystem
     // payload (One UI's Google apps are laid over the guest at session time). Tethering never mounts; its source-built
     // cellbroadcast module is left out like Infinity-X's.
-    "lineage" to (File(repoRoot, "out/overlays_lineage_r21") to listOf("tethering_payload.img", "cellbroadcast_payload.img")),
+    "lineage" to (File(repoRoot, "out/overlays_lineage_r22") to listOf("tethering_payload.img", "cellbroadcast_payload.img")),
     // One UI 9.5 (0.5.22, untested): the Galaxy S26 Ultra build, on the phones on One UI 9. Tethering never mounts.
     "oneui95" to (File(repoRoot, "out/overlays_oneui95_r14") to listOf("tethering_payload.img")),
-    "oneui95-f8" to (File(repoRoot, "out/overlays_oneui95_f8_r11") to listOf("tethering_payload.img")),
+    "oneui95-f8" to (File(repoRoot, "out/overlays_oneui95_f8_r12") to listOf("tethering_payload.img")),
     // Tester builds (oneui8test3): One UI 9.5 on One UI 8, the r10 files plus the image's own modules One UI 8 cannot lend (tethering among them).
     "oneui95-a16" to (File(repoRoot, "out/overlays_oneui95_a16_r11") to listOf("tethering_payload.img")),
     // ColorOS 17 on the S22s held on One UI 8 (0.5.51): the X9U IN set for One UI 8. Tethering stays One UI's.
@@ -113,9 +113,9 @@ val packageSets: Map<String, Pair<File, List<String>>> = linkedMapOf(
     // 0.5.57 testing APK only (-Poneos.aospOnA16=true, below; owner 12-03: "add evox to s22 this build", "post a test apk
     // with EvoX in testing topic"): Evolution X on the S22s held on One UI 8, the evox r5 files for One UI 8
     // (scripts/make-a16-set.sh). Left out of every other build, so they neither list it nor need its files uploaded.
-    if (aospOnA16Requested) put("evox-a16", File(repoRoot, "out/overlays_evox_a16_r5") to listOf("tethering_payload.img", "cellbroadcast_payload.img"))
-    // 0.5.62 tester APK: Pixel 18 with its One UI 8 set on the same S22s (Experimental.AOSP_A16_SETS).
-    if (aospOnA16Requested) put("pixel18-a16", File(repoRoot, "out/overlays_pixel18_a16_r5") to listOf("tethering_payload.img", "cellbroadcast_payload.img"))
+    if (aospOnA16Requested) put("evox-a16", File(repoRoot, "out/overlays_evox_a16_r6") to listOf("tethering_payload.img", "cellbroadcast_payload.img"))
+    // Pixel 18 with its One UI 8 set (0.5.62 tester APK on the S22s; every build from 0.5.64: Profiles.withPixel18OnA16).
+    put("pixel18-a16", File(repoRoot, "out/overlays_pixel18_a16_r6") to listOf("tethering_payload.img", "cellbroadcast_payload.img"))
 }
 // The series downloads (0.4.25): -Poneos.series=<id> packs only the sets that
 // app-android/packages/series.txt lists for it (ApkSeries keeps the same lists,
@@ -203,6 +203,12 @@ val sessionScripts: Map<String, File> = linkedMapOf(
     "OneOSGsi18Corners.apk" to File(repoRoot, "switcher/assets/OneOSGsi18Corners.apk"),
     "OneOSPixel18Display.apk" to File(repoRoot, "switcher/assets/OneOSPixel18Display.apk"),
     "OneOSDefaultRefresh.apk" to File(repoRoot, "switcher/assets/OneOSDefaultRefresh.apk"),
+    // HyperOS guests: automatic brightness while dozing (switcher/overlays/hyperos_doze, scripts/build-hyperos-doze-rro.sh);
+    // guest_prepare.sh puts it in the guest's /oem/overlay only for a HyperOS image.
+    "OneOSHyperDoze.apk" to File(repoRoot, "switcher/assets/OneOSHyperDoze.apk"),
+    // HyperOS guests: the control centre tile for Samsung's call mic modes (switcher/apps/mic_tile, scripts/build-mic-tile.sh);
+    // the UI activator installs it in the guest when the mic mode helper runs.
+    "OneOSMicTile.apk" to File(repoRoot, "switcher/assets/OneOSMicTile.apk"),
     // 0.5.57: Evolution X About > Model card: market names and SamDecryptor device pictures (scripts/make-devpics.py).
     "oneos_devices.tsv" to File(repoRoot, "switcher/assets/oneos_devices.tsv"),
     "oneos_devpics.tar" to File(repoRoot, "switcher/assets/oneos_devpics.tar"),
@@ -617,8 +623,8 @@ android {
         // 0.5.00 (129, published 11-13): every system on the S23 family (SM8550, HIDL audio HAL) plays A2DP through
         // the vendor's Bluetooth module with offload off, as One UI does; 0.4.99's bridge got the session but the
         // offload path failed with -38 (ColorOS 7eeafc87, 5528e31a; Pixel e353ca45). Not tried yet.
-        versionCode = 206
-        versionName = "0.5.63"
+        versionCode = 207
+        versionName = "0.5.64"
         // 0.4.56 (73), TEST CHANNEL ONLY: the Find N6 set's Theme Store logs every OkHttp request and reply (n6g_r7,
         // patches/theme_store_netlog.py) for the owner's "No Data" log; the next public build goes back to n6g_r6.
         // Send to the OneOS team (0.4.29, both editions): the report service's

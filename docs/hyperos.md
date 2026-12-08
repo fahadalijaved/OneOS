@@ -530,3 +530,176 @@ Google services. The set adds `miui-framework_patched.jar` (DisplayFeatureManage
 a no-op without Xiaomi's displayfeature service), One UI's camera kits for the
 phone's form (`samcam.tar`, `samcam_a.tar`, `samcam_bar.tar`), the fold cutout
 overlay and the cell broadcast payload. It was tested on the Galaxy A36.
+
+## S26 Ultra, One UI 9.5: launcher, privacy display, back gesture (2026-11-28)
+
+Found on the owner's S26 Ultra (SM-S948U1, One UI 9.5) with HyperOS 4 Global; staged and tested live there.
+
+- **Home screen and Recents never started** (`com.miui.home`, HyperOS's rust launcher: "GLOBAL_RUNTIME not
+  set", 189 aborts in one session). Not a HyperOS problem: on One UI 9.5 phones the guest runs
+  `framework_patched_oneui95.jar`, whose `CameraCompatibilityInfo` parcels a sixth field for One UI 9.5's
+  cameraserver (`cci_oneui95.py`). `CompatibilityInfo` carries that class to every app in
+  `IApplicationThread.bindApplication`; Java apps read it with the same patched class, but the rust runtime
+  (`libhyper_os_aidl`) reads AOSP's five fields, came out one int late, took the services map for null and
+  refused the call (`oneway ... code 5 ... PERMISSION_DENIED`). `cci_oneui95_app_parcel.py` keeps the five-field
+  form inside `CompatibilityInfo` (two generic helpers in `CameraCompatibilityInfo`); the camera calls keep
+  six. It must run after `cci_oneui95.py` wherever the `_oneui95` framework variants are built. After it: the
+  launcher is displayed in 1.8 s, 0 aborts.
+- **rust.runtime_version** is the image's own (`init.hyos_spawner.rc`: 3.9.0 in HyperOS 4 Global), no longer
+  3.1.0 for every image (`guest_props.sh`). Not the cause of the launcher problem; nothing was seen to read it.
+- **Privacy Display**: see [hyperos-privacy-display.md](hyperos-privacy-display.md). Whole-screen privacy
+  drives Samsung's panel (`screen_mode`), and Xiaomi's pixel mask is off on that panel.
+- **Back swipes from the edges were hard to hit**: the launcher's strips (`GestureStubLeft/Right`) are 20 dp
+  (73 px of 1440) and Samsung's panel reports an edge swipe's first position 66 to 85 px in. The launcher
+  checks that first position against its own width, so wider strips alone did not help (touchable region at
+  30 dp: swipes delivered and ignored; windows laid out 30 dp wide as well: the same). Now
+  (`hyperos_gesture_edge.py`, `OneOSGestureEdge.java`, in services.jar) the strips' touchable region is 30 dp,
+  so a touch that begins between 73 px and 105 px goes to the strip and not to the app, and
+  `SystemGesturesPointerEventListener` sends a Back key for an inward swipe that began in that band. Injected
+  swipes from 85 and 100 px (left) and 1355 and 1340 px (right) go back; inside 73 px the launcher's own
+  gesture, with its arrow, is unchanged.
+- **Samsung Camera closed at every start** ("get : argument is invalid - 90500"): the staged `samcam_bar.tar`
+  carried the One UI 9.0 camera (17.0.00.43), whose version table has no 9.5. With the version made to read
+  9.0 it opened and then closed while saving a photo ("load nativeNode(id: 1000200) fail"): a 9.0 camera on
+  One UI 9.5's libraries. The bundle has to be built from the phone's own camera: rebuilt from the S26
+  Ultra's 17.5.00.69 with the steps of `scripts/samsung-camera/build-cached.sh` (`SAMCAM_BAR=1`); every fix
+  script applied as it is, and the library list changed where the old one did not fit this One UI
+  (`libandroid.unicorefwk`, `libimgproc.unicorefwk`, `libLiteRt`, motion photo and OpenCV in;
+  `libandroid.vexfwk`, `libimgproc.vexfwk`, `libLttAIEngines`, `libsrib_*` out). `fix_oneui_version.py` stays
+  for phones updated past their staged camera.
+- **"Can't get a valid device ID" toast**: `com.miui.cloudservice` (Mi Cloud). Its device id is Xiaomi's OAID,
+  then its cloud id, then the Android id, and none passes its check on a Galaxy (no IMEI from the guest's
+  telephony either: `QtiRadioAidl: getImei Failed`). The check is inside Xiaomi-signed apps; the package can
+  be disabled in the guest (`pm disable-user --user 0 com.miui.cloudservice`).
+- Still open from that session: `VibratorManagerServiceImpl` NPE on Xiaomi's `IVibratorExt` (no such HAL on a
+  Galaxy), and privacy for parts of the screen (notifications, split screen), which needs
+  SurfaceFlinger to send Samsung's composer privacy regions (`docs/handoff-notification-privacy.md`).
+- HyperOS's gaze alert works through a stand-in for Xiaomi's AON sensing and auth HALs (front camera face
+  count): `docs/hyperos-privacy-display.md`, "Gaze alert".
+
+## The guest's own fingerprint, PIN and face (HyperOS 4 Global, S26 Ultra, 2026-12-03)
+
+Run on the S26 Ultra (SM-S948U1, One UI 9.5): PIN, fingerprint (ultrasonic) and face were set up in HyperOS and
+kept apart from One UI's; the enrolled face was still there after a session restart. What the phone showed is
+under "On the phone" below.
+
+0.5.56 gave Evolution X its own fingerprints (`guest_fp_own.py`, `guest_fp_own_cleanup.py`, helper
+`OneOSGuestFp`: a throwaway gatekeeper user, uid 90, enrolled with the guest PIN; the fingerprint HAL session
+opened for user 90, so One UI's user-0 templates are never listed, matched or removed). HyperOS 4 Global gets
+the same, and its faces the same way.
+
+- **PIN**: hk r2's `services_patched.jar` already carries the guest screen lock with the enrolment handle
+  (`guest_local_lock.py`: `OneOSGuestLock`, the `0x4f4e454f53` handle and the `hat(JI)[B` hook are in the jar).
+- **Fingerprint**: both 0.5.56 patches apply to hk r2's jar as they are (`createSession` has the same
+  registers as Evolution X's). Applied with `scripts/patch-built-jar.sh`'s steps, like every biometric patch.
+- **Face**: HyperOS has no camera face app of its own in this image (Evolution X's is ParanoidSense). Its
+  face unlock is the framework's `FaceService` on the phone's AIDL face HAL, used only when the device feature
+  `support_tee_face_unlock` is true (`SystemServiceRegistryImpl$8`: `MiuiFaceManager` then wraps `FaceManager`;
+  Settings' `KeyguardSettingsFaceUnlockManager` and SystemUI read the same feature). A Galaxy has no
+  device_features file, so HyperOS asked for Xiaomi's `miui.face.FaceService`, which nothing registers.
+  A Galaxy does serve `android.hardware.biometrics.face.IFace/default`. Three parts:
+  - `OneOSFaceGate.feature()` (miui-framework_patched.jar, `hyperos_face_enrolled.py`) answers true for
+    `support_tee_face_unlock` in every process when `ro.oneos.guest.face_own=1` (`guest_props.sh`).
+  - `hyperos_face_own.py` (services_patched.jar, after the two fingerprint patches): `FaceStartUserClient`
+    opens the face HAL session for user 90 (`OneOSGuestFp.mapFaceUser`), and the AIDL face cleanup and removal
+    clients pass their guards, all only with `OneOSGuestFp.faceOn()`. The enrolment's token is the one
+    `guest_fp_own.py` already answers in `verifyGatekeeperPasswordHandle` (uid 90's).
+  - `guest_prepare.sh` writes `data/system/oneos_guest_face_own` when the set's guards.txt names
+    `patches/hyperos_face_own.py` and the fingerprint flag is on, and then keeps the guest's own face list.
+    `ONEOS_GUEST_FACE_OWN=0` turns face off alone; `ONEOS_GUEST_FP_OWN=0` turns both off.
+- **Gaze alert**: the Security app reads `hasEnrolledTemplates` and `support_owner_faces_aon_v2` only (both
+  OneOSFaceGate's), never `support_tee_face_unlock`. With the guest's own face, `hasEnrolledTemplates` is no
+  longer forced (`OneOSFaceGate.enrolled()`): the alert waits for a face, as on a Xiaomi phone, and
+  `OneOSAon` asks the face service whether the enrolled face is there (`startMatch`: the sensing camera is
+  closed for one authentication, a match is kept for a minute, a miss backs off because it counts towards the
+  HAL's lockout). Not yet tried with a second person in the frame.
+- The jars: `out/hyper-hk-fpface/` (local). The published `hyper-hk` lists are unchanged.
+
+### On the phone
+
+- **The face HAL needs the user's folder.** Samsung's face HAL keeps a user's faces in
+  `/data/vendor_de/<user>/facedata` and gives no session without it ("setStorePath:
+  mStorePath(/data/vendor_de/90/facedata) ... No such file or directory"). AOSP dereferences the null session:
+  the guest's system_server died in `FaceHandler` 24 s into the first boot and the session returned to One UI.
+  `guest_prepare.sh` now makes `/data/vendor_de/90/facedata` with user 0's owners, modes and labels, and
+  `hyperos_face_own.py` turns a null session into the RemoteException the method already catches. After that:
+  "setActiveUser (sensorId=1, userId=90) result=0", "enumerate: mFaceIds.size(0)".
+- **Settings showed no face unlock**: `BaseMiuiFaceManager.isFaceFeatureSupport` also wants the region in
+  `support_face_unlock_region_global` ("supportR:null nowR:gb"). `OneOSFaceGate.strings()` answers "ALL"
+  through a third hook, in `FeatureParser.getStringArray`.
+- **The enrol screen is made for Xiaomi's HAL** (Settings, `NewMultiFaceEnrollFragment`). It takes any
+  `onEnrollmentProgress` for "enrolled" (Xiaomi's HAL sends one, Samsung's about thirteen), waits on "Loading
+  camera" for Xiaomi's vendor code 19 ("a stage is captured") and moves one of its five bars on each. Samsung's
+  HAL enrolled the face in 3 s while the screen sat still, and the screen then deleted the face it took for
+  unfinished. `OneOSGuestFp.faceProgress` (hooked in `AidlResponseHandler.onEnrollmentProgress`) passes on only
+  the last progress and turns the steps before it into code 19: at the first step and at 30, 55 and 80 percent.
+- **Samsung's enrolment has three poses** (its own enrol app, `FaceEnrollActivity`: straight up to 30 percent,
+  head up from 30 to 70, straight again). While the pose is wrong the engine sends "not detected" and its
+  vendor codes 1006, 1050 and 1051, which HyperOS does not know. `OneOSGuestFp.faceFrame` (hooked in
+  `onEnrollmentFrame`) sends Xiaomi's codes instead: 18 ("the head is down": Settings asks to raise it) in the
+  head-up phase, 16 ("the head is up": lower it) from 70 percent, 33 ("keep your face in the frame") before 30.
+  The HAL interface's `AcquiredInfo.VENDOR` is 23; the framework's number for it, which `onAcquired` takes, is 22.
+- **Not seen yet**: whether `/data/vendor_de/90` outlives a reboot of the phone (One UI may remove the folders
+  of users it does not know), and the lock screen's face unlock while the gaze alert holds the front camera.
+
+## Fingerprint animation, call mic modes, AOD brightness, Xiaomi's own apps (S26 Ultra, 2026-12-03)
+
+Same phone and image as the section above; each item was staged by hand and run there.
+
+- **Fingerprint animation and early wake.** HyperOS's fingerprint service takes Xiaomi's vendor acquired codes
+  22 and 23 for "finger down" and "finger up" (miui-services, `FingerprintServiceStubImpl.isFingerDownAcquireCode`):
+  it then sends the keyguard its own acquired 100 and 101, which start and stop the lock screen's animation
+  (SystemUI, `KeyguardUpdateMonitor`: `onFpsPointerDown`), and tells the power manager. Samsung's HAL says 10002
+  ("capture start") and 10004 ("finger leave"), which HyperOS logged as invalid. `hyperos_fp_finger_codes.py`
+  turns the two into Xiaomi's at the top of both `AidlResponseHandler.onAcquired` methods
+  (`OneOSGuestFp.fpVendor`); it runs after `hyperos_face_own.py`. In the log after it: `vendorCode:22`, then
+  `onAcquired: 100, 0` in SystemUI. The HAL itself took 480 ms from finger down to its match in the one unlock
+  measured (capture 248 ms, identify 199 ms).
+- **Call mic modes.** One UI's `MicModeManager` sets `l_mic_input_control_mode` (internet calls: 0 Standard,
+  1 Voice focus, 2 its third mode) and `l_mic_input_control_mode_call` (cellular: 0, 1) in Samsung's audio HAL.
+  HyperOS has no in-call mic switch in this build, and its AudioFlinger drops the keys. `OneOSMicMode` (in
+  `OneOSEdmStub.dex`, started by the UI activator) watches the audio mode and sends the key straight to
+  `IModule.setVendorParameters`. The HAL applies the internet-call mode in `AudioEffect::SetVoipMicModeEffect`
+  only while both of its VoIP streams are active, and HyperOS plays a call through its fast output, so the
+  helper holds a silent voice-communication track for the length of such a call. In an internet call the HAL
+  logged `set voip_isolation_mode as 1`, `SetVoipMicModeEffect set mode as 1` and `SetECNSForVoip enable 1`.
+  `switcher/apps/mic_tile` is its switch: a control centre tile (one tap steps through the modes of the running
+  call) and a long-press panel with one row per kind of call and the helper's report
+  (`debug.oneos.mic.state`). The choice is kept in the tile app's own file, which the helper reads every second
+  (unset: Voice focus); the settings provider refuses a process started by `app_process`, so it is not in Settings. In a call on
+  2026-12-04 the tile stepped through all three modes and the HAL followed each one
+  (`set voip_isolation_mode as 2`, `SetVoipMicModeEffect set mode as 2`, then 1, 0, 1 ...). Cellular calls have not
+  been tried.
+- **Echo on internet calls.** In an Instagram call on the speaker the far end heard himself (2026-11-29): the mic
+  ran on `VOIP_TX` with echo cancel and noise suppression, but HyperOS played the far end on its FAST output, and
+  Samsung's HAL takes the echo reference from the VoIP output only (One UI puts the same track on `VOIP_RX`).
+  Xiaomi's `AudioPolicyManager::getOutputForDevices` sets `AUDIO_OUTPUT_FLAG_VOIP_RX` for a voice-call stream only
+  for two Tencent apps. `guest_prepare.sh` binds a copy of HyperOS OS4.0.5.0's `libaudiopolicymanagerdefault.so`
+  with that one branch made unconditional (hash-pinned before and after; `ONEOS_GUEST_VOIP_RX=0`: off), and writes
+  Xiaomi's rule file for the common VoIP apps into the guest's `/data/system/audio`
+  (`ONEOS_GUEST_VOIP_RULES=0`: off). Both loaded in the guest that day and audio started; no call was made with
+  them before the stage was set up again, so the far end has not confirmed it.
+- **AOD brightness.** HyperOS's AOD (`com.miui.aod`, `MiuiDozeScreenBrightnessController`) sets the doze
+  brightness from two Xiaomi sensors (types 33171029 and 33171027). A Galaxy has neither: every doze state ran
+  at the brightness the screen had when it went off (`reason=manual, lux=-1`). `switcher/overlays/hyperos_doze`
+  turns on the framework's own automatic brightness while dozing (`config_allowAutoBrightnessWhileDozing`,
+  scale factor 60 percent); `guest_prepare.sh` puts it in the guest's `/oem/overlay` for a HyperOS image.
+- **Signature permission allowlist.** Android refuses a platform-signed app outside `/system` every signature
+  permission that no `<signature-permissions>` file lists. Xiaomi keeps those lists for its data-apps in
+  `mi_ext`, which is empty in this image: 50 grants were refused at every boot, and the wallpaper carousel
+  (`com.miui.android.fashiongallery`) died at its first window ("permission denied for window type 2009").
+  `guest_prepare.sh` writes a list for the carousel, Clock, Screen Recorder and the media editor into the
+  private `/system` layer (`ONEOS_GUEST_MI_SIGPERMS=0`: off). The app store, the push service and the browser
+  are left out on purpose.
+- **Sound effects.** Settings' entry opens Mi Sound's page, which lists only the effects the phone has (Xiaomi's
+  Dolby, `ro.vendor.audio.dolby.dax.support`, or Mi Sound's own) and then reads the selected one: with none it
+  dies on a null string. Settings shows the entry only while that activity resolves
+  (`SettingsFeatures.isMisoundShowNeeded`), so the UI activator disables the activity. It disables Mi Cloud as
+  well (`ONEOS_GUEST_MI_PAGES=0`: both left alone).
+- **Status bar.** With `status_bar_padding_top` at 0 the icons sat at y 79.5 and the clock at 82, the camera
+  hole's centre being 70. With a value the row's centre is (bar height - 24) / 2 + value / 2 (measured for
+  -21, -8, -1 and 12 px), so the UI activator sets 2 x the hole's centre - the bar's height + 23.
+- **Contacts.** Xiaomi's dialer shows an empty contact page unless it is the default phone app: the call log
+  refuses it ("The caller must be the default or system dialer"). Global HyperOS makes Google's Phone the
+  default; the owner changed it in Settings. Nothing was changed for it.
+- **Not solved.** Google sign-in in X: the credential reaches the app, which then fails against its own server.

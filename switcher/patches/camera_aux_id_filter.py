@@ -22,6 +22,9 @@ Evolution X caps the loop with Math.min(size, 2) instead (A34 garnet build,
 board R1494: SystemUI saved camera 23, the torch tile greyed out): the policy
 result becomes true so the whole map is walked, and only IDs 0 and 1 are kept.
 
+LineageOS breaks out of the loop at index 2 instead (lineage24 r21; its sets were
+built without this filter until then): handled the same way.
+
 Usage: camera_aux_id_filter.py <apktool decoded framework.jar dir>
 Prints the one smali directory changed.
 """
@@ -209,6 +212,88 @@ def patch(root):
         with open(path, "w", encoding="utf-8", newline="") as output:
             output.write(text)
         return os.path.relpath(path, root).split(os.sep, 1)[0]
+
+    # LineageOS (lineage24 r21, the A15 infiniti build): no Math.min, the loop itself stops at index 2
+    # (`if (!exposeAuxCamera && i == 2) break;`). The map is in hash order and the vendor allowlist lets SystemUI
+    # see every entry, so its flashlight can save a Samsung vendor ID (23 on the A15/A34/A56) and wait for torch
+    # callbacks that only come for camera 0: the tile greyed out on the A34 Evolution X build before r6 the same way
+    # (report 75d807056ff06967-1ff44809). As in the Evolution X shape: the policy result becomes true so the loop
+    # walks the whole map, and every entry but the public IDs 0 and 1 is skipped, for every caller.
+    expose_break = re.compile(
+        r"^    invoke-static \{\}, Landroid/hardware/Camera;->shouldExposeAuxCamera\(\)Z\n\n"
+        r"    move-result (v\d+)\n",
+        re.M,
+    )
+    found = list(expose_break.finditer(body))
+    if len(found) == 1 and "Ljava/lang/Math;->min(II)I" not in body:
+        e = found[0]
+        policy = e.group(1)
+        brk = re.compile(
+            r"^    const/4 (v\d+), 0x2\n\n"
+            r"    if-nez " + policy + r", :(cond_\d+)\n\n"
+            r"    if-ne (v\d+), \1, :\2\n\n"
+            r"    goto :goto_\d+\n",
+            re.M,
+        )
+        breaks = list(brk.finditer(body))
+        if breaks:
+            if len(breaks) != 1:
+                die(f"LineageOS loop break at index 2 matched {len(breaks)} times (one expected)")
+            index = breaks[0].group(3)
+            # The policy register gates the break and nothing else after the call.
+            after = body[e.end():]
+            uses = re.findall(r"\b" + policy + r"\b", after)
+            if len(uses) != 1:
+                die(f"LineageOS: the policy register {policy} is used {len(uses)} times after the call (one expected)")
+            if len(locals_hits) != 1:
+                die(f"LineageOS extractCameraIdListLocked locals are {locals_hits} (one .locals expected)")
+            count = int(locals_hits[0])
+            id_reg, cmp_reg = f"v{count}", f"v{count + 1}"
+            if count + 1 > 15:
+                die(f"LineageOS: no 4-bit scratch registers past .locals {count}")
+            key = re.compile(
+                r"^    check-cast (v\d+), "
+                r"Landroid/hardware/camera2/CameraManager\$CameraManagerGlobal\$DeviceCameraInfo;\n",
+                re.M,
+            )
+            keys = list(key.finditer(body))
+            if len(keys) != 1:
+                die(f"LineageOS device-info loop key matched {len(keys)} times (one expected)")
+            info = keys[0].group(1)
+            tail = body[keys[0].end():]
+            cont = re.search(r"^    :(goto_\d+)\n    add-int/lit8 " + index + ", " + index + r", 0x1\n", tail, re.M)
+            if not cont:
+                die(f"LineageOS: no continue label right before add-int/lit8 {index}")
+            camera_id = (
+                "\n"
+                f"    {MARKER}\n"
+                f"    invoke-static {{{info}}}, Landroid/hardware/camera2/CameraManager$CameraManagerGlobal$DeviceCameraInfo;->-$$Nest$fgetmCameraId(Landroid/hardware/camera2/CameraManager$CameraManagerGlobal$DeviceCameraInfo;)Ljava/lang/String;\n\n"
+                f"    move-result-object {id_reg}\n\n"
+                f"    const-string {cmp_reg}, \"0\"\n\n"
+                f"    invoke-virtual {{{cmp_reg}, {id_reg}}}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z\n\n"
+                f"    move-result {cmp_reg}\n\n"
+                f"    if-nez {cmp_reg}, :oneos_camera_aux_allowed\n\n"
+                f"    const-string {cmp_reg}, \"1\"\n\n"
+                f"    invoke-virtual {{{cmp_reg}, {id_reg}}}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z\n\n"
+                f"    move-result {cmp_reg}\n\n"
+                f"    if-eqz {cmp_reg}, :{cont.group(1)}\n\n"
+                "    :oneos_camera_aux_allowed\n"
+            )
+            k = keys[0]
+            body = (
+                body[:e.start()]
+                + "    invoke-static {}, Landroid/hardware/Camera;->shouldExposeAuxCamera()Z\n\n"
+                + "    # OneOS: walk the whole status map; the IDs are filtered below.\n"
+                + f"    const/4 {policy}, 0x1\n"
+                + body[e.end():k.end()]
+                + camera_id
+                + body[k.end():]
+            )
+            body = body.replace(f"    .locals {count}\n", f"    .locals {count + 2}\n", 1)
+            text = text[:hit.start()] + body + text[hit.end():]
+            with open(path, "w", encoding="utf-8", newline="") as output:
+                output.write(text)
+            return os.path.relpath(path, root).split(os.sep, 1)[0]
 
     if locals_hits != ["7"]:
         die(f"extractCameraIdListLocked locals are {locals_hits}, expected ['7']")

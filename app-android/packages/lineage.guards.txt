@@ -13,10 +13,10 @@ edcf391437b107dc9a86a5c1435c7aba9a572373344aa62d9c972c7ab2d36dc2  vold_patched
 ba8a2d9e0bb930e84eb9e2a3d4fb8e97788f70e6e4fa317f7512d39a1de6fed0  telephony-common_patched.jar
 a736ff42026ee1b6e5095349f21bfa5b01d5e765d8a2c87c05047e4798c95984  libcamera_client_patched.so
 # 0.5.14 r6: the current OneOSGuest.apk (LineageOS artwork); samcam_a.tar (the Galaxy A36's Samsung Camera, One UI 9 A366BXXUCDZIF) and samcam_bar.tar (the S26 Ultra's) built for this image with scripts/samsung-camera/build-cached.sh, guest_prepare.sh picks one per phone
-7d8a358c209adedab8d5c29ce78f8229a0c1d6ffa8932f9b86390343435d0670  framework_patched.jar
+f764be99d5aa74a849e37b8de8481d2d5c1f72a2a2d5371bbdbc042ca9efb047  framework_patched.jar
 # r7 (0.5.15): framework_patched.jar also lets Samsung Camera's slow motion open its three-output high-speed session (switcher/patches/samsung_highspeed_surfaces.py); samcam_a.tar's oneos-camera-compat.jar has SemMediaResourceHelper without its native library (video, hyperlapse, slow motion on the A-series camera).
 # 0.5.37 (lineage_r11): One UI 9.5 phones' camera codes (host_camera_oneui95.txt; guest_prepare.sh binds these when ro.build.version.oneui >= 90500): framework_patched_oneui95.jar libcamera_client_patched_oneui95.so
-2a101dad3ae23052cbeaee94856ff4807e533521b1cef0f9cfa038b6938a15ae  framework_patched_oneui95.jar
+ce85e88e52dc7325377f7bb69d37979865f0c869e984410a92e68a4e5b191bb8  framework_patched_oneui95.jar
 7db5428181d4ea708e0ff8524afb8148bd92f54072a59507916806a2bd846734  libcamera_client_patched_oneui95.so
 # 0.5.49 (lineage_r12): framework_patched_oneui95.jar writes One UI 9.5's sixth CameraCompatibilityInfo field (switcher/patches/cci_oneui95.py; HyperOS on the S26 Ultra died on the five-field one)
 # 0.5.51 (lineage_r13): framework_patched_oneui95.jar also reads the sixth CameraCompatibilityInfo field (switcher/patches/cci_oneui95.py; S26 Ultra PixelOS 356d83de: six written, five read, no app started)
@@ -28,3 +28,4 @@ a736ff42026ee1b6e5095349f21bfa5b01d5e765d8a2c87c05047e4798c95984  libcamera_clie
 # 0.5.57 lineage r19: services_patched.jar + patches/guest_prox_hover.py (proximity from Samsung's hover sensor when the guest finds none), patches/guest_seh_touch_refresh.py (OneOSSehTouch: local HBM off sticks through panel power-on, arm state for the keeper) and patches/guest_face_own.py (the guest's own face in Samsung's face HAL, user 90); telephony-common_patched.jar + patches/guest_signal_gate.py (same-level signal strength updates skipped for 10 s / 60 s screen off). Tested live on the A36 12-03.
 # 0.5.58 r20: services_patched.jar + patches/guest_face_own.py null-session guard (a face HAL that gives no session for the throwaway user fails the start instead of killing system_server; S23 SM-S911U LineageOS r19 boot loop 12-04)
 # 0.5.59 r21: services_patched.jar + patches/guest_face_own.py: the null-session guard waits 5 s before the next try (0.5.58's retried about 4,000 times a second: S23 LineageOS r20 bf53646b)
+# 0.5.64 r22: framework_patched.jar and framework_patched_oneui95.jar + patches/camera_aux_id_filter.py LineageOS shape (scripts/patch-built-jar.sh; r21's were built with ONEOS_CAMERA_NO_AUX_FILTER=1): CameraManager no longer breaks out of the camera status map at index 2 and keeps only IDs 0 and 1 for every caller (SystemUI, on the vendor aux allowlist, saved Samsung's camera 23 and the torch tile greyed out, as on the A34 Evolution X build, report 75d807056ff06967-1ff44809)

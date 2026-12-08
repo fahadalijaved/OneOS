@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- OneOS: a control centre tile for Samsung's call mic modes in a guest (HyperOS on a Galaxy).
+     patches/OneOSMicMode.java sends the mode to the phone's audio HAL; this app is only its switch: it keeps the
+     choice for internet and for cellular calls in its own file, which the helper reads every second, and shows the
+     helper's own report (property debug.oneos.mic.state). It needs no permission. The UI activator installs it.
+     scripts/build-mic-tile.sh builds it. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="oneos.mictile" android:versionCode="2" android:versionName="1.1">
+    <uses-sdk android:minSdkVersion="31" android:targetSdkVersion="34" />
+    <application android:label="@string/app" android:icon="@drawable/ic_mic_focus" android:allowBackup="false">
+        <service android:name=".MicTileService" android:exported="true"
+            android:label="@string/tile" android:icon="@drawable/ic_mic_focus"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true" />
+        </service>
+        <activity android:name=".MicPanelActivity" android:exported="true" android:label="@string/tile"
+            android:theme="@android:style/Theme.DeviceDefault.Dialog.NoActionBar"
+            android:excludeFromRecents="true" android:launchMode="singleTask" android:showWhenLocked="true">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

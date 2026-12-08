@@ -1789,6 +1789,23 @@ if [ -f /data/guest_audio.flag ]; then
             KALAMA_HW=1
             echo "$(date +%T) Snapdragon 8 Gen 2 (kalama): voice wake-up off before the first model load (the ADSP audio domain went down at screen off and the kernel panicked)" | tee -a /data/oneos_hotword_off.log
         fi
+        # 0.5.63 (A34 MediaTek Pixel 18 a4c78f34, 0.5.62: "system UI keeps crashing", sound delayed): the off file
+        # from the model-load death of the first session kept the check below from running in the next one. The Android 18
+        # role controller gave the Google app the assistant role back at boot (GsaVoiceInteractionService bound
+        # 09:34:40), it loaded its Hey Google model again (LOAD_PHRASE_MODEL -> ServiceSpecificException, mtk_load_sound_model
+        # VOW_SET_SPEAKER_MODEL ERR) and the HAL died with audioserver 12 times in 10 minutes. During the back-off
+        # pauses (up to 60 s without media.audio_flinger) the audio calls of system_server waited ("Waited one second for
+        # media.audio_flinger") and the SystemUI NotificationShade stopped answering (ANR 09:40:59, SystemUI restarted).
+        # The first session had the same 17 deaths after its hotword_off: the role came back and nothing re-checked.
+        # So once a model load has killed the HAL on this phone (the off file says so), voice wake-up goes off at every
+        # start and the 30 s re-check runs as on kalama. Only that line arms it: Qualcomm phones that never had the
+        # MediaTek / Exynos VTS death (A36) are unchanged.
+        if [ "${ONEOS_GUEST_HOTWORD_KEEP:-0}" != 1 ] && [ "${KALAMA_HW:-0}" != 1 ] &&
+           grep -q "audio HAL died loading a voice wake-up model" /data/oneos_hotword_off.log 2>/dev/null; then
+            hotword_off
+            KALAMA_HW=1
+            echo "$(date +%T) a voice wake-up model load killed the audio HAL in an earlier session: voice wake-up off at the start, re-checked every 30 s" | tee -a /data/oneos_hotword_off.log
+        fi
         miss=0; r=0; last=0; qc=0
         while [ -f /data/guest_audio.flag ]; do
             sleep 3
@@ -1835,7 +1852,20 @@ if [ -f /data/guest_audio.flag ]; then
             elif [ $nopol = 1 ]; then why="up without an audio policy manager (no outputs)"; npr=$((${npr:-0} + 1)); miss=1
             else miss=0; continue; fi
             miss=$((miss + 1)); [ $miss -lt 2 ] && continue
+            # 0.5.63 (A36 ColorOS pr456test5): the QTI audio HAL service has "onrestart restart audioserver". A HAL
+            # that ended by itself (a crash, a restart) made init start the One UI audioserver in the session; it took
+            # media.audio_policy, ours was killed and restarted with the HAL, and the next round did the same: 16
+            # rounds in 4 minutes, and on the return the One UI audioserver never registered (failsafe reboot). So
+            # the running HAL services are stopped first (init runs no onrestart for a stopped service), then ours
+            # is killed and the One UI one stopped; the HAL comes back below, before the new guest audioserver.
+            hs=$(getprop | sed -n "s/^\[init\.svc\.\(vendor\.audio-hal[^]]*\)\]: \[running\]\$/\1/p" | tr "\n" " ")
+            for s in $hs; do setprop ctl.stop $s; done
             kill -9 $as 2>/dev/null
+            ho=$(getprop init.svc.audioserver)
+            case "$ho" in running|restarting)
+                setprop ctl.stop audioserver
+                echo "$(date +%T) One UI s audioserver was $ho in the session (init started it for the audio HAL): stopped" ;;
+            esac
             now=$(date +%s); [ $((now - last)) -gt 120 ] && r=0; last=$now
             # 0.5.45 (S23 FE One UI 8.5 8a093c12, d6be5a01): the Google app voice match model (110628 bytes) is
             # larger than the VTS buffer of the Exynos sound trigger HAL (0x16800), which then died in
@@ -1855,6 +1885,9 @@ if [ -f /data/guest_audio.flag ]; then
             fi
             if [ -n "$hw" ]; then
                 hotword_off "$hw"
+                # 0.5.63 (A34 MediaTek Pixel 18 a4c78f34): and from now on the 30 s re-check, which puts it off again
+                # when the assistant role or the voice interaction service comes back (17 more deaths there without it).
+                KALAMA_HW=1
                 echo "$(date +%T) audio HAL died loading a voice wake-up model ($hw): Hey Google DSP hotword off for $g ($o)" | tee /data/oneos_hotword_off.log
             fi
             # 0.4.60: no hand-over after registration. Every guest framework is not
@@ -1874,7 +1907,7 @@ if [ -f /data/guest_audio.flag ]; then
             # has a stream opened on it"), so the new one got no output and the rest
             # of the session had no sound at all (S25 Ultra Pixel a18ecab9; A34
             # HyperOS c16c8f15: sound broke after a soft restart).
-            hs=$(getprop | sed -n "s/^\[init\.svc\.\(vendor\.audio-hal[^]]*\)\]: \[running\]\$/\1/p" | tr "\n" " ")
+            # (hs: the HAL services that were running, stopped above before the kill)
             if [ -n "$hs" ]; then
                 for s in $hs; do setprop ctl.stop $s; done
                 sleep 1

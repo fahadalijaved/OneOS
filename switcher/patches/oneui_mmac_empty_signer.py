@@ -18,7 +18,9 @@ and the call must each be found exactly once in the expected shape.
 Android 18 preview (Pixel 18, 0.5.62 testers): the check is no longer inlined into readSignerOrThrow but sits in
 Policy$PolicyBuilder.build(), its only caller, and readInstallPolicy adds to a List. Same rule there: build() returns
 null for a stanza with no seinfo and no packages, and readInstallPolicy skips a null (S22 Ultra on One UI 8, report
-e59d3ff6f114f4ab: Pixel 18 stopped at the logo with "Unable to load SELinux MMAC policy").
+e59d3ff6f114f4ab: Pixel 18 stopped at the logo with "Unable to load SELinux MMAC policy"). The Galaxy A07 (One UI 9,
+MediaTek) on set pixel18 r7 died the same way right after the boot animation (A075F d5aa03bfda3782a8, A075M
+508656e3c29b3e99); pixel18 r8 carries this form.
 
     oneui_mmac_empty_signer.py <services smali dir>   -> prints the smali dir(s) it changed
 """

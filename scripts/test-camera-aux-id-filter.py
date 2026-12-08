@@ -475,5 +475,155 @@ class EvolutionXShape(unittest.TestCase):
                 MODULE.patch(root)
 
 
+
+# LineageOS (lineage24 r21): the loop breaks at index 2 unless the caller is on the aux allowlist (SystemUI is).
+LINEAGE = """.class public final Landroid/hardware/camera2/CameraManager$CameraManagerGlobal;
+.super Ljava/lang/Object;
+
+.method private blacklist extractCameraIdListLocked(II)[Ljava/lang/String;
+    .locals 7
+
+    :try_start_0
+    new-instance v0, Ljava/util/ArrayList;
+
+    invoke-direct {v0}, Ljava/util/ArrayList;-><init>()V
+
+    invoke-static {}, Landroid/hardware/Camera;->shouldExposeAuxCamera()Z
+
+    move-result v1
+
+    const/4 v2, 0x0
+
+    move v3, v2
+
+    :goto_0
+    iget-object v4, p0, Landroid/hardware/camera2/CameraManager$CameraManagerGlobal;->mDeviceStatus:Landroid/util/ArrayMap;
+
+    invoke-virtual {v4}, Landroid/util/ArrayMap;->size()I
+
+    move-result v4
+
+    if-ge v3, v4, :cond_3
+
+    const/4 v4, 0x2
+
+    if-nez v1, :cond_0
+
+    if-ne v3, v4, :cond_0
+
+    goto :goto_2
+
+    :cond_0
+    iget-object v5, p0, Landroid/hardware/camera2/CameraManager$CameraManagerGlobal;->mDeviceStatus:Landroid/util/ArrayMap;
+
+    invoke-virtual {v5, v3}, Landroid/util/ArrayMap;->valueAt(I)Ljava/lang/Object;
+
+    move-result-object v5
+
+    check-cast v5, Ljava/lang/Integer;
+
+    invoke-virtual {v5}, Ljava/lang/Integer;->intValue()I
+
+    move-result v5
+
+    iget-object v6, p0, Landroid/hardware/camera2/CameraManager$CameraManagerGlobal;->mDeviceStatus:Landroid/util/ArrayMap;
+
+    invoke-virtual {v6, v3}, Landroid/util/ArrayMap;->keyAt(I)Ljava/lang/Object;
+
+    move-result-object v6
+
+    check-cast v6, Landroid/hardware/camera2/CameraManager$CameraManagerGlobal$DeviceCameraInfo;
+
+    if-eqz v5, :cond_2
+
+    if-eq v5, v4, :cond_2
+
+    invoke-direct {p0, p1, p2, v6}, Landroid/hardware/camera2/CameraManager$CameraManagerGlobal;->shouldHideCamera(IILandroid/hardware/camera2/CameraManager$CameraManagerGlobal$DeviceCameraInfo;)Z
+
+    move-result v4
+
+    if-eqz v4, :cond_1
+
+    goto :goto_1
+
+    :cond_1
+    invoke-static {v6}, Landroid/hardware/camera2/CameraManager$CameraManagerGlobal$DeviceCameraInfo;->-$$Nest$fgetmCameraId(Landroid/hardware/camera2/CameraManager$CameraManagerGlobal$DeviceCameraInfo;)Ljava/lang/String;
+
+    move-result-object v4
+
+    invoke-interface {v0, v4}, Ljava/util/List;->add(Ljava/lang/Object;)Z
+
+    :cond_2
+    :goto_1
+    add-int/lit8 v3, v3, 0x1
+
+    goto :goto_0
+
+    :cond_3
+    :goto_2
+    new-array p1, v2, [Ljava/lang/String;
+
+    invoke-interface {v0, p1}, Ljava/util/List;->toArray([Ljava/lang/Object;)[Ljava/lang/Object;
+
+    move-result-object p1
+
+    check-cast p1, [Ljava/lang/String;
+    :try_end_0
+    .catch Ljava/lang/ArrayIndexOutOfBoundsException; {:try_start_0 .. :try_end_0} :catch_0
+
+    return-object p1
+
+    :catch_0
+    move-exception p1
+
+    throw p1
+.end method
+"""
+
+
+class LineageShape(unittest.TestCase):
+    def write(self, root, text):
+        d = os.path.join(root, "smali_classes2", "android", "hardware", "camera2")
+        os.makedirs(d)
+        path = os.path.join(d, "CameraManager$CameraManagerGlobal.smali")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+        return path
+
+    def test_walks_whole_map_and_keeps_ids_0_and_1(self):
+        root = tempfile.TemporaryDirectory()
+        self.addCleanup(root.cleanup)
+        path = self.write(root.name, LINEAGE)
+        self.assertEqual("smali_classes2", MODULE.patch(root.name))
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn(".locals 9", text)
+        self.assertIn("shouldExposeAuxCamera()Z\n\n    # OneOS: walk the whole status map; the IDs are filtered below.\n    const/4 v1, 0x1\n", text)
+        self.assertNotIn("move-result v1\n", text)
+        key = "check-cast v6, Landroid/hardware/camera2/CameraManager$CameraManagerGlobal$DeviceCameraInfo;\n\n    " + MODULE.MARKER
+        self.assertIn(key, text)
+        self.assertIn("move-result-object v7", text)
+        self.assertIn('const-string v8, "0"', text)
+        self.assertIn('const-string v8, "1"', text)
+        self.assertIn("if-eqz v8, :goto_1", text)
+        # The status checks after the filter still compare with the 2 the break block loads.
+        self.assertIn("const/4 v4, 0x2", text)
+        self.assertIsNone(MODULE.patch(root.name))
+        with open(path, encoding="utf-8") as f:
+            self.assertEqual(text, f.read())
+
+    def test_refuses_other_continue_label(self):
+        with tempfile.TemporaryDirectory() as root:
+            self.write(root, LINEAGE.replace("    :goto_1\n    add-int", "    :goto_9\n    nop\n    add-int"))
+            with self.assertRaises(SystemExit):
+                MODULE.patch(root)
+
+    def test_refuses_policy_register_used_again(self):
+        with tempfile.TemporaryDirectory() as root:
+            self.write(root, LINEAGE.replace("    new-array p1, v2,", "    if-eqz v1, :cond_3\n\n    new-array p1, v2,"))
+            with self.assertRaises(SystemExit):
+                MODULE.patch(root)
+
+
 if __name__ == "__main__":
     unittest.main()

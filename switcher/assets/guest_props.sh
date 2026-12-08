@@ -334,6 +334,26 @@ add)
                 echo "guest_props: $key could not be set"
             fi
         done
+        # 0.5.63 (Galaxy A56 Exynos 1580, Pixel 18 report 36b60cec, 0.5.62: "locked at 60 Hz, only scaling up to
+        # 120"): with content detection off, a still screen goes down to the lower mode when SurfaceFlinger's idle
+        # timer runs out, and that timer is the phone's own ro.surface_flinger.set_idle_timer_ms. The A56's is
+        # 250 ms (SurfaceFlinger dump: idleTimer interval=250.000 ms), the A36's 600 ms: between two swipes or a
+        # moment after a tap the A56 was at 60 again, and every next move started there (SurfaceFlinger in its
+        # first 105 s: 120 Hz 12 s, 60 Hz 93 s; the A36 in a like session: 120 Hz 103 s, 60 Hz 112 s at 40 s).
+        # On adaptive panels a timer under 600 ms becomes 600 ms for the session; the A36 (600) and phones
+        # without a timer (0 or unset) are unchanged. ONEOS_GUEST_IDLE_TIMER_MIN=0 leaves it, another number is
+        # the floor in ms.
+        IT=ro.surface_flinger.set_idle_timer_ms; ITM=${ONEOS_GUEST_IDLE_TIMER_MIN:-600}
+        hv=$(getprop "$IT")
+        case "$hv$ITM" in *[!0-9]*) hv="" ;; esac
+        if [ -f "$STAGE/data/oneos_adaptive" ] && [ -n "$hv" ] && [ "$ITM" -gt 0 ] && [ "$hv" -gt 0 ] && [ "$hv" -lt "$ITM" ]; then
+            if "$RP" -n "$IT" "$ITM" 2>/dev/null; then
+                echo "$IT=$hv" >> "$OVR"
+                echo "guest_props: $IT=$ITM for the session (was '$hv': a still screen dropped to the lower mode after $hv ms)"
+            else
+                echo "guest_props: $IT could not be set"
+            fi
+        fi
     fi
     # ColorOS's animation level. OPPO's launcher turns its material blur on
     # only when persist.sys.oplus.anim_level is a valid level
@@ -1322,13 +1342,70 @@ add)
     # here so that remove deletes them again (system_server sets the second
     # one itself as well).
     if [ -f "$ROOTFS/system/system_ext/bin/hyos_spawner" ] || [ -f "$ROOTFS/system_ext/bin/hyos_spawner" ]; then
-        for kv in rust.runtime_version=3.1.0 rust.runtime_active=1; do
+        # The version is the image's own (init.hyos_spawner.rc: "setprop rust.runtime_version X" when zygote
+        # runs). It was 3.1.0 for every image, the Fold (lhasa) build's; HyperOS 4 Global's rc sets 3.9.0, and
+        # with 3.1.0 its launcher (com.miui.home, rust) refused bindApplication (PERMISSION_DENIED), never set
+        # its runtime and aborted "GLOBAL_RUNTIME not set" 189 times in one session: no home screen or Recents
+        # (S26 Ultra, 2026-11-28). 3.1.0 only when the rc gives no version.
+        RRV=
+        for rc in "$ROOTFS/system_ext/etc/init/init.hyos_spawner.rc" "$ROOTFS/system/system_ext/etc/init/init.hyos_spawner.rc"; do
+            [ -f "$rc" ] && [ ! -L "$rc" ] || continue
+            RRV=$(sed -n 's/^[[:space:]]*setprop[[:space:]][[:space:]]*rust\.runtime_version[[:space:]][[:space:]]*\([0-9][0-9.]*\)[[:space:]]*$/\1/p' "$rc" | head -n 1)
+            [ -n "$RRV" ] && break
+        done
+        case "$RRV" in [0-9]*.[0-9]*) ;; *) RRV=3.1.0 ;; esac
+        for kv in rust.runtime_version=$RRV rust.runtime_active=1; do
             k=${kv%%=*}
             grep -qxF "$k" "$HOST" && { echo "guest_props: $k is One UI's ($(getprop "$k")), left alone"; continue; }
             sed -i "/^$(echo "$k" | sed 's/\./\\./g')=/d" "$NEW"
             echo "$kv" >> "$NEW"
         done
-        echo "guest_props: rust.runtime_version=3.1.0 rust.runtime_active=1 for the session (HyperOS rust packages through hyos_spawner)"
+        echo "guest_props: rust.runtime_version=$RRV rust.runtime_active=1 for the session (HyperOS rust packages through hyos_spawner)"
+    fi
+    # HyperOS's partial privacy regions nearer the panel's edge: the composer's DimmingWidth for the session + 2 px
+    # instead of 16 (with ONEOS_PD_EDGE=1 oneos_switch.sh binds a copy of Samsung's file with a smaller width and
+    # writes that width into $STAGE/pd_edge_bound; an empty flag is a copy with 0). Without the flag, which is the
+    # default, the guest's SurfaceFlinger keeps 16 px, which Samsung's own file needs (hyperos_sf_privacy_regions).
+    sed -i "/^debug\.oneos\.pd_edge=/d" "$NEW"
+    if [ -f "$STAGE/pd_edge_bound" ] && [ ! -L "$STAGE/pd_edge_bound" ]; then
+        PDW=$(head -c 8 "$STAGE/pd_edge_bound" | tr -cd '0-9')
+        case "$PDW" in '') PDW=0 ;; esac
+        [ "$PDW" -le 12 ] || PDW=12
+        echo "debug.oneos.pd_edge=$((PDW + 2))" >> "$NEW"
+        echo "guest_props: debug.oneos.pd_edge=$((PDW + 2)) (composer DimmingWidth $PDW for the session)"
+    fi
+    # HyperOS's gaze alert (Privacy Display, "someone else is looking"): Xiaomi's AON service (com.xiaomi.aon)
+    # picks its sensing backend from ro.miui.support.aon.{facev2,faceaoc,facemtkv3,facecpu}; with facev2=1 (the
+    # backend that carries the gaze alert's events) it asks servicemanager for
+    # vendor.xiaomi.hardware.aon.IAlwaysOn/miaonservicehal, which OneOSAon
+    # (oneos_switch.sh, in OneOSEdmStub.dex) answers from the front camera. Only with the app in the image and
+    # Samsung's privacy panel node (the feature belongs to Privacy Display); ONEOS_GUEST_AON=0 leaves it out.
+    if { [ -d "$ROOTFS/product/app/MiAONServiceX" ] || [ -d "$ROOTFS/system/product/app/MiAONServiceX" ]; } &&
+       [ -e /sys/class/lcd/panel/screen_mode ] && [ "${ONEOS_GUEST_AON:-1}" = 1 ]; then
+        k=ro.miui.support.aon.facev2
+        if grep -qxF "$k" "$HOST"; then
+            echo "guest_props: $k is One UI's ($(getprop "$k")), left alone"
+        else
+            sed -i "/^ro\.miui\.support\.aon\.facev2=/d" "$NEW"
+            echo "$k=1" >> "$NEW"
+            echo "guest_props: $k=1 for the session (HyperOS gaze alert through OneOSAon)"
+        fi
+    fi
+    # HyperOS's face unlock in the phone's face HAL, as the guest's own (patches/hyperos_face_own.py: the session's
+    # faces under the throwaway secure user of guest_fp_own.py, One UI's never touched). HyperOS uses the
+    # framework's face service only on a phone whose device features say "support_tee_face_unlock"; a Galaxy has
+    # no such file, and Xiaomi's camera face service is not in the image. OneOSFaceGate (miui-framework_patched.jar)
+    # answers true for it with this property. Same conditions as guest_prepare.sh's face flag.
+    if grep -q 'patches/hyperos_face_own.py' "$STAGE/guards.txt" 2>/dev/null &&
+       [ "${ONEOS_GUEST_FP_OWN:-1}" = 1 ] && [ "${ONEOS_GUEST_FACE_OWN:-1}" = 1 ]; then
+        k=ro.oneos.guest.face_own
+        if grep -qxF "$k" "$HOST"; then
+            echo "guest_props: $k is One UI's ($(getprop "$k")), left alone"
+        else
+            sed -i "/^ro\.oneos\.guest\.face_own=/d" "$NEW"
+            echo "$k=1" >> "$NEW"
+            echo "guest_props: $k=1 for the session (HyperOS face unlock through the framework's face service)"
+        fi
     fi
     # HyperOS's visual level (11-19 A36 test, Global OS4.0.5.0: no blur or glass anywhere, also with window
     # blur allowed). HyperOS picks blur, Control Center glass and animation effects from its device class,

@@ -1555,8 +1555,16 @@ object Profiles {
     /** ColorOS 17 Find X9 Ultra IN on One UI 8 (0.5.51) with its One UI 8 set; stable from 0.5.57 (booted on both S22 Ultras, coloros22test11-13). */
     private val X9U_IN_1105_A16_CHOICE = ImageChoice(Images.ID_FIND_X9U_IN_1105, PackageSets.ID_X9U_IN_1105_A16, tested = true)
 
-    /** The S22s held on One UI 8 that get ColorOS 17 with its One UI 8 set (root's COLOROS_A16_PROFILES). */
-    val COLOROS_A16_PROFILES: Set<String> = setOf(ID_S_9925, ID_S_8450, ID_S_PLUS_9925, ID_S_PLUS_8450, ID_S_ULTRA_9925, ID_S_ULTRA_8450, ID_S_ULTRA_8450_JP, ID_S_8450_JP, ID_S_8450_DCM, ID_S_ULTRA_8450_DCM, ID_A24)
+    /** The S22s held on One UI 8 (and the A24): Nothing OS 5 and the Evolution X testing APK's systems (root's S22_A16_PROFILES). */
+    val S22_A16_PROFILES: Set<String> = setOf(ID_S_9925, ID_S_8450, ID_S_PLUS_9925, ID_S_PLUS_8450, ID_S_ULTRA_9925, ID_S_ULTRA_8450, ID_S_ULTRA_8450_JP, ID_S_8450_JP, ID_S_8450_DCM, ID_S_ULTRA_8450_DCM, ID_A24)
+
+    /**
+     * The phones held on One UI 8.0/8.5 that get ColorOS 17 and Pixel 18 with their One UI 8 sets (root's COLOROS_A16_PROFILES):
+     * the S22s and the A24 (0.5.51), and from 0.5.64 (owner 12-07: "add support for colorOS17, pixel18 and 9.5 to other OneUI 8/8.5
+     * devices too like S23FE and all") every other bar phone whose only own system is OxygenOS 16: S23 FE, A06, A07 5G, A25,
+     * A33, A53 and F55/E55. The Z Fold4 (Android 12 vendor, no hinge handling in those systems) keeps OxygenOS 16 only.
+     */
+    val COLOROS_A16_PROFILES: Set<String> = S22_A16_PROFILES + setOf(ID_S_FE_9925, ID_S_FE_8450, ID_A06, ID_A07_5G, ID_A25, ID_A33, ID_A53, ID_E55)
 
     /**
      * 0.5.51 (owner: "Since S22 can boot One UI 9.5 now, lets try ColorOS 17 for them"): the S22s also offer ColorOS 17
@@ -1567,7 +1575,9 @@ object Profiles {
         if (!p.enabled || p.id !in COLOROS_A16_PROFILES || p.choices.any { it.imageId == Images.ID_FIND_X9U_IN_1105 }) p
         else {
             val at = p.choices.indexOfFirst { it.imageId == Images.ID_ONEUI95 }.let { if (it < 0) p.choices.size else it + 1 }
-            p.copy(choices = p.choices.subList(0, at) + X9U_IN_1105_A16_CHOICE + p.choices.subList(at, p.choices.size))
+            // 0.5.64: untested on the phones added beyond the S22s and the A24.
+            val choice = if (p.id in S22_A16_PROFILES) X9U_IN_1105_A16_CHOICE else X9U_IN_1105_A16_CHOICE.copy(tested = false)
+            p.copy(choices = p.choices.subList(0, at) + choice + p.choices.subList(at, p.choices.size))
         }
     }
 
@@ -1576,12 +1586,12 @@ object Profiles {
 
     /**
      * 0.5.59 (pull request #416, ItsJustJoshDev: "Nothing OS 5 S22 Support", owner approved): the S22s in
-     * [COLOROS_A16_PROFILES] also offer Nothing OS 5 with its One UI 8 set ([PackageSets.NOTHING_A_A16]), after
+     * [S22_A16_PROFILES] also offer Nothing OS 5 with its One UI 8 set ([PackageSets.NOTHING_A_A16]), after
      * ColorOS 17 (else after One UI 9.5); a phone that already lists that image keeps its own choice. Root's
      * a17_on_a16_set routes the same pairs.
      */
     fun withNothingOnA16(profiles: List<PhoneProfile>): List<PhoneProfile> = profiles.map { p ->
-        if (!p.enabled || p.id !in COLOROS_A16_PROFILES || p.choices.any { it.imageId == Images.ID_NOTHING_ASTEROIDS }) p
+        if (!p.enabled || p.id !in S22_A16_PROFILES || p.choices.any { it.imageId == Images.ID_NOTHING_ASTEROIDS }) p
         else {
             val at = (p.choices.indexOfFirst { it.packageSetId == PackageSets.ID_X9U_IN_1105_A16 }.takeIf { it >= 0 }
                 ?: p.choices.indexOfFirst { it.imageId == Images.ID_ONEUI95 }).let { if (it < 0) p.choices.size else it + 1 }
@@ -1591,12 +1601,12 @@ object Profiles {
 
     /**
      * 0.5.57 testing APK (owner 12-03: "add evox to s22 this build", "post a test apk with EvoX in testing topic"): the S22s
-     * in [COLOROS_A16_PROFILES] also offer the AOSP-family systems of [Experimental.AOSP_A16_SETS] with their One UI 8
+     * in [S22_A16_PROFILES] also offer the AOSP-family systems of [Experimental.AOSP_A16_SETS] with their One UI 8
      * sets (Evolution X: [PackageSets.EVOX_A16]), untested, after ColorOS 17 (else after One UI 9.5); a phone that
      * already lists the image keeps its own choice. Root's AOSP_A16 rows (oneos_root.sh a17_on_a16_set) agree.
      */
     fun withAospOnA16(profiles: List<PhoneProfile>): List<PhoneProfile> = profiles.map { p ->
-        if (!p.enabled || p.id !in COLOROS_A16_PROFILES) p
+        if (!p.enabled || p.id !in S22_A16_PROFILES) p
         else {
             val add = Experimental.AOSP_A16_SETS.filter { (image, _) -> p.choices.none { it.imageId == image } }
                 .map { (image, set) -> ImageChoice(image, set, tested = false) }
@@ -1609,8 +1619,25 @@ object Profiles {
         }
     }
 
+    /** Pixel 18 on One UI 8 with its One UI 8 set (0.5.62 tester APK on the S22s, stable from 0.5.64), untested beyond the S22s. */
+    private val PIXEL18_A16_CHOICE = ImageChoice(Images.ID_PIXEL18_PANTHER, PackageSets.ID_PIXEL18_A16, tested = false)
+
     /**
-     * The profiles this build switches: [STABLE], with [withOneUi95OnA16] and [withNothingOnA16] in an a17OnA16 build,
+     * 0.5.64 (owner 12-07: Pixel 18 for the One UI 8/8.5 phones): the phones in [COLOROS_A16_PROFILES] also offer Pixel 18 with
+     * its One UI 8 set ([PackageSets.PIXEL18_A16]), after ColorOS 17 (else after One UI 9.5); a phone that already lists the
+     * image keeps its own choice. Root's a17_on_a16_set routes the same pairs.
+     */
+    fun withPixel18OnA16(profiles: List<PhoneProfile>): List<PhoneProfile> = profiles.map { p ->
+        if (!p.enabled || p.id !in COLOROS_A16_PROFILES || p.choices.any { it.imageId == Images.ID_PIXEL18_PANTHER }) p
+        else {
+            val at = (p.choices.indexOfFirst { it.packageSetId == PackageSets.ID_X9U_IN_1105_A16 }.takeIf { it >= 0 }
+                ?: p.choices.indexOfFirst { it.imageId == Images.ID_ONEUI95 }).let { if (it < 0) p.choices.size else it + 1 }
+            p.copy(choices = p.choices.subList(0, at) + PIXEL18_A16_CHOICE + p.choices.subList(at, p.choices.size))
+        }
+    }
+
+    /**
+     * The profiles this build switches: [STABLE], with [withOneUi95OnA16], [withPixel18OnA16] and [withNothingOnA16] in an a17OnA16 build,
      * [withColorOsOnA16] as well in the ColorOS testing APK (Experimental.colorOsOnA16), and [withAospOnA16] in the 0.5.57 Evolution X
      * testing APK (Experimental.aospOnA16). Read once, at first use.
      */
@@ -1618,6 +1645,7 @@ object Profiles {
         !Experimental.a17OnA16 -> STABLE
         else -> withOneUi95OnA16(STABLE)
             .let { if (Experimental.colorOsOnA16) withColorOsOnA16(it) else it }
+            .let { withPixel18OnA16(it) }
             .let { withNothingOnA16(it) }
             .let { if (Experimental.aospOnA16) withAospOnA16(it) else it }
     }

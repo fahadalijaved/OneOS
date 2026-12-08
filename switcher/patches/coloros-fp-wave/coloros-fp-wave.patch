@@ -239,7 +239,7 @@ diff -ruN a/smali/com/oplus/systemui/biometrics/finger/udfps/OnScreenFingerprint
      sget-object v0, Lcom/oplusos/systemui/common/feature/KeyguardFeatureOption;->INSTANCE:Lcom/oplusos/systemui/common/feature/KeyguardFeatureOption;
  
      invoke-virtual {v0}, Ljava/lang/Object;->getClass()Ljava/lang/Class;
-@@ -8976,3 +9031,119 @@
+@@ -8976,3 +9031,144 @@
  
      return-void
  .end method
@@ -323,6 +323,31 @@ diff -ruN a/smali/com/oplus/systemui/biometrics/finger/udfps/OnScreenFingerprint
 +
 +    iput-boolean v0, p0, Lcom/oplus/systemui/biometrics/finger/udfps/OnScreenFingerprintUiMech;->isGoingToSleep:Z
 +
++    # OneOS (R1841): the icon belongs to the optical UI thread's window; its setImageDrawable on the main thread
++    # threw CalledFromWrongThreadException and restarted SystemUI at a wake. The work goes to that thread.
++    invoke-static {p0}, Lcom/oplus/systemui/biometrics/finger/udfps/OnScreenFingerprintUiMech;->access$getOpticalUiUpdateHandler$p(Lcom/oplus/systemui/biometrics/finger/udfps/OnScreenFingerprintUiMech;)Landroid/os/Handler;
++
++    move-result-object v0
++
++    if-eqz v0, :oneos_wake_end
++
++    new-instance v1, Lcom/oplus/systemui/biometrics/finger/udfps/OneOsGlyphShow;
++
++    invoke-direct {v1, p0}, Lcom/oplus/systemui/biometrics/finger/udfps/OneOsGlyphShow;-><init>(Lcom/oplus/systemui/biometrics/finger/udfps/OnScreenFingerprintUiMech;)V
++
++    const/4 v2, 0x1
++
++    iput-boolean v2, v1, Lcom/oplus/systemui/biometrics/finger/udfps/OneOsGlyphShow;->wake:Z
++
++    invoke-virtual {v0, v1}, Landroid/os/Handler;->post(Ljava/lang/Runnable;)Z
++
++    :oneos_wake_end
++    return-void
++.end method
++
++.method public final oneosWakeShow()V
++    .locals 4
++
 +    iget-object v0, p0, Lcom/oplus/systemui/biometrics/finger/udfps/OnScreenFingerprintUiMech;->fpIcon:Lcom/oplus/systemui/biometrics/finger/udfps/OnScreenFingerprintIcon;
 +
 +    if-eqz v0, :oneos_wake_end
@@ -362,12 +387,14 @@ diff -ruN a/smali/com/oplus/systemui/biometrics/finger/udfps/OnScreenFingerprint
 diff -ruN a/smali/com/oplus/systemui/biometrics/finger/udfps/OneOsGlyphShow.smali b/smali/com/oplus/systemui/biometrics/finger/udfps/OneOsGlyphShow.smali
 --- a/smali/com/oplus/systemui/biometrics/finger/udfps/OneOsGlyphShow.smali
 +++ b/smali/com/oplus/systemui/biometrics/finger/udfps/OneOsGlyphShow.smali
-@@ -0,0 +1,70 @@
+@@ -0,0 +1,81 @@
 +.class public final Lcom/oplus/systemui/biometrics/finger/udfps/OneOsGlyphShow;
 +.super Ljava/lang/Object;
 +.implements Ljava/lang/Runnable;
 +
 +.field public final mech:Lcom/oplus/systemui/biometrics/finger/udfps/OnScreenFingerprintUiMech;
++
++.field public wake:Z
 +
 +.method public constructor <init>(Lcom/oplus/systemui/biometrics/finger/udfps/OnScreenFingerprintUiMech;)V
 +    .locals 0
@@ -386,6 +413,15 @@ diff -ruN a/smali/com/oplus/systemui/biometrics/finger/udfps/OneOsGlyphShow.smal
 +
 +    if-eqz v0, :end
 +
++    iget-boolean v1, p0, Lcom/oplus/systemui/biometrics/finger/udfps/OneOsGlyphShow;->wake:Z
++
++    if-eqz v1, :oneos_not_wake
++
++    invoke-virtual {v0}, Lcom/oplus/systemui/biometrics/finger/udfps/OnScreenFingerprintUiMech;->oneosWakeShow()V
++
++    return-void
++
++    :oneos_not_wake
 +    const-string v1, "OnScreenFingerprintUiMech"
 +
 +    const-string v2, "OneOS glyph delayed"

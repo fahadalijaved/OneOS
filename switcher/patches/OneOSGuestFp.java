@@ -41,11 +41,19 @@ public final class OneOSGuestFp {
     /** The gatekeeper password handle for GUEST_UID, kept in the guest's data. */
     static final String HANDLE = "oneos_guest_fp_handle";
 
+    /**
+     * guest_prepare.sh writes this for ONEOS_GUEST_FACE_OWN=1 in a set whose services.jar carries
+     * patches/hyperos_face_own.py: the guest's faces go to the phone's face HAL under GUEST_UID too.
+     */
+    static final String FACE_FLAG = "oneos_guest_face_own";
+
     private static final String GK_SERVICE = "android.service.gatekeeper.IGateKeeperService";
     private static File sDir = new File("/data/system");
 
     private static volatile boolean sOn;
     private static volatile boolean sChecked;
+    private static volatile boolean sFaceOn;
+    private static volatile boolean sFaceChecked;
     private static byte[] sHandle;   // gatekeeper handle for GUEST_UID
     private static byte[] sPin;       // the guest PIN bytes, kept while a guest session runs
 
@@ -58,6 +66,197 @@ public final class OneOSGuestFp {
             sDir = dir;
         }
         sChecked = false;
+        sFaceChecked = false;
+    }
+
+    /**
+     * True when the guest's faces live under the throwaway user as well: {@link #on()} (the token
+     * for a face enrolment is the same gatekeeper user's) and the face flag file.
+     */
+    public static boolean faceOn() {
+        if (!sFaceChecked) {
+            try {
+                sFaceOn = on() && new File(sDir, FACE_FLAG).exists();
+            } catch (Throwable t) {
+                sFaceOn = false;
+            }
+            sFaceChecked = true;
+        }
+        return sFaceOn;
+    }
+
+    /** Xiaomi's face HAL acquired code for "a stage is captured, keep the face in the frame" (vendor). */
+    private static final int MI_FACE_STAGE = 19;
+    private static final int FACE_ACQUIRED_VENDOR = 22;
+    private static int sFaceStages;
+    private static int sFaceProgress;
+
+    /**
+     * A face enrolment's progress from the phone's HAL (AidlResponseHandler.onEnrollmentProgress), for a
+     * system whose enrol screen is made for Xiaomi's HAL (HyperOS Settings). That HAL reports the enrolment
+     * as five "stage captured" vendor codes and ONE progress, the last; the screen takes any progress for
+     * "enrolled", waits on "Loading camera" for the first stage code and moves a bar on each. Samsung's HAL
+     * sends about thirteen progress steps (remaining 92, 85 ... 0) and no such code: the screen showed
+     * success at the first step, then deleted the face it took for unfinished (S26 Ultra, 2026-12-03).
+     *
+     * So, when {@link #faceOn()}: an intermediate step becomes stage codes, one at the first step and one
+     * at 25, 45, 65 and 85 percent, and is not passed on (true); the last step (remaining 0) is (false).
+     *
+     * @param handler the AidlResponseHandler (its public onAcquired(int, int) reaches the client)
+     * @return true when the caller must not pass this progress on
+     */
+    public static synchronized boolean faceProgress(Object handler, int remaining) {
+        try {
+            if (!faceOn()) {
+                return false;
+            }
+            if (remaining <= 0) {
+                sFaceStages = 0;
+                sFaceProgress = 0;
+                return false;
+            }
+            int progress = 100 - remaining;
+            long now = System.nanoTime() / 1000000L;
+            // A new enrolment: the progress went back, or neither a frame nor a step came for a while
+            // (faceFrame). Not a pause between two steps alone: the head-up pose can take the owner
+            // 15 s, and counting from one again there put all five bars at 60 percent.
+            if (progress < sFaceProgress || now - sFaceFrameAt > FACE_IDLE_MS) {
+                sFaceStages = 0;
+            }
+            sFaceProgress = progress;
+            sFaceFrameAt = now;
+            // Four of the screen's five bars before the end; the last progress fills the fifth.
+            int want = progress >= 80 ? 4 : progress >= 55 ? 3 : progress >= 30 ? 2 : 1;
+            if (sFaceStages < want && handler != null) {
+                Method acquired = handler.getClass().getMethod("onAcquired", int.class, int.class);
+                while (sFaceStages < want) {
+                    sFaceStages++;
+                    acquired.invoke(handler, FACE_ACQUIRED_VENDOR, MI_FACE_STAGE);
+                }
+            }
+            return true;
+        } catch (Throwable t) {
+            return remaining > 0;
+        }
+    }
+
+    // Xiaomi's face HAL codes name what is wrong with the pose, and HyperOS's Settings shows the remedy:
+    // 18 (face_unlock_down, "the head is down") asks to raise it, 16 (face_unlock_rise, "the head is up") to
+    // lower it (S26 Ultra, 2026-12-03: with 16 in the head-up phase the owner lowered his head and waited).
+    private static final int MI_FACE_HEAD_DOWN = 18;
+    private static final int MI_FACE_HEAD_UP = 16;
+    /** Settings: structure_face_data_input_error_keep_inface, "keep your face in the frame". */
+    private static final int MI_FACE_KEEP_IN_FRAME = 33;
+    private static final long FACE_IDLE_MS = 6000;
+    /** android.hardware.biometrics.face.AcquiredInfo.VENDOR. */
+    private static final int HAL_ACQUIRED_VENDOR = 23;
+    private static long sFaceFrameAt;
+    private static long sFaceHintAt;
+
+    /**
+     * An enrolment frame from the phone's face HAL (AidlResponseHandler.onEnrollmentFrame), for the same
+     * enrol screen as {@link #faceProgress}. Samsung's enrolment has three poses (its own enrol app,
+     * FaceEnrollActivity: FaceGuideView.Pose CENTER up to 30 percent, UP from 30 to 70, CENTER again), and
+     * while the pose is not the one it wants the engine sends "not detected" or its vendor codes 1006, 1050
+     * and 1051. HyperOS's screen knows none of the vendor codes: it showed "face not found" or nothing, and
+     * the enrolment stopped at 30 and at 70 percent until the owner happened to move the right way.
+     *
+     * Head-up phase (30 to 70 percent): no HAL frame is passed on (true), the screen gets "raise your head"
+     * once a second. The two straight phases: a Samsung vendor frame is not passed on either, and becomes
+     * "keep your face in the frame" before 30 percent and "lower your head" from 70 (the head is still up
+     * from the phase before); every other frame goes through (false), the standard codes among them are
+     * ones the screen translates itself. No frame and no step for FACE_IDLE_MS: the next is a new enrolment.
+     */
+    public static synchronized boolean faceFrame(Object handler, Object frame) {
+        try {
+            if (!faceOn()) {
+                return false;
+            }
+            long now = System.nanoTime() / 1000000L;
+            if (now - sFaceFrameAt > FACE_IDLE_MS) {
+                sFaceProgress = 0;
+                sFaceStages = 0;
+                sFaceHintAt = 0;
+            }
+            sFaceFrameAt = now;
+            int hint;
+            if (sFaceProgress >= 30 && sFaceProgress < 70) {
+                hint = MI_FACE_HEAD_DOWN;
+            } else if (!samsungVendorFrame(frame)) {
+                return false;
+            } else {
+                hint = sFaceProgress >= 70 ? MI_FACE_HEAD_UP : MI_FACE_KEEP_IN_FRAME;
+            }
+            if (now - sFaceHintAt >= 1000 && handler != null) {
+                sFaceHintAt = now;
+                handler.getClass().getMethod("onAcquired", int.class, int.class)
+                        .invoke(handler, FACE_ACQUIRED_VENDOR, hint);
+            }
+            return true;
+        } catch (Throwable t) {
+            return false; // the HAL's own frame goes on
+        }
+    }
+
+    /** android.hardware.biometrics.face.EnrollmentFrame: data.acquiredInfo VENDOR with a Samsung code. */
+    private static boolean samsungVendorFrame(Object frame) throws Throwable {
+        if (frame == null) {
+            return false;
+        }
+        Object data = frame.getClass().getField("data").get(frame);
+        if (data == null) {
+            return false;
+        }
+        // The HAL interface's AcquiredInfo.VENDOR is 23; 22 (FACE_ACQUIRED_VENDOR) is the framework's number
+        // for it, which onAcquired takes. With 22 here no Samsung frame was ever recognised.
+        Object info = data.getClass().getField("acquiredInfo").get(data);
+        if (!(info instanceof Number) || ((Number) info).intValue() != HAL_ACQUIRED_VENDOR) {
+            return false;
+        }
+        Object code = data.getClass().getField("vendorCode").get(data);
+        return code instanceof Number && ((Number) code).intValue() >= 1000;
+    }
+
+    /**
+     * {@link #mapUser} for the face HAL (FaceStartUserClient, createSession): user 0 becomes
+     * {@link #GUEST_UID} when {@link #faceOn()}, so One UI's user-0 faces are never listed, matched
+     * or removed by the guest.
+     */
+    public static int mapFaceUser(int user) {
+        try {
+            if (faceOn() && user == 0) {
+                return GUEST_UID;
+            }
+        } catch (Throwable t) {
+            // fall through
+        }
+        return user;
+    }
+
+    /** Samsung's fingerprint HAL vendor codes: the capture of a finger begins, the finger left the sensor. */
+    private static final int SEC_FP_CAPTURE_START = 10002;
+    private static final int SEC_FP_FINGER_LEAVE = 10004;
+    /** Xiaomi's fingerprint HAL vendor codes for the same (FingerprintServiceStubImpl.isFingerDownAcquireCode). */
+    private static final int MI_FP_FINGER_DOWN = 22;
+    private static final int MI_FP_FINGER_UP = 23;
+
+    /**
+     * A fingerprint acquired message's vendor code from the phone's HAL (AidlResponseHandler.onAcquired), for a
+     * system whose fingerprint service is made for Xiaomi's HAL (HyperOS). That service takes vendor code 22 for
+     * "finger down" and 23 for "finger up": it sends the keyguard its own acquired 100 and 101, which start and
+     * stop the lock screen's fingerprint animation, and tells the power manager, which wakes the screen while
+     * the match still runs. Samsung's HAL says 10002 and 10004, which the service did not know: no animation,
+     * and the screen woke only after the match (S26 Ultra, 2026-12-03). Any other code is returned as it is;
+     * Samsung's codes are above 10000 and Xiaomi's below 100, so nothing else is touched.
+     */
+    public static int fpVendor(int vendorCode) {
+        if (vendorCode == SEC_FP_CAPTURE_START) {
+            return MI_FP_FINGER_DOWN;
+        }
+        if (vendorCode == SEC_FP_FINGER_LEAVE) {
+            return MI_FP_FINGER_UP;
+        }
+        return vendorCode;
     }
 
     /** True when ONEOS_GUEST_FP_OWN is on for this guest (the flag file is present). */

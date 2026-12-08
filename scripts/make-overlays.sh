@@ -536,6 +536,12 @@ fi
 # Z Fold's cover becomes display 0 when it folds: no app could use it
 # (patches/qti_builtin_display_public.py; nothing in images without them).
 KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/qti_builtin_display_public.py" "$WORK/services")"
+# HyperOS: the launcher's back-gesture edge strips (GestureStubLeft/Right, 20 dp) widened to 30 dp: a Galaxy's
+# panel reports an edge swipe's first position 66 to 85 px in, outside the 73 px strip, so back swipes missed
+# (S26 Ultra, 2026-11-28; patches/hyperos_gesture_edge.py, OneOSGestureEdge.java).
+if in_image /system/system_ext/framework/miui-services.jar; then
+    KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/hyperos_gesture_edge.py" "$WORK/services" "$ROOT/switcher/patches/OneOSGestureEdge.smali")" || exit 1
+fi
 # One UI images (set oneui95 r3): Privacy Display binder calls safe without a controller (CoreRune flags off).
 if "$DEBUGFS" -R "cat /system/build.prop" "$IMG" 2>/dev/null | grep -q '^ro.build.version.oneui='; then
     KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/oneui_privacy_display_null_safe.py" "$WORK/services")" || exit 1
@@ -549,7 +555,8 @@ if "$DEBUGFS" -R "cat /system/build.prop" "$IMG" 2>/dev/null | grep -q '^ro.buil
 elif grep -qs 'ignore_mac_permissions_package' "$WORK"/services/smali*/com/android/server/pm/SELinuxMMAC.smali &&
      grep -qs 'Only seinfo tag XOR' "$WORK"/services/smali*/com/android/server/pm/Policy\$PolicyBuilder.smali; then
     # Android 18 preview (Pixel 18): the same flag, with the check in Policy$PolicyBuilder.build() (S22 Ultra on
-    # One UI 8, e59d3ff6f114f4ab: "Unable to load SELinux MMAC policy" with the phone's older vendor stanzas).
+    # One UI 8, e59d3ff6f114f4ab: "Unable to load SELinux MMAC policy" with the phone's older vendor stanzas; the same on
+    # the Galaxy A07 with pixel18 r7, d5aa03bfda3782a8 and 508656e3c29b3e99).
     KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/oneui_mmac_empty_signer.py" "$WORK/services")" || exit 1
 fi
 # A dex the added OneOS classes push past 65536 method references (the Pixel 9
@@ -788,6 +795,13 @@ if in_image $MIUI_JAR; then
     # IMiCharge service on a Galaxy, so HyperOS showed no fast or super charging.
     NEW=$(python3 -I "$ROOT/switcher/patches/miui_quick_charge.py" "$WORK/miui" "$ROOT/switcher/patches/OneOSMiCharge.smali")
     DIRS=$(printf '%s\n' $DIRS $NEW | sort -u)
+    # HyperOS's whole-screen Privacy Display on Samsung's privacy panel (patches/hyperos_privacy_panel.py,
+    # docs/hyperos-privacy-display.md): Xiaomi's displayfeature HAL is not on a Galaxy, so the panel never
+    # changed; DisplayPrivacyImpl's state now goes to /sys/class/lcd/panel/screen_mode as One UI's does.
+    if grep -rqs "DisplayPrivacyImpl" "$WORK/miui"/smali*/com/android/server/wm/ 2>/dev/null; then
+        NEW=$(python3 -I "$ROOT/switcher/patches/hyperos_privacy_panel.py" "$WORK/miui" "$ROOT/switcher/patches/OneOSPrivacyPanel.smali")
+        DIRS=$(printf '%s\n' $DIRS $NEW | sort -u)
+    fi
     java -jar "$APKTOOL" b -q -o "$WORK/miui-rebuilt.jar" "$WORK/miui"
     cp "$WORK/miui-services.jar" "$OUT/miui-services_patched.jar"
     for d in $DIRS; do
@@ -876,6 +890,24 @@ if in_image $MIUI_JAR; then
     "$DEBUGFS" -R "dump $AH_LIB $WORK/libaudiohal_aidl.so" "$IMG" 2>/dev/null
     python3 -I "$ROOT/switcher/patches/hyperos_audio_ext.py" "$WORK/libaudiohal_aidl.so" "$OUT/libaudiohal_aidl_patched.so"
     rm -f "$WORK/libaudiohal_aidl.so"
+    # libsurfaceflinger.so of HyperOS OS4.0.5.0.XFRMIXM Global (by sha256; any other build keeps the
+    # libsurfaceflinger_patched.so made for it by hand with hyperos_sf_group.py / hyperos_dolby_mapper.py):
+    # the display mode group read whole (patches/hyperos_sf_group.py), then the layers' privacy state sent
+    # to the Qualcomm composer as privacy regions (patches/hyperos_sf_privacy_regions.py,
+    # docs/hyperos-privacy-display.md): Xiaomi's hook for it is empty, so on Samsung's privacy panel
+    # HyperOS's privacy for notifications and for a chosen app's window did nothing.
+    SF_LIB=/system/system_ext/lib64/libsurfaceflinger.so
+    if in_image $SF_LIB; then
+        "$DEBUGFS" -R "dump $SF_LIB $WORK/libsurfaceflinger.so" "$IMG" 2>/dev/null
+        case "$(sha256sum "$WORK/libsurfaceflinger.so" | cut -d' ' -f1)" in
+        795d4a96c32007a612fc62956fabd40fb2c279b4ddb83e625c122d633239c8ad)
+            python3 -I "$ROOT/switcher/patches/hyperos_sf_group.py" "$WORK/libsurfaceflinger.so" "$WORK/libsurfaceflinger_group.so" || exit 1
+            python3 -I "$ROOT/switcher/patches/hyperos_sf_privacy_regions.py" "$WORK/libsurfaceflinger_group.so" "$OUT/libsurfaceflinger_patched.so" || exit 1
+            ;;
+        *)  echo "libsurfaceflinger.so: not the build the privacy regions were read on; libsurfaceflinger_patched.so not built here" ;;
+        esac
+        rm -f "$WORK/libsurfaceflinger.so" "$WORK/libsurfaceflinger_group.so"
+    fi
     # socket_exec (switcher/native): guest_start.sh starts hyos_spawner with
     # it, the service that runs HyperOS's rust packages (the launcher).
     cp -f "$ROOT/switcher/native/bin/socket_exec" "$OUT/socket_exec"
@@ -889,6 +921,12 @@ if in_image $MIUI_JAR; then
     "$DEBUGFS" -R "dump $FW_JAR $WORK/framework.jar" "$IMG" 2>/dev/null
     java -jar "$APKTOOL" d -q -f -r -o "$WORK/fw" "$WORK/framework.jar"
     DIRS=$(python3 -I "$ROOT/switcher/patches/hyperos_framework.py" "$WORK/fw")
+    # HyperOS's gaze alert on a Galaxy (S26 Ultra; docs/hyperos-privacy-display.md): "a privacy layer is on
+    # the screen" reaches the Security app from the guest's system_server instead of SurfaceFlinger
+    # (patches/hyperos_shield_info_bridge.py, OneOSShieldInfo.java). Nothing in a framework without the class.
+    DIRS="$DIRS $(python3 -I "$ROOT/switcher/patches/hyperos_shield_info_bridge.py" "$WORK/fw" "$ROOT"/switcher/patches/OneOSShieldInfo*.smali)" || exit 1
+    DIRS=$(printf '%s
+' $DIRS | sort -u)
     java -jar "$APKTOOL" b -q -o "$WORK/fw-rebuilt.jar" "$WORK/fw"
     cp "$WORK/framework.jar" "$OUT/framework_patched.jar"
     for d in $DIRS; do
@@ -912,6 +950,11 @@ if in_image $MIUI_JAR; then
     "$DEBUGFS" -R "dump $MFW_JAR $WORK/miui-framework.jar" "$IMG" 2>/dev/null
     decode "$WORK/mfw" "$WORK/miui-framework.jar"
     DIRS=$(python3 -I "$ROOT/switcher/patches/hyperos_displayfeature_stub.py" "$WORK/mfw")
+    # The gaze alert's "face enrolled" and "featured device" checks, for the Security app only and only in a
+    # session with the sensing stand-in (patches/hyperos_face_enrolled.py, OneOSFaceGate.java, OneOSAon.java).
+    DIRS="$DIRS $(python3 -I "$ROOT/switcher/patches/hyperos_face_enrolled.py" "$WORK/mfw" "$ROOT/switcher/patches/OneOSFaceGate.smali")" || exit 1
+    DIRS=$(printf '%s
+' $DIRS | sort -u)
     java -jar "$APKTOOL" b -q -o "$WORK/mfw-rebuilt.jar" "$WORK/mfw"
     cp "$WORK/miui-framework.jar" "$OUT/miui-framework_patched.jar"
     for d in $DIRS; do
@@ -1812,6 +1855,16 @@ if [ -n "$SG_APK" ]; then
     [ -f "$OUT/SettingsGoogle_patched.apk" ] || [ ! -f "$WORK/SettingsGoogle_face.apk" ] ||
         mv "$WORK/SettingsGoogle_face.apk" "$OUT/SettingsGoogle_patched.apk"
     rm -f "$WORK/SettingsGoogle_face.apk"
+    # 0.5.64 (Pixel 18 on One UI 8, S22 Ultra 76c80deb53d39ccd: Settings crashed in its search index, "No static method
+    # shouldShowAvoidBadWifiToggle(Context, int) in class ConnectivitySettingsManager", One UI 8's connectivity module
+    # lacks it): the same guard Nothing's Settings got (nothing-a-a16 r4). Only for the pixel18-a16 build
+    # (ONEOS_SETTINGS_A16_CONN=1, with make-a16-set.sh); the try blocks cost nothing where the member exists.
+    if [ "${ONEOS_SETTINGS_A16_CONN:-0}" = 1 ]; then
+        SC_IN="$WORK/SettingsGoogle.apk"; [ -f "$OUT/SettingsGoogle_patched.apk" ] && SC_IN="$OUT/SettingsGoogle_patched.apk"
+        patch_apk_dex "$SC_IN" "$WORK/SettingsGoogle_conn.apk" nothing_settings_a16_connectivity.py \
+            'Lcom/android/settings/wifi/CellularFallbackPreferenceController;' "One UI 8 connectivity calls"
+        [ ! -f "$WORK/SettingsGoogle_conn.apk" ] || mv "$WORK/SettingsGoogle_conn.apk" "$OUT/SettingsGoogle_patched.apk"
+    fi
     [ ! -f "$OUT/SettingsGoogle_patched.apk" ] ||
         sha256sum "$WORK/SettingsGoogle.apk" | cut -d' ' -f1 > "$OUT/SettingsGoogle_patched.apk.src_sha256"
     rm -f "$WORK/SettingsGoogle.apk"

@@ -1,7 +1,7 @@
-# OneOS package set oneui95-f8 (0.5.35): the oneui95 set (out/overlays_oneui95_f8_r11, One UI 9.5 S948BXXU6ZZKN) for the Galaxy Z Fold8 (profile f8) only,
+# OneOS package set oneui95-f8 (0.5.35): the oneui95 set (out/overlays_oneui95_f8_r12, One UI 9.5 S948BXXU6ZZKN) for the Galaxy Z Fold8 (profile f8) only,
 # with Josh's r24 Fold8 files (pull request #328; release thatjoshguy67/OneOS-files fold8-oneui95-r24): Fold8OneUI95*.apk/.jar and his framework_patched.jar, OneOSGuest.apk, guards.txt.
 8730a7005b2776d357e225c90b78e8f5f0dd37585e2a5a829c607b11e31a6172  F8UOneUI95Framework.apk
-da3b8197d7d5edd7aff1cba7f198cb8517eb4ca8633975ad862dcc9f7ebf2a77  Fold8OneUI95Framework.apk
+df13d3d4accd6588dd266407aef2fc084e0380b9bf1e1bcb5a1a57fe3970b7b7  Fold8OneUI95Framework.apk
 6a741e018cc78aabd064b38fe352ecb635351618f9eb460e0661dc90ff877776  Fold8OneUI95Home.apk
 53ca25e54cc2eb5fa11bc04bfb328931eb54434571d16472c5d90dfab19583e7  Fold8OneUI95Services.jar
 a460e43ea70f74667cb6fcf7401517d3558d0d4614a992d1688f46f83c726535  Fold8OneUI95Settings.apk
@@ -21,7 +21,7 @@ aeed500205cdb650edcecb9d2ea07edbae025ab9b88fc608ec57bba8d5ca7101  bt_payload.img
 5fc98311d43883d7811aed89bfae0256adcf5ced0ac794643b187a9d3db4fb28  extservices_payload.img
 8dd42046ad9c722accd8975a6dc8bad336e86cef26930615817a30b8826b09a6  framework_patched.jar
 c6e8cb9a4b1c149296347fccbb060db68d11fd859aaa0e60c26fe3f0ef34d406  gmssystem_payload.img
-e0b3f2b82dd7dbb146ca37253de5443c1c57d3fcedc94a5172bd017f28f30b4a  guards.txt
+0602fabb0bd7fd2befbd0dd73c516a2a8552777f629602839b9daabebbbce511  guards.txt
 7b08d455c88d9e4ba8d6892fcb5cc79a329d19109f389c86a72a3902b331086e  healthfitness_payload.img
 65df6ffda49d4f7c1c4225f25d0a641941257fc15555c41e6d14181b2c32609c  i18n_payload.img
 fa8e9a30492053683100eb30103c8dc872234b759e113c549ac11abd01fc2476  libcamera_client_patched.so
