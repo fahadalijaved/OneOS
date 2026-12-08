@@ -72,7 +72,8 @@ internal fun PreferenceCategory.toggle(title: CharSequence, summary: CharSequenc
     return p
 }
 
-internal fun PreferenceCategory.finding(f: Finding): Preference = row(f.title, f.detail.ifEmpty { null }, icon = levelIcon(context, f.level))
+internal fun PreferenceCategory.finding(f: Finding): Preference =
+    com.fahadali.oneos.ModelText.finding(context, f).let { row(it.title, it.detail.ifEmpty { null }, icon = levelIcon(context, it.level)) }
 
 internal fun levelIcon(ctx: Context, level: Level): Drawable? {
     val (icon, color) = when (level) {

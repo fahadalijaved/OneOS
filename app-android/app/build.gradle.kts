@@ -61,7 +61,7 @@ val packageSets: Map<String, Pair<File, List<String>>> = linkedMapOf(
     // Find X9 Ultra IN image (0.3.3-0.3.6, again from 0.4.11), the bar phones:
     // the CN set's files (shared by hash) and its cell broadcast module.
     // 0.5.02: the newer Find X9 Ultra IN build (CPH2841IN, 2026-11-01), offered next to the older one.
-    "x9u-in-1105-sultra" to (File(repoRoot, "out/overlays_x9u_in_1105_r21") to listOf("tethering_payload.img", "OneOSWallpapersFoldGrid.apk")),
+    "x9u-in-1105-sultra" to (File(repoRoot, "out/overlays_x9u_in_1105_r23") to listOf("tethering_payload.img", "OneOSWallpapersFoldGrid.apk")),
     // Pixel 11 Fold image (0.3.7), Z Fold (F8U): everything a Pixel session uses,
     // OneOSGuest.apk included, and the fold hinge (scripts/make-fold8-pixel.py --variant f8u).
     "pixel-f8u" to (File(repoRoot, "out/overlays_pixel_f8u_r21") to listOf("tethering_payload.img")),
@@ -98,9 +98,9 @@ val packageSets: Map<String, Pair<File, List<String>>> = linkedMapOf(
     // Tester builds (oneui8test3): One UI 9.5 on One UI 8, the r10 files plus the image's own modules One UI 8 cannot lend (tethering among them).
     "oneui95-a16" to (File(repoRoot, "out/overlays_oneui95_a16_r11") to listOf("tethering_payload.img")),
     // ColorOS 17 on the S22s held on One UI 8 (0.5.51): the X9U IN set for One UI 8. Tethering stays One UI's.
-    "x9u-in-1105-a16" to (File(repoRoot, "out/overlays_x9u_in_1105_a16_r8") to listOf("tethering_payload.img", "OneOSWallpapersFoldGrid.apk")),
+    "x9u-in-1105-a16" to (File(repoRoot, "out/overlays_x9u_in_1105_a16_r9") to listOf("tethering_payload.img", "OneOSWallpapersFoldGrid.apk")),
     // Nothing OS 5 on the S22s held on One UI 8 (0.5.59, pull request #416 by ItsJustJoshDev). Tethering stays One UI's.
-    "nothing-a-a16" to (File(repoRoot, "out/overlays_nothing_a_a16_r3") to listOf("tethering_payload.img")),
+    "nothing-a-a16" to (File(repoRoot, "out/overlays_nothing_a_a16_r4") to listOf("tethering_payload.img")),
     // PixelOS 17 (0.5.35): the POCO F7 build for the ARMv8.2 Galaxy A series.
     "pixelos" to (File(repoRoot, "out/overlays_pixelos_onyx_r10") to listOf("tethering_payload.img", "cellbroadcast_payload.img")),
     // Evolution X 12.4 (0.5.56): the Redmi Note 13 Pro 5G build for the Galaxy A36 (testing).
@@ -108,12 +108,14 @@ val packageSets: Map<String, Pair<File, List<String>>> = linkedMapOf(
     // Android 18 Developer Preview (testing on the A36): Google's GSI with Google's apps.
     "android18" to (File(repoRoot, "out/overlays_android18_r5") to listOf("tethering_payload.img", "cellbroadcast_payload.img")),
     // Android 18 Developer Preview, Pixel 7 build (testing on the A36).
-    "pixel18" to (File(repoRoot, "out/overlays_pixel18_panther_r7") to listOf("tethering_payload.img", "cellbroadcast_payload.img")),
+    "pixel18" to (File(repoRoot, "out/overlays_pixel18_panther_r8") to listOf("tethering_payload.img", "cellbroadcast_payload.img")),
 ).apply {
     // 0.5.57 testing APK only (-Poneos.aospOnA16=true, below; owner 12-03: "add evox to s22 this build", "post a test apk
     // with EvoX in testing topic"): Evolution X on the S22s held on One UI 8, the evox r5 files for One UI 8
     // (scripts/make-a16-set.sh). Left out of every other build, so they neither list it nor need its files uploaded.
     if (aospOnA16Requested) put("evox-a16", File(repoRoot, "out/overlays_evox_a16_r5") to listOf("tethering_payload.img", "cellbroadcast_payload.img"))
+    // 0.5.62 tester APK: Pixel 18 with its One UI 8 set on the same S22s (Experimental.AOSP_A16_SETS).
+    if (aospOnA16Requested) put("pixel18-a16", File(repoRoot, "out/overlays_pixel18_a16_r5") to listOf("tethering_payload.img", "cellbroadcast_payload.img"))
 }
 // The series downloads (0.4.25): -Poneos.series=<id> packs only the sets that
 // app-android/packages/series.txt lists for it (ApkSeries keeps the same lists,
@@ -206,11 +208,17 @@ val sessionScripts: Map<String, File> = linkedMapOf(
     "oneos_devpics.tar" to File(repoRoot, "switcher/assets/oneos_devpics.tar"),
     "OneOSGalleryStub.apk" to File(repoRoot, "switcher/assets/OneOSGalleryStub.apk"),
     "oneos_c2nrect.so" to File(repoRoot, "switcher/assets/oneos_c2nrect.so"),
+    // 0.5.62: Samsung SoundBoosterPlus as an AIDL effect for guests on Qualcomm Galaxies (switcher/native/sbaidl).
+    "liboneos_sbaidl.so" to File(repoRoot, "switcher/assets/liboneos_sbaidl.so"),
     "OneOSRcdCorners.apk" to File(repoRoot, "switcher/assets/OneOSRcdCorners.apk"),
     // Tab S9 FE (SM-X510) One UI 9.5 LCD brightness floor (switcher/overlays/tab_s9_fe_brightness).
     "OneOSTabS9FeBrightness.apk" to File(repoRoot, "switcher/assets/OneOSTabS9FeBrightness.apk"),
     // Tab S9 FE (SM-X510) One UI 9.5 host SamsungCamera OneUiVersion compat shim (switcher/overlays/tab_s9_fe_cam_compat).
     "OneOSTabS9FeCamCompat.jar" to File(repoRoot, "switcher/assets/OneOSTabS9FeCamCompat.jar"),
+    // 0.5.62: Samsung Camera OneUiVersion shims for cameras without One UI 9.5 (S26 Ultra R1853; switcher/overlays/samcam_oneui_compat).
+    "samcam_oneui_compat.txt" to File(repoRoot, "switcher/assets/samcam_oneui_compat.txt"),
+    "OneOSCamOneUiCompat-e5.m.jar" to File(repoRoot, "switcher/assets/OneOSCamOneUiCompat-e5.m.jar"),
+    "OneOSCamOneUiCompat-f5.k.jar" to File(repoRoot, "switcher/assets/OneOSCamOneUiCompat-f5.k.jar"),
     "host_installd.txt" to File(repoRoot, "switcher/patches/host_installd.txt"),
     // 0.4.66: One UI 8.5's table, staged as host_installd.txt for SDK 36 (Android 16) images.
     "host_installd_a16.txt" to File(repoRoot, "switcher/patches/host_installd_a16.txt"),
@@ -645,7 +653,7 @@ android {
         }
         versionCode = 143 + commitsSinceBase
         versionName = "0.5." + (14 + commitsSinceBase)
-        // (Merged upstream OneOS 0.5.62 on 2026-12-07; upstream's static versionCode=205/0.5.62 is not taken — the
+        // (Merged upstream OneOS 0.5.63 on 2026-12-08; upstream's static versionCode=206/0.5.63 is not taken — the
         // fork's git-history count above grows with the merge's commits and its own certificate signs its APKs.)
         // 0.4.56 (73), TEST CHANNEL ONLY: the Find N6 set's Theme Store logs every OkHttp request and reply (n6g_r7,
         // patches/theme_store_netlog.py) for the owner's "No Data" log; the next public build goes back to n6g_r6.

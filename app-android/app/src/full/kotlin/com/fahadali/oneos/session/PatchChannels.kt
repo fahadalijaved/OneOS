@@ -1,5 +1,7 @@
 package com.fahadali.oneos.session
 
+import com.fahadali.oneos.AppText
+import com.fahadali.oneos.R
 import android.content.Context
 import android.util.AtomicFile
 import com.fahadali.oneos.BuildConfig
@@ -54,7 +56,7 @@ object PatchChannels {
     fun select(ctx: Context, profile: String, image: String, id: String) {
         val source = sources(ctx, profile, image).first { it.id == id }
         if (!source.stable) readManifest(ctx, setFor(profile, image)!!, source, profile)
-        check(prefs(ctx).edit().putString("$profile:$image", id).commit()) { "Could not save patch source" }
+        check(prefs(ctx).edit().putString("$profile:$image", id).commit()) { AppText.get(R.string.job_patch_save_failed) }
     }
     private fun cache(ctx: Context, set: PackageSet, source: PatchSource, profile: String) = File(ctx.filesDir, "patch-manifests/${source.id}/$profile/${set.id}.json")
     fun snapshot(ctx: Context, set: PackageSet, profile: String): PatchManifest? {
@@ -72,7 +74,7 @@ object PatchChannels {
         return parse(ctx, AtomicFile(path).openRead().use { it.readBytes() }, set, source, profile, legacy = path != target)
     }
     private fun parse(ctx: Context, bytes: ByteArray, set: PackageSet, source: PatchSource, profile: String, legacy: Boolean = false): PatchManifest {
-        require(bytes.size <= 131072) { "Patch manifest is too large" }
+        require(bytes.size <= 131072) { AppText.get(R.string.job_patch_too_large) }
         val json = JSONObject(bytes.toString(Charsets.UTF_8))
         val entries = json.getJSONArray("files")
         val manifest = PatchManifest(json.getInt("schema"), json.getString("set"), json.getString("imageSha256"), json.getString("revision"),
@@ -112,14 +114,14 @@ object PatchChannels {
         val connection = URL(url).openConnection() as HttpURLConnection
         connection.connectTimeout = 15000; connection.readTimeout = 20000
         return try {
-            require(connection.responseCode == 200) { "Patch update check is unavailable (${connection.responseCode})" }
+            require(connection.responseCode == 200) { AppText.get(R.string.job_patch_unavailable, connection.responseCode) }
             connection.inputStream.use { input ->
                 val output = java.io.ByteArrayOutputStream()
                 val buffer = ByteArray(8192)
                 while (true) {
                     val count = input.read(buffer)
                     if (count < 0) break
-                    require(output.size() + count <= 131072) { "Patch manifest is too large" }
+                    require(output.size() + count <= 131072) { AppText.get(R.string.job_patch_too_large) }
                     output.write(buffer, 0, count)
                 }
                 output.toByteArray()

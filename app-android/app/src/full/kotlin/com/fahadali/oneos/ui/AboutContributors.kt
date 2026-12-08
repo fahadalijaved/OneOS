@@ -105,7 +105,7 @@ private fun showDetails(ctx: Context, view: ContributorsBubbleView, c: Contribut
     }
     AlertDialog.Builder(ctx)
         .setView(box)
-        .setPositiveButton(R.string.contributors_open_github) { _, _ -> openGithub(ctx, c.url) }
+        .setPositiveButton(if (c.onTelegram) R.string.contributors_open_telegram else R.string.contributors_open_github) { _, _ -> openGithub(ctx, c.url) }
         .setNegativeButton(R.string.contributors_close, null)
         .show()
 }

@@ -31,7 +31,8 @@ import java.util.UUID;
  *     param 0 = EFFECT_PARAM_PROFILE (0..5), param 21 = CONTENT_PROC_ENABLE.
  *     (Volume leveler stays at dax-default.xml profile tuning, matching One UI's -1 KVP;
  *     param 5 is EFFECT_PARAM_REVERT_SPECIFIC_PARAMS on DAX3_S; legacy CPDP param 5 is
- *     used only as a fallback when param 19 < 0.)
+ *     used only as a fallback when all three native DAX3_S params fail, since AIDL
+ *     libswdapaidl.so rejects param 19 while accepting params 21 and 0.)
  *   - libaudiosaplus_sec.so (SA_setParameter): param 9 = SA_PARAM_PROPERTIES
  *     with 22-byte value (int16 curPreset=-1, int16 numBands=9, int16[9] in -12..12 dB),
  *     fallback param 2 = SA_PARAM_BAND_LEVEL.
@@ -51,10 +52,13 @@ public final class OneOSSoundFx {
  private static final String SOUNDALIVE_TYPE = "c4da1d1f-7cdf-42e2-ba60-efc7eb3508a3";
  private static final String SOUNDBOOSTER_TYPE = "ee8aeac0-5d4b-11e5-a837-0800200c9a66";
  private static final String TYPE_NULL = "ec7178ec-e5e1-4432-a3f4-4657e6795210";
+ private static final String AIDL_EFFECT_FACTORY_SVC = "android.hardware.audio.effect.IFactory/default";
 
  // Magic priority prefix recognized by AudioFlinger::createEffect hook to target an explicit I/O handle on session 0.
  private static final int PRIORITY_IO_MAGIC = 0x51000000;
  private static final int DEVICE_OUT_EARPIECE = 0x1;
+ private static final int DEVICE_OUT_SPEAKER = 0x2;
+ private static final int DEVICE_OUT_BT_MASK = 0x80 | 0x100 | 0x200 | 0x8000000 | 0x20000000 | 0x20000001;
 
  // AudioOutputFlags masks for eligible speaker MIXER threads (PRIMARY | FAST | DEEP_BUFFER).
  private static final int FLAG_DIRECT = 0x1;
@@ -140,6 +144,7 @@ public final class OneOSSoundFx {
 
  private static final class AfSnapshot {
   final List<Integer> eligibleIos = new ArrayList<>();
+  final List<Integer> speakerIos = new ArrayList<>();
   final Map<Integer, Integer> effectToIo = new HashMap<>();
   final Set<Integer> activeIos = new HashSet<>();
  }
@@ -147,9 +152,13 @@ public final class OneOSSoundFx {
  public static void main(String[] args) throws Exception {
   final int guest = Integer.parseInt(args[0]);
   final UUID singleType = args.length > 1 ? UUID.fromString(args[1]) : null;
-  final UUID implNull = UUID.fromString(TYPE_NULL);
-
   Looper.prepareMainLooper();
+  runLoop(guest, singleType);
+ }
+
+ public static void runLoop(final int guest, final UUID singleType) throws Exception {
+  final UUID implNull = UUID.fromString(TYPE_NULL);
+  if (Looper.myLooper() == null) Looper.prepare();
   Class<?> c = Class.forName("android.media.audiofx.AudioEffect");
   Constructor<?> ctor = c.getDeclaredConstructor(UUID.class, UUID.class, int.class, int.class);
   ctor.setAccessible(true);
@@ -168,6 +177,8 @@ public final class OneOSSoundFx {
   List<Chain> extraChains = new ArrayList<>();
   boolean missingSaLogged = false;
   boolean missingSbLogged = false;
+  boolean skipAidlSoundAlive = false;
+  boolean aidlSaLogged = false;
 
   // The guest's audioserver registers late (guest_start.sh): retry up to ~60 s.
   for (int i = 0; i < 30 && alive(guest); i++) {
@@ -177,9 +188,17 @@ public final class OneOSSoundFx {
     primary.dolby = createSingle(ctor, singleType, implNull, 0, cfg, why, true);
     if (primary.dolby != null) break;
    } else {
+    if (!skipAidlSoundAlive && isAidlEffectHal()) {
+     skipAidlSoundAlive = true;
+     if (!aidlSaLogged) {
+      log("AIDL audio effect HAL detected (" + AIDL_EFFECT_FACTORY_SVC
+          + "); skipping SoundAlive VOLUME_CTRL to preserve speaker volume scaling");
+      aidlSaLogged = true;
+     }
+    }
     if (primary.dolby == null) primary.dolby = createDolby(ctor, implNull, 0, cfg, why, true);
     if (primary.soundBooster == null) primary.soundBooster = createSoundBooster(ctor, implNull, 0, cfg, why);
-    if (primary.soundAlive == null) primary.soundAlive = createSoundAlive(ctor, implNull, 0, cfg, why);
+    if (!skipAidlSoundAlive && primary.soundAlive == null) primary.soundAlive = createSoundAlive(ctor, implNull, 0, cfg, why);
     if (primary.dolby != null || primary.soundBooster != null || primary.soundAlive != null) break;
    }
    Thread.sleep(2000);
@@ -193,15 +212,23 @@ public final class OneOSSoundFx {
 
   // Give SoundBooster & SoundAlive one short follow-up chance if audioserver only partially registered on try 1.
   if (singleType == null) {
+   if (!skipAidlSoundAlive && isAidlEffectHal()) {
+    skipAidlSoundAlive = true;
+    if (!aidlSaLogged) {
+     log("AIDL audio effect HAL detected (" + AIDL_EFFECT_FACTORY_SVC
+         + "); skipping SoundAlive VOLUME_CTRL to preserve speaker volume scaling");
+     aidlSaLogged = true;
+    }
+   }
    if (primary.soundBooster == null && alive(guest)) {
     primary.soundBooster = createSoundBooster(ctor, implNull, 0, cfg, "follow-up");
     if (primary.soundBooster == null) missingSbLogged = true;
    }
-   if (primary.soundAlive == null && alive(guest)) {
+   if (!skipAidlSoundAlive && primary.soundAlive == null && alive(guest)) {
     primary.soundAlive = createSoundAlive(ctor, implNull, 0, cfg, "follow-up");
     if (primary.soundAlive == null) missingSaLogged = true;
    }
-   if (primary.soundAlive == null && !missingSaLogged) {
+   if (!skipAidlSoundAlive && primary.soundAlive == null && !missingSaLogged) {
     log("SoundAlive (" + SOUNDALIVE_TYPE + ") not present in vendor effect HAL");
     missingSaLogged = true;
    }
@@ -213,7 +240,7 @@ public final class OneOSSoundFx {
 
   final boolean expectDolby = (primary.dolby != null);
   final boolean expectSb = (primary.soundBooster != null);
-  final boolean expectSa = (primary.soundAlive != null);
+  final boolean expectSa = !skipAidlSoundAlive && (primary.soundAlive != null);
 
   // Attach matching session-0 chains to all other speaker MIXER outputs (PRIMARY/FAST/DEEP_BUFFER)
   // when the AudioFlinger multi-output hook is active; self-verifies via dumpsys.
@@ -222,7 +249,7 @@ public final class OneOSSoundFx {
 
   lastStamp = configStamp();
   writeState(isActive(primary.dolby, cfg.enable != 0),
-      isActive(primary.soundAlive, saWanted(cfg)),
+      isActive(primary.soundAlive, !skipAidlSoundAlive && saWanted(cfg)),
       isActive(primary.soundBooster, cfg.soundBooster != 0));
 
   boolean wasMusic = false;
@@ -230,6 +257,7 @@ public final class OneOSSoundFx {
   int moves = 0;
   int recoveryTicks = 0;
   int atDevice = musicDevice();
+  boolean wasOffSpeaker = atDevice != 0 && (atDevice & DEVICE_OUT_SPEAKER) == 0 && atDevice != DEVICE_OUT_EARPIECE;
   while (alive(guest)) {
    Thread.sleep(400);
    if (!alive(guest)) break;
@@ -245,7 +273,7 @@ public final class OneOSSoundFx {
      }
      cfg = next;
      writeState(isActive(primary.dolby, cfg.enable != 0),
-         isActive(primary.soundAlive, saWanted(cfg)),
+         isActive(primary.soundAlive, !skipAidlSoundAlive && saWanted(cfg)),
          isActive(primary.soundBooster, cfg.soundBooster != 0));
     }
    }
@@ -253,34 +281,81 @@ public final class OneOSSoundFx {
    boolean nowMusic = musicActive();
    int curDevice = musicDevice();
    if (atDevice == 0 && curDevice != 0) atDevice = curDevice;
+   if (curDevice != 0 && (curDevice & DEVICE_OUT_SPEAKER) == 0 && curDevice != DEVICE_OUT_EARPIECE) {
+    wasOffSpeaker = true;
+   }
+   boolean returnedToSpeaker = wasOffSpeaker && (curDevice & DEVICE_OUT_SPEAKER) != 0;
    boolean deviceChanged = curDevice != 0 && atDevice != 0 && curDevice != atDevice;
    if (deviceChanged) {
     verifiedOnPlayback = false;
-    if (!nowMusic) atDevice = curDevice;
+    if (!nowMusic && !returnedToSpeaker) atDevice = curDevice;
    }
    boolean liveMove = nowMusic && wasMusic && deviceChanged && curDevice != DEVICE_OUT_EARPIECE;
    boolean primaryHealthy = chainHealthy(primary, singleType, expectDolby, expectSb, expectSa);
    boolean extrasHealthy = allExtrasHealthy(extraChains, singleType, expectDolby, expectSb, expectSa);
-   if ((nowMusic && !wasMusic) || liveMove) {
+   if (returnedToSpeaker) {
+    // Bluetooth / headset disconnected -> STREAM_MUSIC returned to speaker (often while paused after
+    // ACTION_AUDIO_BECOMING_NOISY). Wait for A2DP offload teardown & route settle, then rebuild all
+    // speaker MIXER chains, re-send Dolby HAL KVPs, and re-enable Samsung's earpiece stereo amplifier.
+    Thread.sleep(700);
+    if (!alive(guest)) break;
+    int settled = musicDevice();
+    if ((settled & DEVICE_OUT_SPEAKER) != 0) {
+     releaseAllExtras(extraChains);
+     primary.releaseAll();
+     cfg = readConfig();
+     lastStamp = configStamp();
+     populateChain(ctor, singleType, implNull, primary, cfg, "returned to speaker",
+         expectDolby, expectSb, expectSa, true);
+     if (singleType == null && expectDolby && primary.dolby == null) {
+      Thread.sleep(600);
+      if (alive(guest)) {
+       cfg = readConfig();
+       populateChain(ctor, null, implNull, primary, cfg, "returned to speaker (retry)",
+           expectDolby, expectSb, expectSa, true);
+      }
+     }
+     if (multiOutputSupported && chainHealthy(primary, singleType, expectDolby, expectSb, expectSa)) {
+      multiOutputSupported = attachExtraOutputs(
+          ctor, singleType, implNull, cfg, primary, extraChains, expectDolby, expectSb, expectSa);
+     }
+     restoreDualSpeakerAmp();
+     writeState(isActive(primary.dolby, cfg.enable != 0),
+         isActive(primary.soundAlive, !skipAidlSoundAlive && saWanted(cfg)),
+         isActive(primary.soundBooster, cfg.soundBooster != 0));
+     wasOffSpeaker = false;
+     verifiedOnPlayback = false;
+     atDevice = settled;
+     moves++;
+     recoveryTicks = 0;
+    }
+   } else if ((nowMusic && !wasMusic) || liveMove) {
+    boolean onBt = (curDevice & DEVICE_OUT_BT_MASK) != 0 && (curDevice & DEVICE_OUT_SPEAKER) == 0;
     boolean needRecreate = !primaryHealthy;
-    if (!needRecreate && multiOutputSupported && extraChains.size() < 2) {
-     // Pick up any speaker MIXER output that opened after initial boot attach.
+    if (!needRecreate && multiOutputSupported && !onBt) {
+     // Pick up any speaker MIXER output that opened or reopened after boot / BT teardown.
      multiOutputSupported = attachExtraOutputs(
          ctor, singleType, implNull, cfg, primary, extraChains, expectDolby, expectSb, expectSa);
     }
     if (!needRecreate && !verifiedOnPlayback) {
-     // First music start or output device switch (e.g. speaker <-> Bluetooth A2DP):
-     // wait briefly for AudioPolicyManager to activate the target output thread,
-     // then check whether any of our chains is already on that active thread.
-     Thread.sleep(liveMove ? 1500 : 250);
+     // First music start or output device switch: wait briefly for AudioPolicyManager to activate
+     // the target output thread, then check whether our chains cover it. Skip recreate on hardware
+     // A2DP offload (DIRECT/OFFLOAD thread with no active MIXER) so speaker chains stay intact.
+     Thread.sleep(liveMove ? 1200 : 250);
      if (!alive(guest)) break;
      int settledDev = musicDevice();
      if (settledDev != 0) atDevice = settledDev;
+     boolean settledBt = (atDevice & DEVICE_OUT_BT_MASK) != 0 && (atDevice & DEVICE_OUT_SPEAKER) == 0;
      Set<Integer> ids = new HashSet<>();
      primary.collectIds(ids);
      for (int i = 0; i < extraChains.size(); i++) extraChains.get(i).collectIds(ids);
-     int checkRes = checkAnyEffectOnActiveThread(ids);
+     int checkRes = checkAnyEffectOnActiveThread(ids, settledBt);
      if (checkRes > 0) {
+      if ((atDevice & DEVICE_OUT_SPEAKER) != 0) {
+       int en = cfg.enable != 0 ? 1 : 0;
+       setDolbyAudioParams(en, en != 0 ? cfg.profile : 5, -1);
+       restoreDualSpeakerAmp();
+      }
       verifiedOnPlayback = true;
       log("effects already on active playback thread (chains=" + (1 + extraChains.size()) + "); no recreate needed");
      } else if (checkRes < 0) {
@@ -307,8 +382,9 @@ public final class OneOSSoundFx {
       multiOutputSupported = attachExtraOutputs(
           ctor, singleType, implNull, cfg, primary, extraChains, expectDolby, expectSb, expectSa);
      }
+     if ((atDevice & DEVICE_OUT_SPEAKER) != 0) restoreDualSpeakerAmp();
      writeState(isActive(primary.dolby, cfg.enable != 0),
-         isActive(primary.soundAlive, saWanted(cfg)),
+         isActive(primary.soundAlive, !skipAidlSoundAlive && saWanted(cfg)),
          isActive(primary.soundBooster, cfg.soundBooster != 0));
      verifiedOnPlayback = chainHealthy(primary, singleType, expectDolby, expectSb, expectSa);
      int postDev = musicDevice();
@@ -334,8 +410,9 @@ public final class OneOSSoundFx {
        multiOutputSupported = attachExtraOutputs(
            ctor, singleType, implNull, cfg, primary, extraChains, expectDolby, expectSb, expectSa);
       }
+      if ((curDevice & DEVICE_OUT_SPEAKER) != 0) restoreDualSpeakerAmp();
       writeState(isActive(primary.dolby, cfg.enable != 0),
-          isActive(primary.soundAlive, saWanted(cfg)),
+          isActive(primary.soundAlive, !skipAidlSoundAlive && saWanted(cfg)),
           isActive(primary.soundBooster, cfg.soundBooster != 0));
      } else if (multiOutputSupported) {
       // Only an extra output chain went stale (e.g. thread reopened); refresh extra chains without interrupting primary.
@@ -562,12 +639,15 @@ public final class OneOSSoundFx {
 
    // Send Samsung DAX3_S native DlbEffectContext::setParam IDs (4-byte LE int32).
    // Leave volume leveler at dax-default.xml tuning (dvla=0), matching One UI's -1 KVP.
+   // On AIDL libswdapaidl.so (e.g. Exynos A56), param 19 returns -2 while param 21 and
+   // param 0 succeed (0) and enable is controlled by setEnabled(). Never send CPDP param 5
+   // when any native DAX3_S param succeeded, as param 5 is EFFECT_PARAM_REVERT_SPECIFIC_PARAMS.
    int rEn = setInt32Param(fx, DAX_PARAM_ENABLE, en);
    int rCp = setInt32Param(fx, DAX_PARAM_CONTENT_PROC_ENABLE, en);
    int rPr = setInt32Param(fx, DAX_PARAM_PROFILE, prof);
 
    String modeNote;
-   if (rEn >= 0) {
+   if (rEn >= 0 || rPr >= 0 || rCp >= 0) {
     modeNote = "dax3s en=" + en + "(" + rEn + ") prof=" + prof + "(" + rPr + ") cp=" + en + "(" + rCp + ")";
    } else {
     // Fallback only if vendor HAL uses non-Samsung DAX3.6 CPDP arrays.
@@ -607,10 +687,8 @@ public final class OneOSSoundFx {
     }
     eqDetail += " fallback bands=" + ok + "/" + SA_NUM_BANDS;
    }
-   // 0.5.57: on only for an EQ the user set. SoundAlive implements the volume control of the output mix, and in a
-   // guest that is not One UI nothing hands it One UI's volume context: with a flat EQ it still worked the volume,
-   // and the speaker pumped at low volume (S24 Ultra PixelOS and EvoX, speaker only, headphones fine; A56 PixelOS:
-   // the speaker fades out around 15 %). Flat EQ: created but off, the mixer keeps the volume.
+   // 0.5.57 (HIDL hosts): on only for a non-flat EQ so SoundAlive cannot alter output-mix
+   // speaker volume scaling when EQ is flat; on AIDL HALs SoundAlive is skipped entirely.
    boolean on = saWanted(cfg);
    int r = invokeSetEnabled(fx, on);
    if (why != null) logCreated(fx, why, eqDetail + "; setEnabled(" + on + ")=" + r);
@@ -892,6 +970,8 @@ public final class OneOSSoundFx {
      curIo = parseFirstInt(tr.substring("I/O handle:".length()));
     } else if (inOutput && "Standby: no".equals(tr) && curIo > 0) {
      snap.activeIos.add(curIo);
+    } else if (inOutput && curIo > 0 && tr.startsWith("Output devices:") && tr.contains("SPEAKER")) {
+     if (!snap.speakerIos.contains(curIo)) snap.speakerIos.add(curIo);
     } else if (inOutput && isMixer && curIo > 0 && tr.startsWith("AudioStreamOut:")) {
      int fi = tr.indexOf("flags ");
      if (fi >= 0) {
@@ -920,10 +1000,11 @@ public final class OneOSSoundFx {
 
  /**
   * Returns 1 if any effect in {@code ids} is attached to an active (non-standby) Output thread
-  * (or if dumpsys cannot be queried), -1 if an active Output thread exists without any of them,
-  * or 0 if no Output thread is currently active.
+  * (or if dumpsys cannot be queried, or if Bluetooth hardware offload is active without an active
+  * MIXER thread), -1 if an active MIXER Output thread exists without any of them, or 0 if no
+  * Output thread is currently active.
   */
- private static int checkAnyEffectOnActiveThread(Set<Integer> ids) {
+ private static int checkAnyEffectOnActiveThread(Set<Integer> ids, boolean onBt) {
   if (ids.isEmpty()) return -1;
   AfSnapshot snap = queryAudioFlinger();
   if (snap == null) return 1;
@@ -932,7 +1013,44 @@ public final class OneOSSoundFx {
    Integer io = snap.effectToIo.get(eid);
    if (io != null && snap.activeIos.contains(io)) return 1;
   }
+  if (onBt) {
+   boolean anyActiveMixer = false;
+   for (Integer aio : snap.activeIos) {
+    if (snap.eligibleIos.contains(aio)) { anyActiveMixer = true; break; }
+   }
+   if (!anyActiveMixer) return 1;
+  }
   return -1;
+ }
+
+ /** Re-enables Samsung's earpiece stereo amplifier on speaker outputs when supported by vendor HAL. */
+ private static void restoreDualSpeakerAmp() {
+  try {
+   File secLog = new File("/data/oneos_sec_audio.log");
+   if (!secLog.isFile()) return;
+   // oneos_sec_audio.log appends across sessions (hundreds of lines on S24 FE); track the
+   // latest stereo detection line rather than stopping after the first 6 lines.
+   boolean supported = false;
+   try (BufferedReader r = new BufferedReader(new FileReader(secLog))) {
+    String l;
+    while ((l = r.readLine()) != null) {
+     if (l.contains("earpiece speaker amplifier key")) supported = true;
+     else if (l.contains("have no l_dual_speaker_amp_left_power_enable")) supported = false;
+    }
+   }
+   if (!supported) return;
+   Class<?> as = Class.forName("android.media.AudioSystem");
+   int mode = (Integer) as.getMethod("getMode").invoke(null);
+   if (mode != 0) return;
+   AfSnapshot snap = queryAudioFlinger();
+   if (snap == null || snap.speakerIos.isEmpty()) return;
+   StringBuilder sb = new StringBuilder();
+   for (int i = 0; i < snap.speakerIos.size() && i < 16; i++) {
+    if (i > 0) sb.append(',');
+    sb.append(snap.speakerIos.get(i));
+   }
+   OneOSAudioParam.sendToStreams(sb.toString(), "l_dual_speaker_amp_left_power_enable=true");
+  } catch (Throwable ignored) { }
  }
 
  private static int parseFirstInt(String s) {
@@ -980,6 +1098,25 @@ public final class OneOSSoundFx {
    return (Integer) s.getMethod("getDevicesForStream", int.class).invoke(null, 3);
   } catch (Throwable t) {
    return 0;
+  }
+ }
+
+ /**
+  * Returns true when the vendor audio effect HAL is AIDL (IFactory/default registered).
+  * Samsung's AIDL SoundAlive proxy (libaudiosaplus_sec_aidl.so) advertises Flags::Volume::CTRL
+  * so EffectHalAidl::setVolume() returns unity residual gain (1.0 / 0 dB) while
+  * EffectSoundAliveImpl never applies AOSP Parameter::volumeStereo attenuation, causing speaker
+  * playback to blast at 100% maximum volume even at minimum slider step. HIDL hosts (e.g. S24 FE)
+  * do not register IFactory/default and keep SoundAlive active.
+  */
+ static boolean isAidlEffectHal() {
+  try {
+   Object binder = Class.forName("android.os.ServiceManager")
+       .getMethod("checkService", String.class)
+       .invoke(null, AIDL_EFFECT_FACTORY_SVC);
+   return binder != null;
+  } catch (Throwable ignored) {
+   return false;
   }
  }
 

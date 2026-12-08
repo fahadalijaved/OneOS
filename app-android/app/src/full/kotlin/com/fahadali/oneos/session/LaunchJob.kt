@@ -1,5 +1,7 @@
 package com.fahadali.oneos.session
 
+import com.fahadali.oneos.AppText
+import com.fahadali.oneos.R
 import android.content.Context
 import android.net.Uri
 import android.os.SystemClock
@@ -27,7 +29,7 @@ internal object ImageHash {
     fun of(app: Context, uri: Uri, cancelled: () -> Boolean, progress: (Long) -> Unit): Pair<String, Long> {
         val md = MessageDigest.getInstance("SHA-256")
         var n = 0L
-        val input = app.contentResolver.openInputStream(uri) ?: throw java.io.IOException("cannot open the picked file")
+        val input = app.contentResolver.openInputStream(uri) ?: throw java.io.IOException(AppText.get(R.string.job_prepare_cannot_open))
         input.use {
             val buf = ByteArray(1 shl 20)
             var last = 0L
@@ -71,9 +73,9 @@ object ImageCheckJob : BackgroundJob<ImageCheckJob.State>(State(), "oneos-image"
             r.fold(
                 onSuccess = { (sha, bytes) ->
                     SessionPrefs.setChecked(app, uri, sha, bytes)
-                    update(State(uri = uri, read = bytes, total = total, message = "Checked ${Units.bytes(bytes)}."))
+                    update(State(uri = uri, read = bytes, total = total, message = AppText.get(R.string.job_image_checked, Units.bytes(bytes))))
                 },
-                onFailure = { e -> update(State(uri = uri, read = n, total = total, message = if (cancelled) "Stopped." else "Could not read the file: ${e.message}")) },
+                onFailure = { e -> update(State(uri = uri, read = n, total = total, message = if (cancelled) AppText.get(R.string.job_stopped) else AppText.get(R.string.job_image_read_failed, e.message))) },
             )
         }
     }
@@ -137,12 +139,12 @@ object LaunchJob : BackgroundJob<LaunchJob.State>(State(), "oneos-launch") {
         val app = ctx.applicationContext
         val guard = com.fahadali.oneos.core.model.LaunchCommitGuard()
         attempt = guard
-        update(State(Phase.RUNNING, dryRun, "Checking the screen lock…", cancellable = true))
+        update(State(Phase.RUNNING, dryRun, AppText.get(R.string.job_launch_checking_lock), cancellable = true))
         executor.execute {
             val r = runCatching { run(app, dryRun, ticked, hideGms, secIms, edmStub, guard) }
             r.exceptionOrNull()?.let { e ->
                 if (e is Cancelled) {
-                    update(State(image = state.image, message = "Boot cancelled"))
+                    update(State(image = state.image, message = AppText.get(R.string.job_launch_cancelled)))
                     return@let
                 }
                 val refused = e as? Refused
@@ -164,7 +166,7 @@ object LaunchJob : BackgroundJob<LaunchJob.State>(State(), "oneos-launch") {
     private fun lockRefusal(lock: Boolean?, allowed: Boolean): Refused {
         val f = ScreenLockRule.switchGate(lock, allowed)
         return Refused(
-            if (lock == true) "A screen lock is set. Set Screen lock type to None or Swipe in Settings, then come back. Advanced has a switch to do it anyway." else "Could not read whether a screen lock is set.",
+            if (lock == true) AppText.get(R.string.job_launch_lock_set) else AppText.get(R.string.job_launch_lock_unknown),
             Plain.of(f, null, null), f,
         )
     }
@@ -179,15 +181,15 @@ object LaunchJob : BackgroundJob<LaunchJob.State>(State(), "oneos-launch") {
         // The last check when it is fresh and complete (installd read); else this job's own, published for Home.
         val last = StageCheck.state.result?.takeIf { it.ageMs <= StageCheck.FRESH_MS && it.installd != null }
         val fresh = if (last == null) {
-            update(state.copy(detail = "Checking your phone…"))
+            update(state.copy(detail = AppText.get(R.string.job_launch_checking_phone)))
             try {
                 StageCheck.runBlocking(app, StageCheck.Mode.FULL) { update(state.copy(detail = it)) }
             } catch (e: StageCheck.RootRefused) {
                 val f = SwitchGates.rootFinding(e.su)
-                throw Refused(e.message ?: "Root refused", Plain.of(f, null, null), f)
+                throw Refused(e.message ?: AppText.get(R.string.job_launch_root_refused), Plain.of(f, null, null), f)
             }
         } else {
-            update(state.copy(detail = "Reading the stage again…"))
+            update(state.copy(detail = AppText.get(R.string.job_prepare_reading_stage_again)))
             val status = StageCheck.readStatus(app)
             val facts = StageCheck.facts(app, last.su, status)
             last.copy(facts = facts, status = status, oldSwitcher = RootProbe(app).oldSwitcherInstalled(), at = SystemClock.elapsedRealtime())
@@ -198,25 +200,25 @@ object LaunchJob : BackgroundJob<LaunchJob.State>(State(), "oneos-launch") {
         val report = StageCheck.gates(app, fresh, GatePhase.SWITCH, screenLock = FactProbe.screenLockSet(app), facts = facts)
         update(state.copy(image = report.image))
         report.gates.firstOrNull { it.level == Level.BLOCK }?.let {
-            throw Refused("${it.finding.title}. ${it.finding.detail}", Plain.of(it.finding, report, facts), it.finding, report.image)
+            throw Refused(com.fahadali.oneos.ModelText.finding(it.finding).let { f -> "${f.title}. ${f.detail}" }, Plain.of(it.finding, report, facts), it.finding, report.image)
         }
-        val profile = report.profile ?: throw IllegalStateException("No profile.")
-        val image = report.image ?: throw IllegalStateException("No image.")
+        val profile = report.profile ?: throw IllegalStateException(AppText.get(R.string.job_launch_no_profile))
+        val image = report.image ?: throw IllegalStateException(AppText.get(R.string.job_launch_no_image))
         PatchChannels.setFor(profile.id, image.id)?.let { PatchChannels.snapshot(app, it, profile.id) }
         val remembered = SessionPrefs.acks(app, profile.id, image.id)
         val all = ticked + remembered
         report.toTick.firstOrNull { it.tickKey !in all }?.let {
-            throw Refused("Tick every warning first.", Plain.of(it.finding, report, facts), it.finding, image)
+            throw Refused(AppText.get(R.string.job_launch_tick_warnings), Plain.of(it.finding, report, facts), it.finding, image)
         }
-        if (!report.allows(all)) throw IllegalStateException("Tick every warning first.")
+        if (!report.allows(all)) throw IllegalStateException(AppText.get(R.string.job_launch_tick_warnings))
         // Asked once per phone and system: what was ticked now is remembered (the key holds the text).
         SessionPrefs.addAcks(app, profile.id, image.id, report.toTick.mapNotNull { it.tickKey }.filter { it in ticked })
         // 0.5.57: the system's "Google apps" feature flag turned off hides them at every start, not only this one.
         val hideGoogle = hideGms || GuestFeatures.optionsForLaunch(app, profile, image.id).hideGoogleApps
         if (hideGms && !image.gmsHideable) {
             throw IllegalStateException(
-                if (image.googleServices) "The ${image.shortName} image's Google services cannot be hidden: its sessions present them."
-                else "The ${image.shortName} image has no Google services to hide.",
+                if (image.googleServices) AppText.get(R.string.job_launch_gms_not_hideable, image.shortName)
+                else AppText.get(R.string.job_launch_no_gms, image.shortName),
             )
         }
         // Bring apps (0.4.75 build 104, owner: "the loading / shifting to OneOS guest should say bringing
@@ -237,7 +239,7 @@ object LaunchJob : BackgroundJob<LaunchJob.State>(State(), "oneos-launch") {
         // Debloater (0.5.32): root's list of apps to hide becomes this system's Debloat screen's, for test runs too
         // (their setup hides the same folders). A refusal is only logged: the start goes on.
         if (!guard.isCancelled()) {
-            update(state.copy(detail = "Writing the apps to hide…"))
+            update(state.copy(detail = AppText.get(R.string.job_launch_writing_hide)))
             Debloater.beforeLaunch(app, image.id)
         }
         if (!guard.commit()) throw Cancelled()
@@ -248,7 +250,7 @@ object LaunchJob : BackgroundJob<LaunchJob.State>(State(), "oneos-launch") {
             SessionPrefs.Launch(sid, dryRun, profile.id, image.id, System.currentTimeMillis(), SystemClock.elapsedRealtime(), logsCollected = false),
         )
         if (!dryRun) com.fahadali.oneos.report.UsageCheckIn.switchStarted(app)
-        update(state.copy(detail = "Root is checking everything again and starting the switch…"))
+        update(state.copy(detail = AppText.get(R.string.job_launch_root_switch)))
         val features = GuestFeatures.optionsForLaunch(app, profile, image.id)
         val reply = RootVerbs.run(
             app, RootScript.Verb.LAUNCH,
@@ -266,17 +268,17 @@ object LaunchJob : BackgroundJob<LaunchJob.State>(State(), "oneos-launch") {
             // Nothing started: no last session to show. A refusal by the started switch's own check
             // (root's "switch started" step came first) is a session with a log: Last session keeps it.
             if (SWITCH_STARTED !in reply.reply.steps) SessionPrefs.forgetLaunch(app)
-            val problem = reply.problem ?: "no reason given"
-            throw Refused("Root refused to switch: $problem", Plain.switchRefused(problem, image, profile), null, image)
+            val problem = reply.problem ?: AppText.get(R.string.job_launch_no_reason)
+            throw Refused(AppText.get(R.string.job_launch_root_refused_switch, problem), Plain.switchRefused(problem, image, profile), null, image)
         }
         val system = Images.systemName(image)
         update(
             State(
                 Phase.LAUNCHED, dryRun, image = image, apps = state.apps,
                 message = if (dryRun) {
-                    "Test run started. One UI stops in a few seconds, $system is set up and checked, then the phone restarts into One UI."
+                    AppText.get(R.string.job_launch_test_started, system)
                 } else {
-                    "Switching. The screen shows the OneOS logo, then $system starts. Hold Volume Up+Down for 3 seconds to return to One UI."
+                    AppText.get(R.string.job_launch_switching, system)
                 },
             ),
         )

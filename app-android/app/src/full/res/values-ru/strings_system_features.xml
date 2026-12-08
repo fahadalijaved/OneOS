@@ -1,0 +1,6 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<resources>
+    <string name="system_features">Дополнительные функции</string>
+    <string name="system_feature_dynamic_island_player">Плеер Dynamic Island (со следующего запуска)</string>
+    <string name="system_feature_google_apps">Приложения Google (снимите флажок, чтобы отключить их при следующем запуске системы)</string>
+<string name="system_feature_now_playing">Now Playing: распознавание музыки поблизости с отображением названий композиций на экране блокировки (экспериментальная функция; со следующего запуска)</string></resources>

@@ -797,6 +797,23 @@ setprop service.bootanim.exit 0
 /system/bin/bootanimation > /data/anim.log 2>&1 &
 ANIM_PID=$!
 echo "[Pivoted Root] BootAnimation PID: $ANIM_PID"
+# 0.5.62 (A55 report, 0.5.61 ColorOS: kernel panic "BUG: workqueue lockup", BootAnimation at real-time priority
+# taking 99 % of CPU0 for 40 s while the first start's odrefresh ran dex2oat on every core): the boot animation is
+# turned back into an ordinary task, every thread of it, twice (it may raise new ones), so CPU0's kernel workers
+# still run; odrefresh below runs at nice 10. ONEOS_GUEST_ANIM_RT=1 leaves the animation as it sets itself.
+if [ "${ONEOS_GUEST_ANIM_RT:-0}" != 1 ] && command -v chrt > /dev/null 2>&1; then
+    (
+        for w in 2 8; do
+            sleep $w
+            for t in /proc/$ANIM_PID/task/*; do
+                t=${t##*/}
+                case "$(chrt -p "$t" 2>/dev/null)" in
+                    *FIFO*|*RR*|*fifo*|*rr*) chrt -o -p 0 "$t" 2>/dev/null && echo "[Pivoted Root] BootAnimation thread $t: real-time priority taken back" ;;
+                esac
+            done
+        done
+    ) &
+fi
 sleep 1
 
 # Backlight. With the host framework stopped nothing drives the panel
@@ -939,16 +956,35 @@ elif [ "$LED" != 1 ] && { [ "$usc" != false ] || [ "$force" != true ]; }; then
     rm -f /data/oneos_bl_refused
     ( timeout 600 logcat -v brief -T 1 -s LightsService:E 2>/dev/null | grep --line-buffered -F "Failed issuing setLightState" | head -n 3 > /data/oneos_bl_refused ) &
     RMON=$!
-    n=0; i=0
+    n=0; i=0; b_seen=""; moved=0
     while [ $i -lt 600 ]; do
         i=$((i + 1)); sleep 1
         if [ "$(wc -l < /data/oneos_bl_refused 2>/dev/null)" -ge 3 ] 2>/dev/null; then n=15; refused=1; break; fi
-        [ "$(cat $BL/brightness 2>/dev/null)" = 0 ] || { n=0; continue; }
+        cb=$(cat $BL/brightness 2>/dev/null)
+        case "$cb" in
+            ''|*[!0-9]*) n=0; continue ;;
+            0) ;;
+            *)
+                if [ -z "$b_seen" ]; then b_seen=$cb
+                elif [ "$cb" != "$b_seen" ]; then n=0; moved=1; break
+                fi
+                n=0; continue
+                ;;
+        esac
         # Folded (the cover lit): the inner panel is meant to be dark.
         [ "$DUAL" = 1 ] && [ "$(cat $BL2/brightness 2>/dev/null || echo 0)" != 0 ] && { n=0; continue; }
-        case "$(dumpsys power 2>/dev/null | sed -n 's/^ *mWakefulness=//p' | head -n 1)" in
-            Awake) ;;
+        # Proximity screen-off during voice/VoIP calls keeps mWakefulness=Awake with Display Power state=OFF
+        # and mProximityPositive=true (exteraGram call bug: 15 s at the ear falsely triggered takeover).
+        ps=$(timeout 3 dumpsys power 2>/dev/null | sed -n \
+            -e 's/^ *mWakefulness=\([A-Za-z]*\).*/W=\1/p' \
+            -e 's/^ *Display Power: state=\([A-Z_]*\).*/S=\1/p' \
+            -e 's/^ *mProximityPositive=\([a-z]*\).*/P=\1/p' | tr '\n' ' ')
+        case " $ps " in
+            *" W=Awake "*) ;;
             *) n=0; continue ;;
+        esac
+        case " $ps " in
+            *" P=true "*|*" S=OFF "*|*" S=DOZE"*) n=0; continue ;;
         esac
         f=$(timeout 3 cmd display get-brightness 0 2>/dev/null | head -n 1)
         light=$(echo "$f" | awk -v lo="${lo:-0}" -v hi="${hi:-1}" '{
@@ -959,7 +995,7 @@ elif [ "$LED" != 1 ] && { [ "$usc" != false ] || [ "$force" != true ]; }; then
     done
     kill $RMON 2>/dev/null
     if [ $n -lt 15 ]; then
-        echo "$(date +%T) brightness bridge: inner node moved on its own after $i s; leaving it to the lights HAL"
+        echo "$(date +%T) brightness bridge: inner node moved on its own after $i s (moved=$moved); leaving it to the lights HAL"
         TAKE_BL=0
         [ "$DUAL" = 1 ] || exit 0
     else
@@ -976,9 +1012,13 @@ SCALE=$(echo "${lo:-x} ${hi:-x} ${nm:-x}" | awk '{ t = $3; if (t !~ /^[0-9.]+$/)
     if ($1 ~ /^[0-9.]+$/ && $2 ~ /^[0-9.]+$/ && $2 + 0 > 1 && t + 0 > $1 + 0 && $2 + 0 >= t + 0) print "level"; else print "unit" }')
 case "$nm" in ''|*[!0-9.]*) nm=$hi ;; esac
 NORM=$MAX
-[ "$LED" = 1 ] || [ "$MAX" -le 255 ] || NORM=255
+if [ "$LED" != 1 ]; then
+    if [ "$MAX" -ge 2550 ]; then NORM=2550
+    elif [ "$MAX" -gt 255 ]; then NORM=255
+    fi
+fi
 NORM2=$MAX2
-case "$NORM2" in ''|*[!0-9]*) NORM2=$NORM ;; *) [ "$NORM2" -gt 255 ] && NORM2=255 ;; esac
+case "$NORM2" in ''|*[!0-9]*) NORM2=$NORM ;; *) if [ "$NORM2" -ge 2550 ]; then NORM2=2550; elif [ "$NORM2" -gt 255 ]; then NORM2=255; fi ;; esac
 echo "$(date +%T) brightness bridge: inner $BL (max $MAX, slider $NORM, take $TAKE_BL); cover ${BL2:-none} (max ${MAX2:-?}, slider $NORM2); scale $SCALE ${lo:-?}..${nm:-?}..${hi:-?}; useSurfaceControl=${usc:-not read}, force_anyway=${force:-not read}"
 DPMS=""; SLP=1
 [ "$FAST" = 1 ] && { DPMS=/sys/class/drm/card0-DSI-1/dpms; SLP=0.2; }
@@ -996,7 +1036,12 @@ while :; do
         tick=$((tick + 1)); sleep 0.2; continue
     fi
     tick=0
-    w=$(timeout 3 dumpsys power 2>/dev/null | sed -n 's/^ *mWakefulness=//p' | head -n 1)
+    ps_loop=$(timeout 3 dumpsys power 2>/dev/null | sed -n \
+        -e 's/^ *mWakefulness=\([A-Za-z]*\).*/W=\1/p' \
+        -e 's/^ *Display Power: state=\([A-Z_]*\).*/S=\1/p' \
+        -e 's/^ *mProximityPositive=\([a-z]*\).*/P=\1/p' | tr '\n' ' ')
+    w=$(echo "$ps_loop" | sed -n 's/.*W=\([A-Za-z]*\).*/\1/p')
+    case " $ps_loop " in *" W=Awake "*) case " $ps_loop " in *" P=true "*|*" S=OFF "*) w=ProximityOff ;; esac ;; esac
     [ "$w" = "$pw" ] || { last=""; last2=""; }
     pw=$w
     is_folded=0
@@ -1075,7 +1120,8 @@ while :; do
                         for (i = 1; i <= NF; i++) if ($i ~ /^[0-9]*[.]?[0-9]+(E-?[0-9]+)?$/) { x = $i + 0; break }
                         if (x <= 0) exit
                         if (s == "level") {
-                            if (x <= nm) { p = (x - lo) / (nm - lo); if (p < 0) p = 0; y = 1 + p * (n - 1) }
+                            if (lo + 0 > 1 && x <= 1) { y = x * n }
+                            else if (x <= nm) { p = (x - lo) / (nm - lo); if (p < 0) p = 0; y = 1 + p * (n - 1) }
                             else { p = (hi > nm) ? (x - nm) / (hi - nm) : 1; if (p > 1) p = 1; y = n + p * (m - n) }
                         } else {
                             if (x > 1) exit
@@ -1093,7 +1139,8 @@ while :; do
                         for (i = 1; i <= NF; i++) if ($i ~ /^[0-9]*[.]?[0-9]+(E-?[0-9]+)?$/) { x = $i + 0; break }
                         if (x <= 0) exit
                         if (s == "level") {
-                            if (x <= nm) { p = (x - lo) / (nm - lo); if (p < 0) p = 0; y = 1 + p * (n - 1) }
+                            if (lo + 0 > 1 && x <= 1) { y = x * n }
+                            else if (x <= nm) { p = (x - lo) / (nm - lo); if (p < 0) p = 0; y = 1 + p * (n - 1) }
                             else { p = (hi > nm) ? (x - nm) / (hi - nm) : 1; if (p > 1) p = 1; y = n + p * (m - n) }
                         } else {
                             if (x > 1) exit
@@ -1517,57 +1564,84 @@ if [ -f /data/guest_audio.flag ]; then
     # "A2dp routing was requested even though not ready" and kept the speaker
     # (Galaxy S26 b025cad0 and cdd92328; One UI's order on the S24: 87a4d7f1).
     # That line triggers the same key.
-    # 0.5.57: on the A56 (PixelOS a0fbc470) the key came a second after the route ("not ready" at 12:10:15.591,
-    # A2dpSuspended=false applied at 12:10:16.620), but the HAL had already put the output in standby, and it
-    # decides readiness only when a route to the A2DP device is requested: it skipped every write for the rest of
-    # the session (6055 "checkPreConditionForWrite: skip ... by device disconnection or suspended state" lines),
-    # and nothing asked for the route again. Those skip lines (every 50th, about 2 s) now get the key and then
-    # OneOSAudioParam --reroute: media off A2DP for 300 ms and back, so the policy requests the route again with
-    # A2DP enabled. Same limits (3 s, 5 tries, never in a call).
+    # Exynos AIDL (A56 s5e8855 / S26): in libaudioproxy2_aidl.so, bta2dp_control(proxy, true)
+    # checks bit 21 of [a2dp_proxy+0x40] (0x00200000 = 2097152) before calling proxy_a2dp_open(),
+    # while proxy_a2dp_set_parameters stores stoi(val) into [a2dp_proxy+0x40] under param_type 48
+    # (key "l_a2dp_format" in libaudioprimary_exynos.so). OneOSAudioParam --exynos-module sends
+    # "l_a2dp_format=2097152" first in its own IModule::setVendorParameters (tx 34) parcel, then
+    # "connect=128;format=2097152", followed by A2dpSuspended=false and (on 0.5.57 skip lines)
+    # OneOSAudioParam --reroute (media off A2DP 300 ms and back). 0.5.59 lowers log.tag levels for
+    # the five A2DP HAL tags so ColorOS surfaces them for the watch.
     # ONEOS_GUEST_A2DP_NUDGE=0 leaves it out.
+    case "$(getprop ro.soc.manufacturer)" in Samsung|S.LSI) _a2dp_sam=1 ;; *) _a2dp_sam=0 ;; esac
+    _a2dp_aidl=0
+    service check android.hardware.audio.core.IModule/default 2>/dev/null | grep -q ": found" && _a2dp_aidl=1
+    _a2dp_sw=0
+    [ "$(getprop persist.bluetooth.a2dp_offload.disabled)" = true ] && _a2dp_sw=1
     if [ "${ONEOS_GUEST_A2DP_NUDGE:-1}" = 1 ] &&
        { service check android.hardware.audio.core.IModule/bluetooth 2>/dev/null | grep -q ": found" ||
-         [ "$(getprop ro.soc.manufacturer)" = Samsung ]; }; then
-        echo "=== $(date '+%F %T') session: Bluetooth stream watch (A2dpSuspended=false when the HAL drops A2DP writes)" >> /data/oneos_a2dp.log
-        # 0.5.59 (A56 ColorOS 003a2832: the watch never fired, 0 HAL lines below E): One UI's global log.tag is E and
-        # ColorOS keeps it, so the HAL lines it reads were never written. Those five tags at the levels it reads, for
-        # the session (return_to_oneui.sh puts every log.tag back from the baseline).
-        for tl in audio_hw_playback:W audio_hw_HalOdmAdapter:I audio_hw_a2dp_proxy:I AHAL_StreamBluetooth:D AHAL_BluetoothAudioPort:I; do
+         [ "$_a2dp_sam" = 1 ]; }; then
+        echo "=== $(date '+%F %T') session: Bluetooth stream watch (sam=$_a2dp_sam aidl=$_a2dp_aidl sw=$_a2dp_sw; A2dpSuspended=false / Exynos offload --exynos-module + --reroute)" >> /data/oneos_a2dp.log
+        # 0.5.59 (A56 ColorOS 003a2832): One UI global log.tag=E hides HAL messages; enable session log tags (restored on return).
+        for tl in audio_hw_playback:W audio_hw_HalOdmAdapter:I audio_hw_a2dp_proxy:I audio_hw_proxy2:I AHAL_StreamBluetooth:D AHAL_BluetoothAudioPort:I; do
             setprop "log.tag.${tl%%:*}" "${tl#*:}" 2>/dev/null
         done
-        $BB sh -c 'bb=$1; last=0; fails=0; sent=0
-            skips=0
-            logcat -v brief -T 1 -s AHAL_StreamBluetooth:D AHAL_BluetoothAudioPort:I audio_hw_playback:W audio_hw_a2dp_proxy:I audio_hw_HalOdmAdapter:V 2>/dev/null | while IFS= read -r l; do
+        $BB sh -c 'bb=$1; sam=$2; aidl=$3; sw=${4:-0}; last=0; fails=0; sent=0; a2dp_armed=0; skips=0
+            af_param() {
+                /system/bin/sh /data/oneos_genv.sh /system/bin/env CLASSPATH=/data/oneos_edm_stub.dex /system/bin/app_process /system/bin OneOSAudioParam "$@" ||
+                    { [ $# -eq 1 ] && service call media.audio_flinger 18 i32 0 s16 "$1"; }
+            }
+            exynos_mod_param() {
+                /system/bin/sh /data/oneos_genv.sh /system/bin/env CLASSPATH=/data/oneos_edm_stub.dex /system/bin/app_process /system/bin OneOSAudioParam --exynos-module "$@"
+            }
+            logcat -v brief -T 1 -s AHAL_StreamBluetooth:D AHAL_BluetoothAudioPort:I audio_hw_playback:W audio_hw_a2dp_proxy:I audio_hw_proxy2:I audio_hw_HalOdmAdapter:V 2>/dev/null | while IFS= read -r l; do
+                proactive=0
                 act=key
                 case "$l" in
+                    *"disconnected BT A2DP Out Device"*)
+                        a2dp_armed=0; sent=0; fails=0; skips=0
+                        continue ;;
+                    *"connected BT A2DP Out Device"*)
+                        [ "$sam" = 1 ] && [ "$aidl" = 1 ] && [ "$sw" = 0 ] && [ "$a2dp_armed" = 0 ] || continue
+                        a2dp_armed=1
+                        proactive=1 ;;
                     *"stream state is disabled"*|*"A2dp routing was requested even though not ready"*) ;;
                     *"checkPreConditionForWrite: skip"*)
                         skips=$((skips + 1))
                         [ $((skips % 50)) = 1 ] || continue
                         act=reroute ;;
                     *"standby"*"done"*|*"start"*"STARTED"*|*"proxy_a2dp_open"*)
+                        case "$l" in *"proxy_a2dp_open"*) a2dp_armed=1 ;; esac
                         skips=0
                         [ "$sent" = 1 ] && { echo "$(date +%T) Bluetooth stream back: ${l#*: }" | cut -c1-200; sent=0; fails=0; }
                         continue ;;
                     *) continue ;;
                 esac
                 now=$($bb date +%s)
-                [ $((now - last)) -ge 3 ] || continue
+                [ "$proactive" = 1 ] || [ $((now - last)) -ge 3 ] || continue
                 last=$now
                 cs=$(dumpsys telephony.registry 2>/dev/null | $bb grep -m1 -o "mCallState=[0-9]*" | $bb grep -o "[0-9]*$")
                 [ "${cs:-0}" = 0 ] || continue
-                if [ "$sent" = 1 ]; then
+                if [ "$proactive" = 0 ] && [ "$sent" = 1 ]; then
                     fails=$((fails + 1))
                     [ $fails -lt 5 ] || { echo "$(date +%T) Bluetooth stream still disabled after 5 tries: watch off for the session"; exit 0; }
                 fi
-                r=$({ /system/bin/sh /data/oneos_genv.sh /system/bin/env CLASSPATH=/data/oneos_edm_stub.dex /system/bin/app_process /system/bin OneOSAudioParam "A2dpSuspended=false" || service call media.audio_flinger 18 i32 0 s16 "A2dpSuspended=false"; } 2>&1 | tr -s " \n" " " | head -c 80)
-                if [ "$act" = reroute ]; then
-                    r="$r; $(/system/bin/sh /data/oneos_genv.sh /system/bin/env CLASSPATH=/data/oneos_edm_stub.dex /system/bin/app_process /system/bin OneOSAudioParam --reroute 2>&1 | tr -s " \n" " " | head -c 80)"
+                r_conn=""
+                if [ "$sam" = 1 ] && [ "$aidl" = 1 ] && [ "$sw" = 0 ]; then
+                    if [ "$proactive" = 1 ]; then
+                        $bb usleep 300000 2>/dev/null || sleep 1
+                    fi
+                    a2dp_armed=1
+                    r_conn=$(exynos_mod_param "l_a2dp_format=2097152" "connect=128;format=2097152" 2>&1 | tr -s " \n" " " | head -c 240)
                 fi
-                sent=1
-                echo "$(date +%T) HAL kept A2DP off (${l#*: }): A2dpSuspended=false to AudioFlinger$([ "$act" = reroute ] && echo ", media route again"): $r" | cut -c1-300
-            done' oneos_a2dp_watch "$BB" >> /data/oneos_a2dp.log 2>&1 &
-        echo "[Pivoted Root] A2DP: Bluetooth stream watch on (the HAL has a bluetooth module; /data/oneos_a2dp.log)"
+                r=$(af_param "A2dpSuspended=false" 2>&1 | tr -s " \n" " " | head -c 80)
+                if [ "$act" = reroute ]; then
+                    r="$r; $(af_param --reroute 2>&1 | tr -s " \n" " " | head -c 80)"
+                fi
+                [ "$proactive" = 1 ] || sent=1
+                echo "$(date +%T) A2DP recovery (${l#*: }): ${r_conn:+l_a2dp_format+connect -> $r_conn; }A2dpSuspended=false$([ "$act" = reroute ] && echo ", media route again") -> $r" | cut -c1-440
+            done' oneos_a2dp_watch "$BB" "$_a2dp_sam" "$_a2dp_aidl" "$_a2dp_sw" >> /data/oneos_a2dp.log 2>&1 &
+        echo "[Pivoted Root] A2DP: Bluetooth stream watch on (sam=$_a2dp_sam aidl=$_a2dp_aidl sw=$_a2dp_sw; /data/oneos_a2dp.log)"
     fi
     ([ -f /data/oneos_audio_rt ] && ulimit -r 99 2>/dev/null; exec /system/bin/audioserver) > /dev/null 2>&1 &
     AS_PID=$!
@@ -1633,12 +1707,14 @@ if [ -f /data/guest_audio.flag ]; then
             exit 0
         fi
         echo "$(date +%T) guest audioserver $as registered after ${t}s"
-        # 0.5.56: the audio HAL pid once more now that this audioserver owns it. A HAL
-        # that restarted with an audioserver here (one that died before it registered,
-        # or a keeper restart below) left the start record on the old pid, and the next
-        # guest restart took the HAL it kept for a fresh one: no speaker output for the
-        # session (A34 ColorOS e8b70caf: HAL 7314 recorded, 7611 serving, sound gone
-        # after the second animation-level soft restart).
+        if [ "$(getprop ro.soc.manufacturer)" != QTI ] && [ -n "$(getprop init.svc.audio_parameter_parser_service)" ]; then
+            vx_pid=$(dumpsys --pid android.media.audio.IHalAdapterVendorExtension/default 2>/dev/null | head -n 1 | tr -dc 0-9)
+            if [ "$vx_pid" = "$as" ]; then
+                setprop ctl.restart audio_parameter_parser_service
+                echo "$(date +%T) reclaimed IHalAdapterVendorExtension/default from guest audioserver $as via audio_parameter_parser_service"
+            fi
+        fi
+        # 0.5.56: the audio HAL pid once more now that this audioserver owns it.
         rechal() { hp=$(dumpsys --pid android.hardware.audio.core.IModule/default 2>/dev/null | head -n 1 | tr -dc 0-9); [ -z "$hp" ] || echo "$hp" > /data/oneos_audio_hal.pid; }
         rechal
         # 0.5.13, Samsung SoC (Exynos): A2dpSuspended=false before any earbuds connect.
@@ -2186,10 +2262,14 @@ echo "[Pivoted Root] Restarting the host netd for a fresh DNS resolver..."
 setprop ctl.restart netd
 n=0
 while [ $n -lt 50 ]; do
+    case "$(getprop init.svc.zygote)" in running|restarting) setprop ctl.stop zygote 2>/dev/null || true ;; esac
     [ "$(getprop init.svc.netd)" = running ] && service check dnsresolver 2>/dev/null | grep -q ": found" && break
     n=$((n + 1)); sleep 0.2
 done
 echo "[Pivoted Root] netd: $(getprop init.svc.netd), dnsresolver: $(service check dnsresolver 2>/dev/null | cut -d: -f2) after $((n / 5))s"
+setprop ctl.stop zygote 2>/dev/null || true
+[ -n "$(getprop init.svc.zygote_secondary)" ] && setprop ctl.stop zygote_secondary 2>/dev/null || true
+setprop ctl.stop bootanim 2>/dev/null || true
 sleep 1
 
 
@@ -2329,6 +2409,7 @@ else
     fi
 fi
 
+case "$(getprop init.svc.zygote)" in running|restarting) setprop ctl.stop zygote 2>/dev/null || true; sleep 0.3 ;; esac
 echo "[Pivoted Root] Cleaning stale sockets..."
 rm -f /dev/socket/zygote /dev/socket/usap_pool_primary 2>/dev/null || true
 
@@ -2667,10 +2748,10 @@ if [ "${ONEOS_GUEST_SAMSUNG_AUDIO:-1}" = 1 ] && [ -d /sys/devices/virtual/audio/
         i=0
         while [ "$(getprop service.bootanim.exit)" != 1 ] && [ $i -lt 600 ]; do sleep 1; i=$((i + 1)); done
         sleep 10
-        if [ -f /data/oneos_audio_rt ] && grep -q '^ro.build.version.oneui=' /system/build.prop 2>/dev/null; then
+        if [ -f /data/oneos_audio_rt ] && grep -q "^ro.build.version.oneui=" /system/build.prop 2>/dev/null; then
             log "One UI guest: leaving Dolby and volume leveler to SoundAlive"
         else
-            # 0.5.59: One UI s own Dolby choice (host_dolby, read by the switch): off stays off.
+            # 0.5.59 + local hybrid: follow One UI Dolby on/off & profile, keeping volume_leveler=-1.
             he=$(sed -n "s/.*dolby_enable=\([0-9]*\).*/\1/p" /data/oneos_host_dolby 2>/dev/null | head -n 1)
             hp=$(sed -n "s/.*dolby_profile=\([0-9]*\).*/\1/p" /data/oneos_host_dolby 2>/dev/null | head -n 1)
             # 0.5.61 (S25 EvoX davide R1860: volume swells and dips with Dolby Auto, fine with Music; S24U short videos):
@@ -2682,7 +2763,7 @@ if [ "${ONEOS_GUEST_SAMSUNG_AUDIO:-1}" = 1 ] && [ -d /sys/devices/virtual/audio/
                 for kv in g_effect_dolby_enable=0 g_effect_dolby_profile=5; do log "$(param $kv) (One UI has Dolby off)"; done
             else
                 he=1
-                for kv in g_effect_dolby_enable=1 g_effect_dolby_profile=$hp g_effect_dolby_volume_leveler=7; do log "$(param $kv)"; done
+                for kv in g_effect_dolby_enable=1 g_effect_dolby_profile=$hp g_effect_dolby_volume_leveler=-1; do log "$(param $kv)"; done
             fi
             uc=/data/user/0/com.fahadali.oneos.guest/files/oneos_sound.conf
             if [ ! -f "$uc" ] && { [ ! -f /data/oneos_dolby.conf ] || grep -q "^# OneOS: One UI" /data/oneos_dolby.conf; }; then
@@ -2697,12 +2778,12 @@ if [ "${ONEOS_GUEST_SAMSUNG_AUDIO:-1}" = 1 ] && [ -d /sys/devices/virtual/audio/
             case "$t" in ""|*[!0-9-]*) t=300 ;; esac
             t=$((t / 10))
             [ $t -ge 10 ] && [ $t -le 70 ] || t=30
-            if [ "$t" != "$last" ]; then
+            if [ -z "$last" ] || [ $((t - last)) -ge 2 ] || [ $((last - t)) -ge 2 ]; then
                 r1=$(param g_hw_speaker_amp_temp_spk=$t); param g_hw_speaker_amp_temp_rcv=$t >/dev/null
                 [ -n "$last" ] || log "amp temperature: $r1"
                 last=$t
             fi
-            sleep 10
+            sleep 30
         done
     ' </dev/null >/dev/null 2>&1 &
 fi
@@ -2721,7 +2802,7 @@ if [ "${ONEOS_GUEST_DUAL_SPK:-1}" = 1 ] && [ -f /data/oneos_edm_stub.dex ]; then
         BB=$ONEOS_BB
         log() { echo "$(date +%T) stereo: $*" >> /data/oneos_sec_audio.log; }
         K=l_dual_speaker_amp_left_power_enable
-        lib=$($BB grep -l -s "$K" /vendor/lib64/hw/*.so /vendor/lib64/*.so 2>/dev/null | head -n 1)
+        lib=$($BB grep -l -s "$K" /vendor/lib64/hw/*.so /vendor/lib64/*.so /apex/com.android.hardware.audio*/lib64/*.so /apex/com.android.hardware.audio*/lib64/hw/*.so 2>/dev/null | head -n 1)
         [ -n "$lib" ] || { log "the vendor audio libraries have no $K: not needed"; exit 0; }
         i=0
         while [ "$(getprop service.bootanim.exit)" != 1 ] && [ $i -lt 600 ]; do sleep 1; i=$((i + 1)); done
@@ -2745,12 +2826,14 @@ if [ "${ONEOS_GUEST_DUAL_SPK:-1}" = 1 ] && [ -f /data/oneos_edm_stub.dex ]; then
         # speaker output each time sound starts (true) and stops (false) (S24 FE report 8d036182, One UI at
         # 16:52:10 and 16:52:21); sent once at the start, stereo came and went with the state the HAL kept
         # (tester: "sometimes stereo works"). The HAL logs the speaker route as the stream starts.
-        logcat -v brief -T 1 -s audio_hw_primary:D audio_hw_playback:D audio_hw_route:I sec_audio_hw:V AHAL:D 2>/dev/null | while IFS= read -r l; do
+        logcat -v brief -T 1 -s audio_hw_primary:D audio_hw_playback:D audio_hw_route:I sec_audio_hw:V AHAL:D audio_hw_a2dp_proxy:I AHAL_PrimaryBluetooth:D 2>/dev/null | while IFS= read -r l; do
             pause=1
             case "$l" in
+                *"unroutes to device"*) continue ;;
                 *"$K=false"*) why="amplifier turned off" ;;
                 *open_output_stream*"devices(0x2)"*) why="speaker output opened" ;;
                 *"routes to device(speaker"*) why="playback on the speaker"; pause=0 ;;
+                *A2dpSuspended=true*|*"param_type : 6"*|*a2dp*stop*|*disconnect*0x80*) why="bluetooth a2dp stopped" ;;
                 *) continue ;;
             esac
             now=$($BB date +%s)
@@ -3056,11 +3139,18 @@ if [ "$RW_EN" = 1 ] && [ -w "$TX" ]; then
 fi
 sync_bypass
 sync_quiet
+if [ -f /data/oneos_battery_soh ] && [ ! -L /data/oneos_battery_soh ]; then
+    bsoh=$(cat /data/oneos_battery_soh 2>/dev/null | tr -d ' \t\r\n')
+    case "$bsoh" in ""|*[!0-9]*) bsoh=100 ;; esac
+    timeout 5 settings put system battery_health_current_data "$bsoh" >/dev/null 2>&1
+    timeout 5 settings put system battery_health_current_test_mode 1 >/dev/null 2>&1
+    log "battery health seeded soh=${bsoh}%"
+fi
 log "bridge ready (wc_tx_en=$(cat "$TX" 2>/dev/null || echo ?), pass_through=$(cat "$PT" 2>/dev/null || echo ?), wctrl=$([ -w "$WCTRL" ] && echo rw || echo no))"
 
 while :; do
     last_on_ts=0
-    logcat -v brief -T 1 -s SettingsProvider:D WirelessChargingController:D BypassChargeController:D BatteryChargePresenter:D Battery:D 2>/dev/null | while IFS= read -r l; do
+    logcat -v brief -T 1 -e 'wireless_reverse_|mReverseStateObserver|bypass_charge_|BypassChargeController|low_power_charging_state|slient_mode_type_state|Setting_SetTime' -s SettingsProvider:D WirelessChargingController:D BypassChargeController:D BatteryChargePresenter:D Battery:D 2>/dev/null | while IFS= read -r l; do
         case "$l" in
             *wireless_reverse_battery_level_threshold*)
                 apply_thresh ;;
@@ -3344,7 +3434,17 @@ if [ "$DT2W" = 1 ] && command -v getevent >/dev/null 2>&1 && { [ -w /sys/class/s
         case "$VAOD" in ""|*[!0-9]*) VAOD=0 ;; esac
         [ "$VAOD" -le 20 ] || VAOD=20
         AF=/data/oneos_dt2w_aod
-        setaod() { echo $1 > $AF.n && $BB mv -f $AF.n $AF; }
+        WF=/data/oneos_dt2w_wake
+        USE_WF=0
+        rm -f "$WF"
+        if $BB mkfifo "$WF" 2>/dev/null && chmod 666 "$WF" 2>/dev/null; then
+            if exec 9<>"$WF" 2>/dev/null; then
+                echo w >&9 2>/dev/null
+                if read -t 1 _ <&9 2>/dev/null; then USE_WF=1; fi
+            fi
+        fi
+        nudge_wake() { [ "$USE_WF" = 1 ] && echo w >&9 2>/dev/null || true; }
+        setaod() { echo $1 > $AF.n && $BB mv -f $AF.n $AF; nudge_wake; }
         setaod 0
         # An Oplus guest keeps its clock on a lit panel (DOZE_SUSPEND, dpms On: about
         # 7 s after every sleep, or always) and does not read the taps there (owner,
@@ -3382,7 +3482,7 @@ if [ "$DT2W" = 1 ] && command -v getevent >/dev/null 2>&1 && { [ -w /sys/class/s
                   logcat -b events -v raw -s power_screen_state boot_progress_system_run -T "$(date +%s).000" 2>/dev/null |
                       while read -r l; do
                           case "$l" in
-                              "[0,"*) { [ -e /system/framework/vivo-services.jar ] || [ $OPLUS_IMG = 1 ] || [ "$(timeout 3 settings get secure doze_always_on 2>/dev/null)" = 1 ]; } && setaod 1 ;;
+                              "[0,"*) if [ $OPLUS_IMG = 1 ] && [ -f /data/system/oneos_fp_touch ] && [ -f /data/oneos_edm_stub.dex ] && [ "${ONEOS_GUEST_SCREEN_WATCH:-1}" = 1 ]; then :; elif [ -e /system/framework/vivo-services.jar ] || [ $OPLUS_IMG = 1 ] || [ "$(timeout 3 settings get secure doze_always_on 2>/dev/null)" = 1 ]; then [ "$(cat $AF 2>/dev/null)" = 2 ] || setaod 1; fi ;;
                               "[1,"*|[0-9]*) setaod 0 ;;
                           esac
                       done
@@ -3546,12 +3646,12 @@ if [ "$DT2W" = 1 ] && command -v getevent >/dev/null 2>&1 && { [ -w /sys/class/s
             arm $1 "$2"
         }
         while :; do
-            D=; read -r D < $AF 2>/dev/null; [ "$D" = 1 ] || D=0
+            D=; read -r D < $AF 2>/dev/null; case "$D" in 1|2) ;; *) D=0 ;; esac
             if [ $LIDF = 1 ]; then LV=u; { read -r LV < $LF; } 2>/dev/null; fi
             CH=""; LC=""
             for t in $IDS; do
                 if lit $t; then l=1; else l=0; fi
-                s=$l; [ $D = 1 ] && s=0
+                s=$l; [ "${D:-0}" = 1 ] && s=0; [ "${D:-0}" = 2 ] && s=1
                 eval o=\$ON_$t ol=\$L_$t
                 [ $l = $ol ] || { eval L_$t=$l; LC=1; }
                 if [ $s = $o ]; then
@@ -3588,6 +3688,13 @@ if [ "$DT2W" = 1 ] && command -v getevent >/dev/null 2>&1 && { [ -w /sys/class/s
                     if [ $l = 1 ]; then w="AOD (guest asleep, panel lit)"; else w="panel off"; fi
                     a=1
                     [ $FOLD = 1 ] && { [ $t = tsp1 ] && [ "$F" != 0 ] && a=0; [ $t = tsp2 ] && [ "$F" != 1 ] && a=0; }
+                    # Never drop TSP into LPWG (1,0) during a call: PROXIMITY_SCREEN_OFF turns
+                    # the panel dark while active, and writing 1,0 resets TouchPocket (event 255)
+                    # and flickers the screen while held to the ear.
+                    if [ $a = 1 ] && in_call; then
+                        eval ON_$t=1
+                        a=0
+                    fi
                     if [ $LIDF = 1 ]; then
                         # Armed eight passes (about 1 s) on, below: while a fold moves the picture to the
                         # other panel both are off for a moment, and the lid already
@@ -3620,7 +3727,23 @@ if [ "$DT2W" = 1 ] && command -v getevent >/dev/null 2>&1 && { [ -w /sys/class/s
             # enabled 0 under a lit panel at the keeper start, never written again).
             # Not while armed (the keeper itself put it in low-power mode); checked about
             # every 2 s, and logged once per off spell.
-            HC=$(( ${HC:-0} + 1 ))
+            busy=0; any_on=0
+            { [ -n "$CH" ] || [ $FOLD = 1 ] || [ $LIDF = 1 ]; } && busy=1
+            for t in $IDS; do
+                eval s=\$ON_$t retry=\$WR_$t pa=\$PA_$t
+                [ "$s" = 1 ] && any_on=1
+                { [ "${retry:-0}" -gt 0 ] || [ "${pa:-0}" -gt 0 ]; } && busy=1
+            done
+            if [ $busy = 1 ]; then
+                slp=0.1; hc_inc=1
+            elif [ $any_on = 1 ]; then
+                slp=0.5; hc_inc=1
+            elif [ $USE_WF = 1 ]; then
+                slp=2; hc_inc=8
+            else
+                slp=0.5; hc_inc=4
+            fi
+            HC=$(( ${HC:-0} + ${hc_inc:-1} ))
             if [ $HC -ge 8 ]; then
                 HC=0
                 for t in $IDS; do
@@ -3653,7 +3776,11 @@ if [ "$DT2W" = 1 ] && command -v getevent >/dev/null 2>&1 && { [ -w /sys/class/s
                     echo $v > "$b" && log "$t: vivo AOD at backlight $l: set to $v ($VAOD% of $m)"
                 done
             fi
-            sleep 0.1
+            if [ $USE_WF = 1 ] && [ $busy = 0 ] && [ $any_on = 0 ]; then
+                read -t $slp _ <&9 2>/dev/null || true
+            else
+                sleep $slp
+            fi
         done
     ' </dev/null >> /data/dt2w.log 2>&1 &
     echo "[Pivoted Root] Double tap to wake: kept from the end of the boot animation (/data/dt2w.log)"
@@ -3765,14 +3892,14 @@ if [ "$ONEOS_GUEST_ODREFRESH" = 1 ] && [ "$ONEOS_GUEST_JIT_ZYGOTE" != 1 ] && [ -
                ls -lnL "$j" 2>/dev/null | awk '{ print $5, $6, $7, $NF }'
            done | cksum 2>/dev/null | awk '{ print $1 "-" $2 }')
     t0=$(date +%s)
-    timeout 300 "$ODR" --compile > /data/odrefresh.log 2>&1; rc=$?
+    nice -n 10 timeout 300 "$ODR" --compile > /data/odrefresh.log 2>&1; rc=$?
     # odrefresh takes the image's own primary boot image as usable and compiles only
     # the mainline extension on top of it, which dex2oat cannot load (OneOS's
     # framework.jar), and aborts in no time (thirteenth run: 0 files). Without a boot
     # image of the guest's own yet: all of it, once.
     if [ ! -f "$ADC/dalvik-cache/arm64/boot.art" ]; then
         echo "--- no boot image of the guest's own after --compile (exit $rc): --force-compile" >> /data/odrefresh.log
-        timeout 300 "$ODR" --force-compile >> /data/odrefresh.log 2>&1; rc=$?
+        nice -n 10 timeout 300 "$ODR" --force-compile >> /data/odrefresh.log 2>&1; rc=$?
     else
         # odrefresh died instead of answering (ColorOS 17 trial, 11-10: exit 134,
         # "assertion hasLastUpdateMillis() failed" on a module list entry;
@@ -3784,7 +3911,7 @@ if [ "$ONEOS_GUEST_ODREFRESH" = 1 ] && [ "$ONEOS_GUEST_JIT_ZYGOTE" != 1 ] && [ -
             0|79|80|81|82|124) ;;
             *) if [ -n "$JARS" ] && [ "$(cat "$ADC/oneos_jars" 2>/dev/null)" != "$JARS" ]; then
                    echo "--- --compile ended with exit $rc and the jars are not the ones the artifacts were made from: --force-compile" >> /data/odrefresh.log
-                   timeout 300 "$ODR" --force-compile >> /data/odrefresh.log 2>&1; rc=$?
+                   nice -n 10 timeout 300 "$ODR" --force-compile >> /data/odrefresh.log 2>&1; rc=$?
                else
                    echo "--- --compile ended with exit $rc; the jars are the ones the artifacts were made from: kept" >> /data/odrefresh.log
                fi ;;
@@ -3798,7 +3925,7 @@ if [ "$ONEOS_GUEST_ODREFRESH" = 1 ] && [ "$ONEOS_GUEST_JIT_ZYGOTE" != 1 ] && [ -
     if [ -n "$CCHAVE" ] && [ "$CCHAVE" != "$CCWANT" ] && [ $(( $(date +%s) - t0 )) -lt 120 ]; then
         echo "--- boot image concurrent-copying $CCHAVE, the zygote's $CCWANT: removed, --force-compile once more" >> /data/odrefresh.log
         rm -rf "$ADC/dalvik-cache" "$ADC/cache-info.xml"
-        timeout 240 "$ODR" --force-compile >> /data/odrefresh.log 2>&1; rc=$?
+        nice -n 10 timeout 240 "$ODR" --force-compile >> /data/odrefresh.log 2>&1; rc=$?
         CCHAVE=$(boot_cc)
     fi
     if [ -n "$CCHAVE" ] && [ "$CCHAVE" != "$CCWANT" ]; then

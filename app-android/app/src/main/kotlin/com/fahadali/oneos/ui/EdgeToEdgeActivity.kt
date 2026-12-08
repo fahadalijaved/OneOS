@@ -12,6 +12,7 @@ import dev.oneuiproject.oneui.utils.applyEdgeToEdge
 abstract class EdgeToEdgeActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        com.fahadali.oneos.AppText.init(this)
         applyEdgeToEdge()
         enforceEdgeToEdgeWindow()
     }

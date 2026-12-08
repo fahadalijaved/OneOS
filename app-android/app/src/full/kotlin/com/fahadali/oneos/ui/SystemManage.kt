@@ -1,5 +1,6 @@
 package com.fahadali.oneos.ui
 
+import com.fahadali.oneos.AppText
 import android.app.Activity
 import android.os.Handler
 import android.os.Looper
@@ -65,7 +66,7 @@ internal object SystemManage {
             .setPositiveButton(R.string.space_delete_run) { _, _ ->
                 if (!canRun()) { busy(a); return@setPositiveButton }
                 waiting = Waiting.DELETE
-                savedName = "Saved ${image.name}"
+                savedName = AppText.get(R.string.manage_saved_name, image.name)
                 OldStagesJob.delete(a, OldStage(savedCopy, 0, image.id, hasData = true, busy = false))
                 progress(a, a.getString(R.string.manage_progress_deleting_saved, image.name), onDone)
             }
@@ -125,7 +126,7 @@ internal object SystemManage {
         Waiting.DELETE -> OldStagesJob.state.let { it.step to it.startedAt }
         Waiting.DELETE_ALL -> OldStagesJob.state.let { s ->
             if (allSince == 0L) allSince = SystemClock.elapsedRealtime()
-            s.batch?.let { (i, n) -> "Deleting copy $i of $n…" } to allSince
+            s.batch?.let { (i, n) -> AppText.get(R.string.manage_deleting_copy, i, n) } to allSince
         }
         else -> RemoveJob.state.let { it.step to it.startedAt }
     }
@@ -211,7 +212,7 @@ internal object SystemManage {
                 waiting = Waiting.NONE
                 // The job's own line names the copy's folder (oneos.old-<time>); the card knows the system.
                 val freed = s.freedKib?.let { OldStagesJob.gib(it) }
-                val line = if (s.deleteFailed || freed == null) s.message.orEmpty() else "${savedName?.replaceFirstChar { it.uppercase() }} deleted: $freed freed."
+                val line = if (s.deleteFailed || freed == null) s.message.orEmpty() else AppText.get(R.string.manage_saved_deleted, savedName?.replaceFirstChar { it.uppercase() }, freed)
                 return Result(line, s.deleteFailed, false)
             }
         }

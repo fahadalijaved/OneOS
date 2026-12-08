@@ -1,5 +1,7 @@
 package com.fahadali.oneos.session
 
+import com.fahadali.oneos.AppText
+import com.fahadali.oneos.R
 import android.content.Context
 import com.fahadali.oneos.core.root.RootScript
 
@@ -51,7 +53,7 @@ object RemoveJob : BackgroundJob<RemoveJob.State>(State(), "oneos-remove") {
     fun start(ctx: Context, kind: Kind, name: String? = null) {
         if (!canStart()) return
         val app = ctx.applicationContext
-        update(State(Phase.REMOVING, kind = kind, step = "Checking it is safe to delete…", startedAt = android.os.SystemClock.elapsedRealtime()))
+        update(State(Phase.REMOVING, kind = kind, step = AppText.get(R.string.job_remove_checking), startedAt = android.os.SystemClock.elapsedRealtime()))
         executor.execute {
             val r = runCatching { RootVerbs.run(app, kind.verb, emptyList(), silenceMs = 10 * 60_000L) { raw ->
                 plainStep(raw)?.let { update(state.copy(step = it)) }
@@ -66,18 +68,18 @@ object RemoveJob : BackgroundJob<RemoveJob.State>(State(), "oneos-remove") {
                     Kind.ALL -> {
                         LogJob.logsDir(app).deleteRecursively()
                         SessionPrefs.forgetLaunch(app)
-                        "OneOS data removed: $freed freed."
+                        AppText.get(R.string.job_remove_all_done, freed)
                     }
                     Kind.SYSTEM -> {
                         SessionPrefs.forgetLaunch(app)
-                        "${name ?: "The system"} removed: $freed freed."
+                        AppText.get(R.string.job_remove_system_done, name ?: AppText.get(R.string.job_the_system), freed)
                     }
-                    Kind.DATA -> "${name ?: "The system"} starts fresh next time: $freed freed."
+                    Kind.DATA -> AppText.get(R.string.job_remove_data_done, name ?: AppText.get(R.string.job_the_system), freed)
                 }
                 update(State(Phase.DONE, line, kind))
             } else {
-                val why = reply?.problem ?: r.exceptionOrNull()?.let { it.message ?: it.javaClass.simpleName } ?: "no answer from root"
-                update(State(Phase.FAILED, "Nothing was removed: $why", kind))
+                val why = reply?.problem ?: r.exceptionOrNull()?.let { it.message ?: it.javaClass.simpleName } ?: AppText.get(R.string.job_no_answer_from_root)
+                update(State(Phase.FAILED, AppText.get(R.string.job_remove_failed, why), kind))
             }
             StageCheck.start(app, StageCheck.Mode.FULL)
         }
@@ -85,8 +87,8 @@ object RemoveJob : BackgroundJob<RemoveJob.State>(State(), "oneos-remove") {
 
     /** Root's `@@STEP` lines (aside, rename, move, delete) in plain words. */
     fun plainStep(raw: String): String? = when {
-        raw.startsWith("aside") || raw.startsWith("rename") || raw.startsWith("move") -> "Moving it out of the way…"
-        raw.startsWith("delete") -> "Deleting files… a big system takes a minute or two."
+        raw.startsWith("aside") || raw.startsWith("rename") || raw.startsWith("move") -> AppText.get(R.string.job_remove_moving)
+        raw.startsWith("delete") -> AppText.get(R.string.job_remove_deleting)
         else -> null
     }
 }

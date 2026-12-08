@@ -194,7 +194,7 @@ class ProfilesTest {
         assertEquals(listOf("s-plus-9965", "Galaxy S26+ (Exynos)"), listOf(s26PlusExynos.id, s26PlusExynos.label))
         assertEquals(listOf("SM-S947", "m2s", "s5e9965"), listOf(s26PlusExynos.modelPrefix, s26PlusExynos.codename, s26PlusExynos.socModel))
         assertEquals(FormFactor.BAR, s26PlusExynos.form)
-        assertEquals(s26Base.choices - origin, s26PlusExynos.choices) // 0.4.73: OriginOS on the Snapdragon S26s only
+        assertEquals(s26Base.choices, s26PlusExynos.choices) // 0.5.63: OriginOS on the Exynos S26s too (0.4.73-0.5.62: Snapdragon only)
         // The Exynos Galaxy S26 (0.4.52): the S26's model number, its own codename and the S26+ (Exynos)'s chip and images.
         val s26Exynos = Profiles.S_9965
         assertEquals(listOf("s-9965", "Galaxy S26 (Exynos)"), listOf(s26Exynos.id, s26Exynos.label))
@@ -316,7 +316,7 @@ class ProfilesTest {
         assertFalse(s23Plus.testedWithAnyImage)
         // 0.4.82: OriginOS 7 also on the Snapdragon S24 and S23 phones (untested there), last in their lists;
         // 0.4.83 (owner: "the same supported roms as s24 ultra to plus and base too") the Exynos S24 and S24+,
-        // the only Exynos phones with it. Tested on the Z Fold8 Ultra only.
+        // with the Exynos S26s (0.5.63, owner) the only Exynos phones with it. Tested on the Z Fold8 Ultra only.
         val offerOrigin = Profiles.BUILT_IN.filter { it.choice(Images.ID_ORIGINOS7) != null }
         assertEquals(
             setOf(
@@ -330,11 +330,12 @@ class ProfilesTest {
                 Profiles.ID_FLIP5, // 0.5.46 (owner): the S23s' chip
                 Profiles.ID_FOLD5, // 0.5.47 (owner): the same chip
                 Profiles.ID_S_8750_JP, // 0.5.51: the au S25, the S25's list
+                Profiles.ID_S_PLUS_9965, Profiles.ID_S_9965, // 0.5.63 (owner): the Exynos S26s, the Snapdragon S26s' list
             ),
             offerOrigin.map { it.id }.toSet(),
         )
         assertEquals(
-            listOf(Profiles.ID_S_9945, Profiles.ID_S_PLUS_9945),
+            listOf(Profiles.ID_S_PLUS_9965, Profiles.ID_S_9945, Profiles.ID_S_9965, Profiles.ID_S_PLUS_9945), // 0.5.63: the Exynos S26s too
             offerOrigin.filter { p -> p.notes.any { it.id == Profiles.ID_NOTE_EXYNOS } }.map { it.id },
         )
         assertEquals(listOf(Profiles.ID_F8U), offerOrigin.filter { it.choice(Images.ID_ORIGINOS7)!!.tested }.map { it.id })

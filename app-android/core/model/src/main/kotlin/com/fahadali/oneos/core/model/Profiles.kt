@@ -286,7 +286,7 @@ object Profiles {
      * session has met Samsung's Exynos vendor (the Xclipse GPU's drivers, Exynos's composer3 and AIDL audio HAL).
      * The session scripts have no OriginOS step that depends on the chip; ColorOS 17 and the Pixel 9 Pro XL image
      * reach the home screen on the Exynos 2400's vendor (reports of 0.4.72-0.4.74 from the S24 (Exynos) and
-     * S24 FE). On no other Exynos phone (docs/originos.md, the host check).
+     * S24 FE). 0.5.63 (owner): the Exynos S26 and S26+ ([S_9965], [S_PLUS_9965]) as well, untested.
      */
     private val ORIGINOS_CHOICE = ImageChoice(Images.ID_ORIGINOS7, PackageSets.ID_ORIGINOS, tested = false)
     private val ORIGINOS_TESTED = ImageChoice(Images.ID_ORIGINOS7, PackageSets.ID_ORIGINOS, tested = true)
@@ -614,7 +614,9 @@ object Profiles {
         codename = "m2s",
         socModel = "s5e9965",
         form = FormFactor.BAR,
-        choices = S_8850_CHOICES + ONEUI95_CHOICE,
+        // 0.5.63 (owner): OriginOS 7 too, as on the Snapdragon S26s; the Exynos 2600 has the SVE, SVE2 and SME
+        // its system code needs (untested; no OriginOS session on an Exynos vendor yet, [ORIGINOS_CHOICE]).
+        choices = S_8850_CHOICES + ORIGINOS_CHOICE + ONEUI95_CHOICE,
         notes = listOf(EXYNOS),
     ))
 
@@ -1554,7 +1556,7 @@ object Profiles {
     private val X9U_IN_1105_A16_CHOICE = ImageChoice(Images.ID_FIND_X9U_IN_1105, PackageSets.ID_X9U_IN_1105_A16, tested = true)
 
     /** The S22s held on One UI 8 that get ColorOS 17 with its One UI 8 set (root's COLOROS_A16_PROFILES). */
-    val COLOROS_A16_PROFILES: Set<String> = setOf(ID_S_9925, ID_S_8450, ID_S_PLUS_9925, ID_S_PLUS_8450, ID_S_ULTRA_9925, ID_S_ULTRA_8450, ID_S_ULTRA_8450_JP, ID_S_8450_JP, ID_S_8450_DCM, ID_S_ULTRA_8450_DCM)
+    val COLOROS_A16_PROFILES: Set<String> = setOf(ID_S_9925, ID_S_8450, ID_S_PLUS_9925, ID_S_PLUS_8450, ID_S_ULTRA_9925, ID_S_ULTRA_8450, ID_S_ULTRA_8450_JP, ID_S_8450_JP, ID_S_8450_DCM, ID_S_ULTRA_8450_DCM, ID_A24)
 
     /**
      * 0.5.51 (owner: "Since S22 can boot One UI 9.5 now, lets try ColorOS 17 for them"): the S22s also offer ColorOS 17

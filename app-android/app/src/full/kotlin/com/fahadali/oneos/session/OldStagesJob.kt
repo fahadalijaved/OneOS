@@ -1,5 +1,7 @@
 package com.fahadali.oneos.session
 
+import com.fahadali.oneos.AppText
+import com.fahadali.oneos.R
 import android.content.Context
 import com.fahadali.oneos.core.root.OldStage
 import com.fahadali.oneos.core.root.OldStages
@@ -69,7 +71,7 @@ object OldStagesJob : BackgroundJob<OldStagesJob.State>(State(), "oneos-old-stag
         if (state.busy || othersBusy()) return
         val app = ctx.applicationContext
         update(state.copy(phase = Phase.DELETING, deleting = stage.name, message = null, freedKib = null, deleteFailed = false, restored = false, restoreFailed = false, deletedNames = null,
-            step = "Checking it is safe to delete…", startedAt = android.os.SystemClock.elapsedRealtime()))
+            step = AppText.get(R.string.job_remove_checking), startedAt = android.os.SystemClock.elapsedRealtime()))
         executor.execute {
             val r = runCatching {
                 su(app)
@@ -82,7 +84,7 @@ object OldStagesJob : BackgroundJob<OldStagesJob.State>(State(), "oneos-old-stag
             val msg = when {
                 reply == null -> r.exceptionOrNull()?.message
                 reply.ok -> "Deleted ${stage.name}: ${gib(freed ?: stage.kib)} freed."
-                else -> "Not deleted: ${reply.problem}"
+                else -> AppText.get(R.string.job_old_not_deleted_why, reply.problem)
             }
             val after = runCatching { list(app) }.getOrNull()
             update(
@@ -119,7 +121,7 @@ object OldStagesJob : BackgroundJob<OldStagesJob.State>(State(), "oneos-old-stag
                         deleted += stage.name
                         freed += OldStages.freedKib(reply.reply.results, stage.name) ?: stage.kib
                     } else {
-                        problem = "Not deleted: ${stage.name}: ${reply.problem}"
+                        problem = AppText.get(R.string.job_old_not_deleted, stage.name, reply.problem)
                     }
                 }
             }.onFailure { problem = it.message ?: it.javaClass.simpleName }
@@ -155,7 +157,7 @@ object OldStagesJob : BackgroundJob<OldStagesJob.State>(State(), "oneos-old-stag
             val msg = when {
                 reply == null -> r.exceptionOrNull()?.message
                 reply.ok -> "Restored ${stage.name}" + (aside?.let { "; the stage set up before is kept as $it" } ?: "") + "."
-                else -> "Not restored: ${reply.problem}"
+                else -> AppText.get(R.string.job_old_not_restored, reply.problem)
             }
             val after = runCatching { list(app) }.getOrNull()
             update(
@@ -177,7 +179,7 @@ object OldStagesJob : BackgroundJob<OldStagesJob.State>(State(), "oneos-old-stag
     private fun list(app: Context): List<OldStage> {
         su(app)
         val reply = RootVerbs.run(app, RootScript.Verb.OLD_LIST, emptyList(), silenceMs = 5 * 60_000L)
-        check(reply.ok) { "Could not list old stages: ${reply.problem}" }
+        check(reply.ok) { AppText.get(R.string.job_old_list_failed, reply.problem) }
         return OldStages.parse(reply.reply.results)
     }
 

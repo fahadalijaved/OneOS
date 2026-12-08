@@ -1,5 +1,7 @@
 package com.fahadali.oneos.report
 
+import com.fahadali.oneos.AppText
+import com.fahadali.oneos.R
 import com.fahadali.oneos.BuildConfig
 import android.os.Build
 import com.fahadali.oneos.core.model.CustomRomRule
@@ -49,7 +51,7 @@ object ReportSender {
         check(available) { "this build has no report service" }
         val (code, text) = post("/v1/signin", "application/json", 0) {}
         if (code != 200) throw Failed(message(code, text))
-        return ReportReply.signin(text) ?: throw Failed("The report service gave no sign-in link")
+        return ReportReply.signin(text) ?: throw Failed(AppText.get(R.string.report_no_signin_link))
     }
 
     /** Asks whether the user pressed Start for [code]. */
@@ -182,10 +184,10 @@ object ReportSender {
     private fun message(code: Int, text: String): String {
         val reason = Regex("\"error\"\\s*:\\s*\"([^\"]{1,200})\"").find(text)?.groupValues?.get(1)
         return when (code) {
-            403 -> reason ?: "The report service refused this report"
-            503 -> "Telegram could not be checked right now: try again in a minute"
-            429 -> "Too many reports from this network right now: try again in a minute"
-            else -> "The report service answered $code${reason?.let { " ($it)" } ?: ""}"
+            403 -> reason ?: AppText.get(R.string.report_refused)
+            503 -> AppText.get(R.string.report_telegram_unchecked)
+            429 -> AppText.get(R.string.report_too_many)
+            else -> AppText.get(R.string.report_service_answered, code, reason?.let { " ($it)" } ?: "")
         }
     }
 }

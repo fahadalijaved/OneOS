@@ -1,5 +1,7 @@
 package com.fahadali.oneos.session
 
+import com.fahadali.oneos.AppText
+import com.fahadali.oneos.R
 import android.content.Context
 import android.os.SystemClock
 import com.fahadali.oneos.BuildConfig
@@ -92,7 +94,7 @@ object StageCheck : BackgroundJob<StageCheck.State>(State(), "oneos-check") {
         if (state.busy || PrepareJob.state.busy || LaunchJob.state.busy || LogJob.state.busy) return
         val app = ctx.applicationContext
         val keep = state.result
-        update(State(Phase.RUNNING, step = "Checking root…", result = keep))
+        update(State(Phase.RUNNING, step = AppText.get(R.string.job_prepare_checking_root), result = keep))
         executor.execute {
             val r = runCatching { runBlocking(app, mode) { update(state.copy(step = it)) } }
             val now = SystemClock.elapsedRealtime()
@@ -102,7 +104,7 @@ object StageCheck : BackgroundJob<StageCheck.State>(State(), "oneos-check") {
                     val failure = when (e) {
                         is RootRefused -> SwitchGates.rootFinding(e.su)
                         else -> Finding(
-                            SwitchGates.ID_STAGE, Level.BLOCK, "Stage not checked", e.message ?: e.javaClass.simpleName, SwitchGates.R_STAGE_NOT_READ,
+                            SwitchGates.ID_STAGE, Level.BLOCK, AppText.get(R.string.job_check_stage_not_checked), e.message ?: e.javaClass.simpleName, SwitchGates.R_STAGE_NOT_READ,
                         )
                     }
                     // A root that stopped answering makes the older result stale for Home: drop it then.
@@ -121,15 +123,15 @@ object StageCheck : BackgroundJob<StageCheck.State>(State(), "oneos-check") {
     fun runBlocking(app: Context, mode: Mode, progress: (String) -> Unit = {}): Result {
         val su = SuProbe.runId()
         if (su.state != SuState.GRANTED || su.uid != 0) throw RootRefused(su, ProbeSession.suText(app, su))
-        progress("Reading the stage folder…")
+        progress(AppText.get(R.string.job_check_reading_folder))
         val st = readStatus(app)
         val derivation = if (mode == Mode.FULL) {
-            progress("Reading One UI's installd interface…")
+            progress(AppText.get(R.string.job_check_reading_installd))
             readInstalld(app)
         } else {
             null
         }
-        progress("Reading this phone…")
+        progress(AppText.get(R.string.job_check_reading_phone))
         val facts = facts(app, su, st)
         return Result(facts, su, st, derivation, RootProbe(app).oldSwitcherInstalled(), SystemClock.elapsedRealtime())
     }
@@ -228,7 +230,7 @@ object StageCheck : BackgroundJob<StageCheck.State>(State(), "oneos-check") {
             st.staged(profile)?.second?.let { !PatchChannels.selected(app, profile!!.id, it.imageId).stable }
         }.getOrNull() == true
         return if (phase == GatePhase.SWITCH && expectedResult.isFailure && onChannel) report.copy(gates = report.gates +
-            com.fahadali.oneos.core.model.Gate(Finding("patch-channel", Level.BLOCK, "Patch channel needs checking",
-                "Open this system’s patch channel and check for updates, or select Stable."))) else report
+            com.fahadali.oneos.core.model.Gate(Finding("patch-channel", Level.BLOCK, AppText.get(R.string.job_check_patch_title),
+                AppText.get(R.string.job_check_patch_detail)))) else report
     }
 }

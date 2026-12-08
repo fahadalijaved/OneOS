@@ -1,0 +1,11 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<resources>
+    <string name="settings_appearance">Внешний вид</string>
+    <string name="settings_interface_style_title">Стиль интерфейса</string>
+    <string name="settings_interface_style_dialog">Стиль интерфейса</string>
+    <string name="settings_interface_style_summary">%1$s. Изменения вступят в силу при следующем открытии экранов.</string>
+    <string-array name="settings_interface_style_entries">
+        <item>Классический</item>
+        <item>Новый</item>
+    </string-array>
+</resources>

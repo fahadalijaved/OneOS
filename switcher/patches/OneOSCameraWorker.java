@@ -33,11 +33,8 @@ public final class OneOSCameraWorker {
  private static final String NAME = "media.camera.worker";
  private static final String DESCRIPTOR = "com.samsung.android.camera.ICameraServiceWorker";
 
- public static void main(String[] args) throws Exception {
-  final int guest = Integer.parseInt(args[0]);
-  final String name = args.length > 1 ? args[1] : NAME;
-  Looper.prepareMainLooper();
-  Binder b = new Binder() {
+ public static Binder createBinder() {
+  return new Binder() {
    @Override protected boolean onTransact(int code, Parcel data, Parcel reply, int flags)
      throws RemoteException {
     if (code == INTERFACE_TRANSACTION) { if (reply != null) reply.writeString(DESCRIPTOR); return true; }
@@ -60,18 +57,9 @@ public final class OneOSCameraWorker {
     return true;
    }
   };
-  Class<?> sm = Class.forName("android.os.ServiceManager");
-  Method add = sm.getMethod("addService", String.class, IBinder.class, boolean.class, int.class);
-  add.invoke(null, name, b, Boolean.FALSE, Integer.valueOf(1));
-  Object got = sm.getMethod("checkService", String.class).invoke(null, name);
-  if (got == null) throw new IllegalStateException("addService " + name + " did not take");
-  System.out.println("READY " + name + " uid=" + android.os.Process.myUid() + " guest=" + guest);
-  System.out.flush();
-  final Handler h = new Handler(Looper.myLooper());
-  h.postDelayed(new Runnable() { public void run() {
-   if (!new File("/proc/" + guest).exists()) System.exit(0);
-   h.postDelayed(this, 2000);
-  } }, 2000);
+ }
+
+ public static void startPostureWatch(final Handler h) {
   // The fold for the camera HAL, as One UI's worker sends it (its
   // DeviceStateListener): ICameraService.notifyDeviceStateChange with 0 (normal)
   // for device states 2, 3 and 6 (open) and 6 (folded | front covered) for 0
@@ -101,6 +89,26 @@ public final class OneOSCameraWorker {
     h.postDelayed(this, 1000);
    }
   });
+ }
+
+ public static void main(String[] args) throws Exception {
+  final int guest = Integer.parseInt(args[0]);
+  final String name = args.length > 1 ? args[1] : NAME;
+  Looper.prepareMainLooper();
+  Binder b = createBinder();
+  Class<?> sm = Class.forName("android.os.ServiceManager");
+  Method add = sm.getMethod("addService", String.class, IBinder.class, boolean.class, int.class);
+  add.invoke(null, name, b, Boolean.FALSE, Integer.valueOf(1));
+  Object got = sm.getMethod("checkService", String.class).invoke(null, name);
+  if (got == null) throw new IllegalStateException("addService " + name + " did not take");
+  System.out.println("READY " + name + " uid=" + android.os.Process.myUid() + " guest=" + guest);
+  System.out.flush();
+  final Handler h = new Handler(Looper.myLooper());
+  h.postDelayed(new Runnable() { public void run() {
+   if (!new File("/proc/" + guest).exists()) System.exit(0);
+   h.postDelayed(this, 2000);
+  } }, 2000);
+  startPostureWatch(h);
   Looper.loop();
  }
 

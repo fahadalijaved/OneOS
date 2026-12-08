@@ -360,7 +360,7 @@ add)
     AL=persist.sys.oplus.anim_level; ALV=${ONEOS_GUEST_ANIM_LEVEL:-${ALS:-1}}
     case "$ALV" in 1|2|3|4) ;; *) ALV="" ;; esac
     rm -f "$STAGE/data/oneos_bootui/anim_level"
-    if [ -n "$ALV" ] && { grep -q '"image": "coloros17-findn6"' "$STAGE/.oneos_stage" ||
+    if [ -n "$ALV" ] && { grep -q '"image": "coloros17-' "$STAGE/.oneos_stage" ||
             { [ -f "$GSE/framework/oplus-telephony-common.jar" ] && [ -e "$ROOTFS/system/framework/oplus-services.jar" ]; }; }; then
         # A previous return can leave an empty property name behind. Treat an
         # empty host/guest value as missing, while recording any host override.
@@ -379,7 +379,7 @@ add)
         [ -d "$STAGE/data/oneos_bootui" ] && [ ! -L "$STAGE/data/oneos_bootui" ] &&
             echo "$ALV" > "$STAGE/data/oneos_bootui/anim_level" && chmod 644 "$STAGE/data/oneos_bootui/anim_level"
     fi
-    if grep -q '"image": "coloros17-findn6"' "$STAGE/.oneos_stage"; then
+    if grep -q '"image": "coloros17-' "$STAGE/.oneos_stage"; then
         # Framework animation/Gaussian tiers use 3 for high-end; COUI's
         # separate anim_level above uses 1. Apply both before guest processes.
         for kv in ro.launcher.blur.appLaunch=1 ro.oplus.animationlevel=3 ro.oplus.gaussianlevel=3; do
@@ -410,7 +410,7 @@ add)
     # ONEOS_GUEST_SF_POWER_TIMER=0 leaves it out, another number is that many ms.
     PT=ro.surface_flinger.set_display_power_timer_ms; PTV=${ONEOS_GUEST_SF_POWER_TIMER:-1000}
     case "$PTV" in [1-9]|[1-9][0-9]|[1-9][0-9][0-9]|[1-9][0-9][0-9][0-9]) ;; *) PTV="" ;; esac
-    if [ -n "$PTV" ] && grep -q '"image": "coloros17-findn6"' "$STAGE/.oneos_stage"; then
+    if [ -n "$PTV" ] && grep -q '"image": "coloros17-' "$STAGE/.oneos_stage"; then
         if grep -qxF "$PT" "$HOST"; then
             hv=$(getprop "$PT")
             case "$hv" in
@@ -492,6 +492,27 @@ add)
             sed -i "/^persist\.sys\.renderengine\.retry=/d" "$NEW"
             echo "$RR=0" >> "$NEW"
             echo "guest_props: $RR=0 for the session (no Adreno: SkiaGL would wait for kgsl forever)"
+        fi
+    fi
+    # ColorOS Horae thermal service (persist.sys.horae.enable): Samsung hosts have no OPPO
+    # horae Binder daemon, yet ColorOS's build.prop sets persist.sys.horae.enable=1, causing
+    # OplusThermalService, JobScheduler.Temperature.TemperatureProvider, DataStrategyStateMonitor,
+    # ThermalControlUtils and DMP-HoraeProxyUtil to retry ServiceManager.getService("horae") every
+    # 5-10 s. Setting persist.sys.horae.enable=0 when no host horae service exists disables Horae
+    # clients cleanly (OplusThermalService falls back to battery temp). ONEOS_GUEST_DISABLE_HORAE=0
+    # keeps the image's value.
+    HR=persist.sys.horae.enable
+    if [ "${ONEOS_GUEST_DISABLE_HORAE:-1}" = 1 ] &&
+       { [ -e "$ROOTFS/system/framework/oplus-services.jar" ] || grep -qE "^persist\.sys\.horae\.enable=(1|true)$" "$NEW"; } &&
+       ! timeout 3 service check horae 2>/dev/null | grep -q ': found'; then
+        if grep -qxF "$HR" "$HOST"; then
+            hv=$(getprop "$HR")
+            case "$hv" in 1|true) "$RP" -n "$HR" 0 && echo "$HR=$hv" >> "$OVR" &&
+                echo "guest_props: $HR=$hv overridden to 0 for the session (no host horae service)" ;; esac
+        else
+            sed -i '/^persist\.sys\.horae\.enable=/d' "$NEW"
+            echo "$HR=0" >> "$NEW"
+            echo "guest_props: $HR=0 for the session (no host horae service; stops Horae retry loops)"
         fi
     fi
     RE=debug.renderengine.backend
@@ -715,6 +736,30 @@ add)
             echo "$k=true" >> "$NEW"
             echo "guest_props: $k=true for the session (A2DP through the vendor's Bluetooth module, as One UI)"
         fi
+        if [ "$(cat "$STAGE/guest_bt_sw" 2>/dev/null)" = exynos_aidl ]; then
+            ks=ro.bluetooth.a2dp_offload.supported
+            if grep -qxF "$ks" "$HOST"; then
+                hv=$(getprop "$ks")
+                if [ "$hv" = true ] && "$RP" -n "$ks" false 2>/dev/null; then
+                    echo "$ks=$hv" >> "$OVR"
+                    echo "guest_props: $ks=$hv overridden to false for the session (Exynos AIDL software A2DP)"
+                fi
+            else
+                sed -i "/^ro\.bluetooth\.a2dp_offload\.supported=/d" "$NEW"
+                echo "$ks=false" >> "$NEW"
+                echo "guest_props: $ks=false for the session (Exynos AIDL software A2DP)"
+            fi
+            kc=persist.bluetooth.a2dp_offload.cap
+            if grep -qxF "$kc" "$HOST"; then
+                hv=$(getprop "$kc")
+                if [ -n "$hv" ] && "$RP" -n "$kc" "" 2>/dev/null; then
+                    echo "$kc=$hv" >> "$OVR"
+                    echo "guest_props: $kc=$hv cleared for the session (Exynos AIDL software A2DP)"
+                fi
+            else
+                sed -i "/^persist\.bluetooth\.a2dp_offload\.cap=/d" "$NEW"
+            fi
+        fi
     fi
     # Exynos (0.5.10): One UI describes its A2DP offload only in Samsung's own
     # properties (persist.bluetooth.samsung.a2dp_offload.cap=sbc-aptx-ssc-hifi on
@@ -728,17 +773,21 @@ add)
     # Guest property file only; One UI's own are not touched. Qualcomm phones have
     # their own path above. ONEOS_GUEST_BT_OFFLOAD=1 leaves it out.
     SAMCAP=$(getprop persist.bluetooth.samsung.a2dp_offload.cap)
-    if [ "${ONEOS_GUEST_BT_OFFLOAD:-0}" = 0 ] && [ "$(getprop ro.soc.manufacturer)" = Samsung ] &&
-       [ -n "$SAMCAP" ] && [ -z "$(getprop ro.bluetooth.a2dp_offload.supported)" ] && [ ! -f "$STAGE/guest_bt_sw" ]; then
+    case "$(getprop ro.soc.manufacturer)" in Samsung|S.LSI) _sam_soc=1 ;; *) _sam_soc=0 ;; esac
+    if [ "${ONEOS_GUEST_BT_OFFLOAD:-0}" = 0 ] && [ "$_sam_soc" = 1 ] &&
+       [ -n "$SAMCAP" ] && [ -z "$(getprop ro.bluetooth.a2dp_offload.supported)" ] &&
+       [ ! -f "$STAGE/guest_bt_sw" ] && [ ! -f "$STAGE/guest_bt_mod" ]; then
         cap=""
         for c in $(echo "$SAMCAP" | tr '-' ' '); do
-            case "$c" in sbc|aac|aptx|aptxhd|ldac) cap="${cap:+$cap-}$c" ;; esac
+            case "$c" in sbc|aac|aptx|aptxhd|ldac)
+                case "-$cap-" in *-"$c"-*) ;; *) cap="${cap:+$cap-}$c" ;; esac ;;
+            esac
         done
         cap=${cap:-sbc}
-        # 0.5.56: AAC as well. Samsung's cap names no aac (sbc-aptx-ssc-hifi), yet the Exynos HAL's primary module
-        # offloads it (its "BT A2DP Out" ports: AUDIO_FORMAT_AAC, AUDIO_FORMAT_SBC). With cap sbc-aptx, AAC earbuds got
-        # a software session, which this HAL never plays: connected, no sound at all (Galaxy A56 ColorOS report
-        # 526e3f8d, A2DP format 0x4000000). A software session is silent here anyway, so AAC offload can only help.
+        # 0.5.56 + Exynos AIDL HAL: Samsung's persist.bluetooth.samsung.a2dp_offload.cap omits aac
+        # (e.g. sbc-aptx-ssc-hifi on A56 / S24 FE / S26), even though its primary HAL ("BT A2DP Out")
+        # natively offloads AUDIO_FORMAT_AAC alongside AUDIO_FORMAT_SBC. Without aac here, AOSP opens
+        # a software A2DP session, which this HAL cannot route, leaving AAC earbuds silent.
         case "-$cap-" in *-aac-*) ;; *) cap="$cap-aac" ;; esac
         for kv in ro.bluetooth.a2dp_offload.supported=true persist.bluetooth.a2dp_offload.disabled=false persist.bluetooth.a2dp_offload.cap=$cap; do
             sed -i "/^$(printf '%s' "${kv%%=*}" | sed 's/[.]/\\./g')=/d" "$NEW"
@@ -956,11 +1005,25 @@ add)
     # the display configs of the other systems). 1000 = the Fold's own.
     bm=$(grep 'DisplayDeviceInfo{' "$STAGE/display_modes_host.log" 2>/dev/null | sed -n 's/.*brightnessMaximum \([0-9.]*\).*/\1/p' | head -n 1)
     # The Galaxy Tab S9 FE's LCD (brightnessMaximum 1.176) is scaled from 1.0 (pull request #371); every other phone from 1.5.
+    # On ColorOS/Oplus AMOLED Samsung phones (brightnessMaximum 1.5..8.0, e.g. S23 2.4, S24 FE / A36 / A56 3.4, S24U/S25U/Fold 5.3),
+    # OPPO's manual slider stops around ~490 nits while One UI offers Extra Brightness headroom (~660-800 nits) and full sunlight HBM;
+    # a 1.28x boost aligns manual peak and sunlight HBM across all Samsung panels (OneOSPanelBacklight clamps composer float <= 1.0f;
+    # ONEOS_GUEST_OPLUS_BRIGHT_BOOST=0 disables it).
     case "${ONEOS_PROFILE:-}:$(getprop ro.product.model)" in tab-s9-fe:*|tab-s9-fe-5g:*|*:SM-X51*) bmlo=1.0 ;; *) bmlo=1.5 ;; esac
-    sc=$(awk -v m="$bm" -v lo="$bmlo" 'BEGIN { if (m + 0 >= lo + 0 && m + 0 <= 8) printf "%d", 5298.0394 / m + 0.5; else print 1000 }')
+    oplus_boost=1.0
+    if [ "${ONEOS_GUEST_OPLUS_BRIGHT_BOOST:-1}" = 1 ] &&
+       { [ -e "$STAGE/rootfs/system/framework/oplus-services.jar" ] || [ -L "$STAGE/rootfs/system/framework/oplus-services.jar" ]; }; then
+        oplus_boost=1.28
+    fi
+    sc=$(awk -v m="$bm" -v lo="$bmlo" -v b="$oplus_boost" 'BEGIN {
+        if (m + 0 >= lo + 0 && m + 0 <= 8) {
+            k = (m + 0 >= 1.5) ? b + 0 : 1.0
+            printf "%d", (5298.0394 * k) / m + 0.5
+        } else print 1000
+    }')
     sed -i '/^ro\.oneos\.panel_scale_milli=/d' "$NEW"
     echo "ro.oneos.panel_scale_milli=$sc" >> "$NEW"
-    echo "guest_props: panel brightness scale $sc/1000 (One UI's brightnessMaximum ${bm:-unknown})"
+    echo "guest_props: panel brightness scale $sc/1000 (One UI's brightnessMaximum ${bm:-unknown}, boost $oplus_boost)"
     if [ "${ONEOS_GUEST_SAUPWK:-1}" = 1 ]; then
         sed -i '/^persist\.sys\.saupwk_test=/d' "$NEW"
         echo "persist.sys.saupwk_test=1" >> "$NEW"
@@ -1905,6 +1968,74 @@ ro.miui.backdrop_sampling_enabled=true"
             fi
         fi
     fi
+    # ColorOS runtime perf & trace hygiene (Exynos/non-QTI):
+    # - persist.sys.assert.panic=false disables OPPO per-frame Java callstack walks and debug trace churn.
+    # - sys.gcsupression.optimize.enable=0 stops Mainline ART from failing OPPO GC suppression reflection on every launch.
+    # - persist.sys.oplus.platformlevel=c:3,g:3 avoids fallback tier -1 on unrecognized Exynos and Snapdragon SoCs.
+    # ONEOS_GUEST_OPLUS_PERF_PROPS=0 leaves them alone; ONEOS_GUEST_ASSERT_PANIC=1 keeps panic tracing on.
+    if [ "$GUEST_OPLUS" = 1 ] && [ "${ONEOS_GUEST_OPLUS_PERF_PROPS:-1}" = 1 ]; then
+        opp_log=""
+        if [ "${ONEOS_GUEST_ASSERT_PANIC:-0}" != 1 ]; then
+            key=persist.sys.assert.panic
+            if grep -qxF "$key" "$HOST"; then
+                hv=$(getprop "$key")
+                if [ "$hv" != false ] && "$RP" -n "$key" false 2>/dev/null; then
+                    echo "$key=$hv" >> "$OVR"; opp_log="$opp_log $key=false"
+                fi
+            else
+                drop_new "$key" || true
+                echo "$key=false" >> "$NEW"; opp_log="$opp_log $key=false"
+            fi
+        fi
+        key=sys.gcsupression.optimize.enable
+        if grep -qxF "$key" "$HOST"; then
+            hv=$(getprop "$key")
+            if [ "$hv" != 0 ] && [ "$hv" != false ] && "$RP" -n "$key" 0 2>/dev/null; then
+                echo "$key=$hv" >> "$OVR"; opp_log="$opp_log $key=0"
+            fi
+        else
+            drop_new "$key" || true
+            echo "$key=0" >> "$NEW"; opp_log="$opp_log $key=0"
+        fi
+        # 0.5.62: Qualcomm too (A36 SM6475: c:-1,g:-1, ColorOS's fallback tier, as on unknown Exynos chips).
+        if [ "${ONEOS_GUEST_OPLUS_PLATFORMLEVEL:-1}" = 1 ]; then
+            key=persist.sys.oplus.platformlevel
+            if grep -qxF "$key" "$HOST"; then
+                hv=$(getprop "$key")
+                case "$hv" in ''|*-1*)
+                    if "$RP" -n "$key" "c:3,g:3" 2>/dev/null; then
+                        echo "$key=$hv" >> "$OVR"; opp_log="$opp_log $key=c:3,g:3"
+                    fi ;;
+                esac
+            else
+                nv=$(sed -n 's/^persist\.sys\.oplus\.platformlevel=//p' "$NEW" | tail -n 1)
+                case "$nv" in ''|*-1*)
+                    drop_new "$key" || true
+                    echo "$key=c:3,g:3" >> "$NEW"; opp_log="$opp_log $key=c:3,g:3" ;;
+                esac
+            fi
+        fi
+        [ -z "$opp_log" ] || echo "guest_props: ColorOS perf/trace hygiene:$opp_log"
+    fi
+    # OPPO/OnePlus physical Action / Snap Key (Plus Key): Samsung phones have no dedicated
+    # side action button. ColorOS Settings -> Snap Key (TopMagicCubeKeyController, key
+    # magic_cube_key), Settings Search, and OplusGestureUI's ActionButtonKeyService
+    # (GestureUtil.isSupportActionButtonKey) all gate on ro.oplus.key.actionbutton == 1.
+    # Drop it from the guest prop batch (and blank any leftover value if already in host
+    # memory) so Snap Key stays hidden without consuming a property slot.
+    # ONEOS_GUEST_OPLUS_ACTION_BUTTON=1 keeps it.
+    if [ "$GUEST_OPLUS" = 1 ] && [ "${ONEOS_GUEST_OPLUS_ACTION_BUTTON:-0}" = 0 ]; then
+        key=ro.oplus.key.actionbutton
+        if grep -qxF "$key" "$HOST"; then
+            hv=$(getprop "$key")
+            if [ "$hv" = 1 ] && "$RP" -n "$key" "" 2>/dev/null && [ -z "$(getprop "$key")" ]; then
+                echo "$key=$hv" >> "$OVR"
+                echo "guest_props: $key=$hv blanked for the session (no physical Snap Key on Samsung)"
+            fi
+        elif drop_new "$key"; then
+            echo "guest_props: dropped $key for the session (no physical Snap Key on Samsung)"
+        fi
+    fi
     echo "guest_props add: batch $(date +%T)"
     if "$RP" -n -f "$NEW" 2>/dev/null; then
         cut -d= -f1 "$NEW" > "$ADDED"
@@ -1917,6 +2048,45 @@ ro.miui.backdrop_sampling_enabled=true"
     fi
     echo "guest_props add: batch done $(date +%T)"
     echo "guest_props: added $(wc -l < "$ADDED") props from the guest's build.prop files"
+    # Non-QTI session hygiene: disable Qualcomm DPM feature bits (restored via OVR)
+    # and gate HWUI RenderThread ADPF hint spam when not on QTI SoC.
+    _qti_soc=0
+    case "$(getprop ro.soc.manufacturer)" in
+        QTI|qti|Qualcomm) _qti_soc=1 ;;
+        *)
+            if [ "${ONEOS_GUEST_DISABLE_QTI_DPM:-1}" = 1 ]; then
+                key=persist.vendor.dpm.feature
+                hv=$(getprop "$key")
+                if [ -n "$hv" ] && [ "$hv" != 0 ]; then
+                    if grep -qxF "$key" "$HOST"; then
+                        "$RP" -n "$key" 0 2>/dev/null && echo "$key=$hv" >> "$OVR" &&
+                            echo "guest_props: $key=0 for the session (host: $hv)"
+                    else
+                        "$RP" -n "$key" 0 2>/dev/null &&
+                            { grep -qxF "$key" "$ADDED" || echo "$key" >> "$ADDED"; } &&
+                            echo "guest_props: $key=0 for the session"
+                    fi
+                fi
+            fi
+            ;;
+    esac
+    # 0.5.62 (owner: everything from PR #456 for ColorOS): ColorOS on Qualcomm phones too, with SurfaceFlinger's
+    # adpf=false (the SF low-latency block); other guests on Qualcomm keep the image's HWUI hints.
+    if [ "${ONEOS_GUEST_DISABLE_HWUI_ADPF:-1}" = 1 ] &&
+       { [ "$_qti_soc" = 0 ] || [ -e "$ROOTFS/system/framework/oplus-services.jar" ] || [ -L "$ROOTFS/system/framework/oplus-services.jar" ]; }; then
+        key=debug.hwui.use_hint_manager
+        hv=$(getprop "$key")
+        if [ "$hv" != false ]; then
+            if grep -qxF "$key" "$HOST"; then
+                "$RP" -n "$key" false 2>/dev/null && echo "$key=$hv" >> "$OVR" &&
+                    echo "guest_props: $key=false for the session (HWUI ADPF off; host: $hv)"
+            else
+                "$RP" -n "$key" false 2>/dev/null &&
+                    { grep -qxF "$key" "$ADDED" || echo "$key" >> "$ADDED"; } &&
+                    echo "guest_props: $key=false for the session (HWUI ADPF off)"
+            fi
+        fi
+    fi
     rm -f "$HOST" "$NEW"
     # ColorOS's default sounds. One UI defines ro.config.ringtone,
     # notification_sound and alarm_alert, so the guest read Samsung's names (run
@@ -2021,20 +2191,29 @@ ro.miui.backdrop_sampling_enabled=true"
                 echo "guest_props: $key='$g' for the session (One UI: $h; the guest has no 32-bit zygote)"
         done
     fi
-    # 120 Hz low-latency SurfaceFlinger work durations for non-Qualcomm ColorOS guests (keeps panel responsive at ~12.8 ms pipeline).
-    # Non-Qualcomm phones with a 120 Hz mode only (0.5.37 review of pull request #355: as written it also ran on
-    # Snapdragon and on 60/90 Hz panels).
-    if [ "${ONEOS_GUEST_SF_LOW_LATENCY:-1}" = 1 ] && [ "$(getprop ro.soc.manufacturer)" != QTI ] &&
+    # 120 Hz headroom-matched SurfaceFlinger work durations tuned from live Exynos 2400e framestats:
+    # 10.5/6.0 ms late (2-frame 16.5 ms), 14.5/8.0 ms early and 13.5/11.0 ms earlyGl (3-frame 22.5-24.5 ms
+    # with zero wasted idle phase vs 7.0/5.5 ms previously, giving Launcher 13.5-14.5 ms and SkiaGL/ANGLE 11 ms),
+    # hwc.min=0 and adpf=false matching One UI vendor config (avoids HintManagerService UI stalls),
+    # OPPO display_trace off, and native SF dynamic uclamp.min=384 (0 when idle).
+    # Phones with a 120 Hz mode only (60/90 Hz panels skipped).
+    # 0.5.62 (owner, A36 ColorOS): Qualcomm phones too; the 0.5.37 QTI skip kept the A36 on its 60 Hz-sized
+    # 13.7/10.5 ms durations and OPPO's per-frame display trace.
+    if [ "${ONEOS_GUEST_SF_LOW_LATENCY:-1}" = 1 ] &&
        grep -qE 'fps=1(19|20)\.' "$STAGE/display_host.txt" 2>/dev/null &&
        { [ -e "$ROOTFS/system/framework/oplus-services.jar" ] || [ -L "$ROOTFS/system/framework/oplus-services.jar" ]; }; then
         for kv in \
             debug.sf.use_phase_offsets_as_durations=1 \
-            debug.sf.late.app.duration=8333333 \
-            debug.sf.late.sf.duration=4500000 \
-            debug.sf.early.app.duration=8333333 \
-            debug.sf.early.sf.duration=4500000 \
-            debug.sf.earlyGl.app.duration=8333333 \
-            debug.sf.earlyGl.sf.duration=4500000; do
+            debug.sf.late.app.duration=10500000 \
+            debug.sf.late.sf.duration=6000000 \
+            debug.sf.early.app.duration=14500000 \
+            debug.sf.early.sf.duration=8000000 \
+            debug.sf.earlyGl.app.duration=13500000 \
+            debug.sf.earlyGl.sf.duration=11000000 \
+            debug.sf.hwc.min.duration=0 \
+            debug.sf.enable_adpf_cpu_hint=false \
+            debug.sf.oplus_display_trace.enable=0 \
+            ro.surface_flinger.uclamp.min=384; do
             key=${kv%%=*}; val=${kv#*=}
             h=$(getprop "$key")
             [ "$h" != "$val" ] || continue
@@ -2045,7 +2224,24 @@ ro.miui.backdrop_sampling_enabled=true"
             fi
             "$RP" -n "$key" "$val" 2>/dev/null
         done
-        echo "guest_props: SurfaceFlinger 120Hz low-latency durations enabled (8.33ms app / 4.5ms sf)"
+        echo "guest_props: SurfaceFlinger 120Hz durations (10.5/6.0ms late, 14.5/8.0ms early, 13.5/11.0ms earlyGl), hwc.min=0, adpf=false, display_trace=0, and uclamp.min=384 enabled"
+    fi
+    # When auto-OTI is enabled (discrete <=120 Hz panels like S24 FE where Samsung HWC modes lack
+    # OPPO LTPO tags and OTI lowers renderRate 120->60 Hz while keeping 120 Hz VSync), let Android's
+    # Developer Options "Show refresh rate" overlay display the active renderRate (60 <-> 120)
+    # instead of always showing the fixed physical 120 Hz VSync rate.
+    if [ -f "$STAGE/data/oneos_oti_enabled" ] && [ ! -L "$STAGE/data/oneos_oti_enabled" ]; then
+        key=debug.sf.show_refresh_rate_overlay_render_rate
+        h=$(getprop "$key")
+        if [ "$h" != 1 ]; then
+            if [ -n "$h" ] && ! grep -qxF "$key" "$ADDED" 2>/dev/null; then
+                echo "$key=$h" >> "$OVR"
+            elif [ -z "$h" ] && ! grep -qxF "$key" "$ADDED" 2>/dev/null; then
+                echo "$key" >> "$ADDED"
+            fi
+            "$RP" -n "$key" 1 2>/dev/null &&
+                echo "guest_props: $key=1 for the session (OTI active: Developer Options FPS overlay shows 60<->120 renderRate)"
+        fi
     fi
     # Vsync phase offsets on a phone that also runs SurfaceFlinger on durations (11-19 report
     # 5d0564ae, A36 on One UI 9.5: the guest's surfaceflinger aborted at once, "debug.sf.
@@ -2063,6 +2259,27 @@ ro.miui.backdrop_sampling_enabled=true"
             echo "$key=$h" >> "$OVR" && "$RP" -n "$key" -1 2>/dev/null &&
                 echo "guest_props: $key=-1 for the session (One UI: $h; SurfaceFlinger runs on durations here)"
         done
+    fi
+    # 0.5.62 (owner, A36 ColorOS: unlock and app open/close janky): system_server's jars compiled in full.
+    # odrefresh compiles them speed-profile with the image's services.jar.prof / oplus-services.jar.prof, which
+    # name the stock jars' dex checksums; OneOS's patched jars (VRR, O-Haptics, fingerprint) no longer match,
+    # so dex2oat dropped the profile and compiled almost nothing: oplus-services.jar 134 KB of code for a
+    # 31 MB vdex, services.jar 3.7 MB, ColorOS's whole system_server half interpreted or JIT. With speed:
+    # 66 MB and 85 MB (A36 12-07, odrefresh --compile at the next start, once per framework).
+    # ONEOS_GUEST_SYSTEMSERVER_SPEED=0 keeps the image's filter.
+    if [ "${ONEOS_GUEST_SYSTEMSERVER_SPEED:-1}" = 1 ] &&
+       { [ -e "$ROOTFS/system/framework/oplus-services.jar" ] || [ -L "$ROOTFS/system/framework/oplus-services.jar" ]; }; then
+        key=dalvik.vm.systemservercompilerfilter
+        h=$(getprop "$key")
+        if [ "$h" != speed ]; then
+            if [ -n "$h" ] && ! grep -qxF "$key" "$ADDED" 2>/dev/null; then
+                echo "$key=$h" >> "$OVR"
+            elif [ -z "$h" ] && ! grep -qxF "$key" "$ADDED" 2>/dev/null; then
+                echo "$key" >> "$ADDED"
+            fi
+            "$RP" -n "$key" speed 2>/dev/null &&
+                echo "guest_props: $key=speed for the session (patched system_server jars miss the image's profiles)"
+        fi
     fi
     # A Qualcomm-built guest on an Exynos phone (Galaxy S26+, 4cad07e6, 0.4.19).
     # ColorOS's zygote preloads libqti_performance.so only when
@@ -2562,7 +2779,9 @@ restore-persist)
                    index(k, "persist.vivo.") == 1 || index(k, "persist.sys.vivo.") == 1 ||
                    index(k, "persist.vendor.vivo.") == 1 ||
                    index(k, "persist.sys.audio.vapc.") == 1 ||
-                   k == "persist.vendor.softdog"
+                   k == "persist.sys.horae.enable" ||
+                   k == "persist.vendor.softdog" ||
+                   k == "persist.vendor.dpm.feature"
         }
         function kept(k) { return keep != "" && index(k, keep) == 1 }
         BEGIN {

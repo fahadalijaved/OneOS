@@ -35,12 +35,12 @@ class GuestModulesActivity : AppCompatActivity() {
                     GuestRuntime.control("import", info.id, bundle.absolutePath)
                     GuestRuntime.read(applicationContext)
                 } finally { zip.delete(); bundle.delete() }
-            }) { next -> finishChange(next, "Module staged for the next guest boot") }
+            }) { next -> finishChange(next, getString(R.string.gm_staged_boot)) }
     }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState); applyEdgeToEdge(); setContentView(R.layout.activity_guest_modules)
         val toolbar = findViewById<ToolbarLayout>(R.id.guest_modules_toolbar)
-        toolbar.setTitle("Manage guest modules"); toolbar.showNavigationButtonAsBack = true
+        toolbar.setTitle(getString(R.string.gm_manage)); toolbar.showNavigationButtonAsBack = true
         toolbar.setNavigationButtonOnClickListener { onBackPressedDispatcher.onBackPressed() }
         toolbar.setAdaptiveMarginProvider(dev.oneuiproject.oneui.widget.AdaptiveCoordinatorLayout.MARGIN_PROVIDER_ZERO)
         toolbar.setEdgeInsetHorizontal(0f)
@@ -62,9 +62,9 @@ class GuestModulesActivity : AppCompatActivity() {
             scroll.setPadding(0,0,0,footer.height+n+dp(24))
         }
         findViewById<Button>(R.id.guest_modules_import).setOnClickListener {
-            AlertDialog.Builder(this).setTitle("Import guest module")
-                .setMessage("The module will be staged for the next guest boot. It will not run during this session.")
-                .setNegativeButton(android.R.string.cancel,null).setPositiveButton("Choose ZIP") { _,_ ->
+            AlertDialog.Builder(this).setTitle(getString(R.string.gm_import_title))
+                .setMessage(getString(R.string.gm_import_msg))
+                .setNegativeButton(android.R.string.cancel,null).setPositiveButton(getString(R.string.gm_choose_zip)) { _,_ ->
                     picker.launch(arrayOf("application/zip","application/octet-stream","application/x-zip-compressed"))
                 }.show()
         }
@@ -75,57 +75,57 @@ class GuestModulesActivity : AppCompatActivity() {
         if (isDestroyed) return
         busy=false
         if (next.error == null) { state=next; Toast.makeText(this,message,Toast.LENGTH_LONG).show() }
-        else AlertDialog.Builder(this).setTitle("Guest modules").setMessage(next.error).setPositiveButton(android.R.string.ok,null).show()
+        else AlertDialog.Builder(this).setTitle(getString(R.string.gm_title)).setMessage(next.error).setPositiveButton(android.R.string.ok,null).show()
         render()
     }
     private fun render() {
         val list=findViewById<LinearLayout>(R.id.guest_modules_list); list.removeAllViews()
         if (state.modules.isEmpty()) {
             NativeCards.row(NativeCards.section(list,null,getColor(R.color.preboot_card)),
-                if (busy) "Reading guest modules…" else if (state.error != null) "Guest runtime unavailable" else "No guest modules yet",
-                state.error ?: "Import a module ZIP to stage it for the next guest boot.")
+                if (busy) getString(R.string.gm_reading) else if (state.error != null) getString(R.string.gm_runtime_unavailable) else getString(R.string.gm_none),
+                state.error ?: getString(R.string.gm_import_hint))
         } else for (module in state.modules) {
             ModuleCards.add(list,module.name,module.description,
                 module.enabled,!busy && state.root,getColor(R.color.preboot_card),
                 version = module.version.ifBlank { module.versionCode.takeIf { it > 0 }?.toString().orEmpty() }, author = module.author,
-                status = if(module.removing) "Uninstall pending · Next guest restart" else if(module.pending) "Staged for next guest restart" else null,
+                status = if(module.removing) getString(R.string.gm_uninstall_pending) else if(module.pending) getString(R.string.gm_staged_status) else null,
                 toggleEnabled = !module.removing && (!module.framework || module.id == state.selected),
                 options = moduleOptions(module)) { enabled ->
                 busy=true; render()
                 GuestRuntime.work({ GuestRuntime.control("toggle",module.id,if(enabled) "on" else "off"); GuestRuntime.read(applicationContext) }) {
-                    finishChange(it,"Change saved for the next guest boot")
+                    finishChange(it,getString(R.string.gm_change_saved_boot))
                 }
             }
         }
-        if(state.root) NativeCards.row(NativeCards.section(list,null,getColor(R.color.preboot_card)),"Restart guest","Apply pending module changes without returning to One UI") { GuestRestart.confirm(this) }.isEnabled=!busy
+        if(state.root) NativeCards.row(NativeCards.section(list,null,getColor(R.color.preboot_card)),getString(R.string.gm_restart),getString(R.string.gm_restart_hint)) { GuestRestart.confirm(this) }.isEnabled=!busy
         findViewById<Button>(R.id.guest_modules_import).isEnabled=state.root && !busy
     }
     private fun moduleOptions(module: GuestRuntime.Module): List<Pair<String, () -> Unit>> = buildList {
-        if ("webui" in module.capabilities && !module.pending && !module.removing) add("Open WebUI" to {
+        if ("webui" in module.capabilities && !module.pending && !module.removing) add(getString(R.string.gm_open_webui) to {
             startActivity(android.content.Intent(this@GuestModulesActivity,ModuleWebActivity::class.java).putExtra("module",module.id))
         })
-        if ("action" in module.capabilities && !module.pending && !module.removing) add("Run action" to {
+        if ("action" in module.capabilities && !module.pending && !module.removing) add(getString(R.string.gm_run_action) to {
             busy=true; render()
             GuestRuntime.work({
                 val result=GuestRuntime.control("action",module.id)
                 runOnUiThread { if(!isDestroyed) AlertDialog.Builder(this@GuestModulesActivity).setTitle(module.name)
-                    .setMessage(result.takeLast(32768).ifBlank { "Action completed" }).setPositiveButton(android.R.string.ok,null).show() }
+                    .setMessage(result.takeLast(32768).ifBlank { getString(R.string.gm_action_completed) }).setPositiveButton(android.R.string.ok,null).show() }
                 GuestRuntime.read(applicationContext)
-            }) { finishChange(it,"Action finished") }
+            }) { finishChange(it,getString(R.string.gm_action_finished)) }
         })
-        if (module.updateUrl.isNotBlank() && !module.pending && !module.removing) add("Check for updates" to {
+        if (module.updateUrl.isNotBlank() && !module.pending && !module.removing) add(getString(R.string.module_check_updates) to {
             busy=true; render()
             com.fahadali.oneos.shared.ModuleUpdates.check(this@GuestModulesActivity,module.name,module.id,module.versionCode,module.updateUrl) { zip ->
                 busy=false; render(); if(zip != null) importModule { zip }
             }
         })
-        add((if(module.removing) "Cancel uninstall" else "Uninstall ${module.name}") to {
-            AlertDialog.Builder(this@GuestModulesActivity).setTitle(if(module.removing) "Cancel uninstall?" else "Uninstall ${module.name}?")
-                .setMessage("This change applies at the next guest restart. The active session keeps its current module files.")
+        add((if(module.removing) getString(R.string.module_cancel_uninstall) else getString(R.string.module_uninstall, module.name)) to {
+            AlertDialog.Builder(this@GuestModulesActivity).setTitle(if(module.removing) getString(R.string.module_cancel_uninstall_q) else getString(R.string.module_uninstall_q, module.name))
+                .setMessage(getString(R.string.gm_uninstall_msg))
                 .setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok) { _,_ ->
                     busy=true; render()
                     GuestRuntime.work({ GuestRuntime.control(if(module.removing) "restore" else "remove",module.id); GuestRuntime.read(applicationContext) }) {
-                        finishChange(it,"Change saved for the next guest restart")
+                        finishChange(it,getString(R.string.gm_change_saved_restart))
                     }
                 }.show()
         })

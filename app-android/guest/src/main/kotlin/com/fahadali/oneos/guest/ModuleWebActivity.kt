@@ -36,7 +36,7 @@ class ModuleWebActivity : AppCompatActivity() {
         val content=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; fitsSystemWindows=true }
         setContentView(content)
         val bar=NativeCards.section(content,null,getColor(R.color.preboot_card))
-        NativeCards.row(bar,"Module WebUI", "Back to guest modules") { finish() }
+        NativeCards.row(bar,getString(R.string.gm_webui_title), getString(R.string.gm_webui_back)) { finish() }
         web=WebView(this); content.addView(web,LinearLayout.LayoutParams(-1,0,1f))
         web.settings.apply {
             javaScriptEnabled=true; domStorageEnabled=true; allowFileAccess=false; allowContentAccess=false
@@ -72,7 +72,7 @@ class ModuleWebActivity : AppCompatActivity() {
             state
         }) { state ->
             if(isDestroyed)return@work
-            if(state.error!=null){ AlertDialog.Builder(this).setTitle("Module WebUI").setMessage(state.error).setPositiveButton(android.R.string.ok){_,_->finish()}.show() }
+            if(state.error!=null){ AlertDialog.Builder(this).setTitle(getString(R.string.gm_webui_title)).setMessage(state.error).setPositiveButton(android.R.string.ok){_,_->finish()}.show() }
             else web.loadUrl("https://$origin/index.html")
         }
     }

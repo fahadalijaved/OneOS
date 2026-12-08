@@ -11,6 +11,7 @@ import re
 import struct
 import sys
 import zipfile
+import zlib
 
 
 def sha(data):
@@ -19,24 +20,45 @@ def sha(data):
 
 def build_config(data):
     """Read BuildConfig's actual static field values from a standard DEX."""
+    if len(data) < 112 or data[:4] != b'dex\n' or data[7:8] != b'\x00':
+        raise ValueError('invalid or truncated DEX header')
+
     def u32(pos):
+        if pos < 0 or pos + 4 > len(data):
+            raise ValueError(f'out-of-bounds DEX u32 read at {pos}')
         return struct.unpack_from('<I', data, pos)[0]
+
+    if u32(32) != len(data):
+        raise ValueError('DEX file_size mismatch')
+    for hdr_off, elem_size in ((56, 4), (64, 4), (80, 8), (96, 32)):
+        cnt, off = u32(hdr_off), u32(hdr_off + 4)
+        if cnt > 0 and (off < 112 or off + cnt * elem_size > len(data)):
+            raise ValueError(f'out-of-bounds DEX table at header offset {hdr_off}')
 
     def leb(pos):
         value = shift = 0
         while True:
+            if pos < 0 or pos >= len(data):
+                raise ValueError('truncated ULEB128 in DEX')
             b = data[pos]
             pos += 1
             value |= (b & 127) << shift
             if b < 128:
                 return value, pos
             shift += 7
+            if shift >= 35:
+                raise ValueError('malformed ULEB128 in DEX')
 
     strings = []
     for i in range(u32(56)):
         pos = u32(u32(60) + i * 4)
+        if pos < 112 or pos >= len(data):
+            raise ValueError('out-of-bounds DEX string offset')
         _, pos = leb(pos)
-        strings.append(data[pos:data.index(b'\0', pos)].decode('utf-8', errors='replace'))
+        end = data.find(b'\0', pos)
+        if end < 0:
+            raise ValueError('unterminated DEX string')
+        strings.append(data[pos:end].decode('utf-8', errors='replace'))
     types = [strings[u32(u32(68) + i * 4)] for i in range(u32(64))]
     fields = [strings[u32(u32(84) + i * 8 + 4)] for i in range(u32(80))]
     for i in range(u32(96)):
@@ -44,6 +66,8 @@ def build_config(data):
         if types[u32(pos)] != 'Lcom/fahadali/oneos/BuildConfig;':
             continue
         class_data, values = u32(pos + 24), u32(pos + 28)
+        if class_data == 0 or values == 0:
+            return {}
         count, cursor = leb(class_data)
         for _ in range(3):
             _, cursor = leb(cursor)
@@ -57,6 +81,8 @@ def build_config(data):
         size, cursor = leb(values)
         result = {}
         for name in names[:size]:
+            if cursor >= len(data):
+                raise ValueError('truncated BuildConfig encoded_array')
             tag = data[cursor]
             cursor += 1
             kind, width = tag & 31, (tag >> 5) + 1
@@ -65,6 +91,8 @@ def build_config(data):
                 continue
             if kind not in (0, 2, 3, 4, 6, 16, 17, 23, 24, 25, 26, 27):
                 raise ValueError(f'unsupported BuildConfig value type {kind}')
+            if cursor + width > len(data):
+                raise ValueError('truncated BuildConfig encoded_value')
             value = int.from_bytes(data[cursor:cursor + width], 'little')
             cursor += width
             result[name] = strings[value] if kind == 23 else value
@@ -156,5 +184,5 @@ if __name__ == '__main__':
     try:
         manifests, payloads = verify(sys.argv[1])
         print(f'Staging integrity OK: {manifests} manifests, {payloads} payloads')
-    except (ValueError, KeyError, IndexError, zipfile.BadZipFile) as error:
+    except (ValueError, KeyError, IndexError, struct.error, OSError, EOFError, zipfile.BadZipFile, zlib.error) as error:
         sys.exit(f'Staging integrity FAILED: {error}')

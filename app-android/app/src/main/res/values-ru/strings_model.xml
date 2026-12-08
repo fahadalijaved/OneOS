@@ -1,0 +1,35 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="image_desc_coloros17_findn6">Глобальная система OPPO с Find N6, с Google Play, Live Alerts и Dynamic Island.</string>
+    <string name="image_desc_coloros17_findx9u_in_1105">Более новая глобальная сборка OPPO с Find X9 Ultra с последними исправлениями OPPO. Не протестирована: попробуйте и отправьте отчёт.</string>
+    <string name="image_desc_pixel11fold_yogi">Система Google с Pixel 11 Fold, с Google Play и приложениями Google.</string>
+    <string name="image_desc_pixel11pro_kodiak">Система Google с Pixel 11 Pro, с Google Play и приложениями Google.</string>
+    <string name="image_desc_pixel9proxl_komodo">Система Google с Pixel 9 Pro XL, с Google Play и приложениями Google.</string>
+    <string name="image_desc_infinityx41_findx9u">Пользовательская система на Android 17 для Find X9 Ultra, с Google Play и приложениями Google.</string>
+    <string name="image_desc_hyperos_lhasa">Система Xiaomi с Xiaomi 18 Fold. Без приложений Google.</string>
+    <string name="image_desc_hyperos_hongkong">Глобальная сборка HyperOS 4 от Xiaomi. С приложениями Google.</string>
+    <string name="image_desc_nothingos5_metroid">Система Nothing с A024 (Metroid). С приложениями Google.</string>
+    <string name="image_desc_nothingos5_asteroids">Система Nothing с Phone (3a) для серии Galaxy A. С приложениями Google.</string>
+    <string name="image_desc_oxygenos16_cph2745">Система OnePlus на Android 16 для телефонов с OneUI 8. Экспериментальная. С приложениями Google.</string>
+    <string name="image_desc_oxygenos17_opd2514">Планшетная система OnePlus на Android 17 для Galaxy Tab с OneUI 9. Тестируется. С приложениями Google.</string>
+    <string name="image_desc_originos7_pd2609ma">Система vivo на Android 17 для серий S23–S26 и телефонов Z Fold7 и Fold8. Экспериментальная. С приложениями Google.</string>
+    <string name="image_desc_lineage24_infiniti">LineageOS 24 (Android 17) с OnePlus 15. Экспериментальная. Приложения Google используются из OneUI.</string>
+    <string name="image_desc_oneui95_s948b">OneUI 9.5 (Android 17) от Samsung с Galaxy S26 Ultra для телефонов с OneUI 9. С приложениями Google.</string>
+    <string name="image_desc_pixelos17_onyx">PixelOS (Android 17): интерфейс Pixel с приложениями Google, сборка для процессоров серии Galaxy A.</string>
+    <string name="image_desc_evox17_garnet">Evolution X (Android 17): стиль Pixel с расширенной персонализацией, сборка для процессоров серии Galaxy A.</string>
+    <string name="image_desc_android18_gsi">Android 18 Developer Preview: собственная сборка Google с приложениями Google. Предварительная версия: возможны ошибки.</string>
+    <string name="image_desc_pixel18_panther">Android 18 Developer Preview с полноценным интерфейсом Pixel на основе сборки Pixel 7. Предварительная версия: возможны ошибки.</string>
+    <string name="profile_note_profile_vendor_older_title">Более старая версия ПО производителя</string>
+    <string name="profile_note_profile_vendor_older_detail">На телефоне Vendor API %1$s и ядро %2$s; вывод изображения в других системах проверен только на Vendor API 202504 (Snapdragon 8 Elite Gen 5).</string>
+    <string name="profile_note_profile_expect_no_start_title">Скорее всего, не запустится</string>
+    <string name="profile_note_profile_expect_no_start_detail">На телефоне Vendor API 33 (Android 13) и ядро 5.15; другие системы запускались только на Vendor API 202404 и новее. Если экран останется чёрным, OneOS автоматически вернётся в OneUI; после этого отправьте логи сеанса.</string>
+    <string name="profile_note_profile_exynos_title">Первые запуски на Exynos</string>
+    <string name="profile_note_profile_exynos_detail">На телефонах с Exynos пока проведено лишь несколько тестовых сеансов. Экран, звонки, Wi-Fi или звук могут не работать; если экран останется чёрным, OneOS автоматически вернётся в OneUI. После этого отправьте логи сеанса.</string>
+    <string name="profile_note_profile_mediatek_title">Первые запуски на MediaTek</string>
+    <string name="profile_note_profile_mediatek_detail">OneOS ранее не запускалась на телефонах с MediaTek. Экран, яркость, звонки, Wi-Fi или звук могут не работать; если экран останется чёрным, OneOS автоматически вернётся в OneUI. После этого отправьте логи сеанса.</string>
+    <string name="profile_note_profile_fold4_issues_title">Известные проблемы на Fold4</string>
+    <string name="profile_note_profile_fold4_issues_detail">OxygenOS 16 запускается на Galaxy Z Fold4 с известными ограничениями: камера не работает, внешний экран тусклый с фиксированной яркостью, телефон нагревается.</string>
+    <string name="profile_note_profile_tablet_title">Первые запуски на Galaxy Tab</string>
+    <string name="profile_note_profile_tablet_detail">Поддержка Galaxy Tab в OneOS пока тестируется: планшетная ColorOS 17 ещё не запускалась на них. Экран, звук, S Pen или чехол-клавиатура могут не работать; если экран останется чёрным, OneOS автоматически вернётся в OneUI. После этого отправьте логи сеанса.</string>
+    <string name="profile_note_expect_no_start_ack">Я понимаю, что %1$s, скорее всего, не запустится на этом телефоне, и после этого отправлю логи сеанса</string>
+</resources>

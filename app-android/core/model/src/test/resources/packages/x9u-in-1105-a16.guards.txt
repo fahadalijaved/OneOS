@@ -7,7 +7,7 @@
 # libcamera_client_patched.so, libcameracompatbilityinfo_patched.so: the native camera client with One UI's codes (patches/pixel_camera_native.py)
 # oplus-framework_patched.jar: outgoing calls over IMS where the carrier asks for VoLTE provisioning (patches/oplus_ims_provision.py; Samsung's IMS answers 0), 0.5.05
 # biometric-remove guard: services_patched.jar never removes a fingerprint or face template (patches/guest_no_biometric_remove.py); the fingerprint sensor through AIDL (patches/guest_force_aidl_fingerprint.py, from pull request #152); a finger on the optical sensor from the touch panel (patches/guest_fp_touchwatch.py, 0.5.20 r4)
-9fcaf57457d45a27226ad2bbb5753a7963ab1f2093cf832bfc79660194eaadf9  oplus-services_patched.jar
+e79b7bb80d86cb33965441f70496d478ceb2665521b9e1922e6f1f4c87bfa09b  oplus-services_patched.jar
 9db563d25f5afd9a205e726da2e525933f6c86b1e5ca40fa0dfdc82350e01722  vold_patched
 e0c49883974c10f5601950c0f54c3da29658dda1ce17c08c5af1364bbd31bdd8  service.incremental_patched.so
 fae755c0225bb9cdd3553fc26a11092fd035984c8432adbf22c3c8d70275fa30  libcamera_client_patched.so
@@ -25,3 +25,4 @@ c3a3a5fe4257e4a88f8b6a9a770117e49a8bd020ff86dc8bbcff4b0c3c62815d  framework_patc
 # x9u_in_1105_a16_r6: services_patched.jar reads useNetstatsPerQueryFlags as false (NetworkPolicyManagerService$Dependencies, MultipathTracker, StatsPullAtomService): One UI 8's netstats module has only the manager-wide poll switches; with the flag on, Wi-Fi on set off a poll/NETWORK_STATS_UPDATED loop (4 -> 95 polls a second) and system_server died (abhera, coloros22test6 logs-e99d05d4, the first run that booted to the home screen)
 # x9u_in_1105_a16_r7: services_patched.jar also has switcher/patches/a16_call_listener_stub.py's empty android.net.ConnectivityCallListenerService (ColorOS's framework-res declares it as an InCallService of android; One UI 8's connectivity module has no such class; at a call system_server died in handleCreateService: abhera, coloros22test7 logs-0f3e7ac0)
 # r8: services_patched.jar + patches/a16_bootphase_connectivity.py (a failed ConnectivityServiceInitializer boot phase is logged, not fatal: One UI 8's Nearby BLE enable vs ColorOS 17's caller identity, Exynos S22 a07f75d2)
+# r9 (0.5.62 PR #456): oplus-services_patched.jar + O-Haptics (OneOSLinearHaptics, patches/coloros_ohaptics_wire.py) + Auto-select refresh 60-120 Hz (scripts/coloros-vrr-auto-runtime-patch.py)

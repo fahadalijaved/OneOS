@@ -546,6 +546,11 @@ if "$DEBUGFS" -R "cat /system/build.prop" "$IMG" 2>/dev/null | grep -q '^ro.buil
     # Set r6: a vendor <signer> stanza emptied by ignore_mac_permissions_package is dropped, not fatal
     # ("Unable to load SELinux MMAC policy" on the A07, S23 and Fold8).
     KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/oneui_mmac_empty_signer.py" "$WORK/services")" || exit 1
+elif grep -qs 'ignore_mac_permissions_package' "$WORK"/services/smali*/com/android/server/pm/SELinuxMMAC.smali &&
+     grep -qs 'Only seinfo tag XOR' "$WORK"/services/smali*/com/android/server/pm/Policy\$PolicyBuilder.smali; then
+    # Android 18 preview (Pixel 18): the same flag, with the check in Policy$PolicyBuilder.build() (S22 Ultra on
+    # One UI 8, e59d3ff6f114f4ab: "Unable to load SELinux MMAC policy" with the phone's older vendor stanzas).
+    KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/oneui_mmac_empty_signer.py" "$WORK/services")" || exit 1
 fi
 # A dex the added OneOS classes push past 65536 method references (the Pixel 9
 # Pro XL's classes2: 65568) gets them moved to a dex of their own after the
@@ -640,6 +645,15 @@ if in_image /system/framework/oplus-services.jar; then
     # light (Samsung has none; patches/oplus_zen_light.py).
     NEW=$(python3 -I "$ROOT/switcher/patches/oplus_zen_light.py" "$WORK/oplus")
     DIRS=$(printf '%s\n' $DIRS $NEW | sort -u)
+    # O-Haptics: OPPO's linear-motor and RichTap vibrator steps played on the Galaxy's vibrator
+    # (OneOSLinearHaptics, patches/coloros_ohaptics_wire.py). guards.txt names it, and only then does
+    # guest_prepare.sh turn ColorOS's vibrator features on.
+    OHAPTICS=0
+    if [ "${ONEOS_OHAPTICS:-1}" = 1 ] && ls "$WORK"/oplus/smali*/com/android/server/vibrator/PerformOplusPrebakedStep.smali >/dev/null 2>&1; then
+        NEW=$(python3 -I "$ROOT/switcher/patches/coloros_ohaptics_wire.py" "$WORK/oplus" "$ROOT/switcher/patches/ohaptics")
+        DIRS=$(printf '%s\n' $DIRS $NEW | sort -u)
+        OHAPTICS=1
+    fi
     java -jar "$APKTOOL" b -q -o "$WORK/oplus-rebuilt.jar" "$WORK/oplus"
     cp "$WORK/oplus-services.jar" "$OUT/oplus-services_patched.jar"
     for d in $DIRS; do
@@ -649,6 +663,20 @@ if in_image /system/framework/oplus-services.jar; then
         (cd "$WORK/odex" && zip -q -0 "$OUT/oplus-services_patched.jar" "$DEX")
         echo "built $OUT/oplus-services_patched.jar (replaced $DEX)"
     done
+    # Auto-select on 60/120 Hz-only panels (every Galaxy bar phone ColorOS runs on): ColorOS turns Auto (rate 0) into a
+    # fixed 60 Hz (adjustPreferredModeId -> getDefaultRefreshRateId), never allows group switching and pins [120, 120]
+    # on each app switch, so it sat at 60 Hz and flicked to 120 for a moment per app switch (A36 12-07: choppy
+    # animations). PR #456's scripts/coloros-vrr-auto-runtime-patch.py, with guest_prepare.sh's refresh_rate_config
+    # remap: Auto passes [60, 120] to SurfaceFlinger. Images of another shape are left as they are.
+    VRR="$ROOT/scripts/coloros-vrr-auto-runtime-patch.py"
+    if [ "${ONEOS_VRR_AUTO:-1}" = 1 ] && python3 -I "$VRR" --check "$OUT/oplus-services_patched.jar" 2>/dev/null | grep -q '^OK: unpatched'; then
+        python3 -I "$VRR" --patch "$OUT/oplus-services_patched.jar" "$WORK/oplus-vrr.jar"
+        python3 -I "$VRR" --check "$WORK/oplus-vrr.jar" | grep -q '^OK: patched'
+        mv "$WORK/oplus-vrr.jar" "$OUT/oplus-services_patched.jar"
+        echo "oplus-services_patched.jar: Auto-select refresh 60-120 Hz (coloros-vrr-auto-runtime-patch.py)"
+    else
+        echo "oplus-services_patched.jar: no Auto-select refresh patch (off, or not the shape coloros-vrr-auto-runtime-patch.py knows)"
+    fi
 else
     rm -f "$OUT/oplus-services_patched.jar"
     echo "oplus-services.jar: not in the image, nothing to patch"
@@ -1273,6 +1301,7 @@ if [ "${ONEOS_GUEST_FP_CHAIN:-0}" = 1 ]; then
 fi
     echo "# installd and IOemNetd codes read on the phone at runtime (OneOSInstalldCodes, OneOSOemNetdCodes): One UI 9.0 and 9.5 phones"
     echo "# charger power from Samsung's charging_type in BatteryService (OneOSChargePower)"
+    [ "${OHAPTICS:-0}" = 1 ] && echo "# O-Haptics: oplus-services_patched.jar plays OPPO's linear-motor and RichTap effects on the Galaxy's vibrator (OneOSLinearHaptics, patches/coloros_ohaptics_wire.py)"
     [ "$VOLD_GVLD" = 1 ] && echo "# guest vold name: gvld (vold_patched, service.incremental_patched.so and services_patched.jar)"
     # HyperOS images (miui-services_patched.jar) and Pixel images list their
     # files in the order and with the notes each set was built with.
@@ -1773,8 +1802,16 @@ done
 rm -f "$OUT/SettingsGoogle_patched.apk" "$OUT/SettingsGoogle_patched.apk.src_sha256"
 if [ -n "$SG_APK" ]; then
     "$DEBUGFS" -R "dump $SG_APK $WORK/SettingsGoogle.apk" "$IMG" 2>/dev/null
-    patch_apk_dex "$WORK/SettingsGoogle.apk" "$OUT/SettingsGoogle_patched.apk" pixel_face_enroll_pct.py \
+    patch_apk_dex "$WORK/SettingsGoogle.apk" "$WORK/SettingsGoogle_face.apk" pixel_face_enroll_pct.py \
         'Lcom/google/android/settings/future/biometrics/faceenroll/SegmentedRingController;' "face enrolment progress"
+    # Then side fingerprint enrolment (pixel_sfps_pause_enroll.py): on a Galaxy with a side sensor Google's screen
+    # crashed on the HAL extension's IllegalArgumentException (A15, 0.5.62, d64d77ce6eaece00).
+    SG_IN="$WORK/SettingsGoogle.apk"; [ -f "$WORK/SettingsGoogle_face.apk" ] && SG_IN="$WORK/SettingsGoogle_face.apk"
+    patch_apk_dex "$SG_IN" "$OUT/SettingsGoogle_patched.apk" pixel_sfps_pause_enroll.py \
+        'Lcom/google/android/settings/biometrics/sfps/widget/PauseEnrollUseCase;' "side fingerprint enrolment"
+    [ -f "$OUT/SettingsGoogle_patched.apk" ] || [ ! -f "$WORK/SettingsGoogle_face.apk" ] ||
+        mv "$WORK/SettingsGoogle_face.apk" "$OUT/SettingsGoogle_patched.apk"
+    rm -f "$WORK/SettingsGoogle_face.apk"
     [ ! -f "$OUT/SettingsGoogle_patched.apk" ] ||
         sha256sum "$WORK/SettingsGoogle.apk" | cut -d' ' -f1 > "$OUT/SettingsGoogle_patched.apk.src_sha256"
     rm -f "$WORK/SettingsGoogle.apk"

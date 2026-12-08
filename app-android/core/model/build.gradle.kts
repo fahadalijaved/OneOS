@@ -22,12 +22,14 @@ val probeAssets = rootProject.layout.projectDirectory.dir("app/src/main/assets/p
 val installdFixture = rootProject.layout.projectDirectory.file("../switcher/patches/host_installd.txt")
 val switcherAssets = rootProject.layout.projectDirectory.dir("../switcher/assets")
 val packagesDir = rootProject.layout.projectDirectory.dir("packages")
+val stringsModel = rootProject.layout.projectDirectory.file("app/src/main/res/values/strings_model.xml")
 
 tasks.test {
     inputs.dir(probeAssets).withPropertyName("probeAssets")
     inputs.file(installdFixture).withPropertyName("installdFixture")
     inputs.files(fileTree(switcherAssets) { include("*.sh") }).withPropertyName("switcherScripts")
     inputs.files(fileTree(packagesDir) { include("*.sha256", "series.txt") }).withPropertyName("packageLists")
+    inputs.files(stringsModel).withPropertyName("stringsModel").optional()
     systemProperty("oneos.probeDir", probeAssets.asFile.path)
     systemProperty("oneos.installdFixture", installdFixture.asFile.path)
     systemProperty("oneos.switcherAssets", switcherAssets.asFile.path)

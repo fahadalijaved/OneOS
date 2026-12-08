@@ -253,7 +253,7 @@ class EnvironmentActivity : EdgeToEdgeActivity() {
             ?: getString(R.string.environment_no_root)
         val storageValue = if (preview) "51.2 GB free" else currentFacts?.storage?.let { getString(R.string.environment_free, Units.bytes(it.freeBytes)) } ?: getString(R.string.environment_unknown)
         val batteryValue = if (preview) "98% Charging · 28°C" else currentFacts?.battery?.let {
-            "${it.levelPercent}%" + (if (it.charging) " · Charging" else "") + (it.temperatureC?.let { t -> " · ${t.toInt()}°C" } ?: "")
+            "${it.levelPercent}%" + (if (it.charging) getString(R.string.env_battery_charging) else "") + (it.temperatureC?.let { t -> " · ${t.toInt()}°C" } ?: "")
         } ?: getString(R.string.environment_unknown)
         val lockValue = if (preview) getString(R.string.environment_lock_off) else getString(when (currentFacts?.screenLockSet) {
             false -> R.string.environment_lock_off
@@ -346,7 +346,7 @@ class EnvironmentActivity : EdgeToEdgeActivity() {
         val patchSources = patchProfile?.let { PatchChannels.sources(this, it.id, image.id) }.orEmpty()
         if (!preview && patchProfile != null && patchSources.isNotEmpty()) {
             val heading = getString(R.string.patch_channel_title, patchProfile.label.removePrefix("Galaxy "))
-            val patches = PrebootCards.section(column, "Patches")
+            val patches = PrebootCards.section(column, getString(R.string.env_patches))
             val source = PatchChannels.selected(this, patchProfile.id, image.id)
             val idle = !patchBusy && !Readiness.anyBusy() && !StageCheck.state.busy
             fun label(choice: com.fahadali.oneos.core.model.PatchSource) = if (choice.stable) getString(R.string.patch_channel_stable) else choice.label
@@ -366,13 +366,13 @@ class EnvironmentActivity : EdgeToEdgeActivity() {
         if (maintenance != null) {
             PrebootCards.row(PrebootCards.section(column), maintenance.title, maintenance.line)
         }
-        val root = PrebootCards.section(column, "Root")
+        val root = PrebootCards.section(column, getString(R.string.env_root_section))
         val guest = rootState ?: GuestRuntimeStore.State(image.id)
         val rootIdle = !preview && !rootBusy && !Readiness.anyBusy() && !StageCheck.state.busy
-        CardRows.toggle(root, "Enable guest runtime", when {
-            rootBusy -> "Reading guest root…"
+        CardRows.toggle(root, getString(R.string.env_enable_guest_runtime), when {
+            rootBusy -> getString(R.string.env_reading_guest_root)
             guest.error != null -> guest.error
-            !guest.ready -> "Update this system to add guest root support"
+            !guest.ready -> getString(R.string.env_update_for_root)
             else -> null
         }, guest.enabled, enabled = rootIdle && guest.ready) { enabled ->
             changeRoot { done -> GuestRuntimeStore.setEnabled(this, image.id, enabled, done) }
@@ -382,10 +382,10 @@ class EnvironmentActivity : EdgeToEdgeActivity() {
         }
         PrebootCards.row(root, getString(R.string.guest_root_shared_kernel_title),
             getString(R.string.guest_root_shared_kernel_summary))
-        PrebootCards.row(root, "Xposed framework", guest.providerName(), chevron = true, enabled = rootIdle && guest.ready) {
+        PrebootCards.row(root, getString(R.string.env_xposed_framework), guest.providerName(), chevron = true, enabled = rootIdle && guest.ready) {
             val providers = listOf("zygisk_vector") + guest.modules.filter { it.framework != null }.map { it.id }.filter { it != "zygisk_vector" }
-            val names = providers.map { guest.providerName(it) } + "Import LSPosed or Vector ZIP…"
-            AlertDialog.Builder(this).setTitle("Xposed framework")
+            val names = providers.map { guest.providerName(it) } + getString(R.string.env_import_framework)
+            AlertDialog.Builder(this).setTitle(getString(R.string.env_xposed_framework))
                 .setSingleChoiceItems(names.toTypedArray(), providers.indexOf(guest.selected)) { dialog, which ->
                     dialog.dismiss()
                     if (which == providers.size) startActivity(Intent(this, GuestRuntimeActivity::class.java)
@@ -393,7 +393,7 @@ class EnvironmentActivity : EdgeToEdgeActivity() {
                     else changeRoot { done -> GuestRuntimeStore.select(this, image.id, providers[which], done) }
                 }.setNegativeButton(android.R.string.cancel, null).show()
         }
-        PrebootCards.row(root, "Manage guest modules", chevron = true, enabled = !rootBusy) {
+        PrebootCards.row(root, getString(R.string.guest_modules_manage), chevron = true, enabled = !rootBusy) {
             startActivity(Intent(this, GuestRuntimeActivity::class.java).putExtra("image", image.id))
         }
         // Bring apps lives on each system's page, like Root (owner, 11-10); its screen says so when another system is set up now.
@@ -533,7 +533,7 @@ class EnvironmentActivity : EdgeToEdgeActivity() {
             ?: getString(R.string.environment_no_root)
         val storageValue = if (preview) "51.2 GB free" else currentFacts?.storage?.let { getString(R.string.environment_free, Units.bytes(it.freeBytes)) } ?: getString(R.string.environment_unknown)
         val batteryValue = if (preview) "98% · Charging · 28°C" else currentFacts?.battery?.let {
-            "${it.levelPercent}%" + (if (it.charging) " · Charging" else "") + (it.temperatureC?.let { t -> " · ${t.toInt()}°C" } ?: "")
+            "${it.levelPercent}%" + (if (it.charging) getString(R.string.env_battery_charging) else "") + (it.temperatureC?.let { t -> " · ${t.toInt()}°C" } ?: "")
         } ?: getString(R.string.environment_unknown)
         val lockValue = if (preview) getString(R.string.environment_lock_off) else getString(when (currentFacts?.screenLockSet) {
             false -> R.string.environment_lock_off
@@ -688,10 +688,10 @@ class EnvironmentActivity : EdgeToEdgeActivity() {
                 .setPositiveButton(R.string.system_page_turn_on) { _, _ -> changeRoot { done -> GuestRuntimeStore.setEnabled(this, image.id, true, done) } }
                 .setNegativeButton(android.R.string.cancel, null).show()
         }
-        grid.add(Icons.drawable.ic_oui_security_outline, rootColor, "Xposed", guest.providerName(), enabled = rootIdle && guest.ready) {
+        grid.add(Icons.drawable.ic_oui_security_outline, rootColor, getString(R.string.env_xposed), guest.providerName(), enabled = rootIdle && guest.ready) {
             val providers = listOf("zygisk_vector") + guest.modules.filter { it.framework != null }.map { it.id }.filter { it != "zygisk_vector" }
-            val names = providers.map { guest.providerName(it) } + "Import LSPosed or Vector ZIP…"
-            AlertDialog.Builder(this).setTitle("Xposed framework")
+            val names = providers.map { guest.providerName(it) } + getString(R.string.env_import_framework)
+            AlertDialog.Builder(this).setTitle(getString(R.string.env_xposed_framework))
                 .setSingleChoiceItems(names.toTypedArray(), providers.indexOf(guest.selected)) { dialog, which ->
                     dialog.dismiss()
                     if (which == providers.size) startActivity(Intent(this, GuestRuntimeActivity::class.java)
@@ -764,7 +764,7 @@ class EnvironmentActivity : EdgeToEdgeActivity() {
             if (!isDestroyed) {
                 rootBusy = false
                 if (next.error == null) rootState = next
-                else AlertDialog.Builder(this).setTitle("Guest root").setMessage(next.error).setPositiveButton(android.R.string.ok, null).show()
+                else AlertDialog.Builder(this).setTitle(getString(R.string.env_guest_root_title)).setMessage(next.error).setPositiveButton(android.R.string.ok, null).show()
                 render()
             }
         }

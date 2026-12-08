@@ -6,6 +6,7 @@ import java.io.RandomAccessFile;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 
 /**
  * OneOS (0.5.17): one key=value pair to AudioFlinger through the guest's own AudioSystem.setParameters, so the
@@ -27,16 +28,34 @@ public final class OneOSAudioParam {
     private static final String KV = PAIR + "(;" + PAIR + "){0,2}";
     private static final String SET = "_ZN7android5media21BpAudioFlingerService13setParametersEi";
     private static final String GET = "_ZN7android5media21BpAudioFlingerService13getParametersEi";
+    private static final String VENDOR_EXT_SVC = "android.media.audio.IHalAdapterVendorExtension/default";
+    private static final String VENDOR_EXT_DESC = "android.media.audio.IHalAdapterVendorExtension";
+    private static final int TX_PARSE_VENDOR_PARAMETERS = 2; // IHalAdapterVendorExtension.aidl method #2
+    private static final String MODULE_DEFAULT_SVC = "android.hardware.audio.core.IModule/default";
+    private static final String MODULE_DESC = "android.hardware.audio.core.IModule";
+    private static final String VENDOR_PARAM_DESC = "android.hardware.audio.core.VendorParameter";
+    private static final String EXYNOS_ODM_ID = "odm-specific";
+    private static final int TX_MODULE_SET_VENDOR_PARAMETERS = 34; // IModule.aidl V1..V4 frozen tx 34
 
     public static void main(String[] args) throws Exception {
         if (args.length == 3 && args[0].equals("--io") && args[1].matches("[0-9]{1,6}(,[0-9]{1,6}){0,15}") && args[2].matches(KV)) {
             System.exit(toStreams(args[1], args[2]));
         }
+        if (args.length == 2 && args[0].equals("--module-vendor") && args[1].matches(KV)) {
+            System.exit(toModuleVendor(args[1]));
+        }
+        if (args.length >= 2 && args.length <= 4 && args[0].equals("--exynos-module")) {
+            boolean ok = true;
+            for (int i = 1; i < args.length; i++) {
+                if (!args[i].matches(KV)) { ok = false; break; }
+            }
+            if (ok) System.exit(toExynosModule(Arrays.copyOfRange(args, 1, args.length)));
+        }
         if (args.length == 1 && args[0].equals("--reroute")) {
             System.exit(reroute());
         }
         if (args.length != 1 || !args[0].matches(KV)) {
-            System.out.println("usage: OneOSAudioParam key=value[;key=value...] | OneOSAudioParam --io <io>[,<io>...] key=value | OneOSAudioParam --reroute");
+            System.out.println("usage: OneOSAudioParam key=value[;key=value...] | OneOSAudioParam --io <io>[,<io>...] key=value | OneOSAudioParam --module-vendor key=value | OneOSAudioParam --exynos-module key=value [key=value...] | OneOSAudioParam --reroute");
             System.exit(2);
         }
         Class<?> as = Class.forName("android.media.AudioSystem");
@@ -65,6 +84,245 @@ public final class OneOSAudioParam {
         }
         System.out.println("AudioSystem.setForceUse media: no A2DP " + off + ", back " + back);
         return back == 0 ? 0 : 1;
+    }
+
+    interface IntCursor {
+        int pos();
+        int size();
+        int readInt();
+        void seek(int pos);
+    }
+
+    /**
+     * Scans one Stable AIDL VendorParameter[] array starting at cursor.pos(), advancing cursor to
+     * its end, and returns the element count (0 if empty, -1 if null/truncated/malformed).
+     * Each non-null Stable AIDL parcelable begins with an int32 byte size inclusive of those 4 bytes.
+     */
+    static int skipVendorParamArray(IntCursor c) {
+        if (c.pos() + 4 > c.size()) return -1;
+        int count = c.readInt();
+        if (count < 0 || count > 1024) return -1;
+        for (int i = 0; i < count; i++) {
+            if (c.pos() + 4 > c.size()) return -1;
+            int nonNull = c.readInt();
+            if (nonNull == 0) continue;
+            int pStart = c.pos();
+            if (pStart + 4 > c.size()) return -1;
+            int pSize = c.readInt();
+            if (pSize < 4 || pStart + pSize > c.size()) return -1;
+            c.seek(pStart + pSize);
+        }
+        return count;
+    }
+
+    /** Byte size of a Binder String16 on the wire (int32 charLen + UTF-16LE + NUL, padded to 4B). */
+    static int wireString16Size(String s) {
+        return 4 + (((s.length() + 1) * 2 + 3) & ~3);
+    }
+
+    /**
+     * Builds the exact VendorParameter[] wire payload produced by Samsung Exynos
+     * Audio_ParameterParser_exynos (verified byte-for-byte against Galaxy A56 s5e8855):
+     *   VendorParameter[] {
+     *     VendorParameter {
+     *       id  = "odm-specific",
+     *       ext = AParcelableHolder(VINTF=1) {
+     *         "android.hardware.audio.core.VendorParameter",
+     *         VendorParameter { id = kv, ext = empty AParcelableHolder(VINTF=1) }
+     *       }
+     *     }
+     *   }
+     */
+    static byte[] buildExynosOdmArrayBytes(String kv) {
+        int innerSize = 4 + wireString16Size(kv) + 12;
+        int holderSize = wireString16Size(VENDOR_PARAM_DESC) + innerSize;
+        int outerSize = 4 + wireString16Size(EXYNOS_ODM_ID) + 12 + holderSize;
+        ByteBuffer b = ByteBuffer.allocate(8 + outerSize).order(ByteOrder.LITTLE_ENDIAN);
+        b.putInt(1); // VendorParameter[] count = 1
+        b.putInt(1); // elem 0 non-null
+        b.putInt(outerSize);
+        putWireString16(b, EXYNOS_ODM_ID);
+        b.putInt(1); // outer ext non-null
+        b.putInt(1); // AParcelableHolder stability = VINTF (1)
+        b.putInt(holderSize);
+        putWireString16(b, VENDOR_PARAM_DESC);
+        b.putInt(innerSize);
+        putWireString16(b, kv);
+        b.putInt(1); // inner ext non-null
+        b.putInt(1); // AParcelableHolder stability = VINTF (1)
+        b.putInt(0); // inner ext empty holder size = 0
+        return b.array();
+    }
+
+    private static void putWireString16(ByteBuffer b, String s) {
+        b.putInt(s.length());
+        for (int i = 0; i < s.length(); i++) {
+            b.putShort((short) s.charAt(i));
+        }
+        b.putShort((short) 0);
+        while ((b.position() & 3) != 0) b.put((byte) 0);
+    }
+
+    /**
+     * Sends raw key=value pairs directly to Samsung Exynos android.hardware.audio.core.IModule/default
+     * setVendorParameters (tx 34) wrapped in Exynos's odm-specific VendorParameter parcel.
+     * Bypasses both AudioFlinger::filterReservedParameters() and any mismatched guest vendor extension.
+     */
+    private static int toExynosModule(String... kvs) throws Exception {
+        java.lang.reflect.Method getSvc = Class.forName("android.os.ServiceManager").getMethod("getService", String.class);
+        IBinder mod = (IBinder) getSvc.invoke(null, MODULE_DEFAULT_SVC);
+        if (mod == null) {
+            System.out.println(MODULE_DEFAULT_SVC + " not found");
+            return 1;
+        }
+        int bad = 0;
+        for (String kv : kvs) {
+            Parcel d = Parcel.obtain(), r = Parcel.obtain();
+            try {
+                int innerSize = 4 + wireString16Size(kv) + 12;
+                int holderSize = wireString16Size(VENDOR_PARAM_DESC) + innerSize;
+                int outerSize = 4 + wireString16Size(EXYNOS_ODM_ID) + 12 + holderSize;
+                d.writeInterfaceToken(MODULE_DESC);
+                d.writeInt(1); // VendorParameter[] count = 1
+                d.writeInt(1); // elem 0 non-null
+                d.writeInt(outerSize);
+                d.writeString(EXYNOS_ODM_ID);
+                d.writeInt(1); // outer ext non-null
+                d.writeInt(1); // VINTF stability
+                d.writeInt(holderSize);
+                d.writeString(VENDOR_PARAM_DESC);
+                d.writeInt(innerSize);
+                d.writeString(kv);
+                d.writeInt(1); // inner ext non-null
+                d.writeInt(1); // VINTF stability
+                d.writeInt(0); // inner ext size = 0
+                d.writeInt(0); // async = false
+                mod.transact(TX_MODULE_SET_VENDOR_PARAMETERS, d, r, 0);
+                r.readException();
+                System.out.println("IModule.setVendorParameters (exynos odm-specific) " + kv + ": ok");
+            } catch (Exception e) {
+                bad++;
+                System.out.println("IModule.setVendorParameters (exynos odm-specific) " + kv + ": " + e.getClass().getSimpleName() + ": " + e.getMessage());
+            } finally {
+                d.recycle();
+                r.recycle();
+            }
+        }
+        return bad == 0 ? 0 : 1;
+    }
+
+    /**
+     * Parses raw key=value pairs through android.media.audio.IHalAdapterVendorExtension/default
+     * (ParameterScope.MODULE) and sends the resulting VendorParameter[] directly to
+     * android.hardware.audio.core.IModule/default::setVendorParameters (tx 34).
+     * Supports both Android 17 ParameterScope parcelable ({scope, "default"}) and legacy Android 14-16 enum.
+     */
+    private static int toModuleVendor(String kv) throws Exception {
+        java.lang.reflect.Method getSvc = Class.forName("android.os.ServiceManager").getMethod("getService", String.class);
+        IBinder ext = (IBinder) getSvc.invoke(null, VENDOR_EXT_SVC);
+        if (ext == null) {
+            System.out.println(VENDOR_EXT_SVC + " not found");
+            return 1;
+        }
+        IBinder mod = (IBinder) getSvc.invoke(null, MODULE_DEFAULT_SVC);
+        if (mod == null) {
+            System.out.println(MODULE_DEFAULT_SVC + " not found");
+            return 1;
+        }
+        Parcel rep = Parcel.obtain();
+        try {
+            Exception lastErr = null;
+            boolean parsed = false;
+            for (int mode = 0; mode < 2 && !parsed; mode++) {
+                Parcel req = Parcel.obtain();
+                rep.setDataSize(0);
+                rep.setDataPosition(0);
+                try {
+                    req.writeInterfaceToken(VENDOR_EXT_DESC);
+                    if (mode == 0) {
+                        // Android 17: parcelable ParameterScope { byte scope; String moduleName; }
+                        int scopeSize = 4 + 4 + wireString16Size("default");
+                        req.writeInt(1); // non-null
+                        req.writeInt(scopeSize);
+                        req.writeByte((byte) 0); // MODULE = 0
+                        req.writeString("default");
+                    } else {
+                        // Android 14-16: enum ParameterScope { MODULE = 0, STREAM = 1 }
+                        req.writeByte((byte) 0);
+                    }
+                    req.writeString(kv); // @utf8InCpp String (UTF-16 on Binder wire)
+                    req.writeInt(0);     // out VendorParameter[] syncParameters (AParcel_resizeVector)
+                    req.writeInt(0);     // out VendorParameter[] asyncParameters (AParcel_resizeVector)
+                    ext.transact(TX_PARSE_VENDOR_PARAMETERS, req, rep, 0);
+                    rep.readException();
+                    parsed = true;
+                } catch (Exception e) {
+                    lastErr = e;
+                } finally {
+                    req.recycle();
+                }
+            }
+            if (!parsed) throw lastErr != null ? lastErr : new RuntimeException("parseVendorParameters failed");
+            IntCursor cur = new IntCursor() {
+                public int pos() { return rep.dataPosition(); }
+                public int size() { return rep.dataSize(); }
+                public int readInt() { return rep.readInt(); }
+                public void seek(int p) { rep.setDataPosition(p); }
+            };
+            int syncStart = rep.dataPosition();
+            int syncCount = skipVendorParamArray(cur);
+            int syncEnd = rep.dataPosition();
+            if (syncCount < 0) {
+                System.out.println("parseVendorParameters " + kv + ": malformed syncParameters (pos=" + syncStart + " size=" + rep.dataSize() + ")");
+                return 1;
+            }
+            int asyncStart = rep.dataPosition();
+            int asyncCount = skipVendorParamArray(cur);
+            int asyncEnd = rep.dataPosition();
+            if (asyncCount < 0) {
+                System.out.println("parseVendorParameters " + kv + ": malformed asyncParameters (pos=" + asyncStart + " size=" + rep.dataSize() + ")");
+                return 1;
+            }
+            if (syncCount == 0 && asyncCount == 0) {
+                System.out.println("parseVendorParameters " + kv + ": parsed 0 params");
+                return 1;
+            }
+            if (syncCount > 0) {
+                sendModuleVendorSlice(mod, rep, syncStart, syncEnd - syncStart, false);
+            }
+            if (asyncCount > 0) {
+                sendModuleVendorSlice(mod, rep, asyncStart, asyncEnd - asyncStart, true);
+            }
+            System.out.println("IModule.setVendorParameters " + kv + ": sync=" + syncCount + " async=" + asyncCount + " ok");
+            return 0;
+        } catch (Exception e) {
+            System.out.println("IModule.setVendorParameters " + kv + ": " + e.getClass().getSimpleName() + ": " + e.getMessage());
+            return 1;
+        } finally {
+            rep.recycle();
+        }
+    }
+
+    private static void sendModuleVendorSlice(IBinder mod, Parcel src, int offset, int len, boolean async) throws Exception {
+        Parcel d = Parcel.obtain(), r = Parcel.obtain();
+        try {
+            d.writeInterfaceToken(MODULE_DESC);
+            d.appendFrom(src, offset, len);
+            d.writeInt(async ? 1 : 0);
+            mod.transact(TX_MODULE_SET_VENDOR_PARAMETERS, d, r, 0);
+            r.readException();
+        } finally {
+            d.recycle();
+            r.recycle();
+        }
+    }
+
+    static int sendToStreams(String ios, String kv) {
+        try {
+            return toStreams(ios, kv);
+        } catch (Throwable t) {
+            return 1;
+        }
     }
 
     private static int toStreams(String ios, String kv) throws Exception {

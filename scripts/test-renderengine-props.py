@@ -126,6 +126,15 @@ class RenderEngineProps(unittest.TestCase):
         self.assertEqual(('REV=', [f'{RR}=0']), (rev, new))
         self.assertEqual([f'guest_props: {RR}=0 for the session (no Adreno: SkiaGL would wait for kgsl forever)'], lines)
 
+    def test_coloros_xclipse_and_adreno_keep_default_renderengine(self):
+        lines, rev, new, _, _ = self.run_case(S23FE, mali=False, image='coloros17-findx9u-in-1105')
+        self.assertEqual(('REV=', [f'{RR}=0']), (rev, new))
+        self.assertEqual([
+            f'guest_props: {RR}=0 for the session (no Adreno: SkiaGL would wait for kgsl forever)',
+        ], lines)
+        lines, rev, new, _, _ = self.run_case(S22U, mali=False, kgsl=True, image='coloros17-findx9u-in-1105')
+        self.assertEqual(([], 'REV=', [f'{RR}=1']), (lines, rev, new))
+
 
 class PhoneGrep(unittest.TestCase):
     """No "\\|" in a grep without -E in any script that runs on the phone."""

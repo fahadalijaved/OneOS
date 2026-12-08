@@ -1,5 +1,7 @@
 package com.fahadali.oneos.session
 
+import com.fahadali.oneos.AppText
+import com.fahadali.oneos.R
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -48,8 +50,7 @@ object AppUpdater : BackgroundJob<AppUpdater.State>(State(), "oneos-update") {
     private const val PREFS = "oneos-update"
     private const val APK = "OneOS.apk"
     private const val ROOT_PROBE_MS = 15_000L
-    private const val NO_ROOT = "Root is off, so Android's installer installs the update: confirm it there. " +
-        "Setting up and switching still need root."
+    private val NO_ROOT get() = AppText.get(R.string.job_update_no_root)
     private const val CHECK_EVERY_MS = 6 * 3600_000L
 
     @Volatile private var cancelled = false
@@ -106,7 +107,7 @@ object AppUpdater : BackgroundJob<AppUpdater.State>(State(), "oneos-update") {
             val u = r.getOrNull()
             update(
                 when {
-                    u == null -> State(Phase.FAILED, message = "Could not check for an update: ${r.exceptionOrNull()?.message ?: "no answer"}")
+                    u == null -> State(Phase.FAILED, message = AppText.get(R.string.job_update_check_failed, r.exceptionOrNull()?.message ?: AppText.get(R.string.job_update_no_answer)))
                     u.newerThan(BuildConfig.VERSION_CODE) -> State(Phase.AVAILABLE, u)
                     else -> State(Phase.CURRENT, u)
                 },
@@ -169,7 +170,7 @@ object AppUpdater : BackgroundJob<AppUpdater.State>(State(), "oneos-update") {
         val u = state.update ?: return
         if (state.busy || !u.newerThan(BuildConfig.VERSION_CODE)) return
         if (othersBusy()) {
-            update(State(Phase.FAILED, u, message = "OneOS is busy: update when the setup or check has finished."))
+            update(State(Phase.FAILED, u, message = AppText.get(R.string.job_update_busy)))
             return
         }
         val app = ctx.applicationContext
@@ -189,7 +190,7 @@ object AppUpdater : BackgroundJob<AppUpdater.State>(State(), "oneos-update") {
                         if (pct != state.percent) update(State(Phase.DOWNLOADING, u, pct))
                     }
                     SetDownloader.verify(part, u.bytes, u.sha256, "OneOS ${u.versionName}")
-                    if (!part.renameTo(apk)) throw IOException("could not keep the update")
+                    if (!part.renameTo(apk)) throw IOException(AppText.get(R.string.job_update_keep_failed))
                 }
                 apk.setReadable(true, false)
                 checkApk(app, apk, u)
@@ -198,7 +199,7 @@ object AppUpdater : BackgroundJob<AppUpdater.State>(State(), "oneos-update") {
                 if (su.state == SuState.GRANTED && su.uid == 0) {
                     val reply = RootVerbs.run(app, RootScript.Verb.SELFUPDATE, listOf(u.bytes.toString(), u.sha256, u.versionCode.toString()), silenceMs = 5 * 60_000L)
                     // On success the install closes this app before the reply ends; still here means it did not install.
-                    if (!reply.ok) throw IOException(reply.problem ?: "root did not install it")
+                    if (!reply.ok) throw IOException(reply.problem ?: AppText.get(R.string.job_update_root_failed))
                     false
                 } else {
                     installWithAndroid(app, apk)
@@ -206,10 +207,10 @@ object AppUpdater : BackgroundJob<AppUpdater.State>(State(), "oneos-update") {
                 }
             }
             when {
-                r.isFailure -> update(State(Phase.FAILED, u, message = "The update was not installed: ${r.exceptionOrNull()?.message ?: "unknown error"}"))
+                r.isFailure -> update(State(Phase.FAILED, u, message = AppText.get(R.string.job_update_not_installed, r.exceptionOrNull()?.message ?: AppText.get(R.string.job_update_unknown_error))))
                 // Android's installer may have answered already ([onInstallerResult]).
                 r.getOrNull() == true -> if (state.phase == Phase.INSTALLING) update(State(Phase.CONFIRM, u, 100, NO_ROOT))
-                else -> update(State(Phase.INSTALLING, u, 100, "Installed: OneOS opens again as ${u.versionName}."))
+                else -> update(State(Phase.INSTALLING, u, 100, AppText.get(R.string.job_update_installed_as, u.versionName)))
             }
         }
     }
@@ -240,7 +241,7 @@ object AppUpdater : BackgroundJob<AppUpdater.State>(State(), "oneos-update") {
             }
         } catch (e: Exception) {
             runCatching { installer.abandonSession(id) }
-            throw IOException("Android's installer refused it: ${e.message ?: e.javaClass.simpleName}")
+            throw IOException(AppText.get(R.string.job_update_installer_refused, e.message ?: e.javaClass.simpleName))
         }
     }
 
@@ -263,15 +264,15 @@ object AppUpdater : BackgroundJob<AppUpdater.State>(State(), "oneos-update") {
                 // Opens while OneOS is in front; else the Update line opens it ([confirm]).
                 runCatching { ctx.startActivity(confirm) }
             }
-            PackageInstaller.STATUS_SUCCESS -> update(State(Phase.INSTALLING, u, 100, "Installed: open OneOS again."))
+            PackageInstaller.STATUS_SUCCESS -> update(State(Phase.INSTALLING, u, 100, AppText.get(R.string.job_update_installed_open)))
             PackageInstaller.STATUS_FAILURE_ABORTED -> {
                 confirmIntent = null
-                update(State(Phase.FAILED, u, message = "The update was not installed: you cancelled it in Android's installer."))
+                update(State(Phase.FAILED, u, message = AppText.get(R.string.job_update_cancelled)))
             }
             else -> {
                 confirmIntent = null
                 val why = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "status $status"
-                update(State(Phase.FAILED, u, message = "The update was not installed: Android's installer said $why."))
+                update(State(Phase.FAILED, u, message = AppText.get(R.string.job_update_installer_said, why)))
             }
         }
     }
@@ -284,14 +285,14 @@ object AppUpdater : BackgroundJob<AppUpdater.State>(State(), "oneos-update") {
     private fun checkApk(ctx: Context, apk: File, u: AppUpdate) {
         val pm = ctx.packageManager
         val flags = PackageManager.GET_SIGNING_CERTIFICATES
-        val info = pm.getPackageArchiveInfo(apk.path, flags) ?: throw IOException("the download is not an app")
-        if (info.packageName != ctx.packageName) throw IOException("the download is ${info.packageName}, not OneOS")
-        if (info.longVersionCode != u.versionCode.toLong()) throw IOException("the download is build ${info.longVersionCode}, update.json says ${u.versionCode}")
-        if (info.longVersionCode <= BuildConfig.VERSION_CODE) throw IOException("the download is not newer than this OneOS")
+        val info = pm.getPackageArchiveInfo(apk.path, flags) ?: throw IOException(AppText.get(R.string.job_update_not_app))
+        if (info.packageName != ctx.packageName) throw IOException(AppText.get(R.string.job_update_wrong_package, info.packageName))
+        if (info.longVersionCode != u.versionCode.toLong()) throw IOException(AppText.get(R.string.job_update_wrong_build, info.longVersionCode, u.versionCode))
+        if (info.longVersionCode <= BuildConfig.VERSION_CODE) throw IOException(AppText.get(R.string.job_update_not_newer))
         val mine = pm.getPackageInfo(ctx.packageName, flags).signingInfo?.apkContentsSigners?.toSet().orEmpty()
         val theirs = info.signingInfo?.apkContentsSigners?.toSet().orEmpty()
         if (mine.isEmpty() || mine != theirs) {
-            throw IOException("the download is signed with another key than this OneOS (a test build? install the release by hand)")
+            throw IOException(AppText.get(R.string.job_update_wrong_key))
         }
     }
 

@@ -18,6 +18,12 @@ service's trace, puts the phase back in p2 (the catch reused it for the exceptio
 service. One UI 8's Nearby against Evolution X's own Android 17 Bluetooth module is oneui95-a16 r6's case (S22
 Ultra 64adde45: "Missing attribution tag for system component"). A tree with neither shape still fails.
 
+0.5.62 (pixel18_a16 r1, Pixel 18 on One UI 8, testing): Android 18's SystemServiceManager has both: the serial loop in
+startBootPhase (.locals 12, the service in v7, the exception in p2) and a public lambda$startBootPhase$0 for the
+services it runs in parallel (ro.system_settings.service.disable_parallelize_onbootphase unset). The guard goes into
+both catches: the loop's as in the AOSP form (traceEnd, p2 back to the phase, next service), the lambda's logs and
+returns.
+
 Usage: a16_bootphase_connectivity.py <smali root dir>
 Prints the smali_* directories (dex files) it changed, one per line.
 """
@@ -118,6 +124,87 @@ def patch_aosp(text):
     return text[:i] + body + text[end:]
 
 
+A18_LAMBDA_HEAD = '.method public final synthetic lambda$startBootPhase$0(Lcom/android/server/SystemService;)V'
+A18_LAMBDA_CATCH = """    :catch_0
+    move-exception v0
+
+"""
+A18_LOOP_CATCH = """    :catch_0
+    move-exception p2
+
+"""
+
+
+def patch_a18(text):
+    """Android 18 (Pixel 18): the serial loop's catch and the parallel lambda's catch (see the module docstring)."""
+    if MARK in text:
+        raise ValueError('already patched')
+    i = text.find('\n' + AOSP_HEAD + '\n')
+    if i < 0:
+        raise ValueError('startBootPhase not found')
+    end = text.find('\n.end method\n', i)
+    body = text[i:end]
+    if '\n    .locals 12\n' not in body[:len(AOSP_HEAD) + 20]:
+        raise ValueError('unexpected .locals in startBootPhase (Android 18 form)')
+    for must in ('    invoke-virtual {v7, v6}, Lcom/android/server/SystemService;->onBootPhase(I)V\n',
+                 '    .catch Ljava/lang/Exception; {:try_start_2 .. :try_end_2} :catch_0\n',
+                 '    invoke-virtual {p1}, Landroid/util/TimingsTraceLog;->traceEnd()V\n\n    goto :goto_2\n',
+                 'Failed to boot service '):
+        if must not in body:
+            raise ValueError('startBootPhase not in the Android 18 form: ' + must.strip())
+    if body.count(A18_LOOP_CATCH) != 1:
+        raise ValueError('startBootPhase catch not as expected (Android 18 form)')
+    guard = '\n'.join([
+        f'    # {MARK}: One UI 8 Nearby vs an Android 18 guest (patches/a16_bootphase_connectivity.py, Android 18 form)',
+        '    invoke-virtual {v7}, Ljava/lang/Object;->getClass()Ljava/lang/Class;',
+        '    move-result-object v8',
+        '    invoke-virtual {v8}, Ljava/lang/Class;->getName()Ljava/lang/String;',
+        '    move-result-object v8',
+        '    const-string v9, "com.android.server.ConnectivityServiceInitializer"',
+        '    invoke-virtual {v9, v8}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z',
+        '    move-result v9',
+        '    if-eqz v9, :oneos_bootphase_rethrow',
+        '    const-string v8, "SystemServiceManager"',
+        f'    const-string v9, "{MARK} failed, continuing (One UI 8 Nearby vs an Android 18 guest)"',
+        '    invoke-static {v8, v9, p2}, Landroid/util/Slog;->w(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I',
+        '    invoke-virtual {p1}, Landroid/util/TimingsTraceLog;->traceEnd()V',
+        '    iget p2, p0, Lcom/android/server/SystemServiceManager;->mCurrentPhase:I',
+        '    goto :goto_2',
+        '',
+        '    :oneos_bootphase_rethrow',
+        '',
+    ])
+    body = body.replace(A18_LOOP_CATCH, A18_LOOP_CATCH + guard, 1)
+    text = text[:i] + body + text[end:]
+    j = text.find('\n' + A18_LAMBDA_HEAD + '\n')
+    if j < 0:
+        raise ValueError('lambda$startBootPhase$0 not found (Android 18 form)')
+    lend = text.find('\n.end method\n', j)
+    lb = text[j:lend]
+    if '\n    .locals 4\n' not in lb[:len(A18_LAMBDA_HEAD) + 20] or lb.count(A18_LAMBDA_CATCH) != 1 or 'Failed to boot service ' not in lb:
+        raise ValueError('lambda$startBootPhase$0 not in the Android 18 form')
+    lguard = '\n'.join([
+        f'    # {MARK}: parallel boot phase (patches/a16_bootphase_connectivity.py, Android 18 form)',
+        '    invoke-virtual {p1}, Ljava/lang/Object;->getClass()Ljava/lang/Class;',
+        '    move-result-object v1',
+        '    invoke-virtual {v1}, Ljava/lang/Class;->getName()Ljava/lang/String;',
+        '    move-result-object v1',
+        '    const-string v2, "com.android.server.ConnectivityServiceInitializer"',
+        '    invoke-virtual {v2, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z',
+        '    move-result v2',
+        '    if-eqz v2, :oneos_bootphase_lambda_rethrow',
+        '    const-string v1, "SystemServiceManager"',
+        f'    const-string v2, "{MARK} failed, continuing (One UI 8 Nearby vs an Android 18 guest)"',
+        '    invoke-static {v1, v2, v0}, Landroid/util/Slog;->w(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I',
+        '    return-void',
+        '',
+        '    :oneos_bootphase_lambda_rethrow',
+        '',
+    ])
+    lb = lb.replace(A18_LAMBDA_CATCH, A18_LAMBDA_CATCH + lguard, 1)
+    return text[:j] + lb + text[lend:]
+
+
 def main():
     root = sys.argv[1]
     hits = []
@@ -131,6 +218,10 @@ def main():
             if HEAD in t:
                 with open(p, 'w') as f:
                     f.write(patch(t))
+                hits.append(d)
+            elif '\n' + AOSP_HEAD + '\n' in t and '\n' + A18_LAMBDA_HEAD + '\n' in t:
+                with open(p, 'w') as f:
+                    f.write(patch_a18(t))
                 hits.append(d)
             elif '\n' + AOSP_HEAD + '\n' in t:
                 with open(p, 'w') as f:

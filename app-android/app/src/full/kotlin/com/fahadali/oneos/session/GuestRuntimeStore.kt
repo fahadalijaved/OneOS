@@ -1,5 +1,7 @@
 package com.fahadali.oneos.session
 
+import com.fahadali.oneos.AppText
+import com.fahadali.oneos.R
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
@@ -36,9 +38,9 @@ object GuestRuntimeStore {
         io.execute {
             val state = runCatching {
                 val reply = RootVerbs.run(app, RootScript.Verb.GUEST_MODULE_STATE, listOf(image, id, action))
-                check(reply.ok) { reply.problem ?: "Could not change module" }
+                check(reply.ok) { reply.problem ?: AppText.get(R.string.job_guest_change_module) }
                 read(app, image)
-            }.getOrElse { State(image, error = it.message ?: "Could not read guest modules") }
+            }.getOrElse { State(image, error = it.message ?: AppText.get(R.string.job_guest_read_modules)) }
             main.post { done(state) }
         }
     }
@@ -48,16 +50,16 @@ object GuestRuntimeStore {
             val state = runCatching {
                 if (action != null) {
                     val reply = RootVerbs.run(app, RootScript.Verb.GUEST_RUNTIME, action)
-                    check(reply.ok) { reply.problem ?: "Could not change guest root" }
+                    check(reply.ok) { reply.problem ?: AppText.get(R.string.job_guest_change_root) }
                 }
                 read(app, image)
-            }.getOrElse { State(image, error = it.message ?: "Could not read guest root") }
+            }.getOrElse { State(image, error = it.message ?: AppText.get(R.string.job_guest_read_root)) }
             main.post { done(state) }
         }
     }
     fun read(ctx: Context, image: String): State {
         val reply = RootVerbs.run(ctx, RootScript.Verb.GUEST_RUNTIME, listOf(image, "status"))
-        check(reply.ok) { reply.problem ?: "Could not read guest root" }
+        check(reply.ok) { reply.problem ?: AppText.get(R.string.job_guest_read_root) }
         val result = reply.reply.results
         val modules = result.filter { it.startsWith("module-info ") }.mapNotNull { row ->
             val parts = row.split(' ')

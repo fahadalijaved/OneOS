@@ -155,6 +155,25 @@ class ExperimentalA17OnA16Test {
         }
     }
 
+    /** Pixel 18 on the S22s (0.5.62 tester APK, [Experimental.aospOnA16]): its own One UI 8 set only, untested, after Evolution X. */
+    @Test
+    fun pixel18OnS22UltraOnOneUi8() {
+        val aosp = Profiles.withAospOnA16(Profiles.withColorOsOnA16(tester))
+        val p = aosp.first { it.id == Profiles.S_ULTRA_8450.id }
+        val choice = p.choice(Images.ID_PIXEL18_PANTHER)!!
+        assertEquals(PackageSets.ID_PIXEL18_A16, choice.packageSetId)
+        assertFalse(choice.tested)
+        assertEquals(p.choices.indexOfFirst { it.imageId == Images.ID_EVOX_GARNET } + 1, p.choices.indexOf(choice))
+        val image = Images.byId(Images.ID_PIXEL18_PANTHER)
+        assertTrue(Experimental.a17OnA16Pair(36, image, true, PackageSets.ID_PIXEL18_A16))
+        assertFalse(Experimental.a17OnA16Pair(36, image, true, PackageSets.ID_PIXEL18))
+        for (t in listOf(a80, a85)) {
+            val r = switch(s22Ultra, t, staged(p, Images.ID_PIXEL18_PANTHER, PackageSets.ID_PIXEL18_A16), true, aosp)
+            assertEquals(PackageSets.PIXEL18_A16, r.set)
+            assertEquals(Level.OK, r.find(SwitchGates.ID_IMAGE)!!.level)
+        }
+    }
+
     /**
      * Nothing OS 5 on the S22s (0.5.59, pull request #416): its own One UI 8 set only, untested, after ColorOS 17; the
      * plain nothing-a set is refused on such a phone; no other phone takes it.

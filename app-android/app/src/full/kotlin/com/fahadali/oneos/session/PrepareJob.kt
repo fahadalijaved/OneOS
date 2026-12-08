@@ -1,5 +1,7 @@
 package com.fahadali.oneos.session
 
+import com.fahadali.oneos.AppText
+import com.fahadali.oneos.R
 import android.content.Context
 import android.net.Uri
 import android.os.SystemClock
@@ -37,7 +39,7 @@ import java.util.zip.GZIPInputStream
  * picks what to do with the stage when the caller did not ([SetupPlan]: keep
  * the same system's apps and data, set another one aside, reuse the system
  * already installed when root vouches for it), hashes the picked .gz itself
- * when Check file has not ("Check the download"; the identity gate still
+ * when Check file has not (R.string.job_prepare_step_hash; the identity gate still
  * refuses anything but the verified image), then the root script's verbs in
  * order: begin (stage adopted, moved aside or new), the image (the picked
  * .gz unpacked on the fly into `receive system.raw`, or `keep-raw` for the
@@ -56,18 +58,21 @@ object PrepareJob : BackgroundJob<PrepareJob.State>(State(), "oneos-prepare") {
     /** The three steps the Setting up screen shows (the in-app download is the first of the first, 0.5.57). */
     enum class UserStep { CHECK_DOWNLOAD, INSTALL, FINISH }
 
-    enum class Step(val label: String, val userStep: UserStep) {
-        CHECK("Check this phone and the stage", UserStep.CHECK_DOWNLOAD),
-        FETCH("Download the system", UserStep.CHECK_DOWNLOAD),
-        HASH("Check the download", UserStep.CHECK_DOWNLOAD),
-        DOWNLOAD("Download this system's OneOS files", UserStep.CHECK_DOWNLOAD),
-        BEGIN("Stage folder", UserStep.INSTALL),
-        IMAGE("System image", UserStep.INSTALL),
-        FILES("OneOS files and session scripts", UserStep.FINISH),
-        TABLE("installd table", UserStep.FINISH),
-        ENV("Session settings", UserStep.FINISH),
-        FINISH("Finish", UserStep.FINISH),
-        VERIFY("Check the prepared stage", UserStep.FINISH),
+    enum class Step(@androidx.annotation.StringRes val labelRes: Int, val userStep: UserStep) {
+        CHECK(R.string.job_prepare_step_check, UserStep.CHECK_DOWNLOAD),
+        FETCH(R.string.job_prepare_step_fetch, UserStep.CHECK_DOWNLOAD),
+        HASH(R.string.job_prepare_step_hash, UserStep.CHECK_DOWNLOAD),
+        DOWNLOAD(R.string.job_prepare_step_download, UserStep.CHECK_DOWNLOAD),
+        BEGIN(R.string.job_prepare_step_begin, UserStep.INSTALL),
+        IMAGE(R.string.job_prepare_step_image, UserStep.INSTALL),
+        FILES(R.string.job_prepare_step_files, UserStep.FINISH),
+        TABLE(R.string.job_prepare_step_table, UserStep.FINISH),
+        ENV(R.string.job_prepare_step_env, UserStep.FINISH),
+        FINISH(R.string.job_prepare_step_finish, UserStep.FINISH),
+        VERIFY(R.string.job_prepare_step_verify, UserStep.FINISH),
+        ;
+
+        val label: String get() = AppText.get(labelRes)
     }
 
     /**
@@ -102,7 +107,7 @@ object PrepareJob : BackgroundJob<PrepareJob.State>(State(), "oneos-prepare") {
         /** The current step's own progress (0.4.41): bytes of this step done, of [stepTotal] (0 = not measured). */
         val stepDone: Long = 0,
         val stepTotal: Long = 0,
-        /** True when this run downloads the system image itself (the "Download the system" row shows). */
+        /** True when this run downloads the system image itself (the R.string.job_prepare_step_fetch row shows). */
         val fetching: Boolean = false,
         /** The gate that refused before anything was written, for Details. */
         val finding: Finding? = null,
@@ -126,9 +131,9 @@ object PrepareJob : BackgroundJob<PrepareJob.State>(State(), "oneos-prepare") {
         val app = ctx.applicationContext
         cancelled = false
         Rate.reset()
-        // The "Download the system" row shows from the first moment of a run that downloads the image.
+        // The R.string.job_prepare_step_fetch row shows from the first moment of a run that downloads the image.
         val fetching = SessionPrefs.source(app) == SessionPrefs.Source.DOWNLOAD && SessionPrefs.picked(app)?.let { ImageFetcher.isDownloaded(app, it.uri) } == true
-        update(State(Phase.RUNNING, Step.CHECK, detail = "Checking root…", fetching = fetching))
+        update(State(Phase.RUNNING, Step.CHECK, detail = AppText.get(R.string.job_prepare_checking_root), fetching = fetching))
         lastBytesUpdateMs = 0L
         PrepareService.start(app)
         executor.execute {
@@ -191,10 +196,9 @@ object PrepareJob : BackgroundJob<PrepareJob.State>(State(), "oneos-prepare") {
 
     /** The stop for an update that would use a system the phone no longer holds. */
     internal fun onPhoneGone(system: String) =
-        "$system is no longer on this phone: the last check found a copy that did not match and set it aside. " +
-            "Pick its download, then update again; its apps and data stay."
+        AppText.get(R.string.job_prepare_on_phone_gone, system)
 
-    private const val STOPPED = "Stopped. The stage is not prepared: prepare again before switching."
+    private val STOPPED get() = AppText.get(R.string.job_prepare_stopped)
 
     private fun step(s: Step, detail: String? = null) {
         if (cancelled) throw Stop(STOPPED)
@@ -268,18 +272,18 @@ object PrepareJob : BackgroundJob<PrepareJob.State>(State(), "oneos-prepare") {
     ): RootVerbs.Reply {
         val r = RootVerbs.run(app, verb, args, feed, silenceMs, totalMs) { detail(stepText(it)) }
         if (cancelled) throw Stop(STOPPED)
-        if (!r.ok) throw Stop("${s.label}: ${r.problem}")
+        if (!r.ok) throw Stop(AppText.get(R.string.job_prepare_step_problem, s.label, r.problem))
         if (r.reply.infos.isNotEmpty() || r.reply.results.isNotEmpty()) update(state.copy(infos = state.infos + r.reply.infos + r.reply.results))
         return r
     }
 
     private fun stepText(s: String): String = when {
-        s.startsWith("verify system.raw") -> "Making sure it installed correctly…"
-        s.startsWith("verify ") -> "Root is checking ${s.removePrefix("verify ")}…"
-        s.startsWith("receive ") -> "Writing ${s.removePrefix("receive ").substringBefore(' ')}…"
-        s.startsWith("aside ") -> "Moving the old stage aside…"
-        s.startsWith("rename ${RootScript.LEGACY_STAGE} ") -> "Renaming the stage to its OneOS name…"
-        s == "attic" -> "Moving leftovers to the attic…"
+        s.startsWith("verify system.raw") -> AppText.get(R.string.job_prepare_verifying_install)
+        s.startsWith("verify ") -> AppText.get(R.string.job_prepare_root_checking, s.removePrefix("verify "))
+        s.startsWith("receive ") -> AppText.get(R.string.job_prepare_writing, s.removePrefix("receive ").substringBefore(' '))
+        s.startsWith("aside ") -> AppText.get(R.string.job_prepare_moving_aside)
+        s.startsWith("rename ${RootScript.LEGACY_STAGE} ") -> AppText.get(R.string.job_prepare_renaming)
+        s == "attic" -> AppText.get(R.string.job_prepare_attic)
         else -> s
     }
 
@@ -288,7 +292,7 @@ object PrepareJob : BackgroundJob<PrepareJob.State>(State(), "oneos-prepare") {
         step(Step.CHECK)
         val check = StageCheck.runBlocking(app, StageCheck.Mode.FULL) { detail(it) }
         StageCheck.publish(check)
-        val profile = Profiles.resolve(check.facts).profile ?: throw Stop("No OneOS profile for this phone.")
+        val profile = Profiles.resolve(check.facts).profile ?: throw Stop(AppText.get(R.string.job_prepare_no_profile))
         val st = check.status
         var picked = SessionPrefs.picked(app)
 
@@ -305,7 +309,7 @@ object PrepareJob : BackgroundJob<PrepareJob.State>(State(), "oneos-prepare") {
         update(state.copy(image = candidate))
         val auto = candidate?.let { SetupPlan.decide(st, it, profile, BuildConfig.VERSION_CODE, hasDownload = picked != null) }
         update(state.copy(plan = auto))
-        val mode = plan.mode ?: auto?.mode ?: st.beginModes(null).firstOrNull() ?: throw Stop("The stage path is not a folder. Remove it, then try again.")
+        val mode = plan.mode ?: auto?.mode ?: st.beginModes(null).firstOrNull() ?: throw Stop(AppText.get(R.string.job_prepare_stage_not_folder))
         // "Update now" and Retry ask for the system already on the phone, from a check taken before. If
         // the stage holds no system.raw of the image's size now (keep-raw moved one that did not match
         // to the attic), keep-raw would only refuse again on every retry (S22 Ultra findings, 0.4.69/0.4.70:
@@ -319,10 +323,10 @@ object PrepareJob : BackgroundJob<PrepareJob.State>(State(), "oneos-prepare") {
             SetupPlan.Source.ON_PHONE -> SessionPrefs.Source.ON_PHONE
             else -> SessionPrefs.Source.GZ
         }
-        if (mode !in st.beginModes(null)) throw Stop("The stage changed since the last check. Check again and choose what to do with it.")
+        if (mode !in st.beginModes(null)) throw Stop(AppText.get(R.string.job_prepare_stage_changed))
         update(state.copy(source = source))
         val onPhone = source == SessionPrefs.Source.ON_PHONE
-        if (onPhone && mode != RootScript.BeginMode.KEEP) throw Stop("The image already on this phone can only be used when the stage is kept.")
+        if (onPhone && mode != RootScript.BeginMode.KEEP) throw Stop(AppText.get(R.string.job_prepare_image_on_phone_keep))
 
         // 0.5.57: "Download in OneOS" registered the file-to-be as the picked image; the first step downloads it.
         val wantsFetch = !onPhone && SessionPrefs.source(app) == SessionPrefs.Source.DOWNLOAD && picked != null &&
@@ -336,19 +340,19 @@ object PrepareJob : BackgroundJob<PrepareJob.State>(State(), "oneos-prepare") {
         val fetchBytes = if (wantsFetch) gzBytes else 0L
         update(state.copy(bytesTotal = fetchBytes + (if (hashNeeded) gzBytes else 0L) + (if (onPhone) 0L else gzBytes) + (set0?.approxBytes ?: 0L)))
 
-        // 1b. "Download the system" (0.5.57): the .img.gz fetched here, verified, then registered as a picked file with
-        // its hash known, so the steps after it are the same as for a file the user picked ("Check the download"
+        // 1b. R.string.job_prepare_step_fetch (0.5.57): the .img.gz fetched here, verified, then registered as a picked file with
+        // its hash known, so the steps after it are the same as for a file the user picked (R.string.job_prepare_step_hash
         // finds nothing left to hash). Room first: what is still to download, plus what staging the image takes.
         var base = 0L
         if (wantsFetch) {
-            val img = candidate ?: throw Stop("Pick the system first.")
+            val img = candidate ?: throw Stop(AppText.get(R.string.job_prepare_pick_system))
             val left = (img.gzBytes - ImageFetcher.haveBytes(app, img)).coerceAtLeast(0)
             val need = left + SpaceRule.toStage(img, set0, keepsData = mode == RootScript.BeginMode.KEEP)
             val free = ImageFetcher.free(app)
             if (free < need) {
-                throw Stop("Not enough free space: ${Units.bytes(need)} are needed to download ${img.name} and set it up, ${Units.bytes(free)} are free.")
+                throw Stop(AppText.get(R.string.job_prepare_no_space_download, Units.bytes(need), img.name, Units.bytes(free)))
             }
-            step(Step.FETCH, "Starting the download…")
+            step(Step.FETCH, AppText.get(R.string.job_prepare_starting_download))
             update(state.copy(stepTotal = img.gzBytes))
             try {
                 ImageFetcher.fetch(app, img, { cancelled }, fetchConnections) { p ->
@@ -359,7 +363,7 @@ object PrepareJob : BackgroundJob<PrepareJob.State>(State(), "oneos-prepare") {
                 }
             } catch (e: ImageFetcher.Failed) {
                 if (cancelled) throw Stop(STOPPED)
-                throw Stop(e.message ?: "The download failed.")
+                throw Stop(e.message ?: AppText.get(R.string.job_prepare_download_failed))
             }
             if (cancelled) throw Stop(STOPPED)
             val uri = android.net.Uri.fromFile(ImageFetcher.file(app, img))
@@ -368,20 +372,20 @@ object PrepareJob : BackgroundJob<PrepareJob.State>(State(), "oneos-prepare") {
             SessionPrefs.setChecked(app, uri, img.gzSha256, img.gzBytes)
             picked = SessionPrefs.picked(app)
             base = fetchBytes
-            bytes(0, base, stepDone = img.gzBytes, force = true) { "Downloaded and checked" }
+            bytes(0, base, stepDone = img.gzBytes, force = true) { AppText.get(R.string.job_prepare_downloaded_checked) }
         }
 
-        // 2. "Check the download": the picked .gz hashed here when Check file did not, so the identity gate can pass.
+        // 2. R.string.job_prepare_step_hash: the picked .gz hashed here when Check file did not, so the identity gate can pass.
         if (hashNeeded) {
-            val p = picked ?: throw Stop("Pick the image first.")
-            step(Step.HASH, "Checking the download…")
+            val p = picked ?: throw Stop(AppText.get(R.string.job_prepare_pick_image))
+            step(Step.HASH, AppText.get(R.string.job_prepare_checking_download))
             update(state.copy(stepTotal = gzBytes))
             val (sha, n) = try {
                 ImageHash.of(app, p.uri, { cancelled }) { read -> bytes(0, read, stepDone = read) }
             } catch (e: InterruptedException) {
                 throw Stop(STOPPED)
             } catch (e: java.io.IOException) {
-                throw Stop("Could not read the file: IOException: ${e.message}")
+                throw Stop(AppText.get(R.string.job_prepare_read_failed, e.message))
             }
             SessionPrefs.setChecked(app, p.uri, sha, n)
             picked = SessionPrefs.picked(app)
@@ -391,10 +395,10 @@ object PrepareJob : BackgroundJob<PrepareJob.State>(State(), "oneos-prepare") {
         val reclaim = if (mode == RootScript.BeginMode.KEEP) st.rawSize ?: 0 else 0
         val report = StageCheck.gates(app, check, GatePhase.PREPARE, picked?.check, onPhone, reclaim)
         report.gates.firstOrNull { it.level == Level.BLOCK }?.let {
-            throw Stop("${it.finding.title}. ${it.finding.detail}", it.finding, Plain.of(it.finding, report, check.facts))
+            throw Stop(com.fahadali.oneos.ModelText.finding(it.finding).let { f -> "${f.title}. ${f.detail}" }, it.finding, Plain.of(it.finding, report, check.facts))
         }
         // The image the gates identified decides the set (never another set with it).
-        val image = report.image ?: throw Stop("No image for ${profile.label}.")
+        val image = report.image ?: throw Stop(AppText.get(R.string.job_prepare_no_image, profile.label))
         update(state.copy(image = image))
         // Guest data stays with the image that made it, and with its own system: never kept for
         // another one (root refuses too). The modes for the image itself, now that it is known.
@@ -402,17 +406,17 @@ object PrepareJob : BackgroundJob<PrepareJob.State>(State(), "oneos-prepare") {
             val other = st.otherImageData(image.id)
             throw Stop(
                 if (other != null) {
-                    "The data in the stage is from ${Images.shortName(other)}, not ${image.shortName}: move the stage aside."
+                    AppText.get(R.string.job_prepare_stage_data_other_image, Images.shortName(other), image.shortName)
                 } else {
-                    "The data in the stage is another system's, not ${image.shortName}'s: move the stage aside."
+                    AppText.get(R.string.job_prepare_stage_data_other_system, image.shortName)
                 },
             )
         }
         val set = report.set?.takeIf { it.imageId == image.id && profile.choice(image.id)?.packageSetId == it.id }
-            ?: throw Stop("No file set for the ${image.shortName} image on the ${profile.label}.")
-        val derivation = check.installd ?: throw Stop("installd table not derived")
+            ?: throw Stop(AppText.get(R.string.job_prepare_no_file_set, image.shortName, profile.label))
+        val derivation = check.installd ?: throw Stop(AppText.get(R.string.job_prepare_no_installd))
         if (!PatchChannels.selected(app, profile.id, image.id).stable) {
-            detail("Checking experimental patch updates…")
+            detail(AppText.get(R.string.job_prepare_checking_patches))
             PatchChannels.refresh(app, set, profile.id)
         }
         val files = AppAssets.files(app, set, profile.id)
@@ -429,7 +433,7 @@ object PrepareJob : BackgroundJob<PrepareJob.State>(State(), "oneos-prepare") {
             update(state.copy(bytesTotal = state.bytesTotal + need, stepTotal = need))
             val free = SetDownloader.dir(app).usableSpace
             if (free < need + 256L * 1024 * 1024) {
-                throw Stop("Not enough free space for this system's OneOS files: ${Units.bytes(need)} to download, ${Units.bytes(free)} free.")
+                throw Stop(AppText.get(R.string.job_prepare_no_space_files, Units.bytes(need), Units.bytes(free)))
             }
             // (0.4.42) Three at a time: Drive took 16-80 s to start some files (one at a time, the
             // screen sat still that long); the others keep coming meanwhile.
@@ -473,15 +477,15 @@ object PrepareJob : BackgroundJob<PrepareJob.State>(State(), "oneos-prepare") {
                     val now = SystemClock.elapsedRealtime()
                     val idle = (now - lastByteAt.get()) / 1000
                     val secs = (now - started) / 1000.0
-                    val rate = if (secs >= 2 && idle < 3) " · ${Units.bytes((got / secs).toLong())}/s" else ""
+                    val rate = if (secs >= 2 && idle < 3) AppText.get(R.string.job_prepare_rate, Units.bytes((got / secs).toLong())) else ""
                     val from = server.get()
-                    val waiting = if (idle >= 3) " · waiting for ${from ?: "the server"} ${idle} s" else ""
-                    val source = if (from != null && idle < 3) " · from $from" else ""
+                    val waiting = if (idle >= 3) AppText.get(R.string.job_prepare_waiting_for, from ?: AppText.get(R.string.job_prepare_the_server), idle) else ""
+                    val source = if (from != null && idle < 3) AppText.get(R.string.job_prepare_from, from) else ""
                     bytes(stepBase, got, stepDone = got, force = true) {
-                        "${finished.get()} of ${downloads.size} files · ${Units.bytes(got)} of ${Units.bytes(need)}$rate$source$waiting"
+                        AppText.get(R.string.job_prepare_files_progress, finished.get(), downloads.size, Units.bytes(got), Units.bytes(need), rate, source, waiting)
                     }
                 }
-                firstFailure.get()?.let { throw Stop("Downloading this system's OneOS files: ${it.message ?: it}") }
+                firstFailure.get()?.let { throw Stop(AppText.get(R.string.job_prepare_downloading_failed, it.message ?: it)) }
                 if (abort.get() || cancelled) throw Stop(STOPPED)
             } finally {
                 // Stopped or failed: close the live connections so blocked reads end now, and wait for
@@ -497,37 +501,37 @@ object PrepareJob : BackgroundJob<PrepareJob.State>(State(), "oneos-prepare") {
         }
 
         // 3. begin.
-        step(Step.BEGIN, "Making the stage OneOS's…")
+        step(Step.BEGIN, AppText.get(R.string.job_prepare_making_stage))
         verb(app, Step.BEGIN, RootScript.Verb.BEGIN, listOf(mode.word, profile.id, image.id, set.id, code))
 
         // 4. The image.
         if (onPhone) {
-            step(Step.IMAGE, "Making sure it installed correctly…")
+            step(Step.IMAGE, AppText.get(R.string.job_prepare_verifying_install))
             verb(app, Step.IMAGE, RootScript.Verb.KEEP_RAW, listOf(image.rawBytes.toString(), image.rawSha256), silenceMs = 15 * 60_000L)
         } else {
-            val uri = picked?.uri ?: throw Stop("Pick the image first.")
-            step(Step.IMAGE, "Unpacking the download…")
+            val uri = picked?.uri ?: throw Stop(AppText.get(R.string.job_prepare_pick_image))
+            step(Step.IMAGE, AppText.get(R.string.job_prepare_unpacking))
             update(state.copy(stepTotal = image.gzBytes))
             val imageBase = base
             val feed = ImageFeed(app, uri, image) { gz ->
                 // In Double: gz * rawBytes passes Long's range after about 1.2 GB of
                 // a large image's .gz, and the label showed wrong sizes and "?" (2026-10-25).
                 bytes(imageBase, gz, stepDone = gz) {
-                    "${Units.bytes((gz.toDouble() / image.gzBytes * image.rawBytes).toLong())} of ${Units.bytes(image.rawBytes)}"
+                    AppText.get(R.string.job_prepare_image_progress, Units.bytes((gz.toDouble() / image.gzBytes * image.rawBytes).toLong()), Units.bytes(image.rawBytes))
                 }
             }
             verb(
                 app, Step.IMAGE, RootScript.Verb.RECEIVE, listOf(RootScript.RAW_NAME, image.rawBytes.toString(), image.rawSha256), feed,
                 silenceMs = 15 * 60_000L, totalMs = 3 * 60 * 60_000L,
             )
-            feed.problem()?.let { throw Stop("The image: $it") }
+            feed.problem()?.let { throw Stop(AppText.get(R.string.job_prepare_image_problem, it)) }
             base += image.gzBytes
         }
 
         // 5. Scripts and files, each hashed while it streams. (0.4.42) Root first keeps the ones the
         // stage already holds byte for byte (keep-files: one call with the whole list instead of a
         // root call and a full copy per file; finish hashes all of them again).
-        step(Step.FILES, "Checking what the stage already has…")
+        step(Step.FILES, AppText.get(R.string.job_prepare_checking_stage_files))
         update(state.copy(stepTotal = filesBytes))
         val keptNames: Set<String> = if (mode == RootScript.BeginMode.KEEP) {
             val list = files.joinToString("") { "${it.sha256}  ${it.name}\n" }.toByteArray()
@@ -540,13 +544,13 @@ object PrepareJob : BackgroundJob<PrepareJob.State>(State(), "oneos-prepare") {
         var sentFiles = files.filter { it.name in keptNames }.sumOf { it.bytes }
         base += sentFiles
         bytes(base, 0, stepDone = sentFiles, force = true) {
-            if (toSend.isEmpty()) "All ${files.size} files already in place" else "${keptNames.size} of ${files.size} already in place"
+            if (toSend.isEmpty()) AppText.get(R.string.job_prepare_all_in_place, files.size) else AppText.get(R.string.job_prepare_some_in_place, keptNames.size, files.size)
         }
         for ((i, f) in toSend.withIndex()) {
             val fileBase = base
             val stepBase = sentFiles
             // "File 3 of 9 · 120 MB of 600 MB": files sent of those that changed, bytes of the whole set.
-            fun line(n: Long) = "File ${i + 1} of ${toSend.size} · ${Units.bytes(stepBase + n)} of ${Units.bytes(filesBytes)}"
+            fun line(n: Long) = AppText.get(R.string.job_prepare_file_progress, i + 1, toSend.size, Units.bytes(stepBase + n), Units.bytes(filesBytes))
             bytes(fileBase, 0, stepDone = stepBase, force = true) { line(0) }
             val md = MessageDigest.getInstance("SHA-256")
             var sent = 0L
@@ -555,7 +559,7 @@ object PrepareJob : BackgroundJob<PrepareJob.State>(State(), "oneos-prepare") {
                     sent = copy(input, out, md) { n -> bytes(fileBase, n, stepDone = stepBase + n) { line(n) } }
                 }
             })
-            if (sent != f.bytes || Hashes.hex(md.digest()) != f.sha256) throw Stop("${f.name} in the app is damaged")
+            if (sent != f.bytes || Hashes.hex(md.digest()) != f.sha256) throw Stop(AppText.get(R.string.job_prepare_app_file_damaged, f.name))
             base += f.bytes
             sentFiles += f.bytes
             bytes(base, 0, stepDone = sentFiles, force = true) { line(f.bytes) }
@@ -564,8 +568,8 @@ object PrepareJob : BackgroundJob<PrepareJob.State>(State(), "oneos-prepare") {
         // 6. installd table, 7. session.env.
         step(Step.TABLE)
         val table = InstalldTableFormat.write(
-            check.facts.fingerprint, derivation.sourceJar ?: throw Stop("installd: no source jar"),
-            derivation.sourceSha256 ?: throw Stop("installd: no source jar hash"), derivation.methods,
+            check.facts.fingerprint, derivation.sourceJar ?: throw Stop(AppText.get(R.string.job_prepare_installd_no_jar)),
+            derivation.sourceSha256 ?: throw Stop(AppText.get(R.string.job_prepare_installd_no_jar_hash)), derivation.methods,
         ).toByteArray()
         verb(app, Step.TABLE, RootScript.Verb.TABLE, listOf(table.size.toString()), RootShell.Feed { it.write(table) })
         step(Step.ENV)
@@ -577,11 +581,11 @@ object PrepareJob : BackgroundJob<PrepareJob.State>(State(), "oneos-prepare") {
         verb(app, Step.FINISH, RootScript.Verb.FINISH, listOf(profile.id, image.id, set.id, code), silenceMs = 5 * 60_000L)
 
         // 9. What Switch will see, published so Switch and Home do not show the check from before.
-        step(Step.VERIFY, "Reading the stage again…")
+        step(Step.VERIFY, AppText.get(R.string.job_prepare_reading_stage_again))
         val after = StageCheck.readStatus(app)
         StageCheck.publish(check.copy(status = after, oldSwitcher = RootProbe(app).oldSwitcherInstalled(), at = SystemClock.elapsedRealtime()))
         val problems = after.verify(profile, image, set)
-        if (problems.isNotEmpty()) throw Stop("The prepared stage does not check out: ${problems.first()}")
+        if (problems.isNotEmpty()) throw Stop(AppText.get(R.string.job_prepare_stage_not_ok, problems.first()))
         // Bring apps (0.4.75): a kept stage kept its brought apps; its marker's date is new, so the list follows it.
         if (mode == RootScript.BeginMode.KEEP) BringAppsJob.carry(app, st.marker?.takeIf { st.ours }, after.marker)
         // Downloads no list of this app names any more (a set before an update) go.
@@ -595,7 +599,7 @@ object PrepareJob : BackgroundJob<PrepareJob.State>(State(), "oneos-prepare") {
         update(
             state.copy(
                 phase = Phase.DONE, step = null, done = Step.entries.toSet(), detail = null, bytesDone = state.bytesTotal, etaSeconds = 0,
-                message = "Prepared ${image.shortName} for the ${profile.label}. Next: switch to ${Images.systemName(image)}.",
+                message = AppText.get(R.string.job_prepare_done, image.shortName, profile.label, Images.systemName(image)),
             ),
         )
     }
@@ -634,7 +638,7 @@ object PrepareJob : BackgroundJob<PrepareJob.State>(State(), "oneos-prepare") {
         var rawBytes = 0L
 
         override fun write(out: OutputStream) {
-            val src = app.contentResolver.openInputStream(uri) ?: throw IOException("cannot open the picked file")
+            val src = app.contentResolver.openInputStream(uri) ?: throw IOException(AppText.get(R.string.job_prepare_cannot_open))
             src.use {
                 var lastReport = 0L
                 val counting = object : FilterInputStream(BufferedInputStream(src, 1 shl 20)) {
@@ -670,13 +674,13 @@ object PrepareJob : BackgroundJob<PrepareJob.State>(State(), "oneos-prepare") {
                         if (at == Images.EXT4_MAGIC_OFFSET + 1) {
                             head[1] = buf[k]
                             val magic = (head[0].toInt() and 0xff) or ((head[1].toInt() and 0xff) shl 8)
-                            if (magic != Images.EXT4_MAGIC) throw IOException("not an ext4 image")
+                            if (magic != Images.EXT4_MAGIC) throw IOException(AppText.get(R.string.job_prepare_not_ext4))
                         }
                         if (at > Images.EXT4_MAGIC_OFFSET + 1) break
                     }
                     rawMd.update(buf, 0, n)
                     rawBytes += n
-                    if (rawBytes > image.rawBytes) throw IOException("the image unpacks to more than ${image.rawBytes} bytes")
+                    if (rawBytes > image.rawBytes) throw IOException(AppText.get(R.string.job_prepare_raw_too_big, image.rawBytes))
                     out.write(buf, 0, n)
                 }
                 // Whatever follows the gzip stream counts for the file's hash too.
@@ -689,10 +693,10 @@ object PrepareJob : BackgroundJob<PrepareJob.State>(State(), "oneos-prepare") {
         }
 
         fun problem(): String? = when {
-            gzBytes != image.gzBytes -> "the .gz has $gzBytes bytes, not ${image.gzBytes}"
-            Hashes.hex(gzMd.digest()) != image.gzSha256 -> "the .gz SHA-256 differs"
-            rawBytes != image.rawBytes -> "unpacked to $rawBytes bytes, not ${image.rawBytes}"
-            Hashes.hex(rawMd.digest()) != image.rawSha256 -> "the unpacked SHA-256 differs"
+            gzBytes != image.gzBytes -> AppText.get(R.string.job_prepare_gz_size, gzBytes, image.gzBytes)
+            Hashes.hex(gzMd.digest()) != image.gzSha256 -> AppText.get(R.string.job_prepare_gz_hash)
+            rawBytes != image.rawBytes -> AppText.get(R.string.job_prepare_raw_size, rawBytes, image.rawBytes)
+            Hashes.hex(rawMd.digest()) != image.rawSha256 -> AppText.get(R.string.job_prepare_raw_hash)
             else -> null
         }
     }

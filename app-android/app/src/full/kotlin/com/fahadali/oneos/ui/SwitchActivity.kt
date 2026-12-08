@@ -115,7 +115,7 @@ class SwitchFragment : CardsFragment() {
         if (toTick.isNotEmpty()) {
             val warn = Cards.section(column, getString(R.string.switch_cat_tick), rows = true)
             for (g in toTick) {
-                CardRows.tick(warn, g.ack!!, g.finding.title, g.tickKey in ticked) { on ->
+                CardRows.tick(warn, com.fahadali.oneos.ModelText.ack(requireContext(), g.ack!!), com.fahadali.oneos.ModelText.finding(requireContext(), g.finding).title, g.tickKey in ticked) { on ->
                     g.tickKey?.let { if (on) ticked += it else ticked -= it }
                     redraw()
                 }

@@ -128,7 +128,8 @@ internal object CardRows {
     }
 
     /** A gate's finding as it is (title and technical detail), for the OneOS team's screens. */
-    fun finding(card: LinearLayout, f: Finding): View = status(card, f.level, f.title, f.detail.ifEmpty { null })
+    fun finding(card: LinearLayout, f: Finding): View =
+        com.fahadali.oneos.ModelText.finding(card.context, f).let { status(card, it.level, it.title, it.detail.ifEmpty { null }) }
 
     /** Tints [row]'s icon by [level] (a check that runs, a copy in use). */
     fun tint(row: View, level: Level): View {

@@ -1,0 +1,5 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<resources>
+    <string name="restore_running">Восстановление настроек OneUI…</string>
+    <string name="restore_failed">Не удалось восстановить настройки OneUI. Откройте раздел «Последний сеанс», чтобы повторить попытку.</string>
+</resources>

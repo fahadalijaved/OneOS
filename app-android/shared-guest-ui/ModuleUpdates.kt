@@ -43,9 +43,9 @@ object ModuleUpdates {
         val target = File.createTempFile("guest-module-", ".zip", activity.cacheDir)
         try {
             activity.contentResolver.openInputStream(uri).use { input ->
-                requireNotNull(input) { "Cannot read this ZIP" }
+                requireNotNull(input) { activity.sharedText("module_zip_unreadable") }
                 target.outputStream().use { out -> val b = ByteArray(65536); var total = 0L
-                    while (true) { val n = input.read(b); if (n < 0) break; total += n; require(total <= LIMIT) { "Module ZIP exceeds 512 MiB" }; out.write(b,0,n) }
+                    while (true) { val n = input.read(b); if (n < 0) break; total += n; require(total <= LIMIT) { activity.sharedText("module_zip_too_big") }; out.write(b,0,n) }
                 }
             }
             return target
@@ -54,7 +54,7 @@ object ModuleUpdates {
     fun check(activity: Activity, name: String, id: String, installedCode: Long, url: String, done: (File?) -> Unit) {
         fun finish(file: File? = null) { if (!activity.isDestroyed) done(file) else file?.delete() }
         fun failure(t: Throwable) { activity.runOnUiThread { if (!activity.isDestroyed) {
-            AlertDialog.Builder(activity).setTitle("Module update").setMessage(t.message ?: "Update failed").setPositiveButton(android.R.string.ok,null).show()
+            AlertDialog.Builder(activity).setTitle(activity.sharedText("module_update_title")).setMessage(t.message ?: activity.sharedText("module_update_failed")).setPositiveButton(android.R.string.ok,null).show()
         }; finish() } }
         io.execute {
             try {
@@ -62,23 +62,23 @@ object ModuleUpdates {
                 val json = try { download(url,metadata,64*1024); JSONObject(metadata.readText()) } finally { metadata.delete() }
                 val code = json.getLong("versionCode")
                 if (code <= installedCode) { activity.runOnUiThread { if (!activity.isDestroyed)
-                    AlertDialog.Builder(activity).setTitle(name).setMessage("This module is up to date.").setPositiveButton(android.R.string.ok,null).show(); finish() }; return@execute }
+                    AlertDialog.Builder(activity).setTitle(name).setMessage(activity.sharedText("module_up_to_date")).setPositiveButton(android.R.string.ok,null).show(); finish() }; return@execute }
                 val zipUrl = json.getString("zipUrl")
-                require(URI(zipUrl).scheme == "https" && !URI(zipUrl).host.isNullOrBlank()) { "Module updates require an HTTPS ZIP URL" }
+                require(URI(zipUrl).scheme == "https" && !URI(zipUrl).host.isNullOrBlank()) { activity.sharedText("module_update_https_zip") }
                 val changelog = json.optString("changelog").takeIf { runCatching { URI(it).scheme == "https" && !URI(it).host.isNullOrBlank() }.getOrDefault(false) }.orEmpty()
                 val sha = json.optString("sha256").lowercase()
-                require(sha.isEmpty() || sha.matches(Regex("[a-f0-9]{64}"))) { "Invalid update SHA-256" }
+                require(sha.isEmpty() || sha.matches(Regex("[a-f0-9]{64}"))) { activity.sharedText("module_update_bad_sha") }
                 activity.runOnUiThread {
                     if (activity.isDestroyed) return@runOnUiThread
                     var accepted = false
-                    AlertDialog.Builder(activity).setTitle("Update $name?")
-                        .setMessage("${json.optString("version", code.toString())}\n\nThe update will be downloaded from ${URI(zipUrl).host} and staged for the next guest restart.")
-                        .setNeutralButton(if (changelog.isNotBlank()) "Changelog" else "Details") { _,_ ->
+                    AlertDialog.Builder(activity).setTitle(activity.sharedText("module_update_q", name))
+                        .setMessage(activity.sharedText("module_update_msg", json.optString("version", code.toString()), URI(zipUrl).host))
+                        .setNeutralButton(activity.sharedText(if (changelog.isNotBlank()) "module_changelog" else "module_details")) { _,_ ->
                             if (changelog.isNotBlank()) runCatching { activity.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(changelog))) }
-                                .onFailure { android.widget.Toast.makeText(activity,"No browser available to open the changelog",android.widget.Toast.LENGTH_LONG).show() }
+                                .onFailure { android.widget.Toast.makeText(activity,activity.sharedText("module_no_browser"),android.widget.Toast.LENGTH_LONG).show() }
                             finish()
                         }.setNegativeButton(android.R.string.cancel,null)
-                        .setPositiveButton("Download update") { _,_ ->
+                        .setPositiveButton(activity.sharedText("module_download_update")) { _,_ ->
                             accepted = true
                             io.execute {
                                 val zip = File.createTempFile("guest-module-", ".zip", activity.cacheDir)
@@ -86,14 +86,14 @@ object ModuleUpdates {
                                     download(zipUrl,zip,LIMIT)
                                     if (sha.isNotEmpty()) {
                                         val md=MessageDigest.getInstance("SHA-256"); zip.inputStream().use { input -> val b=ByteArray(65536); while(true){ val n=input.read(b);if(n<0)break;md.update(b,0,n) } }
-                                        check(md.digest().joinToString("") { "%02x".format(it) } == sha) { "Update SHA-256 mismatch" }
+                                        check(md.digest().joinToString("") { "%02x".format(it) } == sha) { activity.sharedText("module_update_sha_mismatch") }
                                     }
                                     java.util.zip.ZipFile(zip).use { archive ->
-                                        val prop=archive.getEntry("module.prop") ?: error("Missing module.prop")
-                                        require(prop.size in 1..16384) { "Invalid update module.prop" }
+                                        val prop=archive.getEntry("module.prop") ?: error(activity.sharedText("module_update_no_prop"))
+                                        require(prop.size in 1..16384) { activity.sharedText("module_update_bad_prop") }
                                         val p=java.util.Properties(); archive.getInputStream(prop).use(p::load)
-                                        check(p.getProperty("id")?.trim() == id) { "Update belongs to a different module" }
-                                        check(p.getProperty("versionCode")?.trim()?.toLongOrNull() == code) { "Update version does not match metadata" }
+                                        check(p.getProperty("id")?.trim() == id) { activity.sharedText("module_update_other_module") }
+                                        check(p.getProperty("versionCode")?.trim()?.toLongOrNull() == code) { activity.sharedText("module_update_version_mismatch") }
                                     }
                                     activity.runOnUiThread { finish(zip) }
                                 } catch(t:Throwable) { zip.delete(); failure(t) }

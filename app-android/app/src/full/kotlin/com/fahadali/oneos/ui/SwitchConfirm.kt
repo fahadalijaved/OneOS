@@ -108,7 +108,7 @@ internal object SwitchConfirm {
         val ackList = view.findViewById<LinearLayout>(R.id.switch_acks)
         val boxes = asks.map { g ->
             (inflater.inflate(R.layout.home_switch_ack, ackList, false) as CheckBox).apply {
-                text = g.ack
+                text = g.ack?.let { com.fahadali.oneos.ModelText.ack(a, it) }
                 tag = g.tickKey
                 ackList.addView(this)
             }

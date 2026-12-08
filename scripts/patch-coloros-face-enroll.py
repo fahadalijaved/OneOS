@@ -21,10 +21,12 @@ usage: APKTOOL=apktool.jar patch-coloros-face-enroll.py INPUT_Settings.apk OUTPU
 import importlib.util
 import os
 import re
+import struct
 import subprocess
 import sys
 import tempfile
 import zipfile
+import zlib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -59,13 +61,21 @@ def patch_smali(text):
 
 
 def main():
+    if len(sys.argv) != 3:
+        sys.exit('patch-coloros-face-enroll: usage: APKTOOL=apktool.jar patch-coloros-face-enroll.py INPUT_Settings.apk OUTPUT.apk')
     original, output = Path(sys.argv[1]), Path(sys.argv[2])
     sdk = Path(os.environ.get('ANDROID_HOME', '/opt/android-sdk'))
     bt = sdk / 'build-tools' / os.environ.get('ONEOS_BUILD_TOOLS', '37.0.0')
     apktool = os.environ['APKTOOL']
+    if not apktool:
+        raise ValueError('APKTOOL env var is empty')
     with zipfile.ZipFile(original) as z:
         dexes = [n for n in z.namelist() if re.fullmatch(r'classes\d*\.dex', n)]
-        names = [n for n in dexes if CLASS in z.read(n) and pano.defines(z.read(n), CLASS)]
+        names = []
+        for n in dexes:
+            raw = z.read(n)
+            if CLASS in raw and pano.defines(raw, CLASS):
+                names.append(n)
     if len(names) != 1:
         raise ValueError(f'{CLS} defined in {len(names)} dex files')
     with tempfile.TemporaryDirectory(dir=output.parent, prefix='.faceenroll-') as tmp:
@@ -89,5 +99,5 @@ def main():
 if __name__ == '__main__':
     try:
         main()
-    except (ValueError, OSError, subprocess.CalledProcessError) as exc:
-        sys.exit(str(exc))
+    except (ValueError, KeyError, IndexError, struct.error, OSError, EOFError, zipfile.BadZipFile, zlib.error, subprocess.CalledProcessError) as exc:
+        sys.exit(f'patch-coloros-face-enroll: {exc}')

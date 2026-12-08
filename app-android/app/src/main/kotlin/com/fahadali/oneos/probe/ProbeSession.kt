@@ -104,7 +104,7 @@ object ProbeSession {
         val commands = try {
             ProbeCommandList.parse(list)
         } catch (e: ProbeCommandList.ParseException) {
-            problems += "commands.list: ${e.message}"
+            problems += context.getString(R.string.probe_commands_list_problem, e.message)
             emptyList()
         }
         problems += ProbeAudit.audit(commands)
@@ -169,7 +169,7 @@ object ProbeSession {
             update(
                 State(
                     phase = Phase.FAILED,
-                    message = "The bundled test list failed its read-only check, so nothing ran:\n" +
+                    message = app.getString(R.string.probe_bundled_failed) +
                         b.problems.take(5).joinToString("\n"),
                 ),
             )
@@ -180,7 +180,7 @@ object ProbeSession {
 
         val su = SuProbe.runId()
         if (cancelled) {
-            update(State(message = "Stopped."))
+            update(State(message = app.getString(R.string.probe_stopped)))
             return
         }
         if (su.state != SuState.GRANTED) {
@@ -235,7 +235,7 @@ object ProbeSession {
         val outcome = parser.finish()
         if (end.cancelled || cancelled) {
             capture.deleteRecursively()
-            update(State(message = "Stopped. Nothing was kept from this run."))
+            update(State(message = app.getString(R.string.probe_stopped_nothing_kept)))
             return
         }
 
@@ -265,8 +265,8 @@ object ProbeSession {
         val line = buildString {
             append(result.report.verdict.label).append(". ")
             append(ProbeStatus.entries.filter { (counts[it] ?: 0) > 0 }.joinToString(", ") { "${counts[it]} ${it.label}" })
-            if (!outcome.done) append(". The run stopped early: ${input.stream.error ?: "no end marker"}")
-            append(". ${result.redaction.total} personal values removed.")
+            if (!outcome.done) append(app.getString(R.string.probe_stopped_early, input.stream.error ?: app.getString(R.string.probe_no_end_marker)))
+            append(app.getString(R.string.probe_values_removed, result.redaction.total))
         }
         update(state.copy(phase = Phase.DONE, current = null, zip = result.zip, message = line))
     }
@@ -292,14 +292,14 @@ object ProbeSession {
         AppInfo(BuildConfig.APPLICATION_ID, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE, context.getString(R.string.app_name))
 
     /** What a failed `su -c id` means, naming this app as the root manager lists it. */
-    fun suText(context: Context, p: SuProbeResult): String = suText(p, context.getString(R.string.app_name))
+    fun suText(context: Context, p: SuProbeResult): String = suText(context, p, context.getString(R.string.app_name))
 
-    private fun suText(p: SuProbeResult, app: String): String = when (p.state) {
-        SuState.GRANTED -> "Root works: ${p.output}"
-        SuState.TIMEOUT -> "Root did not answer in time. Allow $app in your root manager, then try again."
-        SuState.NOT_FOUND -> "su not found for $app: ${p.output}. Allow $app in KernelSU or APatch first."
-        SuState.DENIED -> "Root refused: ${p.output.ifEmpty { "no output" }}"
-        SuState.ERROR -> "Root check failed: ${p.output}"
+    private fun suText(ctx: Context, p: SuProbeResult, app: String): String = when (p.state) {
+        SuState.GRANTED -> ctx.getString(R.string.probe_su_works, p.output)
+        SuState.TIMEOUT -> ctx.getString(R.string.probe_su_timeout, app)
+        SuState.NOT_FOUND -> ctx.getString(R.string.probe_su_not_found, app, p.output, app)
+        SuState.DENIED -> ctx.getString(R.string.probe_su_denied, p.output.ifEmpty { ctx.getString(R.string.probe_no_output) })
+        SuState.ERROR -> ctx.getString(R.string.probe_su_error, p.output)
     }
 
     /** Extra wait after an entry's own timeout before the run counts as stuck. */
