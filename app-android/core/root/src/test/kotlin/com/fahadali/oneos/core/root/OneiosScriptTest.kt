@@ -1,0 +1,2063 @@
+package com.fahadali.oneos.core.root
+
+import com.fahadali.oneos.core.model.Hashes
+import com.fahadali.oneos.core.model.OneiosCheckOutcome
+import com.fahadali.oneos.core.model.OneiosChecks
+import com.fahadali.oneos.core.model.OneiosEndKind
+import com.fahadali.oneos.core.model.OneiosLogs
+import com.fahadali.oneos.core.model.OneiosToolFlow
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import java.io.File
+import java.nio.file.Files
+import java.util.concurrent.TimeUnit
+
+/**
+ * The OneiOS root script (`oneios_root.sh`), its launcher, runtime script
+ * installation, preflight wiring, kernel updates, switches (`conf`), hardware
+ * checks, session logs and boot screen staging, run under the machine's shells
+ * against a fake root folder (`ONEIOS_TEST_ROOT`): nothing is started there,
+ * and the script refuses the test root as uid 0.
+ *
+ * `oneios_switch.sh` and `oneios_return.sh` ship inside OneiOS's runtime
+ * package (`scripts/`); these tests use lightweight stand-ins for them.
+ */
+class OneiosScriptTest {
+    private val rootScript = File(Shipped.fullAssets, OneiosRoot.ASSET)
+
+    /** OneOS's boot screen, which the iOS switch shows too: staged in the iOS stage's bin/. */
+    private val bootScreenFiles = OneiosRoot.BOOT_SCREEN_FILES.map { File(Shipped.switcherAssets, it) }
+
+    private val shells: List<String> =
+        // busybox is not a shell by its own name ("busybox sh"): the others are run as <shell> -c.
+        (listOf("/bin/sh") + TestShell.available().filterNot { it.appletsFirst }.map { it.path }).filter { File(it).canExecute() }.distinct()
+
+    private val roots = mutableListOf<File>()
+    private val started = mutableListOf<Process>()
+
+    @After
+    fun cleanUp() {
+        // Whatever a fake getevent or a hanging stand-in still waits for ends, then every script a test left running.
+        roots.forEach { r -> runCatching { File(r, "events/stop").createNewFile(); File(r, "behave/unhang").createNewFile() } }
+        started.forEach { p ->
+            // Process.descendants() by name: the tests compile against Android's java.lang.Process, which has none.
+            runCatching {
+                val handle = Class.forName("java.lang.ProcessHandle").getMethod("destroyForcibly")
+                (Process::class.java.getMethod("descendants").invoke(p) as java.util.stream.Stream<*>).forEach { handle.invoke(it) }
+            }
+            p.destroyForcibly()
+        }
+        roots.forEach { it.deleteRecursively() }
+    }
+
+    private fun await(what: String, ms: Long = 30_000, cond: () -> Boolean) {
+        val end = System.currentTimeMillis() + ms
+        while (!cond()) {
+            assertTrue("timed out waiting for: $what", System.currentTimeMillis() < end)
+            Thread.sleep(20)
+        }
+    }
+
+    private inner class Fake(val sh: String) {
+        val root: File = Files.createTempDirectory("oneios-fakeroot").toFile().also { roots += it }
+        val stage = File(root, "data/local/tmp/oneios")
+        private val uid = run("id", "-u")
+        private val gid = run("id", "-g")
+        val layout = OneiosRoot.Layout(stage.path, sh, File(root, "proc").path, uid, "$uid:$gid")
+        private val script = rootScript.readBytes()
+
+        init {
+            File(root, "data/local/tmp").mkdirs()
+            for (d in listOf("proc/1", "proc/self", "proc/sys/kernel/random")) File(root, d).mkdirs()
+            val mounts = "1 0 8:1 / / rw - ext4 /dev/root rw\n"
+            File(root, "proc/1/mountinfo").writeText(mounts)
+            File(root, "proc/self/mountinfo").writeText(mounts)
+            File(root, "proc/sys/kernel/random/boot_id").writeText("boot-1\n")
+        }
+
+        private fun run(vararg cmd: String): String =
+            ProcessBuilder(*cmd).redirectErrorStream(true).start().let { p -> p.inputStream.readBytes().toString(Charsets.UTF_8).trim().also { p.waitFor() } }
+
+        inner class Out(val exit: Int, val text: String) {
+            val reply = RootReply().also { r -> text.lines().forEach { r.accept(it) } }
+            val status: OneiosStatus get() = OneiosStatus.parse(reply.results)
+        }
+
+        fun verb(verb: OneiosRoot.Verb, args: List<String> = emptyList(), data: ByteArray? = null, env: Map<String, String> = emptyMap()): Out {
+            val cmd = OneiosRoot.launcher(verb, args, Hashes.sha256(script), script.size.toLong(), layout)
+            val pb = ProcessBuilder(sh, "-c", cmd).redirectErrorStream(true)
+            pb.environment()["ONEIOS_TEST_ROOT"] = root.path
+            HostTools.into(pb.environment())
+            pb.environment().putAll(env)
+            val p = pb.start()
+            val input = when (verb.stdin) {
+                OneiosRoot.Stdin.SCRIPT -> script
+                OneiosRoot.Stdin.DATA -> data!!
+                OneiosRoot.Stdin.NONE -> null
+            }
+            val writer = Thread {
+                runCatching { p.outputStream.use { o -> input?.let { o.write(it) } } }
+            }.also { it.start() }
+            val text = p.inputStream.readBytes().toString(Charsets.UTF_8)
+            writer.join()
+            return Out(p.waitFor(), text)
+        }
+
+        fun receive(kind: String, path: String, bytes: ByteArray, mode: String = "0644", sha: String = Hashes.sha256(bytes)) =
+            verb(OneiosRoot.Verb.RECEIVE, listOf(kind, path, bytes.size.toString(), sha, mode), bytes)
+
+        fun scripts() {
+            for ((name, b) in listOf("oneios_switch.sh" to STANDIN_SWITCH, "oneios_return.sh" to STANDIN_RETURN)) {
+                assertOk(verb(OneiosRoot.Verb.SCRIPT, listOf(name, b.size.toString(), Hashes.sha256(b)), b))
+            }
+            for (f in bootScreenFiles) {
+                val b = f.readBytes()
+                assertOk(verb(OneiosRoot.Verb.SCRIPT, listOf(f.name, b.size.toString(), Hashes.sha256(b)), b))
+            }
+        }
+
+        fun runtime(withXnuhost: Boolean = true, abi: Int = 1, formats: String = "1", placeholder: Boolean = false): Out {
+            assertOk(verb(OneiosRoot.Verb.BEGIN, listOf("runtime")))
+            assertOk(receive("runtime", "runtime.json", "{}".toByteArray()))
+            assertOk(receive("runtime", "bin/stub", ByteArray(100) { 1 }, "0755"))
+            if (withXnuhost) assertOk(receive("runtime", "bin/xnuhost", ELF, "0755"))
+            return verb(OneiosRoot.Verb.FINISH, listOf("runtime", if (withXnuhost) "3" else "2", "0.1.0", abi.toString(), "bin/xnuhost", formats, if (placeholder) "1" else "0", "none", "none", "none"))
+        }
+
+        fun image(format: Int = 1): Out {
+            assertOk(verb(OneiosRoot.Verb.BEGIN, listOf("image")))
+            assertOk(receive("image", "manifest.json", "{}".toByteArray()))
+            assertOk(receive("image", "os.img", ByteArray(5000) { it.toByte() }))
+            assertOk(receive("image", "overlay/kernel.kc", "kc".toByteArray()))
+            return verb(OneiosRoot.Verb.FINISH, listOf("image", "3", format.toString(), "27.0.1", "24A446"))
+        }
+
+        /** What xnuhost and the switch share (ready, return.request, the log). */
+        val session = File(stage, "session")
+
+        /** The way back's own folder: the state, the baseline, the pids, the keys. */
+        val control = File(stage, "control")
+
+        fun file(path: String) = File(root, path)
+        fun lines(path: String): List<String> = file(path).takeIf { it.isFile }?.readLines().orEmpty()
+    }
+
+    private fun assertOk(o: Fake.Out) = assertTrue(o.text, o.exit == 0 && o.reply.ok != null)
+
+    private fun assertRefused(o: Fake.Out, part: String) {
+        assertEquals(o.text, 2, o.exit)
+        assertTrue("'${o.reply.refused}' lacks '$part'", o.reply.refused.orEmpty().contains(part))
+    }
+
+    private fun each(body: (Fake) -> Unit) {
+        assumeTrue("no shell to run the scripts under", shells.isNotEmpty())
+        for (sh in shells) body(Fake(sh))
+    }
+
+    @Test
+    fun statusOnAPhoneWithoutAStageMakesNone() = each { f ->
+        val o = f.verb(OneiosRoot.Verb.STATUS)
+        assertOk(o)
+        assertFalse(o.status.staged)
+        assertFalse(f.stage.exists())
+        assertOk(f.verb(OneiosRoot.Verb.REMOVE))
+        assertFalse(f.stage.exists())
+    }
+
+    @Test
+    fun onlyBeginStatusAndRemoveInstallTheScript() = each { f ->
+        assertRefused(f.verb(OneiosRoot.Verb.SWITCH, listOf("100", "1")), "not in the stage")
+        assertRefused(f.verb(OneiosRoot.Verb.FINISH, listOf("image", "3", "1", "27.0.1", "24A446")), "not in the stage")
+        assertFalse(f.stage.exists())
+        assertOk(f.verb(OneiosRoot.Verb.BEGIN, listOf("runtime")))
+        assertTrue(File(f.stage, "bin/oneios_root.sh").isFile)
+        assertEquals(Hashes.sha256(rootScript.readBytes()), Hashes.sha256(File(f.stage, "bin/oneios_root.sh").readBytes()))
+    }
+
+    /** Until a runtime with xnuhost is staged, the switch refuses with one line that says so. */
+    @Test
+    fun withoutARuntimeTheSwitchRefusesWithTheReason() = each { f ->
+        assertOk(f.verb(OneiosRoot.Verb.BEGIN, listOf("image")))
+        f.scripts()
+        assertOk(f.image())
+        val s = f.verb(OneiosRoot.Verb.STATUS).status
+        assertTrue(s.staged)
+        assertEquals(null, s.runtime)
+        assertEquals("27.0.1", s.image?.version)
+        assertEquals("24A446", s.image?.build)
+        assertEquals(5004L, s.image?.bytes)
+        assertFalse(s.ready)
+        assertTrue(s.notReady, s.notReady!!.contains("no OneiOS runtime is staged") && s.notReady!!.contains("xnuhost"))
+        assertFalse(s.notReady!!.contains("\n"))
+        assertRefused(f.verb(OneiosRoot.Verb.SWITCH, listOf("100", "1")), "no OneiOS runtime is staged")
+    }
+
+    @Test
+    fun aRuntimeWithoutXnuhostCannotBeStaged() = each { f ->
+        assertRefused(f.runtime(withXnuhost = false), "the runtime has no bin/xnuhost")
+        assertFalse(File(f.stage, "runtime").exists())
+        assertFalse(File(f.stage, "runtime.conf").exists())
+    }
+
+    @Test
+    fun aStagedPairPassesTheStageChecksAndNothingStarts() = each { f ->
+        assertOk(f.runtime())
+        f.scripts()
+        var s = f.verb(OneiosRoot.Verb.STATUS).status
+        assertEquals(OneiosStatus.Runtime("0.1.0", "1", "bin/xnuhost", "1", placeholder = false), s.runtime)
+        assertTrue(s.notReady, s.notReady!!.contains("no iOS image set is staged"))
+        assertOk(f.image())
+        s = f.verb(OneiosRoot.Verb.STATUS).status
+        assertTrue(s.notReady.orEmpty(), s.ready)
+        assertFalse(s.sessionOpen)
+        // The test root never starts a session.
+        assertRefused(f.verb(OneiosRoot.Verb.SWITCH, listOf("100", "1")), "nothing was started")
+        assertRefused(f.verb(OneiosRoot.Verb.SWITCH, listOf("100", "0")), "experimental tick")
+        // The Android takeover's word goes the same way (the session mode is the preflight's: --mode-check below).
+        assertRefused(f.verb(OneiosRoot.Verb.SWITCH, listOf("100", "1", "takeover")), "nothing was started")
+        // Back to One UI with no open session does nothing.
+        val back = f.verb(OneiosRoot.Verb.RETURN)
+        assertOk(back)
+        assertEquals("return nothing", back.reply.ok)
+        // An open session of this boot: the test root starts nothing, and staging is refused.
+        File(f.stage, "control").mkdirs()
+        File(f.stage, "control/boot").writeText("boot-1\n")
+        File(f.stage, "control/state").writeText("running\n")
+        assertTrue(f.verb(OneiosRoot.Verb.STATUS).status.sessionOpen)
+        assertRefused(f.verb(OneiosRoot.Verb.RETURN), "a session is open")
+        assertRefused(f.verb(OneiosRoot.Verb.BEGIN, listOf("image")), "an iOS session is running")
+        assertRefused(f.verb(OneiosRoot.Verb.REMOVE), "an iOS session is running")
+        File(f.stage, "control").deleteRecursively()
+        // What root recorded: every file with its hash, the manifest included.
+        assertEquals(
+            setOf("runtime.json", "bin/stub", "bin/xnuhost"),
+            File(f.stage, "runtime.sha256").readLines().map { it.substringAfter("  ") }.toSet(),
+        )
+        assertOk(f.verb(OneiosRoot.Verb.REMOVE))
+        assertFalse(f.stage.exists())
+    }
+
+    /**
+     * `finish runtime` installs `scripts/oneios_switch.sh` and `scripts/oneios_return.sh` from the staged runtime
+     * into `$STAGE/` (mode 0700), `status` stays strictly read-only, `switch` re-syncs missing scripts and refuses
+     * tampered or symlinked runtime copies, and preflight steps/refusals flow through both `status` and `switch`.
+     */
+    @Test
+    fun finishRuntimeInstallsSessionScriptsAndRefusesTamperedCopies() = each { f ->
+        assertOk(f.verb(OneiosRoot.Verb.BEGIN, listOf("runtime")))
+        assertOk(f.receive("runtime", "runtime.json", "{}".toByteArray()))
+        assertOk(f.receive("runtime", "bin/xnuhost", ELF, "0755"))
+        assertOk(f.receive("runtime", "scripts/oneios_switch.sh", STANDIN_SWITCH, "0755"))
+        assertOk(f.receive("runtime", "scripts/oneios_return.sh", STANDIN_RETURN, "0755"))
+        assertOk(f.verb(OneiosRoot.Verb.FINISH, listOf("runtime", "4", "0.1.0", "1", "bin/xnuhost", "1", "0", "none", "none", "none")))
+        val sw = File(f.stage, "oneios_switch.sh")
+        val rt = File(f.stage, "oneios_return.sh")
+        assertTrue(sw.isFile && rt.isFile)
+        assertTrue(sw.readBytes().contentEquals(STANDIN_SWITCH))
+        assertTrue(rt.readBytes().contentEquals(STANDIN_RETURN))
+        assertEquals("rwx------", java.nio.file.attribute.PosixFilePermissions.toString(Files.getPosixFilePermissions(sw.toPath())))
+        assertEquals("rwx------", java.nio.file.attribute.PosixFilePermissions.toString(Files.getPosixFilePermissions(rt.toPath())))
+
+        // Preflight steps and refusals flow through status and switch.
+        assertOk(f.image())
+        val stOk = f.verb(OneiosRoot.Verb.STATUS)
+        assertOk(stOk)
+        assertTrue(stOk.text, stOk.text.contains("@@STEP stage"))
+        assertTrue(stOk.status.notReady.orEmpty(), stOk.status.ready)
+        val refuseFlag = File(f.stage, "preflight.refuse").apply { writeText("custom preflight failure\n") }
+        val stRef = f.verb(OneiosRoot.Verb.STATUS)
+        assertFalse(stRef.status.ready)
+        assertEquals("custom preflight failure", stRef.status.notReady)
+        assertRefused(f.verb(OneiosRoot.Verb.SWITCH, listOf("100", "1")), "custom preflight failure")
+        refuseFlag.delete()
+        assertTrue(f.verb(OneiosRoot.Verb.STATUS).status.ready)
+
+        // status stays strictly read-only if a top-level script is missing; switch re-installs it from runtime/scripts/.
+        assertTrue(sw.delete())
+        val stMissing = f.verb(OneiosRoot.Verb.STATUS)
+        assertFalse(stMissing.status.ready)
+        assertFalse("do_status must remain read-only", sw.exists())
+        assertRefused(f.verb(OneiosRoot.Verb.SWITCH, listOf("100", "1")), "nothing was started")
+        assertTrue(sw.isFile && sw.readBytes().contentEquals(STANDIN_SWITCH))
+        assertEquals("rwx------", java.nio.file.attribute.PosixFilePermissions.toString(Files.getPosixFilePermissions(sw.toPath())))
+
+        // Tampering with runtime/scripts/oneios_switch.sh is refused and never overwrites $STAGE/oneios_switch.sh.
+        val rtSw = File(f.stage, "runtime/scripts/oneios_switch.sh")
+        rtSw.appendText("# tampered\n")
+        assertRefused(f.verb(OneiosRoot.Verb.SWITCH, listOf("100", "1")), "runtime/scripts/oneios_switch.sh does not match its SHA-256")
+        assertTrue(sw.readBytes().contentEquals(STANDIN_SWITCH))
+
+        // Replacing runtime/scripts/oneios_return.sh with a symlink is refused and never overwrites $STAGE/oneios_return.sh.
+        rtSw.writeBytes(STANDIN_SWITCH)
+        val rtRet = File(f.stage, "runtime/scripts/oneios_return.sh")
+        val target = f.file("symlink-target").apply { writeText("#!/bin/sh\necho bad\n") }
+        assertTrue(rtRet.delete())
+        Files.createSymbolicLink(rtRet.toPath(), target.toPath())
+        assertRefused(f.verb(OneiosRoot.Verb.SWITCH, listOf("100", "1")), "runtime/scripts/oneios_return.sh is missing or not root's")
+        assertTrue(rt.readBytes().contentEquals(STANDIN_RETURN))
+    }
+
+    @Test
+    fun receiveChecksSizeHashAndPath() = each { f ->
+        assertOk(f.verb(OneiosRoot.Verb.BEGIN, listOf("image")))
+        assertRefused(f.receive("image", "os.img", ByteArray(10), sha = "0".repeat(64)), "did not arrive intact")
+        assertFalse(File(f.stage, "image.new/os.img").exists())
+        assertFalse(File(f.stage, "image.new/os.img.part").exists())
+        val short = f.verb(OneiosRoot.Verb.RECEIVE, listOf("image", "os.img", "20", Hashes.sha256(ByteArray(10)), "0644"), ByteArray(10))
+        assertRefused(short, "10 of 20 bytes")
+        assertOk(f.receive("image", "os.img", ByteArray(10)))
+        assertRefused(f.receive("image", "os.img", ByteArray(10)), "already received")
+        // A finish that does not match what was received.
+        assertRefused(f.verb(OneiosRoot.Verb.FINISH, listOf("image", "3", "1", "27.0.1", "24A446")), "1 of 3 files")
+        assertRefused(f.verb(OneiosRoot.Verb.FINISH, listOf("image", "2", "1", "27.0.1", "24A446")), "1 of 2 files")
+        assertOk(f.receive("image", "a/b/c.bin", ByteArray(3)))
+        assertRefused(f.verb(OneiosRoot.Verb.FINISH, listOf("image", "2", "1", "27.0.1", "24A446")), "manifest.json was not received")
+        // Nothing is staged without a begin.
+        assertRefused(f.receive("runtime", "bin/xnuhost", ELF, "0755"), "begin first")
+    }
+
+    /**
+     * Kernel updates (docs/oneios.md, "Kernel updates"): `kbinput` stages the
+     * prelink inputs, `finish kernel` activates the phone-built collection
+     * atomically (hashes, lists, manifest, configs, receipt), and the old set
+     * stays as the fallback (`restore kernel`). A swapped binary with stale
+     * hashes or configs is impossible: root rewrites every one of them before
+     * the set counts as staged, and any half-state fails the preflight.
+     */
+    @Test
+    fun kernelUpdatesSwapHashesConfigsAndKeepAFallback() = each { f ->
+        val bid = "xnu-12377.121.6-ios-27.0.1-24A446-abcdef012345"
+        val xnu = ByteArray(100) { it.toByte() }
+        val xnuSha = Hashes.sha256(xnu)
+        // A runtime that carries a kernel.
+        assertOk(f.verb(OneiosRoot.Verb.BEGIN, listOf("runtime")))
+        assertOk(f.receive("runtime", "runtime.json", "{}".toByteArray()))
+        assertOk(f.receive("runtime", "kernel/xnu.macho", xnu, "0644"))
+        assertOk(f.receive("runtime", "bin/xnuhost", ELF, "0755"))
+        assertOk(f.verb(OneiosRoot.Verb.FINISH, listOf("runtime", "3", "0.1.0", "1", "bin/xnuhost", "1", "0", bid, xnuSha, "xnu-12377.121.6")))
+        assertEquals(bid, f.verb(OneiosRoot.Verb.STATUS).status.runtimeKernel!!.buildId)
+        // An image set with a kernel collection.
+        val kc1 = ByteArray(5000) { (it % 251).toByte() }
+        val kc1Sha = Hashes.sha256(kc1)
+        assertOk(f.verb(OneiosRoot.Verb.BEGIN, listOf("image")))
+        assertOk(f.receive("image", "manifest.json", manifestWithKc(kc1.size, kc1Sha)))
+        assertOk(f.receive("image", "kernel.kc", kc1, "0644"))
+        assertOk(f.receive("image", "kernel.kc.hashes", "hashes-1".toByteArray(), "0644"))
+        assertOk(f.receive("image", "os.img", ByteArray(100)))
+        assertOk(f.verb(OneiosRoot.Verb.FINISH, listOf("image", "4", "1", "27.0.1", "24A446")))
+        // No fallback kept yet: restoring refuses and changes nothing.
+        assertRefused(f.verb(OneiosRoot.Verb.RESTORE, listOf("kernel")), "no previous kernel set")
+        assertEquals("$kc1Sha  kernel.kc", shaLine(File(f.stage, "image.sha256"), "kernel.kc"))
+        // Runtime-bundled pairing table (rtkb) and the user's kernelcache.
+        runtimeKb(f, "24A446", "3".repeat(64))
+        assertTrue(runCatching { f.verb(OneiosRoot.Verb.KBINPUT, listOf("xnu.macho", "10", "a".repeat(64)), ByteArray(10)) }.isFailure)
+        val kcIn = ByteArray(300) { (it * 3).toByte() }
+        val kcInSha = Hashes.sha256(kcIn)
+        assertOk(f.verb(OneiosRoot.Verb.KBINPUT, listOf("kernelcache.macho", kcIn.size.toString(), kcInSha), kcIn))
+        val stKb = f.verb(OneiosRoot.Verb.STATUS).status
+        assertEquals(1, stKb.kb.inputs)
+        assertEquals("3".repeat(64), stKb.runtimeKbs["24A446"]?.kernelcacheSha256)
+        // A phone-built kernel from this xnu and this kernelcache.
+        val kc2 = ByteArray(6000) { (it % 251).toByte() }
+        val kc2Sha = Hashes.sha256(kc2)
+        makeKernelOut(f, kc2, xnuSha, kcInSha)
+        // A refused activation changes nothing and leaves no stray files behind.
+        assertRefused(f.verb(OneiosRoot.Verb.FINISH, listOf("kernel", "0".repeat(64), bid)), "the built kernel.kc is not ${"0".repeat(64)}")
+        assertEquals(kc1Sha, Hashes.sha256(File(f.stage, "image/kernel.kc").readBytes()))
+        assertEquals("$kc1Sha  kernel.kc", shaLine(File(f.stage, "image.sha256"), "kernel.kc"))
+        assertFalse(File(f.stage, "image").list()!!.any { it.endsWith(".new") || it.endsWith(".new2") || it.endsWith(".new3") })
+        // A collection paired from another xnu is not activated either.
+        val kc3 = ByteArray(6000) { (it % 241).toByte() }
+        makeKernelOut(f, kc3, "0".repeat(64), kcInSha)
+        assertRefused(f.verb(OneiosRoot.Verb.FINISH, listOf("kernel", Hashes.sha256(kc3), bid)), "not from this runtime's xnu")
+        makeKernelOut(f, kc2, xnuSha, kcInSha)
+        assertOk(f.verb(OneiosRoot.Verb.FINISH, listOf("kernel", kc2Sha, bid)))
+        // The swap: the files, every hash and list, the configs, and the receipt.
+        assertEquals(kc2Sha, Hashes.sha256(File(f.stage, "image/kernel.kc").readBytes()))
+        assertEquals("$kc2Sha  kernel.kc", shaLine(File(f.stage, "image.sha256"), "kernel.kc"))
+        assertEquals("${Hashes.sha256(File(f.stage, "image/manifest.json").readBytes())}  manifest.json", shaLine(File(f.stage, "image.sha256"), "manifest.json"))
+        assertTrue(File(f.stage, "image/manifest.json").readText().contains("\"sha256\": \"$kc2Sha\""))
+        assertEquals(bid, File(f.stage, "image.conf").readLines().first { it.startsWith("kernel_build_id=") }.substringAfter('='))
+        assertEquals(kc2Sha, File(f.stage, "image.conf").readLines().first { it.startsWith("kernel_kc_sha256=") }.substringAfter('='))
+        val st = f.verb(OneiosRoot.Verb.STATUS).status
+        assertEquals(bid, st.imageKernel!!.buildId)
+        assertEquals(kc2Sha, st.imageKernel.kcSha256)
+        assertTrue(st.imageKernel.hasFallback)
+        val receipt = File(f.stage, "logs").list()!!.single { it.startsWith("update-") && it.endsWith(".log") }
+        assertTrue(File(f.stage, "logs/$receipt").readText().contains("from: kernel.kc $kc1Sha"))
+        // The fallback restores everything, with its own receipt.
+        assertOk(f.verb(OneiosRoot.Verb.RESTORE, listOf("kernel")))
+        assertEquals(kc1Sha, Hashes.sha256(File(f.stage, "image/kernel.kc").readBytes()))
+        assertEquals("$kc1Sha  kernel.kc", shaLine(File(f.stage, "image.sha256"), "kernel.kc"))
+        assertTrue(File(f.stage, "image/manifest.json").readText().contains("\"sha256\": \"$kc1Sha\""))
+        assertEquals(2, File(f.stage, "logs").list()!!.count { it.startsWith("update-") })
+        val st2 = f.verb(OneiosRoot.Verb.STATUS).status
+        assertEquals("unknown", st2.imageKernel!!.buildId)
+        assertEquals(kc1Sha, st2.imageKernel.kcSha256)
+        // Refused during a session: nothing changes.
+        f.control.mkdirs()
+        File(f.control, "boot").writeText("boot-1\n")
+        File(f.control, "state").writeText("running\n")
+        assertRefused(f.verb(OneiosRoot.Verb.FINISH, listOf("kernel", kc2Sha, bid)), "session is running")
+        assertRefused(f.verb(OneiosRoot.Verb.RESTORE, listOf("kernel")), "session is running")
+        assertRefused(f.verb(OneiosRoot.Verb.KBINPUT, listOf("kernelcache.macho", "1", Hashes.sha256("a".toByteArray())), "a".toByteArray()), "session is running")
+        assertEquals(kc1Sha, Hashes.sha256(File(f.stage, "image/kernel.kc").readBytes()))
+    }
+
+    /**
+     * OneiOS issue 86: `finish kernel` used basic-regex `grep -v '^kernel_build_id=\|^kernel_kc_sha256='`, which
+     * Android's toybox grep does not alternate on, so every second kernel update kept the old `kernel_build_id=`
+     * above the new one and `status` (`conf` with `head -n 1`) kept reporting the old kernel forever. Now `finish
+     * kernel` strips prior keys with `awk` (no `\|` in `oneios_root.sh`), and `conf`/`restore` read the last line so
+     * phones with already-duplicated `image.conf` files recover immediately on `status`.
+     */
+    @Test
+    fun aSecondKernelUpdateReplacesKernelBuildIdInImageConfAndHealsDuplicates() = each { f ->
+        val scriptText = File(Shipped.fullAssets, "root/oneios_root.sh").readText()
+        assertFalse(
+            "oneios_root.sh must not use basic-regex \\| with grep (toybox ignores it)",
+            scriptText.lines().any { l -> !l.trimStart().startsWith("#") && l.contains("grep ") && l.contains("\\|") },
+        )
+        val bid1 = "xnu-12377.121.6-ios-27.0.1-24A446-111111111111"
+        val bid2 = "xnu-12377.121.6-ios-27.0.1-24A446-222222222222"
+        val xnu = ByteArray(100) { it.toByte() }
+        val xnuSha = Hashes.sha256(xnu)
+        assertOk(f.verb(OneiosRoot.Verb.BEGIN, listOf("runtime")))
+        assertOk(f.receive("runtime", "runtime.json", "{}".toByteArray()))
+        assertOk(f.receive("runtime", "kernel/xnu.macho", xnu, "0644"))
+        assertOk(f.receive("runtime", "bin/xnuhost", ELF, "0755"))
+        assertOk(f.verb(OneiosRoot.Verb.FINISH, listOf("runtime", "3", "0.1.45", "1", "bin/xnuhost", "1", "0", bid2, xnuSha, "xnu-12377.121.6")))
+        val kc1 = ByteArray(5000) { (it % 251).toByte() }
+        val kc1Sha = Hashes.sha256(kc1)
+        assertOk(f.verb(OneiosRoot.Verb.BEGIN, listOf("image")))
+        assertOk(f.receive("image", "manifest.json", manifestWithKc(kc1.size, kc1Sha)))
+        assertOk(f.receive("image", "kernel.kc", kc1, "0644"))
+        assertOk(f.receive("image", "kernel.kc.hashes", "hashes-1".toByteArray(), "0644"))
+        assertOk(f.receive("image", "os.img", ByteArray(100)))
+        assertOk(f.verb(OneiosRoot.Verb.FINISH, listOf("image", "4", "1", "27.0.1", "24A446")))
+        runtimeKb(f, "24A446", "3".repeat(64))
+        val kcIn = ByteArray(300) { (it * 3).toByte() }
+        val kcInSha = Hashes.sha256(kcIn)
+        assertOk(f.verb(OneiosRoot.Verb.KBINPUT, listOf("kernelcache.macho", kcIn.size.toString(), kcInSha), kcIn))
+
+        // First activation: writes bid1.
+        val kc2 = ByteArray(6000) { (it % 247).toByte() }
+        val kc2Sha = Hashes.sha256(kc2)
+        makeKernelOut(f, kc2, xnuSha, kcInSha)
+        assertOk(f.verb(OneiosRoot.Verb.FINISH, listOf("kernel", kc2Sha, bid1)))
+
+        // Simulate a phone already stuck from 0.5.98/0.5.99 with duplicate kernel_build_id lines in image.conf:
+        // status immediately reads the latest (last) entry.
+        val imageConf = File(f.stage, "image.conf")
+        imageConf.appendText("kernel_build_id=$bid2\nkernel_kc_sha256=${"c".repeat(64)}\n")
+        assertEquals(bid2, f.verb(OneiosRoot.Verb.STATUS).status.imageKernel!!.buildId)
+
+        // Second activation: strips all prior kernel_build_id / kernel_kc_sha256 lines and writes exactly one pair.
+        val kc3 = ByteArray(6100) { (it % 241).toByte() }
+        val kc3Sha = Hashes.sha256(kc3)
+        makeKernelOut(f, kc3, xnuSha, kcInSha)
+        assertOk(f.verb(OneiosRoot.Verb.FINISH, listOf("kernel", kc3Sha, bid2)))
+        val lines = imageConf.readLines()
+        assertEquals(listOf("kernel_build_id=$bid2"), lines.filter { it.startsWith("kernel_build_id=") })
+        assertEquals(listOf("kernel_kc_sha256=$kc3Sha"), lines.filter { it.startsWith("kernel_kc_sha256=") })
+        val st = f.verb(OneiosRoot.Verb.STATUS).status
+        assertEquals(bid2, st.imageKernel!!.buildId)
+        assertEquals(kc3Sha, st.imageKernel.kcSha256)
+    }
+
+    /**
+     * The Galaxy A56's GPU addon in Update the kernel (docs/oneios.md, "Kernel updates"): for an iOS 16.5 (20F66)
+     * set, `finish kernel` runs the staged runtime's `oneios-tool image a56-gpu-place` after the kernel is
+     * activated, and moves its kernel.kc.gpuaddon, owner-trust.json and manifest.json in with image.sha256 and
+     * image.ids rewritten; the set then passes the switch's own preflight (every file listed, each id and sum
+     * right). `restore kernel` puts owner-trust.json and the addon (or its absence) back, and a second update
+     * replaces the addon. The tool is a stand-in (`resources/oneios/a56gpu-tool.sh`).
+     */
+    @Test
+    fun anA56SetGetsTheRuntimesGpuAddonWithTheKernelAndRestoreTakesItBack() = each { f ->
+        val (kc1, bid) = a56Stage(f, "20F66")
+        val trust1 = File(f.stage, "image/overlay/userland/owner-trust.json").readBytes()
+        val kc2 = ByteArray(6000) { (it % 239).toByte() }
+        val addon1 = gpuMode(f, "placed", 1)
+        makeKernelOut(f, kc2, xnuShaOf(f), kcInShaOf(f))
+        val o = f.verb(OneiosRoot.Verb.FINISH, listOf("kernel", Hashes.sha256(kc2), bid))
+        assertOk(o)
+        val asha = Hashes.sha256(addon1)
+        val tsha = Hashes.sha256(File(f.file("a56gpu/trust").path).readBytes())
+        assertEquals(o.text, listOf("a56-gpu placed kernel.kc.gpuaddon $asha (${addon1.size} bytes), owner-trust.json $tsha"), o.reply.results)
+        assertTrue(o.text, o.text.lines().last { it.isNotBlank() }.startsWith("@@OK finish kernel $bid"))
+        assertEquals(listOf("image a56-gpu-place --stage ${f.stage.path} --out ${f.stage.path}/make-kernel/out/a56gpu"), f.lines("a56gpu/calls"))
+        // The kernel, the addon, owner-trust.json and the manifest that names both; the lists hold.
+        assertEquals(Hashes.sha256(kc2), Hashes.sha256(File(f.stage, "image/kernel.kc").readBytes()))
+        assertEquals(asha, Hashes.sha256(File(f.stage, "image/kernel.kc.gpuaddon").readBytes()))
+        assertEquals(tsha, Hashes.sha256(File(f.stage, "image/overlay/userland/owner-trust.json").readBytes()))
+        val manifest = File(f.stage, "image/manifest.json").readText()
+        assertTrue(manifest, manifest.contains("\"sha256\": \"${Hashes.sha256(kc2)}\"") && manifest.contains("\"sha256\": \"$tsha\""))
+        assertSetHolds(f)
+        assertFalse(File(f.stage, "make-kernel/out").exists())
+        val receipt = File(f.stage, "logs").listFiles()!!.single { it.name.startsWith("update-") }
+        assertTrue(receipt.readText(), receipt.readText().contains("a56 gpu: placed: kernel.kc.gpuaddon $asha"))
+        // Restore: the kernel, owner-trust.json and no addon, as before the update.
+        assertOk(f.verb(OneiosRoot.Verb.RESTORE, listOf("kernel")))
+        assertEquals(Hashes.sha256(kc1), Hashes.sha256(File(f.stage, "image/kernel.kc").readBytes()))
+        assertEquals(Hashes.sha256(trust1), Hashes.sha256(File(f.stage, "image/overlay/userland/owner-trust.json").readBytes()))
+        assertFalse(File(f.stage, "image/kernel.kc.gpuaddon").exists())
+        assertSetHolds(f)
+        // A restore is restorable: the placed set comes back whole.
+        assertOk(f.verb(OneiosRoot.Verb.RESTORE, listOf("kernel")))
+        assertEquals(asha, Hashes.sha256(File(f.stage, "image/kernel.kc.gpuaddon").readBytes()))
+        assertEquals(tsha, Hashes.sha256(File(f.stage, "image/overlay/userland/owner-trust.json").readBytes()))
+        assertSetHolds(f)
+        // A second update replaces the addon; its restore puts the first one back.
+        val kc3 = ByteArray(6100) { (it % 233).toByte() }
+        val addon2 = gpuMode(f, "placed", 2)
+        makeKernelOut(f, kc3, xnuShaOf(f), kcInShaOf(f))
+        val o2 = f.verb(OneiosRoot.Verb.FINISH, listOf("kernel", Hashes.sha256(kc3), bid))
+        assertOk(o2)
+        assertTrue(o2.text, o2.reply.results.single().startsWith("a56-gpu placed kernel.kc.gpuaddon ${Hashes.sha256(addon2)} "))
+        assertEquals(Hashes.sha256(addon2), Hashes.sha256(File(f.stage, "image/kernel.kc.gpuaddon").readBytes()))
+        assertEquals(1, File(f.stage, "image.sha256").readLines().count { it.endsWith("  kernel.kc.gpuaddon") })
+        assertSetHolds(f)
+        assertOk(f.verb(OneiosRoot.Verb.RESTORE, listOf("kernel")))
+        assertEquals(asha, Hashes.sha256(File(f.stage, "image/kernel.kc.gpuaddon").readBytes()))
+        assertEquals(Hashes.sha256(kc2), Hashes.sha256(File(f.stage, "image/kernel.kc").readBytes()))
+        assertSetHolds(f)
+    }
+
+    /**
+     * When the tool has nothing to place (`none`), is a runtime's from before the command, fails, or writes
+     * something else, the kernel is activated as today and the set keeps its owner-trust.json and its addon (one
+     * staged by `oneios-tool phone addon` here): the finish says why in its `a56-gpu` line, and the set holds.
+     */
+    @Test
+    fun anA56SetWithNothingToPlaceOrAFailingToolKeepsItsAddonAndGetsTheKernel() = each { f ->
+        val staged = "NGPUADD2".toByteArray() + ByteArray(500) { 7 }
+        val (_, bid) = a56Stage(f, "20F66", addon = staged)
+        val trust = Hashes.sha256(File(f.stage, "image/overlay/userland/owner-trust.json").readBytes())
+        val said = mapOf(
+            "none" to "a56-gpu none the runtime carries no A56 plug-ins",
+            "old" to "a56-gpu none this runtime's oneios-tool has no image a56-gpu-place (an older runtime): the session stays 2D",
+            "error" to "a56-gpu skipped the plug-ins are for iPhone10,3 20F65, the set is 20F66",
+            "crash" to "a56-gpu skipped oneios-tool image a56-gpu-place ended with status 101: thread 'main' panicked at crates/oneios-image/src/a56gpu.rs:1:1 (a56-gpu-place)",
+            "stray" to "a56-gpu skipped oneios-tool left other files than kernel.kc.gpuaddon, owner-trust.json and manifest.json",
+        )
+        for ((i, mode) in said.keys.withIndex()) {
+            val kc = ByteArray(6000 + i) { (it % 229).toByte() }
+            gpuMode(f, mode, 3)
+            makeKernelOut(f, kc, xnuShaOf(f), kcInShaOf(f))
+            val o = f.verb(OneiosRoot.Verb.FINISH, listOf("kernel", Hashes.sha256(kc), bid))
+            assertOk(o)
+            assertEquals(mode, listOf(said[mode]), o.reply.results)
+            assertEquals(mode, Hashes.sha256(kc), Hashes.sha256(File(f.stage, "image/kernel.kc").readBytes()))
+            assertEquals(mode, Hashes.sha256(staged), Hashes.sha256(File(f.stage, "image/kernel.kc.gpuaddon").readBytes()))
+            assertEquals(mode, trust, Hashes.sha256(File(f.stage, "image/overlay/userland/owner-trust.json").readBytes()))
+            assertSetHolds(f)
+        }
+        assertEquals(said.size, f.lines("a56gpu/calls").size)
+        // The restore of the last one keeps the staged addon (the kept set had it).
+        assertOk(f.verb(OneiosRoot.Verb.RESTORE, listOf("kernel")))
+        assertEquals(Hashes.sha256(staged), Hashes.sha256(File(f.stage, "image/kernel.kc.gpuaddon").readBytes()))
+        assertSetHolds(f)
+    }
+
+    /** An iOS 27 (24A446) set never runs the tool: the finish is today's, with no `a56-gpu` line. */
+    @Test
+    fun anIos27SetNeverRunsTheGpuPlaceStep() = each { f ->
+        val (_, bid) = a56Stage(f, "24A446")
+        val before = File(f.stage, "image/overlay/userland/owner-trust.json").readBytes()
+        val kc = ByteArray(6000) { (it % 227).toByte() }
+        gpuMode(f, "placed", 4)
+        makeKernelOut(f, kc, xnuShaOf(f), kcInShaOf(f))
+        val o = f.verb(OneiosRoot.Verb.FINISH, listOf("kernel", Hashes.sha256(kc), bid))
+        assertOk(o)
+        assertEquals(o.text, emptyList<String>(), o.reply.results)
+        assertTrue(o.text, o.text.lines().none { it.contains("a56") || it.contains("A56") })
+        assertFalse(f.file("a56gpu/calls").exists())
+        assertFalse(File(f.stage, "image/kernel.kc.gpuaddon").exists())
+        assertTrue(before.contentEquals(File(f.stage, "image/overlay/userland/owner-trust.json").readBytes()))
+        assertFalse(File(f.stage, "logs").listFiles()!!.single().readText().contains("a56 gpu"))
+        assertSetHolds(f)
+        assertOk(f.verb(OneiosRoot.Verb.RESTORE, listOf("kernel")))
+        assertSetHolds(f)
+    }
+
+    /**
+     * Update the kernel's two root verbs (docs/oneios.md, "Kernel updates"): `kbcache` keeps the kernelcache the
+     * tool fetched from Apple and decoded only when root's own hash of it is the pin, removes the downloaded IM4P,
+     * and `status` then reports it (the cache a later update builds from without a download); `kbclean` removes
+     * the update's work folder and never `kb/`. Both refuse during a session.
+     */
+    @Test
+    fun theKernelUpdateKeepsOnlyThePinnedKernelcacheAndCleansItsWork() = each { f ->
+        assertOk(f.runtime())
+        val work = File(f.stage, "make-kernel")
+        val kc = ByteArray(4096) { (it % 253).toByte() }
+        val sha = Hashes.sha256(kc)
+        fun plain(file: File, mode: String) = Files.setPosixFilePermissions(file.toPath(), java.nio.file.attribute.PosixFilePermissions.fromString(mode))
+        fun fetched(bytes: ByteArray) {
+            // As the tool leaves them: the IM4P and the fetch's record in inputs/, the decode beside them.
+            File(work, "inputs").mkdirs()
+            plain(work, "rwxr-xr-x"); plain(File(work, "inputs"), "rwxr-xr-x")
+            File(work, "inputs/kernelcache.release.v54").writeBytes(ByteArray(64) { 9 })
+            File(work, "inputs/inputs.json").writeText("{}")
+            File(work, "kernelcache.macho").writeBytes(bytes)
+            plain(File(work, "kernelcache.macho"), "rw-r--r--")
+        }
+        val kbcache = OneiosRoot.Verb.KBCACHE
+        assertRefused(f.verb(kbcache, listOf("4096", sha)), "no kernelcache was fetched")
+        // Not the pinned one, by its hash or its size: refused, deleted, nothing in kb/.
+        fetched(kc)
+        assertRefused(f.verb(kbcache, listOf("4096", "0".repeat(64))), "not the one the profile pins")
+        assertFalse(File(work, "kernelcache.macho").exists())
+        assertFalse(File(f.stage, "kb/kernelcache.macho").exists())
+        fetched(kc)
+        assertRefused(f.verb(kbcache, listOf("4095", sha)), "not the one the profile pins")
+        assertFalse(File(work, "kernelcache.macho").exists())
+        assertEquals(null, f.verb(OneiosRoot.Verb.STATUS).status.kb.kernelcacheSha256)
+        // The pinned one: into kb/ and recorded, the IM4P gone; status reports it.
+        fetched(kc)
+        assertOk(f.verb(kbcache, listOf("4096", sha)))
+        assertEquals(sha, Hashes.sha256(File(f.stage, "kb/kernelcache.macho").readBytes()))
+        assertEquals(sha, File(f.stage, "kb/kernelcache.sha256").readText().trim())
+        assertFalse(File(work, "inputs").exists())
+        assertFalse(File(work, "kernelcache.macho").exists())
+        assertEquals(sha, f.verb(OneiosRoot.Verb.STATUS).status.kb.kernelcacheSha256)
+        // kbclean: a download's parts and a build that was not activated go; kb/ stays.
+        File(work, "inputs").mkdirs()
+        File(work, "inputs/kernelcache.release.v54.part").writeBytes(ByteArray(10))
+        File(work, "out").mkdirs()
+        assertOk(f.verb(OneiosRoot.Verb.KBCLEAN))
+        assertFalse(work.exists())
+        assertEquals(sha, Hashes.sha256(File(f.stage, "kb/kernelcache.macho").readBytes()))
+        assertTrue(f.verb(OneiosRoot.Verb.KBCLEAN).reply.ok!!.contains("nothing"))
+        // The runtime's list is untouched by either: the switch's check_list of runtime/ still passes.
+        assertOk(f.verb(OneiosRoot.Verb.STATUS))
+        // During a session: both refused, nothing changes.
+        f.control.mkdirs()
+        File(f.control, "boot").writeText("boot-1\n")
+        File(f.control, "state").writeText("running\n")
+        fetched(kc)
+        assertRefused(f.verb(kbcache, listOf("4096", sha)), "session is running")
+        assertRefused(f.verb(OneiosRoot.Verb.KBCLEAN), "session is running")
+        assertTrue(File(work, "kernelcache.macho").isFile)
+    }
+
+    /**
+     * iOS 27.2.1 (24B156) beside 24A446 (docs/oneios.md, "iOS 27.2.1"): the pairing files go to `kb-24B156/` (root's
+     * `kbinput ... kb-24B156`, a fixture name of its own), `status` reports them on a `kbset` line and leaves `kb/`'s
+     * line as it was, `kbcache ... kb-24B156` keeps the fetched kernelcache there, and `finish kernel` with
+     * `kb-24B156 kernel/24B156/xnu.macho` activates a kernel built from the runtime's 24B156 xnu and that kernelcache,
+     * only over a 24B156 image set; without the two words it checks `kernel/xnu.macho` and `kb/`, as before.
+     */
+    @Test
+    fun aSecondBuildsKernelUsesItsOwnKbAndXnu() = each { f ->
+        val bid = "xnu-12377.121.6-ios-27.0.1-24A446-abcdef012345"
+        val bid2 = "xnu-13432.42.3-ios-27.2.1-24B156-0123456789ab"
+        val xnu = ByteArray(100) { it.toByte() }
+        val xnu2 = ByteArray(120) { (it * 7).toByte() }
+        assertOk(f.verb(OneiosRoot.Verb.BEGIN, listOf("runtime")))
+        assertOk(f.receive("runtime", "runtime.json", "{}".toByteArray()))
+        assertOk(f.receive("runtime", "kernel/xnu.macho", xnu, "0644"))
+        assertOk(f.receive("runtime", "kernel/24B156/xnu.macho", xnu2, "0644"))
+        assertOk(f.receive("runtime", "bin/xnuhost", ELF, "0755"))
+        assertOk(f.verb(OneiosRoot.Verb.FINISH, listOf("runtime", "4", "0.1.26", "1", "bin/xnuhost", "1", "0", bid, Hashes.sha256(xnu), "xnu-12377.121.6")))
+        // A 24A446 set first: a 24B156 kernel must never be activated over it.
+        val kc1 = ByteArray(5000) { (it % 251).toByte() }
+        fun image(version: String, build: String) {
+            assertOk(f.verb(OneiosRoot.Verb.BEGIN, listOf("image")))
+            assertOk(f.receive("image", "manifest.json", manifestWithKc(kc1.size, Hashes.sha256(kc1))))
+            assertOk(f.receive("image", "kernel.kc", kc1, "0644"))
+            assertOk(f.receive("image", "kernel.kc.hashes", "hashes-1".toByteArray(), "0644"))
+            assertOk(f.receive("image", "os.img", ByteArray(100)))
+            assertOk(f.verb(OneiosRoot.Verb.FINISH, listOf("image", "4", "1", version, build)))
+        }
+        image("27.0.1", "24A446")
+        // The 24B156 pairing files live inside the staged runtime (runtime/lib/kb/24B156/kb.json).
+        val kcIn = ByteArray(300) { (it * 5).toByte() }
+        val kcInSha = Hashes.sha256(kcIn)
+        runtimeKb(f, "24B156", kcInSha)
+        assertFalse(File(f.stage, "kb").exists())
+        var st = f.verb(OneiosRoot.Verb.STATUS).status
+        assertEquals(OneiosStatus.Kb(null, 0), st.kb)
+        assertEquals(kcInSha, st.runtimeKbs["24B156"]?.kernelcacheSha256)
+        // Apple's 24B156 kernelcache as Update the kernel fetches and decodes it, kept in kb-24B156/ by kbcache.
+        val work = File(f.stage, "make-kernel")
+        File(work, "inputs").mkdirs()
+        Files.setPosixFilePermissions(work.toPath(), java.nio.file.attribute.PosixFilePermissions.fromString("rwxr-xr-x"))
+        File(work, "kernelcache.macho").writeBytes(kcIn)
+        Files.setPosixFilePermissions(File(work, "kernelcache.macho").toPath(), java.nio.file.attribute.PosixFilePermissions.fromString("rw-r--r--"))
+        assertOk(f.verb(OneiosRoot.Verb.KBCACHE, listOf(kcIn.size.toString(), kcInSha, "kb-24B156")))
+        assertEquals(kcInSha, Hashes.sha256(File(f.stage, "kb-24B156/kernelcache.macho").readBytes()))
+        assertFalse(File(f.stage, "kb/kernelcache.macho").exists())
+        st = f.verb(OneiosRoot.Verb.STATUS).status
+        assertEquals(null, st.kb.kernelcacheSha256)
+        assertEquals(OneiosStatus.Kb(kcInSha, 1), st.kbOf("24B156"))
+        // A kernel built from the 24B156 xnu and that kernelcache.
+        val kc2 = ByteArray(6000) { (it % 239).toByte() }
+        val kc2Sha = Hashes.sha256(kc2)
+        makeKernelOut(f, kc2, Hashes.sha256(xnu2), kcInSha)
+        assertRefused(
+            f.verb(OneiosRoot.Verb.FINISH, listOf("kernel", kc2Sha, bid2, "kb-24B156", "kernel/24B156/xnu.macho")),
+            "the staged image set is 24A446, not 24B156",
+        )
+        image("27.2.1", "24B156")
+        // Without the two words: kernel/xnu.macho (24A446's) and kb/, which it was not built from.
+        assertRefused(f.verb(OneiosRoot.Verb.FINISH, listOf("kernel", kc2Sha, bid2)), "not from this runtime's xnu.macho")
+        // Another runtime path than the one it was built from is refused too.
+        assertRefused(f.verb(OneiosRoot.Verb.FINISH, listOf("kernel", kc2Sha, bid2, "kb-24B156", "kernel/24B157/xnu.macho")), "no kernel/24B157/xnu.macho")
+        assertOk(f.verb(OneiosRoot.Verb.FINISH, listOf("kernel", kc2Sha, bid2, "kb-24B156", "kernel/24B156/xnu.macho")))
+        assertEquals(kc2Sha, Hashes.sha256(File(f.stage, "image/kernel.kc").readBytes()))
+        assertEquals(bid2, File(f.stage, "image.conf").readLines().first { it.startsWith("kernel_build_id=") }.substringAfter('='))
+        val receipt = File(f.stage, "logs").list()!!.single { it.startsWith("update-") && it.endsWith(".log") }
+        val text = File(f.stage, "logs/$receipt").readText()
+        assertTrue(text, text.contains("xnu: ${Hashes.sha256(xnu2)} (the staged runtime's kernel/24B156/xnu.macho)"))
+        assertTrue(text, text.contains("kernelcache: $kcInSha (the staged Apple kernelcache, kb-24B156)"))
+        // The 24A446 inputs are untouched by all of it.
+        assertEquals(OneiosStatus.Kb(null, 0), f.verb(OneiosRoot.Verb.STATUS).status.kb)
+    }
+
+    /**
+     * Update the kernel end to end against the real `oneios-tool serve` and this root script, with the network:
+     * only when `ONEIOS_TOOL_SERVE` names a tool for this machine and `ONEIOS_PROFILE` OneiOS's
+     * `profiles/ios-27.0.1-iPhone18,2.toml` (it downloads Apple's 23 MB kernelcache member from Apple):
+     * `ONEIOS_TOOL_SERVE=.../oneios-tool ONEIOS_PROFILE=.../ios-27.0.1-iPhone18,2.toml ./gradlew :core:root:testDebugUnitTest
+     * --tests '*OneiosScriptTest.theKernelUpdateFetchesFromApple*'`. The runtime here has no kernel, so the build
+     * itself is refused (`not-found`); what is checked is everything before it: the exact requests, the decoded
+     * SHA-256 against the app's kb.json pin, kb/ holding it, the IM4P gone, and a second run not downloading again.
+     */
+    @Test
+    fun theKernelUpdateFetchesFromAppleDecodesAndCachesOnThePhone() {
+        val tool = System.getenv("ONEIOS_TOOL_SERVE")?.let(::File)
+        val profile = System.getenv("ONEIOS_PROFILE")?.let(::File)
+        assumeTrue("ONEIOS_TOOL_SERVE and ONEIOS_PROFILE name no tool and profile", tool?.canExecute() == true && profile?.isFile == true)
+        val f = Fake("/bin/sh")
+        assertOk(f.verb(OneiosRoot.Verb.BEGIN, listOf("runtime")))
+        assertOk(f.receive("runtime", "runtime.json", "{}".toByteArray()))
+        assertOk(f.receive("runtime", "bin/xnuhost", ELF, "0755"))
+        assertOk(f.receive("runtime", "lib/profiles/ios-27.0.1-iPhone18-2.toml", profile!!.readBytes()))
+        assertOk(f.verb(OneiosRoot.Verb.FINISH, listOf("runtime", "3", "0.1.0", "1", "bin/xnuhost", "1", "0", "none", "none", "none")))
+        val kb = com.fahadali.oneos.core.model.OneiosKb("24A446", "iPhone18,2", "349c4692a6a85df0d396681f28d2d48dc04b95c6d60df0f94d84501e3d0c57e3", "lib/kb/24A446")
+        runtimeKb(f, "24A446", kb.kernelcacheSha256)
+        File(f.stage, "tool").mkdirs()
+        fun once(): Pair<OneiosKernelUpdate.Outcome, List<String>> {
+            val s = OneiosToolSession(
+                "exec '${tool!!.path}' serve --stage '${f.stage.path}' --idle 120", launch = listOf("sh", "-c"),
+                environment = mapOf("TMPDIR" to File(f.stage, "tool").path),
+            )
+            try {
+                assertTrue(s.start() is OneiosToolSession.Start.Ready)
+                val asked = mutableListOf<String>()
+                val io = object : OneiosKernelUpdate.Io {
+                    override fun tool(cmd: String, keys: Map<String, Any?>): com.fahadali.oneos.core.model.OneiosToolFlow {
+                        asked += cmd
+                        var v = com.fahadali.oneos.core.model.OneiosToolFlow()
+                        val end = s.call(cmd, keys) { v = v.with(it) }
+                        return if (end == null) v.lost(s.ended ?: "the tool ended") else v
+                    }
+
+                    override fun root(verb: OneiosRoot.Verb, args: List<String>, data: ByteArray?): String? {
+                        asked += verb.word
+                        val o = f.verb(verb, args, data)
+                        return if (o.exit == 0 && o.reply.ok != null) null else o.reply.refused ?: o.reply.failed ?: o.text
+                    }
+
+                    override fun phase(phase: OneiosKernelUpdate.Phase) {}
+                    override fun done(line: String) {}
+                    override val stopped = false
+                }
+                val cached = f.verb(OneiosRoot.Verb.STATUS).status.kb.kernelcacheSha256
+                return OneiosKernelUpdate(f.stage.path, kb, "kernel/xnu.macho").run(io, cached) to asked
+            } finally {
+                s.close()
+            }
+        }
+        val (first, asked) = once()
+        assertEquals(listOf("fetch", "im4p", "kbcache", "prelink", "kbclean"), asked)
+        first as OneiosKernelUpdate.Outcome.Stopped
+        assertEquals("prelink" to "not-found", first.step to first.code)
+        assertEquals(kb.kernelcacheSha256, Hashes.sha256(File(f.stage, "kb/kernelcache.macho").readBytes()))
+        assertEquals(78_135_296L, File(f.stage, "kb/kernelcache.macho").length())
+        assertFalse(File(f.stage, "make-kernel").exists())
+        // Again: the cached kernelcache is used, nothing is downloaded.
+        val (_, again) = once()
+        assertEquals(listOf("prelink", "kbclean"), again)
+    }
+
+    /**
+     * Make iOS image end to end against the real `oneios-tool serve` and this root script, with no network: only when
+     * `ONEIOS_TOOL_SERVE` names a tool for this machine that has `make-image` (OneiOS 42cf43b or newer):
+     * `ONEIOS_TOOL_SERVE=.../oneios-tool ./gradlew :core:root:testDebugUnitTest --tests '*OneiosScriptTest.makeIOSImage*'`.
+     * The runtime is staged by root's own verbs with a kernel and one stand-in profile in `lib/profiles/`, whose IPSW
+     * (nothing of Apple's: OneiOS's tests/serve.rs `stand_in_ipsw`) `oneios-tool rangeserve` serves on 127.0.0.1; the
+     * pairing files are this APK's own `assets/kb/`. [OneiosMakeImage] sends the app's exact requests:
+     * 1. with the room short (the tool's `ONEIOS_SERVE_TEST_FREE`): `make-image` is refused `space` at `check`, with
+     *    one `space` event, before anything is fetched or written;
+     * 2. with room: the tool takes the app's keys and its defaults (the profile, the runtime's kernel, kb/), fetches
+     *    every member from the profile's URL, and stops at `place` (the stand-in OS image is no APFS volume), so
+     *    root's `finish` is not asked; it leaves `image.new` and both lists empty and no `make/build`, and keeps the
+     *    fetched members in `make/inputs` for the next run.
+     * What it does not reach (no stand-in can): the decryption, the volumes, the tweaks, the prelink, `finish image`.
+     */
+    @Test
+    fun makeIOSImageRunsTheAppsRequestsAgainstTheRealTool() {
+        val tool = System.getenv("ONEIOS_TOOL_SERVE")?.let(::File)
+        assumeTrue("ONEIOS_TOOL_SERVE names no oneios-tool", tool?.canExecute() == true)
+        val f = Fake("/bin/sh")
+        val web = File(f.root, "web").apply { mkdirs() }
+        val port = java.net.ServerSocket(0).use { it.localPort }
+        val (profile, sizes) = standInIpsw(web, "http://127.0.0.1:$port/stand-in.ipsw", osLen = 9000)
+        val toolPath = tool!!.path
+        started += ProcessBuilder(toolPath, "rangeserve", web.path, port.toString()).redirectErrorStream(true).redirectOutput(File(f.root, "rangeserve.log")).start()
+        await("rangeserve on $port") { runCatching { java.net.Socket("127.0.0.1", port).close() }.isSuccess }
+        // A runtime with a kernel, staged as the app stages one (root's begin, receive, finish with the kernel's facts).
+        val xnu = ByteArray(4096) { (it * 7).toByte() }
+        assertOk(f.verb(OneiosRoot.Verb.BEGIN, listOf("runtime")))
+        assertOk(f.receive("runtime", "runtime.json", """{"format": 1, "kernel": {"path": "kernel/xnu.macho"}}""".toByteArray()))
+        assertOk(f.receive("runtime", "bin/xnuhost", ELF, "0755"))
+        assertOk(f.receive("runtime", "kernel/xnu.macho", xnu))
+        assertOk(f.receive("runtime", "lib/profiles/test.toml", profile.toByteArray()))
+        assertOk(f.verb(OneiosRoot.Verb.FINISH, listOf("runtime", "4", "0.1.13", "1", "bin/xnuhost", "1", "0", "xnu-12377-test-aaaaaaaaaaaa", Hashes.sha256(xnu), "12377")))
+        runtimeKb(f, "24A446", "349c4692a6a85df0d396681f28d2d48dc04b95c6d60df0f94d84501e3d0c57e3")
+        File(f.stage, "tool").mkdirs()
+
+        class Run(val env: Map<String, String>) : OneiosMakeImage.Io {
+            val asked = mutableListOf<String>()
+            var view = com.fahadali.oneos.core.model.OneiosToolFlow()
+            val events = mutableListOf<com.fahadali.oneos.core.model.OneiosTool.Event>()
+            private var s: OneiosToolSession? = null
+
+            override fun status(): Result<OneiosStatus> = Result.success(f.verb(OneiosRoot.Verb.STATUS).also { asked += "status" }.status)
+            override fun latestRuntime(unless: String?): OneiosMakeImage.Runtime = error("the staged runtime carries a kernel: no download")
+            override fun root(verb: OneiosRoot.Verb, args: List<String>, data: ByteArray?): String? {
+                asked += if (verb == OneiosRoot.Verb.KBINPUT) "kbinput" else verb.word
+                val o = f.verb(verb, args, data)
+                return if (o.exit == 0 && o.reply.ok != null) null else o.reply.refused ?: o.reply.failed ?: o.text
+            }
+            override fun openTool(): Result<List<String>> {
+                asked += "tool"
+                val t = OneiosToolSession(
+                    "exec '$toolPath' serve --stage '${f.stage.path}' --idle 120 --thermal off", launch = listOf("sh", "-c"),
+                    environment = mapOf("TMPDIR" to File(f.stage, "tool").path) + env,
+                )
+                s = t
+                return when (val st = t.start()) {
+                    is OneiosToolSession.Start.Ready -> Result.success(st.hello.cmds)
+                    else -> Result.failure(IllegalStateException(st.toString()))
+                }
+            }
+            override fun closeTool() {
+                s?.close()
+                s = null
+            }
+            override fun tool(cmd: String, keys: Map<String, Any?>): com.fahadali.oneos.core.model.OneiosToolFlow {
+                asked += cmd
+                val t = s!!
+                view = com.fahadali.oneos.core.model.OneiosToolFlow()
+                val end = t.call(cmd, keys) { e -> events += e; view = view.with(e) }
+                return if (end == null) view.lost(t.ended ?: "the tool ended") else view
+            }
+            override fun phase(phase: OneiosMakeImage.Phase) {}
+            override fun done(line: String) {}
+            override val stopped = false
+        }
+        fun once(env: Map<String, String>): Pair<OneiosMakeImage.Outcome, Run> {
+            val io = Run(env)
+            try {
+                return OneiosMakeImage(f.stage.path).run(io) to io
+            } finally {
+                io.closeTool()
+            }
+        }
+        fun nothingLeft(what: String) {
+            assertEquals(what, emptyList<String>(), File(f.stage, "image.new").list()!!.toList())
+            assertEquals(what, 0L, File(f.stage, "image.new.sha256").length())
+            assertEquals(what, 0L, File(f.stage, "image.new.ids").length())
+            assertFalse(what, File(f.stage, "make/build").exists())
+        }
+        // A tool from before make-image (the v0.1.12 runtime's): nothing to test against.
+        val probe = OneiosToolSession(
+            "exec '$toolPath' serve --stage '${f.stage.path}' --idle 10 --thermal off", launch = listOf("sh", "-c"),
+            environment = mapOf("TMPDIR" to File(f.stage, "tool").path),
+        )
+        val cmds = try {
+            (probe.start() as? OneiosToolSession.Start.Ready)?.hello?.cmds.orEmpty()
+        } finally {
+            probe.close()
+        }
+        assumeTrue("this oneios-tool has no make-image (OneiOS 42cf43b or newer has)", com.fahadali.oneos.core.model.OneiosTool.Cmd.MAKE_IMAGE in cmds)
+
+        // 1. The room short: refused at check, nothing fetched or written; root's finish not asked.
+        val (short, a) = once(mapOf("ONEIOS_SERVE_TEST_FREE" to "1000"))
+        short as OneiosMakeImage.Outcome.Stopped
+        assertEquals("make-image" to "space", short.step to short.code)
+        assertEquals(listOf("status", "begin", "tool", "make-image"), a.asked)
+        assertEquals(1, a.events.count { it is com.fahadali.oneos.core.model.OneiosTool.Event.Space })
+        assertEquals(1000L, short.free)
+        assertTrue("${short.need}", (short.need ?: 0) > 1000)
+        assertEquals("Not enough space", com.fahadali.oneos.core.model.OneiosPlain.makeImage(short.step, short.end, short.code, short.text, short.need, short.free).title)
+        assertFalse(File(f.stage, "make/inputs").exists())
+        nothingLeft("space")
+
+        // 2. With room: the app's request is taken whole, every member fetched from the profile's URL, the stop at
+        // place (the stand-in OS image is no APFS volume), everything written removed but the fetched members.
+        val (failed, b) = once(emptyMap())
+        failed as OneiosMakeImage.Outcome.Stopped
+        assertEquals("make-image" to OneiosToolFlow.End.FAILED, failed.step to failed.end)
+        assertTrue(failed.text!!, "is not a raw APFS image" in failed.text!!)
+        assertFalse(b.asked.any { it == "finish" || it == "fetch" || it == "tweaks" })
+        val start = b.events.filterIsInstance<com.fahadali.oneos.core.model.OneiosTool.Event.Start>().single()
+        assertEquals(com.fahadali.oneos.core.model.OneiosTool.Cmd.MAKE_IMAGE, start.cmd)
+        assertEquals(listOf("check", "directory", "download", "decrypt", "place"), start.steps.map { it.first }.take(5))
+        assertTrue(start.steps.map { it.first }.containsAll(listOf("tweaks", "seed", "kernelcache", "kernel-audit", "kernel-stubs-check", "manifest", "verify", "lists")))
+        assertEquals(listOf("check", "directory", "download", "decrypt", "place"), b.events.filterIsInstance<com.fahadali.oneos.core.model.OneiosTool.Event.Step>().map { it.step })
+        assertEquals(1, b.events.count { it is com.fahadali.oneos.core.model.OneiosTool.Event.Space })
+        nothingLeft("failure")
+        for ((name, size) in sizes) assertEquals(name, size, File(f.stage, "make/inputs/$name").length())
+        assertTrue(File(f.stage, "make/inputs/inputs.json").isFile)
+        assertEquals("The image couldn't be made", com.fahadali.oneos.core.model.OneiosPlain.makeImage(failed.step, failed.end, failed.code, failed.text).title)
+        // The staged runtime and kb/ are as they were; no image set was staged.
+        assertEquals(null, f.verb(OneiosRoot.Verb.STATUS).status.image)
+    }
+
+    /**
+     * A stand-in IPSW in [web] (`stand-in.ipsw`) and its profile, as OneiOS's tests/serve.rs `stand_in_ipsw` makes
+     * them (no AEA): generated members, a BuildManifest with the build identity the profile asks for, every member's
+     * size and CRC-32 pinned, the profile's URL [url]. Returns the profile's text and each file `fetch` writes (by
+     * its name in INDIR) with its size.
+     */
+    private fun standInIpsw(web: File, url: String, osLen: Int): Pair<String, Map<String, Long>> {
+        fun noise(n: Int, seed: Int) = ByteArray(n) { i -> ((i * 1103515245L + seed * 12345L) ushr 7).toByte() }
+        val members = listOf(
+            Triple("os", "001-00001-001.dmg", noise(osLen, 31)),
+            Triple("systemos", "001-00002-001.dmg", noise(70_000, 32)),
+            Triple("app", "001-00003-001.dmg", noise(32_768, 33)),
+            Triple("trust-static", "Firmware/001-00001-001.dmg.trustcache", noise(100, 34)),
+            Triple("trust-system", "Firmware/001-00002-001.dmg.trustcache", noise(100, 35)),
+            Triple("trust-app", "Firmware/001-00003-001.dmg.trustcache", noise(100, 36)),
+            Triple("roothash-os", "Firmware/001-00001-001.dmg.root_hash", noise(100, 37)),
+            Triple("roothash-system", "Firmware/001-00002-001.dmg.root_hash", noise(100, 38)),
+            Triple("roothash-app", "Firmware/001-00003-001.dmg.root_hash", noise(100, 39)),
+            Triple("kernelcache", "kernelcache.release.t1", noise(4000, 40)),
+            Triple("devicetree", "Firmware/all_flash/DeviceTree.t1ap.im4p", noise(200, 41)),
+        )
+        val components = listOf(
+            "os" to "OS", "systemos" to "Cryptex1,SystemOS", "app" to "Cryptex1,AppOS", "trust-static" to "StaticTrustCache",
+            "trust-system" to "Cryptex1,SystemTrustCache", "trust-app" to "Cryptex1,AppTrustCache", "roothash-os" to "SystemVolume",
+            "roothash-system" to "Cryptex1,SystemVolume", "roothash-app" to "Cryptex1,AppVolume", "kernelcache" to "KernelCache", "devicetree" to "DeviceTree",
+        )
+        val manifest = components.joinToString("") { (role, name) ->
+            "<key>$name</key><dict><key>Info</key><dict><key>Path</key><string>${members.first { it.first == role }.second}</string></dict></dict>"
+        }
+        val plist = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><plist version=\"1.0\"><dict><key>ProductVersion</key><string>0.0.1</string>" +
+            "<key>ProductBuildVersion</key><string>0T1</string><key>SupportedProductTypes</key><array><string>iTest1,1</string></array>" +
+            "<key>BuildIdentities</key><array><dict><key>ApChipID</key><string>0x1234</string><key>ApBoardID</key><string>0x02</string>" +
+            "<key>Info</key><dict><key>DeviceClass</key><string>t1ap</string><key>RestoreBehavior</key><string>Erase</string></dict>" +
+            "<key>Manifest</key><dict>$manifest</dict></dict></array></dict></plist>"
+        val all = members + listOf(Triple("buildmanifest", "BuildManifest.plist", plist.toByteArray()), Triple("restore", "Restore.plist", "<plist/>".toByteArray()))
+        fun crc(b: ByteArray) = java.util.zip.CRC32().apply { update(b) }.value
+        // A stored ZIP, as tests/serve.rs `zip_of` writes it.
+        val out = java.io.ByteArrayOutputStream()
+        val dir = java.io.ByteArrayOutputStream()
+        fun le(o: java.io.ByteArrayOutputStream, v: Long, width: Int) = repeat(width) { o.write(((v ushr (8 * it)) and 0xff).toInt()) }
+        for ((_, path, data) in all) {
+            val fields = java.io.ByteArrayOutputStream()
+            for ((v, w) in listOf(20L to 2, 0L to 2, 0L to 2, 0L to 2, 0x21L to 2, crc(data) to 4, data.size.toLong() to 4, data.size.toLong() to 4, path.length.toLong() to 2, 0L to 2)) le(fields, v, w)
+            val offset = out.size().toLong()
+            out.write("PK\u0003\u0004".toByteArray(Charsets.ISO_8859_1)); out.write(fields.toByteArray()); out.write(path.toByteArray()); out.write(data)
+            dir.write("PK\u0001\u0002\u0014\u0000".toByteArray(Charsets.ISO_8859_1)); dir.write(fields.toByteArray()); dir.write(ByteArray(10)); le(dir, offset, 4); dir.write(path.toByteArray())
+        }
+        val start = out.size().toLong()
+        out.write(dir.toByteArray())
+        out.write("PK\u0005\u0006\u0000\u0000\u0000\u0000".toByteArray(Charsets.ISO_8859_1))
+        le(out, all.size.toLong(), 2); le(out, all.size.toLong(), 2); le(out, dir.size().toLong(), 4); le(out, start, 4); le(out, 0, 2)
+        File(web, "stand-in.ipsw").writeBytes(out.toByteArray())
+        val pins = all.joinToString("") { (role, path, data) -> "[[member]]\nrole = \"$role\"\npath = \"$path\"\nsize = ${data.size}\ncrc32 = \"%08x\"\n".format(crc(data)) }
+        val profile = "schema = 1\n[os]\nname = \"ios-0.0.1-0T1-iTest1,1\"\nversion = \"0.0.1\"\nbuild = \"0T1\"\ndevice = \"iTest1,1\"\nboard = \"t1ap\"\n" +
+            "chip_id = 0x1234\nboard_id = 0x02\narch = \"arm64e\"\n[ipsw]\nurl = \"$url\"\nsize = 12345\nsha256 = \"${"00".repeat(32)}\"\nneed_gib = 0\n$pins" +
+            "[image]\nformat = 1\nid = \"ios-0.0.1-0T1-iTest1-1\"\nstage = \"/data/local/tmp/oneios/image\"\narchive = \"OneiOS_test.tar.zst\"\nchunk = 4096\n" +
+            "seed = \"data.seed\"\nkernel = \"kernel.kc\"\n[image.files]\nos = \"os.img\"\nsystemos = \"systemos.img\"\napp = \"app.img\"\n" +
+            "trust-static = \"trust/static.trustcache\"\ntrust-system = \"trust/system.trustcache\"\ntrust-app = \"trust/app.trustcache\"\n" +
+            "roothash-os = \"trust/os.root_hash\"\nroothash-system = \"trust/system.root_hash\"\nroothash-app = \"trust/app.root_hash\"\n" +
+            "[data]\nvolume_uuid = \"11111111-2222-3333-4444-555555555555\"\nepoch = 1700000000\n"
+        return profile to mapOf("001-00001-001.dmg" to osLen.toLong(), "001-00002-001.dmg" to 70_000L, "001-00003-001.dmg" to 32_768L)
+    }
+
+    /**
+     * A runtime with a kernel and the stand-in oneios-tool (`resources/oneios/a56gpu-tool.sh`), an image set of
+     * [build] with a kernel.kc, overlay/userland/owner-trust.json in its manifest and (with [addon]) a
+     * kernel.kc.gpuaddon as `oneios-tool phone addon` stages one, the pairing inputs and a kernelcache. Returns the
+     * set's kernel.kc and the runtime's kernel build id.
+     */
+    private fun a56Stage(f: Fake, build: String, addon: ByteArray? = null): Pair<ByteArray, String> {
+        val bid = "xnu-12377.121.6-ios-27.0.1-24A446-abcdef012345"
+        val xnu = ByteArray(100) { it.toByte() }
+        val tool = OneiosScriptTest::class.java.getResourceAsStream("/oneios/a56gpu-tool.sh")!!.readBytes()
+        assertOk(f.verb(OneiosRoot.Verb.BEGIN, listOf("runtime")))
+        assertOk(f.receive("runtime", "runtime.json", "{}".toByteArray()))
+        assertOk(f.receive("runtime", "kernel/xnu.macho", xnu, "0644"))
+        assertOk(f.receive("runtime", "bin/xnuhost", ELF, "0755"))
+        assertOk(f.receive("runtime", "bin/oneios-tool", tool, "0755"))
+        assertOk(f.verb(OneiosRoot.Verb.FINISH, listOf("runtime", "4", "0.1.0", "1", "bin/xnuhost", "1", "0", bid, Hashes.sha256(xnu), "xnu-12377.121.6")))
+        val kc = ByteArray(5000) { (it % 251).toByte() }
+        val trust = "{\n  \"cdhashes\": []\n}\n".toByteArray()
+        val version = if (build == "20F66") "16.5" else "27.0.1"
+        val manifest = """
+            { "format": 1, "name": "oneios-image", "os": "iOS", "version": "$version", "build": "$build",
+              "files": [
+                { "path": "kernel.kc", "size": ${kc.size}, "sha256": "${Hashes.sha256(kc)}", "role": "kernel", "read_only": true, "hashes": "kernel.kc.hashes" },
+                { "path": "kernel.kc.hashes", "size": 8, "sha256": "${Hashes.sha256("hashes-1".toByteArray())}", "role": "hashes" },
+                { "path": "overlay/userland/owner-trust.json", "size": ${trust.size}, "sha256": "${Hashes.sha256(trust)}", "role": "overlay" },
+                { "path": "os.img", "size": 100, "sha256": "${Hashes.sha256(ByteArray(100))}" }
+              ] }
+        """.trimIndent().toByteArray()
+        assertOk(f.verb(OneiosRoot.Verb.BEGIN, listOf("image")))
+        assertOk(f.receive("image", "manifest.json", manifest))
+        assertOk(f.receive("image", "kernel.kc", kc, "0644"))
+        assertOk(f.receive("image", "kernel.kc.hashes", "hashes-1".toByteArray(), "0644"))
+        assertOk(f.receive("image", "overlay/userland/owner-trust.json", trust, "0644"))
+        assertOk(f.receive("image", "os.img", ByteArray(100)))
+        addon?.let { assertOk(f.receive("image", "kernel.kc.gpuaddon", it, "0644")) }
+        val files = if (addon != null) "6" else "5"
+        assertOk(f.verb(OneiosRoot.Verb.FINISH, listOf("image", files, "1", version, build)))
+        runtimeKb(f, "24A446", "3".repeat(64))
+        val kcIn = ByteArray(300) { (it * 3).toByte() }
+        assertOk(f.verb(OneiosRoot.Verb.KBINPUT, listOf("kernelcache.macho", kcIn.size.toString(), Hashes.sha256(kcIn)), kcIn))
+        f.scripts()
+        assertSetHolds(f)
+        return kc to bid
+    }
+
+    private fun xnuShaOf(f: Fake) = shaLine(File(f.stage, "runtime.sha256"), "kernel/xnu.macho").substringBefore("  ")
+    private fun kcInShaOf(f: Fake) = File(f.stage, "kb/kernelcache.sha256").readText().trim()
+
+    /** The stand-in tool's [mode] for the next finish, with an addon and an owner-trust.json of their own ([n]). Returns the addon. */
+    private fun gpuMode(f: Fake, mode: String, n: Int): ByteArray {
+        val addon = "NGPUADD2".toByteArray() + ByteArray(1000 + n) { (it * n % 256).toByte() }
+        f.file("a56gpu").mkdirs()
+        f.file("a56gpu/mode").writeText("$mode\n")
+        f.file("a56gpu/addon").writeBytes(addon)
+        f.file("a56gpu/trust").writeText("{\n  \"cdhashes\": [\n    \"${"%040x".format(n)}\"\n  ]\n}\n")
+        return addon
+    }
+
+    /**
+     * The staged image set as the switch's check_list needs it: image.sha256 names exactly the files of image/,
+     * each with its SHA-256, image.ids names each once; then the switch's preflight itself, by the ids (status)
+     * and hashing every file (the test root's switch, which starts nothing).
+     */
+    private fun assertSetHolds(f: Fake) {
+        val image = File(f.stage, "image")
+        val files = image.walkTopDown().filter { it.isFile }.map { it.relativeTo(image).path }.toSet()
+        val sums = File(f.stage, "image.sha256").readLines()
+        assertEquals(sums.joinToString("\n"), files, sums.map { it.substringAfter("  ") }.toSet())
+        assertEquals(sums.size, files.size)
+        for (l in sums) assertEquals(l, l.substringBefore("  "), Hashes.sha256(File(image, l.substringAfter("  ")).readBytes()))
+        val ids = File(f.stage, "image.ids").readLines().map { it.substringAfter(' ') }
+        assertEquals(ids.joinToString("\n"), files, ids.toSet())
+        assertEquals(ids.size, files.size)
+        val st = f.verb(OneiosRoot.Verb.STATUS).status
+        assertTrue(st.notReady.orEmpty(), st.ready)
+        assertRefused(f.verb(OneiosRoot.Verb.SWITCH, listOf("100", "1")), "nothing was started")
+    }
+
+    // --- xnuhost's switches: conf (docs/oneios.md, "UI (2026-11-25)") ------------------------------------------
+
+    private val confText = "# the switches\npen=auto\nboot-args-add=oneios-ubt=1\n"
+
+    /**
+     * A runtime with the conf stand-in as bin/oneios-tool (`resources/oneios/conf-tool.sh`; with [kernelBid] also a
+     * kernel), the session scripts, and an image set (kernel.kc, its hashes and os.img) beside them. The separate
+     * mutable config/xnuhost.conf (outside image/ and manifest.json, starting as [confText]) is the file `conf`
+     * reads and changes; the image carries no xnuhost.conf of its own here.
+     */
+    /** A runtime package's lib/switches.json (OneiOS's catalog, as `switches --json` prints it), three of its rows. */
+    private val confCatalog = """
+        {
+          "version": 1,
+          "switches": [
+            { "name": "sensors", "where": "conf", "kind": "choice", "values": ["off", "auto", "ssc"], "min": null, "max": null,
+              "default": "auto", "off": "off", "group": "Sensors", "title": "Sensor hub", "help": "Motion and light from the hub",
+              "phone": "not booted", "warning": null, "restart": "session" },
+            { "name": "sensors-hz", "where": "conf", "kind": "int", "values": null, "min": 5, "max": 200, "default": "50", "off": null,
+              "group": "Sensors", "title": "Sensor rate", "help": "Hz", "phone": "tested", "warning": null, "restart": "session" },
+            { "name": "oneios-pool-cut", "where": "boot-arg", "kind": "bool", "values": null, "min": null, "max": null, "default": "1",
+              "off": "0", "group": "GPU", "title": "Pool cut", "help": "spare command pools go back", "phone": "not booted",
+              "warning": null, "restart": "session" }
+          ],
+          "keys": ["pen", "sensors", "sensors-hz", "boot-args-add"],
+          "key_prefixes": []
+        }
+    """.trimIndent()
+
+    private fun confStage(
+        f: Fake, kc: ByteArray = ByteArray(500) { (it % 13).toByte() }, kernelBid: String? = null, xnu: ByteArray = ByteArray(100) { it.toByte() },
+        catalog: String? = confCatalog, toolBytes: ByteArray? = null,
+    ) {
+        val tool = toolBytes ?: OneiosScriptTest::class.java.getResourceAsStream("/oneios/conf-tool.sh")!!.readBytes()
+        assertOk(f.verb(OneiosRoot.Verb.BEGIN, listOf("runtime")))
+        assertOk(f.receive("runtime", "runtime.json", "{}".toByteArray()))
+        assertOk(f.receive("runtime", "bin/xnuhost", ELF, "0755"))
+        assertOk(f.receive("runtime", "bin/oneios-tool", tool, "0755"))
+        if (catalog != null) assertOk(f.receive("runtime", "lib/switches.json", catalog.toByteArray(), "0644"))
+        val files = 3 + (if (catalog != null) 1 else 0)
+        if (kernelBid != null) {
+            assertOk(f.receive("runtime", "kernel/xnu.macho", xnu, "0644"))
+            assertOk(f.verb(OneiosRoot.Verb.FINISH, listOf("runtime", (files + 1).toString(), "0.1.33", "1", "bin/xnuhost", "1", "0", kernelBid, Hashes.sha256(xnu), "xnu-12377.121.6")))
+        } else {
+            assertOk(f.verb(OneiosRoot.Verb.FINISH, listOf("runtime", files.toString(), "0.1.33", "1", "bin/xnuhost", "1", "0", "none", "none", "none")))
+        }
+        f.scripts()
+        // The image set without an xnuhost.conf: the mutable config/ is the separate, unlisted file `conf` owns.
+        val manifest = """
+            {
+              "format": 1,
+              "name": "oneios-image",
+              "os": "iOS",
+              "version": "27.0.1",
+              "build": "24A446",
+              "files": [
+                { "path": "kernel.kc", "size": ${kc.size}, "sha256": "${Hashes.sha256(kc)}", "role": "kernel", "read_only": true, "hashes": "kernel.kc.hashes" },
+                { "path": "kernel.kc.hashes", "size": 8, "sha256": "${Hashes.sha256("hashes-1".toByteArray())}", "role": "hashes" },
+                { "path": "os.img", "size": 100, "sha256": "${Hashes.sha256(ByteArray(100))}" }
+              ]
+            }
+        """.trimIndent().toByteArray()
+        assertOk(f.verb(OneiosRoot.Verb.BEGIN, listOf("image")))
+        assertOk(f.receive("image", "manifest.json", manifest))
+        assertOk(f.receive("image", "kernel.kc", kc))
+        assertOk(f.receive("image", "kernel.kc.hashes", "hashes-1".toByteArray()))
+        assertOk(f.receive("image", "os.img", ByteArray(100)))
+        assertOk(f.verb(OneiosRoot.Verb.FINISH, listOf("image", "4", "1", "27.0.1", "24A446")))
+        // The separate mutable config, as a phone that has one (or whose first change made it): `conf` reads and writes it.
+        val live = File(f.stage, "config/xnuhost.conf")
+        live.parentFile.mkdirs()
+        live.writeText(confText)
+    }
+
+    private fun conf(f: Fake, op: String, stdin: String = ""): Fake.Out = f.verb(OneiosRoot.Verb.CONF, listOf(op), stdin.toByteArray())
+
+    private fun confReply(o: Fake.Out) = com.fahadali.oneos.core.model.OneiosConf.Reply.parse(o.text.lines())
+
+    /** The live file is config/xnuhost.conf (the separate mutable config): the image's lists and manifest never name it, and the kept kernel set has none either. */
+    private fun confListed(f: Fake, prev: File = File(f.stage, "kernel.prev")) {
+        val listed = File(f.stage, "image.sha256").readLines() + File(f.stage, "image.ids").readLines()
+        assertTrue(listed.joinToString("\n"), listed.none { it.endsWith("xnuhost.conf") })
+        assertFalse(File(f.stage, "image/manifest.json").readText().contains("xnuhost.conf"))
+        // Nothing of the tool's lands in image/ (the preflight lists exactly its files) or in the kept kernel set.
+        assertEquals(listOf("kernel.kc", "kernel.kc.hashes", "os.img"), File(f.stage, "image").list()!!.filterNot { it == "manifest.json" }.sorted())
+        if (prev.isDirectory) assertFalse(prev.walkTopDown().any { it.name.endsWith("xnuhost.conf") })
+    }
+
+    @Test
+    fun confChangesConfigXnuhostConfAndTheSwitchStillPasses() = each { f ->
+        confStage(f)
+        val live = File(f.stage, "config/xnuhost.conf")
+        assertTrue(f.verb(OneiosRoot.Verb.STATUS).status.ready)
+        // load: the runtime's catalog and the file as the tool reads it.
+        val load = conf(f, "load")
+        assertOk(load)
+        val r = confReply(load)
+        assertTrue(r.tool)
+        assertEquals(listOf("sensors", "sensors-hz", "oneios-pool-cut"), r.catalog!!.switches.map { it.name })
+        assertEquals(confText, r.show!!.text)
+        assertEquals("auto", r.show!!.set["pen"])
+        assertEquals("1", r.show!!.bootArgsAdd["oneios-ubt"])
+        // set: the file changes in place with its lists, the answer has the file again.
+        val set = conf(f, "set", "sensors=off\nsensors-hz=100\n")
+        assertOk(set)
+        assertTrue(live.readText(), live.readText().endsWith("sensors=off\nsensors-hz=100\n"))
+        assertEquals("off", confReply(set).show!!.set["sensors"])
+        // Every call names the staged runtime's catalog; the tool kept the file before as FILE.bak (Restore previous).
+        val calls = File(f.root, "conftool/calls").readLines()
+        assertTrue(calls.toString(), calls.any { it.startsWith("conf set --json --runtime ${f.stage.path}/runtime ") } && calls.contains("switches --json --runtime ${f.stage.path}/runtime"))
+        assertEquals(true, confReply(set).show!!.backup)
+        confListed(f)
+        assertTrue(f.verb(OneiosRoot.Verb.STATUS).status.notReady.orEmpty(), f.verb(OneiosRoot.Verb.STATUS).status.ready)
+        // unset
+        assertOk(conf(f, "unset", "sensors-hz\n"))
+        assertFalse(live.readText().contains("sensors-hz"))
+        confListed(f)
+        val before = live.readText()
+        // The tool's refusal: its answer is passed on and nothing changes.
+        val no = conf(f, "set", "refuseme=1\n")
+        assertRefused(no, "refused conf set")
+        assertEquals("refused: refuseme=1", confReply(no).answer!!.error)
+        assertEquals(before, live.readText())
+        // Root's own checks of the names, before the tool.
+        assertRefused(conf(f, "set", "-x=1\n"), "is not a switch name")
+        assertRefused(conf(f, "set", "a b=1\n"), "is not a switch name")
+        assertRefused(conf(f, "set", "sensors\n"), "NAME=VALUE")
+        assertRefused(conf(f, "unset", "sensors=1\n"), "takes names")
+        assertRefused(conf(f, "set", ""), "no switch named")
+        assertRefused(conf(f, "write", "x".repeat(70_000)), "over 65536 bytes")
+        // write: an error at its line refuses; Save anyway writes it.
+        val bad = "pen=auto\nbad line\n"
+        val w = conf(f, "write", bad)
+        assertRefused(w, "refused conf write")
+        assertEquals(listOf(com.fahadali.oneos.core.model.OneiosConf.LineError(2, "not KEY=VALUE")), confReply(w).answer!!.errors)
+        assertEquals(before, live.readText())
+        assertOk(conf(f, "write-force", bad))
+        assertEquals(bad, live.readText())
+        confListed(f)
+        // check reads only.
+        val c = conf(f, "check", "pen=auto\n")
+        assertOk(c)
+        assertTrue(confReply(c).answer!!.ok)
+        assertEquals(bad, live.readText())
+        // Restore previous: the file before the last write.
+        assertOk(conf(f, "restore"))
+        assertEquals(before, live.readText())
+        confListed(f)
+        assertTrue(f.verb(OneiosRoot.Verb.STATUS).status.ready)
+        // A session: reads answer, writes are refused.
+        File(f.control, "boot").also { it.parentFile.mkdirs() }.writeText("boot-1\n")
+        File(f.control, "state").writeText("running\n")
+        assertOk(conf(f, "show"))
+        for (op in listOf("set", "unset", "write", "write-force", "restore")) assertRefused(conf(f, op, "pen=auto\n"), "session is running")
+        assertEquals(before, live.readText())
+    }
+
+    @Test
+    fun confKeepsTheKeptKernelSetAndTheConfig() = each { f ->
+        val bid = "xnu-12377.121.6-ios-27.0.1-24A446-abcdef012345"
+        val xnu = ByteArray(100) { it.toByte() }
+        confStage(f, kernelBid = bid, xnu = xnu)
+        runtimeKb(f, "24A446", "3".repeat(64))
+        val kcIn = ByteArray(300) { (it * 3).toByte() }
+        assertOk(f.verb(OneiosRoot.Verb.KBINPUT, listOf("kernelcache.macho", kcIn.size.toString(), Hashes.sha256(kcIn)), kcIn))
+        val kc2 = ByteArray(6000) { (it % 251).toByte() }
+        makeKernelOut(f, kc2, Hashes.sha256(xnu), Hashes.sha256(kcIn))
+        assertOk(f.verb(OneiosRoot.Verb.FINISH, listOf("kernel", Hashes.sha256(kc2), bid)))
+        val prev = File(f.stage, "kernel.prev")
+        assertTrue(prev.isDirectory)
+        assertOk(conf(f, "set", "sensors=off\n"))
+        confListed(f)
+        confListed(f, prev)
+        // Restoring the kernel keeps the config, and the switch still passes.
+        assertOk(f.verb(OneiosRoot.Verb.RESTORE, listOf("kernel")))
+        confListed(f)
+        val st = f.verb(OneiosRoot.Verb.STATUS).status
+        assertTrue(st.notReady.orEmpty(), st.ready)
+        assertTrue(File(f.stage, "config/xnuhost.conf").readText().contains("sensors=off"))
+    }
+
+    @Test
+    fun confWithoutTheRuntimesCatalogChecksWithTheToolsOwn() = each { f ->
+        confStage(f, catalog = null)
+        val load = conf(f, "load")
+        assertOk(load)
+        val r = confReply(load)
+        // The tool reads the file (its own catalog), but there is no list of switches: Edit file only, with checks.
+        assertTrue(r.tool)
+        assertTrue(r.noCatalog)
+        assertEquals(confText, r.show!!.text)
+        assertOk(conf(f, "set", "sensors=off\n"))
+        confListed(f)
+        assertTrue(File(f.root, "conftool/calls").readLines().any { it.startsWith("conf set --json /") })
+    }
+
+    /**
+     * Root's `conf` against OneiOS's real oneios-tool (skipped unless `ONEIOS_TOOL_CONF` names a host build with
+     * `switches` and `conf`, OneiOS `aa8cfa4` or newer): the build staged as the runtime's bin/oneios-tool with its own
+     * catalog as lib/switches.json, then the app's calls: load, a toggle of the catalog's first conf bool, a bad value
+     * refused with the file as it was, a write with an error refused at its line, Save anyway, Check, Restore
+     * previous; the image's lists and manifest follow every change and the preflight still passes.
+     */
+    @Test
+    fun confAgainstTheRealTool() {
+        val bin = System.getenv("ONEIOS_TOOL_CONF")?.let(::File)
+        assumeTrue("ONEIOS_TOOL_CONF names no oneios-tool", bin != null && bin.canExecute())
+        val p = ProcessBuilder(bin!!.path, "switches", "--json").start()
+        val catalogJson = p.inputStream.readBytes().toString(Charsets.UTF_8)
+        assertEquals(catalogJson, 0, p.waitFor())
+        val catalog = com.fahadali.oneos.core.model.OneiosConf.parseCatalog(catalogJson).getOrThrow()
+        val bool = catalog.switches.first { it.where == com.fahadali.oneos.core.model.OneiosConf.Where.CONF && it.kind == com.fahadali.oneos.core.model.OneiosConf.Kind.BOOL }
+        val tool = bin.readBytes()
+        each { f ->
+            confStage(f, catalog = catalogJson, toolBytes = tool)
+            val live = File(f.stage, "config/xnuhost.conf")
+            val load = confReply(conf(f, "load").also { assertOk(it) })
+            assertTrue(load.tool)
+            assertEquals(catalog.switches.map { it.name }, load.catalog!!.switches.map { it.name })
+            assertEquals(confText, load.show!!.text)
+            assertEquals(false, load.show!!.backup)
+            // The toggle the screen sends: the off value.
+            val row = com.fahadali.oneos.core.model.OneiosConf.Row(bool, load.show!!.valueOf(bool))
+            val off = com.fahadali.oneos.core.model.OneiosConf.toggle(row, false) as com.fahadali.oneos.core.model.OneiosConf.Change.Put
+            val set = conf(f, "set", com.fahadali.oneos.core.model.OneiosConf.stdin(listOf(off)))
+            assertOk(set)
+            assertEquals(off.value, confReply(set).show!!.set[bool.name])
+            assertEquals(true, confReply(set).show!!.backup)
+            confListed(f)
+            assertTrue(f.verb(OneiosRoot.Verb.STATUS).status.ready)
+            val before = live.readText()
+            // A value the catalog does not take: refused, the file as it was.
+            val bad = conf(f, "set", "${bool.name}=2\n")
+            assertRefused(bad, "refused conf set")
+            assertTrue(confReply(bad).answer!!.error!!.isNotBlank())
+            assertEquals(before, live.readText())
+            // A write with a line without '=': refused at that line; Save anyway writes it; Check finds it.
+            val w = conf(f, "write", "pen=auto\nbad line\n")
+            assertRefused(w, "refused conf write")
+            assertEquals(listOf(2), confReply(w).answer!!.errors.map { it.line })
+            assertEquals(before, live.readText())
+            assertOk(conf(f, "write-force", "pen=auto\nbad line\n"))
+            assertEquals("pen=auto\nbad line\n", live.readText())
+            confListed(f)
+            val c = conf(f, "check", "pen=auto\nbad line\n")
+            assertEquals(c.text, 0, c.exit)
+            assertEquals(listOf(2), confReply(c).answer!!.errors.map { it.line })
+            // Restore previous: the file before the last write.
+            assertOk(conf(f, "restore"))
+            assertEquals(before, live.readText())
+            confListed(f)
+            assertTrue(f.verb(OneiosRoot.Verb.STATUS).status.ready)
+        }
+    }
+
+    @Test
+    fun confWithATooOldToolIsThePlainFile() = each { f ->
+        confStage(f)
+        File(f.root, "conftool").mkdirs()
+        File(f.root, "conftool/mode").writeText("old\n")
+        val live = File(f.stage, "config/xnuhost.conf")
+        val load = conf(f, "load")
+        assertOk(load)
+        val r = confReply(load)
+        assertFalse(r.tool)
+        assertTrue(r.noCatalog)
+        assertEquals(confText, r.show!!.text)
+        assertRefused(conf(f, "set", "sensors=off\n"), "v0.1.33 or newer")
+        // The raw editor still works, with no checks, and Restore previous takes the file before back.
+        assertOk(conf(f, "write", "pen=off\nbad line\n"))
+        assertEquals("pen=off\nbad line\n", live.readText())
+        confListed(f)
+        assertOk(conf(f, "restore"))
+        assertEquals(confText, live.readText())
+        confListed(f)
+        assertTrue(f.verb(OneiosRoot.Verb.STATUS).status.ready)
+    }
+
+    private fun manifestWithKc(size: Int, sha: String) = """
+        { "format": 1, "name": "oneios-image", "os": "iOS", "version": "27.0.1", "build": "24A446",
+          "device": "iPhone18,2",
+          "files": [
+            { "path": "kernel.kc", "size": $size, "sha256": "$sha", "role": "kernel", "format": "kernel-collection", "read_only": true, "hashes": "kernel.kc.hashes" },
+            { "path": "kernel.kc.hashes", "size": 8, "sha256": "${Hashes.sha256("hashes-1".toByteArray())}", "role": "hashes", "format": "oneios-hash-list-1" },
+            { "path": "os.img", "size": 100, "sha256": "${Hashes.sha256(ByteArray(100))}" }
+          ] }
+    """.trimIndent().toByteArray()
+
+    private fun shaLine(list: File, path: String) =
+        list.readLines().single { it.endsWith("  $path") }
+
+    private fun runtimeKb(f: Fake, build: String, kcSha: String) {
+        val rel = "lib/kb/$build/kb.json"
+        val file = File(f.stage, "runtime/$rel").apply { parentFile!!.mkdirs() }
+        val bytes = """{"kb":2,"build":"$build","device":"iPhone18,2","kernelcache_sha256":"$kcSha","files":{}}""".toByteArray()
+        file.writeBytes(bytes)
+        val sums = File(f.stage, "runtime.sha256")
+        if (sums.isFile) sums.appendText("${Hashes.sha256(bytes)}  $rel\n")
+        val ids = File(f.stage, "runtime.ids")
+        if (ids.isFile) {
+            val id = ProcessBuilder("stat", "-c", "%d:%i:%s:%Y", file.path).start().inputStream.readBytes().toString(Charsets.UTF_8).trim()
+            ids.appendText("$id $rel\n")
+        }
+    }
+
+    private fun makeKernelOut(f: Fake, kc: ByteArray, xnuSha: String, kcInSha: String) {
+        val out = File(f.stage, "make-kernel/out").apply { mkdirs() }
+        File(out, "kernel.kc").writeBytes(kc)
+        File(out, "kernel.kc.hashes").writeBytes("hashes".toByteArray())
+        File(out, "kernel.kc.build.json").writeText("""{"inputs": {"kernel": {"sha256": "$xnuSha"}, "kernelcache": {"sha256": "$kcInSha"}}}""")
+        File(out, "kernel.kc.prelink.json").writeText("{}")
+        File(out, "kernel.kc.binds.json").writeText("{}")
+    }
+
+    /**
+     * `take` copies with dd in 1 MiB blocks where dd counts in bytes, and with
+     * head -c where it does not. Three kinds of dd, as stand-ins in front of the
+     * machine's: GNU's and busybox's (count_bytes with fullblock), toybox's
+     * (count_bytes; it refuses fullblock) and one that knows neither. Each
+     * takes a file of several pipe buffers whole, and refuses a short one and
+     * a wrong SHA-256.
+     */
+    @Test
+    fun receiveCopiesWithWhicheverDdCountsInBytes() = each { f ->
+        val real = listOf("/usr/bin/dd", "/bin/dd").first { File(it).canExecute() }
+        val bin = File(f.root, "fakebin").apply { mkdirs() }
+        val used = File(f.root, "dd.used")
+        fun dd(body: String) = File(bin, "dd").apply {
+            writeText("#!/bin/sh\n$body\n")
+            setExecutable(true)
+        }
+        val data = ByteArray(700_001) { (it * 31 + it / 4099).toByte() }
+        val kinds = mapOf(
+            "toybox" to """case "$*" in *fullblock*) echo "dd: bad iflag" >&2; exit 1 ;; esac
+                           echo toybox >> $used
+                           exec $real "$@" iflag=count_bytes,fullblock""",
+            "none" to """case "$*" in *iflag*) echo "dd: bad arg" >&2; exit 1 ;; esac; exec $real "$@" """,
+            "gnu" to """echo gnu >> $used; exec $real "$@" """,
+        )
+        assertOk(f.verb(OneiosRoot.Verb.BEGIN, listOf("image")))
+        for ((kind, body) in kinds) {
+            dd(body)
+            used.delete()
+            val env = HostTools.env(bin.path)
+            val name = "$kind.img"
+            val args = { size: Int, sha: String -> listOf("image", name, size.toString(), sha, "0644") }
+            assertRefused(f.verb(OneiosRoot.Verb.RECEIVE, args(data.size, "0".repeat(64)), data, env), "did not arrive intact")
+            assertRefused(f.verb(OneiosRoot.Verb.RECEIVE, args(data.size + 5, Hashes.sha256(data)), data, env), "${data.size} of ${data.size + 5} bytes")
+            assertFalse(File(f.stage, "image.new/$name").exists())
+            assertFalse(File(f.stage, "image.new/$name.part").exists())
+            assertOk(f.verb(OneiosRoot.Verb.RECEIVE, args(data.size, Hashes.sha256(data)), data, env))
+            assertTrue(kind, File(f.stage, "image.new/$name").readBytes().contentEquals(data))
+            // More than was announced: only the announced bytes are taken, and they are not the file.
+            val more = f.verb(OneiosRoot.Verb.RECEIVE, listOf("image", "$kind.more", "10", Hashes.sha256(data.copyOf(10)), "0644"), data, env)
+            assertOk(more)
+            assertEquals(10L, File(f.stage, "image.new/$kind.more").length())
+            // The copy itself went through dd, except where dd cannot count bytes.
+            assertEquals(kind, if (kind == "none") false else true, used.exists() && used.readText().trim().lines().all { it == kind })
+        }
+    }
+
+    @Test
+    fun theLauncherCarriesOnlyPlainArguments() {
+        fun bad(verb: OneiosRoot.Verb, vararg args: String) =
+            assertTrue("$verb ${args.toList()}", OneiosRoot.problems(verb, args.toList()).isNotEmpty())
+        fun good(verb: OneiosRoot.Verb, vararg args: String) =
+            assertEquals("$verb ${args.toList()}", emptyList<String>(), OneiosRoot.problems(verb, args.toList()))
+        val h = "a".repeat(64)
+        good(OneiosRoot.Verb.STATUS)
+        good(OneiosRoot.Verb.BEGIN, "image")
+        good(OneiosRoot.Verb.RECEIVE, "image", "overlay/kernel.kc", "12", h, "0644")
+        good(OneiosRoot.Verb.FINISH, "runtime", "3", "0.1.0", "1", "bin/xnuhost", "1,2", "0", "none", "none", "none")
+        good(OneiosRoot.Verb.FINISH, "runtime", "3", "0.1.0", "1", "bin/xnuhost", "1,2", "0", "xnu-1-2-3", h, "xnu-1")
+        bad(OneiosRoot.Verb.FINISH, "runtime", "3", "0.1.0", "1", "bin/xnuhost", "1,2", "0")
+        bad(OneiosRoot.Verb.FINISH, "runtime", "3", "0.1.0", "1", "bin/xnuhost", "1,2", "0", "none", "none", "yes")
+        bad(OneiosRoot.Verb.FINISH, "runtime", "3", "0.1.0", "1", "bin/xnuhost", "1,2", "0", "xnu-1", h, "none")
+        good(OneiosRoot.Verb.FINISH, "kernel", h, "xnu-1-2-3")
+        bad(OneiosRoot.Verb.FINISH, "kernel", h)
+        bad(OneiosRoot.Verb.FINISH, "kernel", "zz", "xnu-1")
+        good(OneiosRoot.Verb.KBINPUT, "kernelcache.macho", "12", h)
+        bad(OneiosRoot.Verb.KBINPUT, "match/fixtures/fileset-24A446-symbols.json", "12", h)
+        bad(OneiosRoot.Verb.KBINPUT, "xnu.macho", "12", h)
+        bad(OneiosRoot.Verb.KBINPUT, "../kernelcache.macho", "12", h)
+        good(OneiosRoot.Verb.RESTORE, "kernel")
+        bad(OneiosRoot.Verb.RESTORE, "runtime")
+        bad(OneiosRoot.Verb.RESTORE)
+        good(OneiosRoot.Verb.KBCACHE, "78135296", h)
+        bad(OneiosRoot.Verb.KBCACHE, "78135296")
+        bad(OneiosRoot.Verb.KBCACHE, "-1", h)
+        bad(OneiosRoot.Verb.KBCACHE, "1", "zz")
+        // Another Apple build's pairing files and kernel (iOS 27.2.1): kb-<BUILD> as the last word, and finish kernel's
+        // two more words (the folder and the runtime's xnu path for that build); 24A446's lines stay the ones above.
+        good(OneiosRoot.Verb.KBINPUT, "kernelcache.macho", "12", h, "kb-24B156")
+        bad(OneiosRoot.Verb.KBINPUT, "profile.toml", "12", h, "kb-24B156")
+        bad(OneiosRoot.Verb.KBINPUT, "kernelcache.macho", "12", h, "kb")
+        bad(OneiosRoot.Verb.KBINPUT, "kernelcache.macho", "12", h, "kb-24b156")
+        bad(OneiosRoot.Verb.KBINPUT, "kernelcache.macho", "12", h, "kb-24B156", "x")
+        bad(OneiosRoot.Verb.KBINPUT, "match/fixtures/fileset-24B156-symbols.json", "12", h, "kb-24B156")
+        good(OneiosRoot.Verb.KBCACHE, "78135296", h, "kb-24B156")
+        bad(OneiosRoot.Verb.KBCACHE, "78135296", h, "kb-../x")
+        good(OneiosRoot.Verb.FINISH, "kernel", h, "xnu-1-2-3", "kb-24B156", "kernel/24B156/xnu.macho")
+        bad(OneiosRoot.Verb.FINISH, "kernel", h, "xnu-1-2-3", "kb-24B156")
+        bad(OneiosRoot.Verb.FINISH, "kernel", h, "xnu-1-2-3", "kb-24B156", "kernel/xnu.macho")
+        bad(OneiosRoot.Verb.FINISH, "kernel", h, "xnu-1-2-3", "kb-24B156", "kernel/../xnu.macho")
+        bad(OneiosRoot.Verb.FINISH, "kernel", h, "xnu-1-2-3", "kb", "kernel/24B156/xnu.macho")
+        good(OneiosRoot.Verb.KBCLEAN)
+        bad(OneiosRoot.Verb.KBCLEAN, "make-kernel")
+        good(OneiosRoot.Verb.FINISH, "image", "3", "1", "27.0.1", "24A446")
+        good(OneiosRoot.Verb.SWITCH, "100", "1")
+        good(OneiosRoot.Verb.SWITCH, "100", "1", "takeover")
+        good(OneiosRoot.Verb.SWITCH, "100", "1", "hosted")
+        bad(OneiosRoot.Verb.BEGIN, "system")
+        bad(OneiosRoot.Verb.BEGIN, "image", "x")
+        bad(OneiosRoot.Verb.RECEIVE, "image", "../os.img", "12", h, "0644")
+        bad(OneiosRoot.Verb.RECEIVE, "image", "/os.img", "12", h, "0644")
+        bad(OneiosRoot.Verb.RECEIVE, "image", "os.img;reboot", "12", h, "0644")
+        bad(OneiosRoot.Verb.RECEIVE, "image", "os.img", "12", h, "4755")
+        bad(OneiosRoot.Verb.RECEIVE, "image", "os.img", "1 2", h, "0644")
+        bad(OneiosRoot.Verb.RECEIVE, "image", "os.img", "12", "\$(id)", "0644")
+        bad(OneiosRoot.Verb.SCRIPT, "oneos_switch.sh", "12", h)
+        bad(OneiosRoot.Verb.FINISH, "runtime", "3", "0.1.0", "1", "bin/xnuhost", "1;2", "0")
+        bad(OneiosRoot.Verb.FINISH, "image", "3", "1", "27.0.1", "24A446 x")
+        bad(OneiosRoot.Verb.SWITCH, "100", "yes")
+        bad(OneiosRoot.Verb.SWITCH, "100", "1", "fast")
+        bad(OneiosRoot.Verb.SWITCH, "100", "1", "takeover", "x")
+        bad(OneiosRoot.Verb.REMOVE, "all")
+        assertTrue(runCatching { OneiosRoot.launcher(OneiosRoot.Verb.BEGIN, listOf("image; reboot"), h, 10) }.isFailure)
+        val text = OneiosRoot.launcher(OneiosRoot.Verb.RECEIVE, listOf("image", "os.img", "12", h, "0644"), h, 10)
+        assertTrue(text.contains("set -- receive image os.img 12 $h 0644\n"))
+        assertTrue(text.contains("S=/data/local/tmp/oneios\n"))
+        assertFalse(Regex("@[A-Z]+@").containsMatchIn(text))
+    }
+
+    @Test
+    fun statusLinesParse() {
+        val s = OneiosStatus.parse(
+            listOf(
+                "stage present", "runtime 0.1.0 1 bin/xnuhost 1,2", "image 1 27.0.1 24A446 12345", "session open running",
+                "outcome failsafe 1700000000 processes still in the session's namespace: 12", "ready 0 an iOS session of this boot is still open (running)",
+            ),
+        )
+        assertTrue(s.staged)
+        assertEquals("1,2", s.runtime?.imageFormats)
+        assertEquals(12345L, s.image?.bytes)
+        assertTrue(s.sessionOpen)
+        assertEquals("failsafe", s.lastReturn)
+        assertEquals("processes still in the session's namespace: 12", s.lastReturnDetail)
+        assertEquals("an iOS session of this boot is still open (running)", s.notReady)
+        val none = OneiosStatus.parse(listOf("stage present", "runtime none", "image none", "session none never", "outcome none", "ready 1"))
+        assertEquals(null, none.runtime)
+        assertEquals(null, none.image)
+        assertTrue(none.ready)
+        assertEquals(null, none.notReady)
+        // Another build's pairing files (root's kbset lines), each build once; a word that is not one is skipped.
+        val kbs = OneiosStatus.parse(listOf("stage present", "kb none 0", "kbset 24B156 ${"b".repeat(64)} 11", "kbset x none 3", "kbset 24C1 none 2"))
+        assertEquals(OneiosStatus.Kb(null, 0), kbs.kb)
+        assertEquals(OneiosStatus.Kb("b".repeat(64), 11), kbs.kbOf("24B156"))
+        assertEquals(OneiosStatus.Kb(null, 2), kbs.kbOf("24C1"))
+        assertEquals(kbs.kb, kbs.kbOf("24A446"))
+        assertEquals(OneiosStatus.Kb(null, 0), kbs.kbOf("25A1"))
+        assertEquals(setOf("24B156", "24C1"), kbs.kbs.keys)
+    }
+
+    // --- The session scripts' guards, on their text --------------------------------
+
+    private fun code(f: File): List<String> = f.readLines().filterNot { it.trimStart().startsWith("#") }
+
+    /** The OneiOS root script never changes SELinux, a persist property, or anything of One UI's lock screen and keys. */
+    @Test
+    fun theSessionScriptsKeepOneUisGuards() {
+        val text = code(rootScript).joinToString("\n")
+        for (never in listOf(
+            "setenforce", "setprop persist", "locksettings", "gatekeeper", "weaver", "/data/system/", "/data/misc/",
+            "/data/user/", "/data/app/", " pm ", "cmd lock_settings", "vdc cryptfs", "keystore_cli",
+        )) {
+            assertFalse("${rootScript.name} has '$never'", text.contains(never))
+        }
+        // Its own stage, never the Android guests'.
+        assertEquals(OneiosRoot.STAGE, "/data/local/tmp/oneios")
+        assertFalse(OneiosRoot.STAGE == RootScript.STAGE)
+    }
+
+    private fun shown(d: File, name: String = "status") = File(d, name).takeIf { it.isFile }?.readText()?.trim().orEmpty()
+    /** Root stages the three files in bin/, which xnuhost's namespace has read-only; the verb takes no other name. */
+    @Test
+    fun theBootScreenFilesAreStagedWhereTheGuestCannotWrite() = each { f ->
+        assertOk(f.verb(OneiosRoot.Verb.BEGIN, listOf("image")))
+        f.scripts()
+        for (a in bootScreenFiles) assertTrue(a.name, File(f.stage, "bin/${a.name}").readBytes().contentEquals(a.readBytes()))
+        assertEquals(listOf("boot_status.sh", "OneOSBootStatus.dex", "oneos_boot_icon.png"), OneiosRoot.BOOT_SCREEN_FILES)
+        val sum = "a".repeat(64)
+        for (n in OneiosRoot.SESSION_FILES) assertEquals(n, emptyList<String>(), OneiosRoot.problems(OneiosRoot.Verb.SCRIPT, listOf(n, "10", sum)))
+        for (n in listOf("guest_start.sh", "bin/boot_status.sh", "oneios_root.sh")) {
+            assertTrue(n, OneiosRoot.problems(OneiosRoot.Verb.SCRIPT, listOf(n, "10", sum)).isNotEmpty())
+        }
+        // A changed file is not taken, and what was staged stays.
+        val icon = bootScreenFiles.last().readBytes()
+        assertRefused(f.verb(OneiosRoot.Verb.SCRIPT, listOf("oneos_boot_icon.png", icon.size.toString(), sum), icon), "did not arrive intact")
+        assertTrue(File(f.stage, "bin/oneos_boot_icon.png").readBytes().contentEquals(icon))
+    }
+
+    /** OneOS's own script makes the iOS screen: a plain title, the status line always on, the way back as a hint. */
+    @Test
+    fun oneOssBootScriptStartsTheIosScreen() = each { f ->
+        assertOk(f.verb(OneiosRoot.Verb.BEGIN, listOf("image")))
+        f.scripts()
+        val bin = File(f.stage, "bin")
+        val d = File(f.root, "bootui")
+        fun sh(script: String, vararg args: String, path: File? = null): Process {
+            val pb = ProcessBuilder(listOf(f.sh, "-c", script, "sh") + args).redirectErrorStream(true)
+            pb.environment()["ONEOS_BOOT_DIR"] = d.path
+            pb.environment()["ONEOS_BOOT_HOME"] = bin.path
+            pb.environment()["ONEOS_BOOT_MAX"] = "77"
+            HostTools.into(pb.environment(), path?.path)
+            pb.redirectOutput(ProcessBuilder.Redirect.appendTo(File(f.root, "boot.out")))
+            return pb.redirectInput(ProcessBuilder.Redirect.from(File("/dev/null"))).start().also { started += it }
+        }
+        // (Its supervisor is started with /system/bin/sh, which this machine has not: only the files are made.)
+        assertTrue(sh(". \"\$1\"; oneos_boot_begin ios; oneos_boot_event 'a status line'", File(bin, "boot_status.sh").path).waitFor(30, TimeUnit.SECONDS))
+        assertEquals("Starting iOS 27", shown(d, "title"))
+        assertEquals("Hold Volume Up + Volume Down for 3 s to go back to One UI", shown(d, "hint"))
+        assertEquals("1", shown(d, "verbose"))
+        assertEquals("a status line", shown(d))
+        assertTrue(File(d, "icon.png").readBytes().contentEquals(bootScreenFiles.last().readBytes()))
+        val generation = shown(d, "generation")
+        assertTrue(generation.isNotEmpty() && !File(d, "stop").exists())
+        // No Apple name or mark on it: the title is text, the picture is OneOS's own icon.
+        val script = File(bin, "boot_status.sh").readText()
+        val ios = script.substring(script.indexOf("if [ \"\$1\" = ios ]; then"), script.indexOf("elif [ \"\$1\" = enter ]"))
+        assertFalse(ios, ios.contains("Apple", ignoreCase = true))
+        // The supervisor in its iOS mode: no Android boot events are read, the renderer gets the bound, the pids
+        // are left for the return, and the stop flag ends it.
+        val tools = File(f.root, "boottools").apply { mkdirs() }
+        fun tool(name: String, body: String) = File(tools, name).apply { writeText("#!/bin/sh\n$body\n"); setExecutable(true) }
+        tool("app_process", "echo \"\$CLASSPATH \$*\" >> \"\$ONEOS_BOOT_DIR/renderer.args\"\nwhile [ ! -f \"\$ONEOS_BOOT_DIR/stop\" ]; do sleep 0.05; done")
+        tool("logcat", "echo logcat >> \"\$ONEOS_BOOT_DIR/called\"")
+        tool("getprop", "echo getprop >> \"\$ONEOS_BOOT_DIR/called\"; echo 1")
+        tool("pidof", "echo 12345")
+        val sup = sh("exec \"\$0\" \"\$1\" supervise \"\$2\" ios".replace("\"\$0\"", f.sh), File(bin, "boot_status.sh").path, generation, path = tools)
+        await("the renderer's start") { File(d, "renderer.args").isFile && File(d, "worker").isFile }
+        assertEquals("${bin.path}/OneOSBootStatus.dex /system/bin OneOSBootStatus ${d.path} $generation 77", File(d, "renderer.args").readLines().first())
+        assertTrue(shown(d, "supervisor").toIntOrNull() != null && shown(d, "worker").toIntOrNull() != null)
+        Thread.sleep(700)
+        assertTrue(sup.isAlive)
+        File(d, "stop").createNewFile()
+        assertTrue(sup.waitFor(30, TimeUnit.SECONDS))
+        assertFalse("it read Android's boot events", File(d, "called").exists())
+        assertEquals(1, File(d, "renderer.args").readLines().size)
+    }
+
+    // --- What the first runs on the phone found (0.4.81) ----------------------------
+
+    /**
+     * Android's sh (mksh) ends a script, silently with `2>/dev/null`, when the redirection of a special builtin fails.
+     * `:` is one: the inner shell's check that control/ is read-only ended it every time the check succeeded, and
+     * xnuhost never started. No script here redirects `:`; the check goes on under every shell.
+     */
+    @Test
+    fun noScriptRedirectsTheColonBuiltin() = each { f ->
+        // (":>file" and ": 2>/dev/null >file" too.)
+        val colon = Regex("""(^|[;&|({]|\bthen|\bdo|\belse)\s*:(\s[^#]*)?[<>]""")
+        // boot_status.sh whole: the switch runs it, and OneOS's own guests share it.
+        for (s in listOf(rootScript, File(Shipped.switcherAssets, "boot_status.sh"))) {
+            val bad = code(s).filter { colon.containsMatchIn(it) }
+            assertTrue("${s.name} redirects ':': $bad", bad.isEmpty())
+        }
+        // The check itself, with a folder that cannot be written.
+        val probe = "if true 2>/dev/null > /data/control/.w; then"
+        fun run(script: String): Pair<Int, String> {
+            val p = ProcessBuilder(f.sh, "-c", script).redirectErrorStream(true).start()
+            val out = p.inputStream.readBytes().toString(Charsets.UTF_8)
+            return p.waitFor() to out
+        }
+        val missing = File(f.root, "no-such-folder/.w").path
+        val (rc, out) = run("${probe.replace("/data/control/.w", missing)} echo writable; fi; echo went-on")
+        assertEquals(out, 0, rc)
+        assertEquals("went-on", out.trim())
+        // And the trace: a shell that ends before xnuhost starts says with what status and in which step.
+        val (rc2, out2) = run(
+            "AT=start; at() { AT=\$*; echo \"oneios inner: \$*\"; }; trap 'echo \"oneios inner: ended with status \$? in step: \$AT\"' EXIT; " +
+                "at 'checking that /data/control is read-only'; exit 70",
+        )
+        assertEquals(out2, 70, rc2)
+        assertTrue(out2, out2.trim().endsWith("oneios inner: ended with status 70 in step: checking that /data/control is read-only"))
+    }
+
+    // --- Hardware checks: the check runner, with stand-ins for OneiOS's tools ----------
+
+    /** Stages a runtime whose bin/ holds [tools] (shell scripts standing in for OneiOS's phone tools). */
+    private fun runtimeWith(f: Fake, tools: Map<String, String>) {
+        assertOk(f.verb(OneiosRoot.Verb.BEGIN, listOf("runtime")))
+        assertOk(f.receive("runtime", "runtime.json", "{}".toByteArray()))
+        assertOk(f.receive("runtime", "bin/xnuhost", ELF, "0755"))
+        for ((name, body) in tools) assertOk(f.receive("runtime", "bin/$name", "#!/bin/sh\n$body\n".toByteArray(), "0755"))
+        assertOk(f.verb(OneiosRoot.Verb.FINISH, listOf("runtime", (tools.size + 2).toString(), "0.1.0", "1", "bin/xnuhost", "1", "0", "none", "none", "none")))
+    }
+
+    private fun checkRun(f: Fake, id: String, limit: Int? = null): Pair<Fake.Out, OneiosChecks.Run?> {
+        val o = f.verb(OneiosRoot.Verb.CHECK, listOf(id), env = limit?.let { mapOf("ONEIOS_CHECK_LIMIT" to it.toString()) }.orEmpty())
+        return o to OneiosChecks.parseRun(id, o.reply.results, o.text.lines())
+    }
+
+    /** The script's table of checks is the app's: the same tool, arguments and time limit for every id. */
+    @Test
+    fun theScriptsChecksAreTheApps() {
+        val text = rootScript.readText()
+        for (c in OneiosChecks.ALL) {
+            val args = c.args.replace("@BIN@", "\$R").replace("@OUT@", "\$CHECKS")
+            val line = "        ${c.id}) TOOL=${c.tool} ARGS=\"$args\" LIMIT=${c.limitSeconds} ;;\n"
+            assertTrue("oneios_root.sh lacks: $line", text.contains(line))
+        }
+        assertEquals(OneiosChecks.ALL.size, Regex("""(?m)^        [a-z-]+\) TOOL=""").findAll(text).count())
+        // Only these ids reach the launcher, and only the camera checks have a picture.
+        assertEquals(emptyList<String>(), OneiosRoot.problems(OneiosRoot.Verb.CHECK, listOf("gpu")))
+        assertEquals(emptyList<String>(), OneiosRoot.problems(OneiosRoot.Verb.UNCHECK, listOf("levels")))
+        assertEquals(emptyList<String>(), OneiosRoot.problems(OneiosRoot.Verb.CHECKFILE, listOf("camera")))
+        assertTrue(OneiosRoot.problems(OneiosRoot.Verb.CHECK, listOf("reboot")).isNotEmpty())
+        assertTrue(OneiosRoot.problems(OneiosRoot.Verb.CHECK, listOf("gpu", "-v")).isNotEmpty())
+        assertTrue(OneiosRoot.problems(OneiosRoot.Verb.CHECK, emptyList()).isNotEmpty())
+        assertTrue(OneiosRoot.problems(OneiosRoot.Verb.CHECKFILE, listOf("gpu")).isNotEmpty())
+    }
+
+    /** The checks never stop or start anything of One UI's, never start a session, and write outside the stage only to put back. */
+    @Test
+    fun theChecksLeaveOneUiAlone() {
+        val lines = code(rootScript)
+        val from = lines.indexOfFirst { it.startsWith("CHECKS=") }
+        val to = lines.indexOfFirst { it.contains("refuse \"not root\"") }
+        assertTrue(from in 1 until to)
+        val checks = lines.subList(from, to).joinToString("\n") { it.replace(Regex(""" # .*$"""), "") }
+        for (never in listOf("setprop", "ctl.stop", "ctl.start", "ctl.restart", "zygote", "oneios_switch.sh", "oneios_return.sh", "nsenter", "mount", "reboot",
+            "am ", "svc ", "settings put", "/data/data", "/sdcard", "rm -rf", "rm -r")) {
+            assertFalse("the checks have '$never'", checks.contains(never))
+        }
+        // Every write goes under the checks folder, except the two put-back writes.
+        val writes = Regex("""(?<![0-9&])>>?\s*("?[^\s;&|)]+)""").findAll(checks).map { it.groupValues[1].trim('"') }
+            .filterNot { it.isEmpty() || it == "/dev/null" || it.startsWith("&") }.toSet()
+        assertEquals(setOf("\$CHECKS/saved.backlight", "\$CHECKS/saved.als", "\$n", "\$log", "\$CHECKS/timeout"), writes)
+        assertTrue(checks.contains("n=\"\$T/sys/class/backlight/\$name/brightness\"") && checks.contains("n=\"\$T/sys/class/input/\$name/device/enable\""))
+        // Only processes of the runtime's own bin/, or the display test's layer, are ever ended by name.
+        for (kill in Regex("""pkill [^\n;]*""").findAll(checks).map { it.value }) {
+            assertTrue(kill, kill.contains("\"\$STAGE/runtime/bin/") || kill.contains("OneiOSDisplay"))
+        }
+        assertTrue(checks.contains("session_open && refuse \"an iOS session is running: the hardware checks only run beside One UI\""))
+    }
+
+    @Test
+    fun aCheckRunsTheStagedToolAndReportsItsOutputAndExitCode() = each { f ->
+        // No stage, then no runtime: refused, nothing run.
+        assertRefused(f.verb(OneiosRoot.Verb.CHECK, listOf("gpu")), "not in the stage")
+        assertOk(f.verb(OneiosRoot.Verb.BEGIN, listOf("runtime")))
+        assertRefused(f.verb(OneiosRoot.Verb.CHECK, listOf("gpu")), "no OneiOS runtime is staged")
+        runtimeWith(
+            f,
+            mapOf(
+                "gpuctl" to "echo \"/dev/kgsl-3d0 opens\"; echo \"args:\$*:\"; echo \"tmp:\$TMPDIR\"; echo to-stderr >&2; echo ok",
+                "bridgectl" to "echo \"args:\$*:\"; if [ \"\$1\" = bt ]; then echo 'the HAL did not become ready (state -1)'; echo failed; exit 1; fi; echo ok",
+                "camctl" to "o=; while [ \$# -gt 0 ]; do [ \"\$1\" = --out ] && o=\$2; shift; done; " +
+                    "echo 'frames: 90 read, 0 missed by the reader; first frame 400 ms after the start'; printf '\\211PNG\\r\\n\\032\\n-picture' > \"\$o\"; echo \"wrote \$o\"",
+            ),
+        )
+        val (o, run) = checkRun(f, "gpu")
+        assertOk(o)
+        assertEquals(0, run!!.exit)
+        assertEquals(listOf("/dev/kgsl-3d0 opens", "args::", "tmp:${f.stage.path}/checks", "to-stderr", "ok"), run.output)
+        assertEquals(OneiosCheckOutcome.PASS, OneiosChecks.classify(OneiosChecks.byId("gpu")!!, run).outcome)
+        // The arguments are the table's, with the stage's folders in them.
+        assertEquals("args:audio ${f.stage.path}/runtime/bin/oneios-audio:", checkRun(f, "audio").second!!.output.first())
+        assertEquals("args:haptic 200 1000:", checkRun(f, "haptic").second!!.output.first())
+        // A failing tool: its exit code and its lines.
+        val bt = checkRun(f, "bt").second!!
+        assertEquals(1, bt.exit)
+        val verdict = OneiosChecks.classify(OneiosChecks.byId("bt")!!, bt)
+        assertEquals(OneiosCheckOutcome.FAIL, verdict.outcome)
+        assertEquals("failed: the HAL did not become ready (state -1)", verdict.line)
+        // A tool the runtime does not have is reported, not an error.
+        val (d, missing) = checkRun(f, "display")
+        assertOk(d)
+        assertEquals("displayctl", missing!!.missing)
+        assertEquals(OneiosCheckOutcome.SKIPPED, OneiosChecks.classify(OneiosChecks.byId("display")!!, missing).outcome)
+        // The camera's picture comes back whole, and only a camera check has one.
+        assertRefused(f.verb(OneiosRoot.Verb.CHECKFILE, listOf("camera")), "left no picture")
+        assertEquals(OneiosCheckOutcome.PASS, OneiosChecks.classify(OneiosChecks.byId("camera")!!, checkRun(f, "camera").second!!).outcome)
+        val file = f.verb(OneiosRoot.Verb.CHECKFILE, listOf("camera"))
+        assertOk(file)
+        val png = File(f.stage, "checks/camera.png").readBytes()
+        assertEquals("file camera ${png.size} ${Hashes.sha256(png)}", file.reply.results.single())
+        val sent = java.util.Base64.getMimeDecoder().decode(file.text.lines().filter { it.startsWith("| ") }.joinToString("") { it.removePrefix("| ") })
+        assertTrue(sent.contentEquals(png))
+        // A tool that is not the file root hashed at staging is not run.
+        File(f.stage, "runtime/bin/gpuctl").appendText("echo changed\n")
+        assertRefused(f.verb(OneiosRoot.Verb.CHECK, listOf("gpu")), "is not the file that was staged")
+        // Never during a session.
+        File(f.stage, "control").mkdirs()
+        File(f.stage, "control/boot").writeText("boot-1\n")
+        File(f.stage, "control/state").writeText("running\n")
+        assertRefused(f.verb(OneiosRoot.Verb.CHECK, listOf("audio")), "an iOS session is running")
+        assertRefused(f.verb(OneiosRoot.Verb.UNCHECK, listOf("audio")), "an iOS session is running")
+    }
+
+    @Test
+    fun aHungToolIsEndedAtTheLimitAndWhatItChangedIsPutBack() = each { f ->
+        val backlight = f.file("sys/class/backlight/panel/brightness").also { it.parentFile.mkdirs(); it.writeText("97\n") }
+        val enable = f.file("sys/class/input/event9/device/enable").also { it.parentFile.mkdirs(); it.writeText("0\n") }
+        f.file("sys/class/input/event9/device/name").writeText("als_rear\n")
+        f.file("sys/class/input/event3/device").mkdirs()
+        f.file("sys/class/input/event3/device/name").writeText("gpio-keys\n")
+        val sys = f.root.path + "/sys/class"
+        runtimeWith(
+            f,
+            mapOf(
+                // Dims the panel, turns the sensor on, then hangs: one that ends on SIGTERM, one that ignores it.
+                "brightctl" to "echo 3 > $sys/backlight/panel/brightness; echo 1 > $sys/input/event9/device/enable; echo 'slider   5% -> wanted 3, the node was written 3'; " +
+                    "if [ \"\$1\" = als ]; then trap '' TERM; fi; while :; do sleep 0.2; done",
+                "bridgectl" to "echo started; while :; do sleep 0.2; done",
+                "gpuctl" to "echo ok",
+            ),
+        )
+        val t0 = System.currentTimeMillis()
+        val (o, run) = checkRun(f, "levels", limit = 1)
+        assertOk(o)
+        assertEquals(1, run!!.timeoutSeconds)
+        assertTrue("took ${System.currentTimeMillis() - t0} ms", System.currentTimeMillis() - t0 < 10_000)
+        assertEquals(listOf("slider   5% -> wanted 3, the node was written 3"), run.output)
+        assertEquals("97", backlight.readText().trim())
+        assertEquals("0", enable.readText().trim())
+        assertTrue(o.reply.infos.toString(), o.reply.infos.containsAll(listOf("put back: backlight panel 97", "put back: light sensor event9 enable 0")))
+        val verdict = OneiosChecks.classify(OneiosChecks.byId("levels")!!, run)
+        assertEquals(OneiosCheckOutcome.FAIL, verdict.outcome)
+        assertTrue(verdict.line, verdict.line.startsWith("Ended after 1 s"))
+        // A tool that ignores SIGTERM is killed 2 s later; the sensor goes back, the backlight is not this check's to write.
+        backlight.writeText("97\n")
+        val (o2, run2) = checkRun(f, "als", limit = 1)
+        assertOk(o2)
+        assertEquals(1, run2!!.timeoutSeconds)
+        assertEquals("0", enable.readText().trim())
+        assertEquals("3", backlight.readText().trim())
+        // A check with nothing to put back is ended the same way, and the next check runs.
+        assertEquals(1, checkRun(f, "haptic", limit = 1).second!!.timeoutSeconds)
+        assertEquals(0, checkRun(f, "gpu", limit = 1).second!!.exit)
+        // Without the test root's override the limit is the table's (the fake root is the only place it can be set).
+        assertTrue(rootScript.readText().contains("if [ -n \"\$T\" ] && is_dec \"\${ONEIOS_CHECK_LIMIT:-x}\"; then limit=\$ONEIOS_CHECK_LIMIT; fi"))
+    }
+
+    /** The app ends a root command that never answers, then asks for the put-back step alone. */
+    @Test
+    fun thePutBackStepRunsAgainByItself() = each { f ->
+        val backlight = f.file("sys/class/backlight/panel/brightness").also { it.parentFile.mkdirs(); it.writeText("120\n") }
+        assertRefused(f.verb(OneiosRoot.Verb.UNCHECK, listOf("levels")), "not in the stage")
+        runtimeWith(f, mapOf("brightctl" to "echo ok"))
+        assertEquals("uncheck nothing", f.verb(OneiosRoot.Verb.UNCHECK, listOf("levels")).reply.ok)
+        // As a killed check leaves it: the value read before the tool ran, the panel at the tool's last level,
+        // the display test's socket folder.
+        val checks = File(f.stage, "checks").also { it.mkdirs() }
+        File(checks, "saved.backlight").writeText("panel 120\n../../etc 5\npanel x\n")
+        File(checks, "saved.als").writeText("event9 7\n")
+        File(checks, "displayctl.Ab12Cd").mkdirs()
+        File(checks, "displayctl.Ab12Cd/display.sock").writeText("")
+        backlight.writeText("1\n")
+        val o = f.verb(OneiosRoot.Verb.UNCHECK, listOf("levels"))
+        assertOk(o)
+        assertEquals("120", backlight.readText().trim())
+        assertEquals(listOf("put back: backlight panel 120"), o.reply.infos)
+        assertFalse(File(checks, "displayctl.Ab12Cd").exists())
+        // Once: a second call has nothing saved and writes nothing.
+        backlight.writeText("44\n")
+        assertOk(f.verb(OneiosRoot.Verb.UNCHECK, listOf("levels")))
+        assertEquals("44", backlight.readText().trim())
+    }
+
+    // --- Session logs: the two read-only verbs ------------------------------------------
+
+    private fun logList(f: Fake): OneiosLogs.Listing {
+        val o = f.verb(OneiosRoot.Verb.LOGS)
+        assertOk(o)
+        assertEquals("logs", o.reply.ok)
+        return OneiosLogs.parseList(o.reply.results, o.text.lines())
+    }
+
+    private fun logChunk(f: Fake, id: String, end: Long = 0, bytes: Int = OneiosLogs.CHUNK_MAX): OneiosLogs.Chunk {
+        val o = f.verb(OneiosRoot.Verb.LOGFILE, listOf(id, end.toString(), bytes.toString()))
+        assertOk(o)
+        return OneiosLogs.parseChunk(id, o.reply.results, o.text.lines())!!
+    }
+
+    /** The script run by itself, past the launcher: for the arguments the launcher never carries. */
+    private fun direct(f: Fake, vararg args: String): Fake.Out {
+        val pb = ProcessBuilder(f.sh, File(f.stage, "bin/oneios_root.sh").path, *args).redirectErrorStream(true)
+        pb.environment()["ONEIOS_TEST_ROOT"] = f.root.path
+        HostTools.into(pb.environment())   // the stand-ins (macOS: gnu-stat.sh), as the launcher's runs have
+        val p = pb.start()
+        p.outputStream.close()
+        val text = p.inputStream.readBytes().toString(Charsets.UTF_8)
+        return f.Out(p.waitFor(), text)
+    }
+
+    /** Every file under the stage: its kind, size, time and mode. */
+    private fun snapshot(f: Fake): Map<String, String> = f.stage.walkTopDown().associate { file ->
+        val a = Files.readAttributes(file.toPath(), "unix:mode,size,lastModifiedTime,nlink", java.nio.file.LinkOption.NOFOLLOW_LINKS)
+        file.relativeTo(f.stage).path to "${a["mode"]} ${if (file.isDirectory) 0 else a["size"]} ${a["lastModifiedTime"]} ${a["nlink"]}"
+    }
+
+    private fun xnuhostLog(lines: Int, exit: Int) = buildString {
+        append("[     5.000] xnuhost I xnuhost: session ABI 1, mode takeover, pid 5000\n")
+        append("[     5.100] xnuhost I cpu0: entering the kernel at 0x2003dcc488\n")
+        append("[     5.200] guest     Darwin Kernel Version 25.5.0: Wed Nov 11 04:04:41 IST 2026; akshay:ios-obj/DEVELOPMENT_ARM64_BCM2837\n")
+        for (i in 1..lines) append("[%6d.%03d] guest     line %d of the kernel's console: %s\n".format(5 + i / 1000, i % 1000, i, "x".repeat(i % 97)))
+        append("[   900.000] guest     panic(cpu 1 caller 0xfffffff00ad8d2c4): Console I/O from interrupt-disabled context @serial_console.c:175\n")
+        append("[   900.100] xnuhost I stopping: the guest halted on cpu1 (reason 2, code 0)\n")
+        append("[   900.200] xnuhost I exit $exit\n")
+    }
+
+    @Test
+    fun theLogVerbsListTheSessionLogsAndReadThemInWholeLines() = each { f ->
+        assertRefused(f.verb(OneiosRoot.Verb.LOGS), "not in the stage")
+        assertOk(f.verb(OneiosRoot.Verb.BEGIN, listOf("runtime")))
+        // A stage no session ran in: nothing to list, and no log to read.
+        assertEquals(emptyList<String>(), logList(f).files.map { it.id })
+        assertRefused(f.verb(OneiosRoot.Verb.LOGFILE, listOf("session", "0", "1000")), "no such log")
+
+        for (d in listOf("session", "logs", "control")) File(f.stage, d).mkdirs()
+        val session = xnuhostLog(6000, 4)
+        File(f.stage, "session/xnuhost.log").writeText(session)
+        // Seven earlier logs: the five newest are listed.
+        for (i in 1..7) File(f.stage, "logs/xnuhost-170000000$i.log").writeText(xnuhostLog(i, 0))
+        File(f.stage, "logs/notes.txt").writeText("not a log\n")
+        File(f.stage, "switch.log").writeText("=== OneOS app switch 2026-11-11 10:00:00 epoch 1794300000 versionCode 100 ===\n=== ONEIOS SESSION LAUNCHED ===\n")
+        // No line break at its end, a line longer than a list row, and bytes that are no UTF-8.
+        File(f.stage, "return.log").writeBytes("10:15:02 === Return to One UI (app), session state 'running', boot b ===\n".toByteArray() +
+            ("y".repeat(900) + "\n").toByteArray() + byteArrayOf(0xff.toByte(), 0xfe.toByte(), '\n'.code.toByte()) + "10:15:40 One UI restored in place (Enforcing).".toByteArray())
+        File(f.stage, "control/display.log").writeText("oneios-display: connected\n")
+        val before = snapshot(f)
+
+        val list = logList(f)
+        assertFalse(list.sessionOpen)
+        assertEquals(listOf("session") + (7 downTo 3).map { "xnuhost-170000000$it" } + listOf("switch", "return", "display"), list.files.map { it.id })
+        val row = list.files.first()
+        assertEquals(session.length.toLong(), row.bytes)
+        assertEquals(File(f.stage, "session/xnuhost.log").lastModified() / 1000, row.modified)
+        // Its last 40 lines, whole: the end of the session is read from them.
+        assertEquals(session.lines().dropLast(1).takeLast(40), row.tail)
+        assertEquals("exit 4 · kernel panic", OneiosLogs.endLine(row.tail))
+        assertEquals("exit 0 · kernel panic", OneiosLogs.endLine(list.files[1].tail))
+        val ret = list.files.first { it.id == "return" }
+        assertEquals(4, ret.tail.size)
+        assertEquals(400, ret.tail[1].length)
+        assertEquals("10:15:40 One UI restored in place (Enforcing).", ret.tail.last())
+
+        // The end first, then earlier chunks, each of whole lines, each ending where the one after it starts.
+        val parts = ArrayList<List<String>>()
+        var end = 0L
+        for (n in 0 until 200) {
+            val c = logChunk(f, "session", end, 65_536)
+            assertEquals(session.length.toLong(), c.size)
+            if (end != 0L) assertEquals(end, c.end)
+            assertTrue(c.end - c.start in 1..65_536)
+            parts += c.lines
+            end = c.start
+            if (c.first) break
+        }
+        assertTrue(parts.size in 5..20)
+        assertEquals(session.lines().dropLast(1), parts.reversed().flatten())
+        assertTrue(parts.first().last() == "[   900.200] xnuhost I exit 4")
+        val whole = OneiosLogs.summarize(parts.reversed().flatten())
+        assertEquals(OneiosEndKind.PANIC, whole.end.kind)
+        assertEquals(6006, whole.lines)
+
+        // A small log is one chunk; a last line with no line break still ends before root's own answer.
+        val small = logChunk(f, "return")
+        assertTrue(small.first)
+        assertEquals(4, small.lines.size)
+        assertEquals(900, small.lines[1].length)
+        assertEquals("10:15:40 One UI restored in place (Enforcing).", small.lines.last())
+        assertEquals(listOf("oneios-display: connected"), logChunk(f, "display").lines)
+        assertEquals(xnuhostLog(7, 0).lines().dropLast(1), logChunk(f, "xnuhost-1700000007").lines)
+        // An end past the file is the file's end; an older log that is not there is refused.
+        assertEquals(small.lines, logChunk(f, "return", 999_999).lines)
+        assertRefused(f.verb(OneiosRoot.Verb.LOGFILE, listOf("xnuhost-1600000000", "0", "1000")), "no such log")
+        assertRefused(f.verb(OneiosRoot.Verb.LOGFILE, listOf("feeder", "0", "1000")), "no such log")
+
+        // Nothing in the stage was made, changed, moved or touched.
+        assertEquals(before, snapshot(f))
+    }
+
+    @Test
+    fun theLogVerbsTakeOnlyTheirOwnIdsAndAtMostOneMebibyte() = each { f ->
+        fun bad(vararg args: String) = assertTrue(args.toList().toString(), OneiosRoot.problems(OneiosRoot.Verb.LOGFILE, args.toList()).isNotEmpty())
+        assertEquals(emptyList<String>(), OneiosRoot.problems(OneiosRoot.Verb.LOGS, emptyList()))
+        assertEquals(emptyList<String>(), OneiosRoot.problems(OneiosRoot.Verb.LOGFILE, listOf("session", "0", "1048576")))
+        assertEquals(emptyList<String>(), OneiosRoot.problems(OneiosRoot.Verb.LOGFILE, listOf("xnuhost-1794300000", "4096", "1")))
+        assertTrue(OneiosRoot.problems(OneiosRoot.Verb.LOGS, listOf("session")).isNotEmpty())
+        bad("session", "0", "1048577"); bad("session", "0", "0"); bad("session", "-1", "10"); bad("session", "0")
+        bad("xnuhost.log", "0", "10"); bad("../switch", "0", "10"); bad("control/state", "0", "10"); bad("checks", "0", "10"); bad("xnuhost-1a", "0", "10")
+        // The script refuses the same by itself.
+        assertOk(f.verb(OneiosRoot.Verb.BEGIN, listOf("runtime")))
+        File(f.stage, "session").mkdirs()
+        File(f.stage, "session/xnuhost.log").writeText("a\n")
+        File(f.stage, "runtime.conf").writeText("version=0.1.0\n")
+        for (args in listOf(
+            listOf("logfile", "session", "0", "1048577"), listOf("logfile", "session", "0", "0"), listOf("logfile", "session", "x", "10"),
+            listOf("logfile", "runtime.conf", "0", "10"), listOf("logfile", "../session/xnuhost", "0", "10"), listOf("logfile", "xnuhost-", "0", "10"),
+            listOf("logfile", "xnuhost-1/../../runtime.conf", "0", "10"), listOf("logfile", "session"), listOf("logs", "session"),
+        )) {
+            val o = direct(f, *args.toTypedArray())
+            assertEquals(args.toString() + o.text, 3, o.exit)
+            assertTrue(o.text, o.reply.refused != null && !o.text.contains("version="))
+        }
+        assertEquals(listOf("a"), OneiosLogs.parseChunk("session", direct(f, "logfile", "session", "0", "1048576").let { it.reply.results }, listOf("| a"))!!.lines)
+    }
+
+    /** session/ is the guest's to write: a link left there, or a second name for a file, is never read. */
+    @Test
+    fun aLinkInPlaceOfALogIsNotRead() = each { f ->
+        assertOk(f.verb(OneiosRoot.Verb.BEGIN, listOf("runtime")))
+        val secret = File(f.root, "data/system-secret").apply { writeText("ONE-UI-SECRET\n") }
+        for (d in listOf("session", "logs")) File(f.stage, d).mkdirs()
+        Files.createSymbolicLink(File(f.stage, "session/xnuhost.log").toPath(), secret.toPath())
+        Files.createLink(File(f.stage, "logs/xnuhost-1700000001.log").toPath(), secret.toPath())
+        Files.createSymbolicLink(File(f.stage, "control").toPath(), File(f.root, "data").toPath())
+        File(f.root, "data/display.log").writeText("ONE-UI-SECRET\n")
+        val o = f.verb(OneiosRoot.Verb.LOGS)
+        assertOk(o)
+        assertFalse(o.text, o.text.contains("ONE-UI-SECRET"))
+        assertEquals(emptyList<String>(), OneiosLogs.parseList(o.reply.results, o.text.lines()).files.map { it.id })
+        for (id in listOf("session", "xnuhost-1700000001", "display")) {
+            val c = f.verb(OneiosRoot.Verb.LOGFILE, listOf(id, "0", "1000"))
+            assertRefused(c, "no such log")
+            assertFalse(c.text, c.text.contains("ONE-UI-SECRET"))
+        }
+        // logs/ itself as a link: nothing of where it points is listed.
+        File(f.stage, "logs").deleteRecursively()
+        File(f.root, "data/elsewhere").mkdirs()
+        File(f.root, "data/elsewhere/xnuhost-1700000002.log").writeText("ONE-UI-SECRET\n")
+        Files.createSymbolicLink(File(f.stage, "logs").toPath(), File(f.root, "data/elsewhere").toPath())
+        assertFalse(f.verb(OneiosRoot.Verb.LOGS).text.contains("xnuhost-1700000002"))
+        assertRefused(f.verb(OneiosRoot.Verb.LOGFILE, listOf("xnuhost-1700000002", "0", "1000")), "no such log")
+    }
+
+    /** The two verbs write nothing: no redirection but to /dev/null, and no command that makes, changes or removes a file. */
+    @Test
+    fun theLogVerbsOnlyRead() {
+        val lines = code(rootScript)
+        val from = lines.indexOfFirst { it.startsWith("LOG_CHUNK_MAX=") }
+        val to = lines.indexOfFirst { it.contains("refuse \"not root\"") }
+        assertTrue(from in 1 until to)
+        val logs = lines.subList(from, to).joinToString("\n") { it.replace(Regex(""" # .*$"""), "") }
+        assertTrue(logs.contains("do_logs()") && logs.contains("do_logfile()"))
+        val writes = Regex("""(?<![0-9&])>>?\s*("?[^\s;&|)]+)""").findAll(logs).map { it.groupValues[1].trim('"') }
+            .filterNot { it.isEmpty() || it == "/dev/null" || it.startsWith("&") }.toSet()
+        assertEquals(emptySet<String>(), writes)
+        assertFalse(Regex("""[^2]>\s*/dev/null""").containsMatchIn(logs.replace("2>/dev/null", "")))
+        val words = Regex("""[A-Za-z_][A-Za-z0-9_.-]*""").findAll(logs).map { it.value }.toSet()
+        for (never in listOf("rm", "mv", "cp", "mkdir", "rmdir", "unlink", "touch", "chmod", "chown", "tee", "dd", "truncate", "ln", "setprop", "kill", "pkill",
+            "nsenter", "sh", "eval", "exec", "own", "take", "base64")) {
+            assertFalse("the log verbs use '$never'", never in words)
+        }
+        // A time limit on every read of a file, one mebibyte a call, and the plain-file test before each.
+        assertEquals(Regex("""tail -c""").findAll(logs).count(), Regex("""timeout "\${'$'}LOG_READ_LIMIT" tail -c""").findAll(logs).count())
+        assertTrue(logs.contains("LOG_CHUNK_MAX=${OneiosLogs.CHUNK_MAX}\n"))
+        assertTrue(logs.contains("log_plain \"\$F\" || return 0") && logs.contains("log_plain \"\$F\" || refuse"))
+        assertTrue(logs.contains("for id in switch return display feeder; do"))
+        assertEquals(OneiosLogs.OTHERS, listOf("switch", "return", "display", "feeder"))
+        // The app's paths are the script's.
+        val text = rootScript.readText()
+        for (id in listOf("session") + OneiosLogs.OTHERS) assertTrue(id, text.contains("        $id) F=\"\$STAGE/${OneiosLogs.path(id)}\" ;;\n"))
+        assertTrue(text.contains("F=\"\$STAGE/logs/\$1.log\" ;;"))
+        assertEquals("logs/xnuhost-17.log", OneiosLogs.path("xnuhost-17"))
+        assertTrue(text.contains(">>\"\$STAGE/switch.log\"") && text.contains(">>\"\$STAGE/return.log\""))
+    }
+
+    private companion object {
+        /** A 64-byte arm64 ELF header: "\u007fELF", 64-bit, e_machine 0xb7. */
+        val ELF: ByteArray = ByteArray(64).also {
+            byteArrayOf(0x7f, 'E'.code.toByte(), 'L'.code.toByte(), 'F'.code.toByte(), 2, 1, 1).copyInto(it)
+            it[16] = 2
+            it[18] = 0xb7.toByte()
+        }
+
+        /** Lightweight stand-in for OneiOS's runtime/scripts/oneios_switch.sh (--check preflight wiring). */
+        val STANDIN_SWITCH: ByteArray = """
+            #!/bin/sh
+            S="${'$'}{ONEIOS_TEST_ROOT:-}/data/local/tmp/oneios"
+            [ "${'$'}1" = "--check" ] || exit 0
+            echo "CHECKING: stage"
+            if [ -f "${'$'}S/preflight.refuse" ]; then
+                echo "PREFLIGHT REFUSED: ${'$'}(cat "${'$'}S/preflight.refuse")"
+                exit 2
+            fi
+            [ -f "${'$'}S/runtime.conf" ] && [ -d "${'$'}S/runtime" ] || { echo "PREFLIGHT REFUSED: no OneiOS runtime is staged (xnuhost missing)"; exit 2; }
+            [ -f "${'$'}S/image.conf" ] && [ -d "${'$'}S/image" ] || { echo "PREFLIGHT REFUSED: no iOS image set is staged"; exit 2; }
+            echo "PREFLIGHT OK"
+        """.trimIndent().plus("\n").toByteArray()
+
+        /** Lightweight stand-in for OneiOS's runtime/scripts/oneios_return.sh. */
+        val STANDIN_RETURN: ByteArray = "#!/bin/sh\nexit 0\n".toByteArray()
+    }
+}

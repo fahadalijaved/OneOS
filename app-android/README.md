@@ -443,12 +443,34 @@ M2 and later.
 `CompatEvaluator` lives in `:core:model` rather than `:core:device` (DESIGN.md
 section 3) so the rules run as plain JVM tests and, later, on the server.
 
+## iOS (OneiOS)
+
+`docs/oneios.md`. In the app: `core/model/.../Oneios*.kt` (`OneiosSystem`, `OneiosHostDevices`, `OneiosManifests`,
+`OneiosPackage`, `OneiosTool`, `OneiosChecks`, `OneiosLogs`, `OneiosConf`, `OneiosBugReport`, `OneiosUpdates`),
+`core/root/.../Oneios*.kt` (`OneiosRoot` launcher and `OneiosStatus`, `OneiosFlow`, `OneiosImport`, `OneiosMakeImage`,
+`OneiosKernelUpdate`, `OneiosToolSession`), and `app/src/full`: `assets/root/oneios_root.sh`, `session/Oneios*.kt`,
+`ui/Oneios*.kt`, and the card in `SystemsActivity`. The session scripts `oneios_switch.sh` and `oneios_return.sh` come
+from the staged OneiOS runtime (`runtime/scripts/`, verified by `runtime.sha256`); only `oneios_root.sh` and the
+boot-status assets (`boot_status.sh`, `OneOSBootStatus.dex`, `oneos_boot_icon.png`, packed under `assets/oneios/`) are
+pinned in `BuildConfig` (`ONEIOS_ROOT_SHA256`, `ONEIOS_ROOT_BYTES`, `ONEIOS_BOOT_SCREEN_SHA256`), and they are not part
+of `scripts.sha256` or any package set. The full edition links `com.github.luben:zstd-jni` (the `.tar.zst` packages).
+Tests: `Oneios*Test` (`:core:model`, `:core:root`).
+
 ## Build
 
 Requirements: JDK 21 installed (the build uses a JDK 21 toolchain and never
 downloads one; Gradle itself may run on JDK 21 or 25), Android SDK with
 platform `android-37` (`ANDROID_HOME`, or `sdk.dir` in `local.properties`),
-internet to Google Maven and Maven Central. No GitHub token is needed. Build
+internet to Google Maven, Maven Central and tribalfs's GitHub Packages. The pinned SESL9
+libraries (`sesl.androidx.*`, `sesl.com.google.android.material`) and
+`io.github.tribalfs:oneui-design` come from three GitHub Packages registries
+(`tribalfs/sesl-androidx`, `tribalfs/sesl-material-components-android`,
+`tribalfs/oneui-design`; `settings.gradle.kts`), which need a GitHub token with
+`read:packages` even for public packages: `GH_PACKAGES_USER` and
+`GH_PACKAGES_TOKEN` from the environment first (e.g.
+`GH_PACKAGES_TOKEN=$(gh auth token)`), then `ghUsername` and `ghAccessToken` in
+`~/.config/twidget/github.properties`. JitPack is never asked for those groups.
+An HTTP 401 is the token, not the toolchain. Never commit a token. Build
 2 also needs the server's overlay sets in `../out/overlays`,
 `../out/overlays_x9u` and (0.3.7) `../out/overlays_pixel_yogi` (out/ is not in
 git; 0.3.3-0.3.6 also needed `../out/overlays_x9u_in`) and `dash` or

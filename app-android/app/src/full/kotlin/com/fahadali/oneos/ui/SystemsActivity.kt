@@ -215,6 +215,9 @@ class SystemsFragment : Fragment() {
     private val io = Executors.newSingleThreadExecutor()
     private val subs = mutableListOf<() -> Unit>()
     private var profile: PhoneProfile? = null
+
+    /** This phone's facts (the model and SoC the de-centralized device list matches on), beside [profile]. */
+    private var facts: com.fahadali.oneos.core.model.DeviceFacts? = null
     private var profileRead = false
     private var lastKey: List<Any?>? = null
     private var snapHelper: androidx.recyclerview.widget.PagerSnapHelper? = null
@@ -328,7 +331,10 @@ class SystemsFragment : Fragment() {
         })
 
         // This phone: from the last check when there is one, else read now (no root), as the OS image page does.
-        StageCheck.state.result?.facts?.let { f -> Profiles.resolve(f).profile }?.let {
+        StageCheck.state.result?.facts?.let { f ->
+            facts = f
+            Profiles.resolve(f).profile
+        }?.let {
             profile = it
             profileRead = true
         }
@@ -338,6 +344,7 @@ class SystemsFragment : Fragment() {
                 val f = runCatching { FactProbe(app).collect(RootProbe(app).signals()) }.getOrNull()
                 val p = f?.let { Profiles.resolve(it).profile }
                 activity?.runOnUiThread {
+                    facts = f
                     profile = p
                     profileRead = true
                     redraw(force = true)
@@ -377,6 +384,11 @@ class SystemsFragment : Fragment() {
         // A finished check also reads the last session's logs (Readiness.tick), as Home does.
         subs += StageCheck.observe { if (!it.busy) context?.let(Readiness::tick); redraw() }
         subs += com.fahadali.oneos.session.AppUpdater.observe { updateLine() }
+        subs += com.fahadali.oneos.session.UpdateCheck.observe { updateLine() }
+        // The fetched devices.json can offer this phone between two checks (OneiosDevices): redraw the iOS card.
+        subs += com.fahadali.oneos.session.OneiosDevices.observe { redraw() }
+        subs += com.fahadali.oneos.session.OneiosJob.observe { updateLine() }
+        subs += com.fahadali.oneos.session.OneiosToolJob.observe { updateLine() }
         subs += PrepareJob.observe { redraw() }
         subs += OldStagesJob.observe { redraw(); activity?.let { SystemManage.showResult(it) } }
         subs += com.fahadali.oneos.session.RemoveJob.observe { redraw(); activity?.let { SystemManage.showResult(it) } }
@@ -485,6 +497,39 @@ class SystemsFragment : Fragment() {
         val banner = root.findViewById<View>(R.id.systems_update_banner)
         val u = com.fahadali.oneos.session.AppUpdater.state
         val next = u.update?.takeIf { it.newerThan(com.fahadali.oneos.BuildConfig.VERSION_CODE) }
+        val iosStatus = com.fahadali.oneos.session.OneiosJob.state.status
+        val iosInput = OneiosStepRow.input(ctx)
+        val iosSteps = com.fahadali.oneos.core.root.OneiosSteps.of(iosInput)
+        val kernelState = iosSteps.step(com.fahadali.oneos.core.root.OneiosSteps.Id.KERNEL).state
+        val kernelDue = if (iosStatus?.image != null && iosStatus.runtime != null &&
+            (kernelState == com.fahadali.oneos.core.root.OneiosSteps.State.TODO || kernelState == com.fahadali.oneos.core.root.OneiosSteps.State.FAILED)
+        ) {
+            iosInput.expectedKernel ?: com.fahadali.oneos.core.model.OneiosUpdates.KERNEL_NEXT
+        } else null
+        val avail = com.fahadali.oneos.core.model.OneiosUpdates.of(
+            iosStatus?.runtime?.version,
+            com.fahadali.oneos.session.UpdateCheck.latestRuntime(ctx),
+            kernelDue,
+            com.fahadali.oneos.BuildConfig.VERSION_CODE,
+            com.fahadali.oneos.session.UpdateCheck.app,
+        )
+        val appActive = u.busy || u.phase == com.fahadali.oneos.session.AppUpdater.Phase.FAILED || u.phase == com.fahadali.oneos.session.AppUpdater.Phase.CONFIRM
+        if (avail.needsPage && !appActive && banner != null) {
+            root.findViewById<TextView>(R.id.systems_update_title).text = getString(R.string.oneios_update_available_title)
+            root.findViewById<TextView>(R.id.systems_update_text).text = avail.parts.joinToString(" · ")
+            val action = root.findViewById<TextView>(R.id.systems_update_action)
+            action.text = getString(R.string.systems_update_action)
+            action.visibility = View.VISIBLE
+            val go = View.OnClickListener { startActivity(OneiosActivity.intent(ctx)) }
+            banner.setOnClickListener(go)
+            action.setOnClickListener(go)
+            banner.isClickable = true
+            banner.contentDescription = avail.line
+            banner.visibility = View.VISIBLE
+            line.setOnClickListener(null)
+            line.visibility = View.GONE
+            return
+        }
         if (next != null && banner != null) {
             // 0.4.47 (owner: "the update bar is so small on the main page"): a banner with the version,
             // what it fixes or its progress, and an Update button; the whole card is the tap target.
@@ -605,6 +650,17 @@ class SystemsFragment : Fragment() {
             CatalogEntry(color.name, color, R.drawable.os_coloros, available.any { it.id == color.id }),
             CatalogEntry(nothing.name, nothing, R.drawable.os_nothing, available.any { it.id == nothing.id }),
             CatalogEntry(pixel.name, pixel, R.drawable.os_pixel, available.any { it.id == pixel.id }),
+            // Its own kind of system (docs/oneios.md): no image of the table, shown only on its phone, last. Offered
+            // by the built-in profiles, or by a matching host row of the resolved devices.json (OneiosDevices).
+            CatalogEntry(com.fahadali.oneos.core.model.OneiosSystem.NAME, null, R.drawable.os_oneios, true, own = true)
+                .takeIf {
+                    com.fahadali.oneos.core.model.OneiosSystem.offeredOn(
+                        p,
+                        com.fahadali.oneos.session.OneiosDevices.state.devices,
+                        facts?.model.orEmpty(),
+                        facts?.socProps?.model.orEmpty(),
+                    )
+                },
         )
 
 
@@ -695,7 +751,8 @@ class SystemsFragment : Fragment() {
         }
     }
 
-    private data class CatalogEntry(val name: String, val image: ImageRef?, val art: Int, val supported: Boolean)
+    /** [own]: a system that is not an image of the table and has its own screen. */
+    private data class CatalogEntry(val name: String, val image: ImageRef?, val art: Int, val supported: Boolean, val own: Boolean = false)
 
     private class CarouselHolder(val box: android.widget.FrameLayout) : androidx.recyclerview.widget.RecyclerView.ViewHolder(box)
 
@@ -729,6 +786,31 @@ class SystemsFragment : Fragment() {
         })
         badge.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_catalog_device, 0, 0, 0)
         badge.compoundDrawablePadding = dp(8)
+        // A system with its own screens (iOS 27): always experimental here. Its button reads as an Android
+        // system's does: Show progress while a download or an import runs, Set up while root has reported
+        // no runtime or no image set, else Open, which is iOS 27's page (the switch is there).
+        if (entry.own) {
+            badge.setText(R.string.catalog_experimental)
+            val ios = com.fahadali.oneos.session.OneiosJob.state
+            val notSetUp = ios.status?.let { it.runtime == null || it.image == null } == true
+            val label = when {
+                ios.copying -> R.string.systems_show_progress
+                notSetUp -> R.string.catalog_set_up
+                else -> R.string.oneios_open
+            }
+            val open = View.OnClickListener {
+                // Set up, Show progress and Open all land on iOS 27's page since the redesign of 2026-11-25: its checklist is the setup.
+                startActivity(OneiosActivity.intent(ctx))
+            }
+            v.findViewById<Button>(R.id.systems_primary).apply {
+                setText(label)
+                contentDescription = getString(label) + " " + entry.name
+                setOnClickListener(open)
+            }
+            v.setOnClickListener(open)
+            v.findViewById<View>(R.id.systems_more).setOnClickListener(open)
+            return v
+        }
         // Not for this phone (0.4.43, UX audit): an Unsupported card used to run the whole setup flow and send
         // people to a download of several GB. Its button now says so, and nothing else on it starts setup.
         if (image == null || !entry.supported) {

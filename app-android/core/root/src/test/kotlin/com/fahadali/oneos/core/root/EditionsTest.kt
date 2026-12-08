@@ -30,10 +30,21 @@ class EditionsTest {
     @Test
     fun theRootScriptAndTheSessionListsAreTheFullEditions() {
         assertEquals(
-            setOf("contributors.json", "root/oneos_root.sh", "root/status.list", "root/installd.list", "logs/collect.list", "debloat/apps.tsv", "guest-runtime/NOTICE.txt", "guest-runtime/LICENSE-NeoZygisk.txt", "guest-runtime/LICENSE-Vector.txt"),
+            setOf(
+                "contributors.json", "root/oneos_root.sh", "root/oneios_root.sh", "root/status.list", "root/installd.list", "logs/collect.list",
+                "debloat/apps.tsv",
+                "guest-runtime/NOTICE.txt", "guest-runtime/LICENSE-NeoZygisk.txt", "guest-runtime/LICENSE-Vector.txt",
+            ),
             files(Shipped.fullAssets),
         )
         assertTrue(Shipped.rootScript.isFile)
+    }
+
+    /** Prelink pairing tables live inside the OneiOS runtime package (`lib/kb/<BUILD>/`), never bundled in the APK. */
+    @Test
+    fun noPrelinkKbAssetsAreBundledInTheApk() {
+        assertFalse(File(Shipped.fullAssets, "kb").exists())
+        assertTrue(Shipped.fullAssets.listFiles().orEmpty().none { it.name.startsWith("kb-") })
     }
 
     @Test

@@ -1,0 +1,209 @@
+# iOS (OneiOS)
+
+OneiOS integrates Apple's iOS as a OneOS-style session alongside One UI. Unlike OneOS's Android guests, OneiOS is not an
+`ImageRef` and uses no Android framework overlays or guard jars: One UI's framework stops, and the session starts
+**`xnuhost`** — OneiOS's source-built XNU running as a userspace Linux process on One UI's kernel — against an iOS image
+set built or imported by the user.
+
+Volume Up + Volume Down held for 3 seconds returns to One UI in place when every post-session check passes, or by a
+clean reboot failsafe otherwise. Holding **Power + Volume Down (~7 s)** performs a hardware restart into One UI from any
+state.
+
+The runtime, kernel patches, hardware bridges, and CLI live in
+[akshaynexus/OneiOS](https://github.com/akshaynexus/OneiOS). This document describes OneOS's side of the integration and
+the contract between the two repositories.
+
+## Scope and device support
+
+| Tier | Devices | iOS build(s) | Gate behavior |
+|---|---|---|---|
+| **Tested & working** | Samsung Galaxy S24 Ultra (`SM-S928`, `e3q`, `SM8650`, profile `s-ultra-8650`, incl. `SM-S928B/U/U1/W/N/0`) | iOS 27.2.1 (`24B156`, recommended), iOS 27.0.1 (`24A446`) | Experimental warning + acknowledgement tick required before every switch. |
+| **Offered (untested)** | Galaxy S25 / S25+ / S25 Ultra (`SM-S931/S936/S938`, `pa1q/pa2q/pa3q`, `SM8750`) | iOS 27.2.1 (`24B156`, recommended) / `24A446` | Shown with explicit not-this-phone warning, device note, and acknowledgement tick. |
+| **Offered (untested)** | Galaxy S26 / S26 Exynos / S26 Ultra (`SM-S942`/`SC-51G`/`SM-S948`, `m1q/m1s/m3q`, `SM8850`/`s5e9965`) | iOS 27.2.1 (`24B156`, recommended) / `24A446` | Shown with explicit not-this-phone warning, device note, and acknowledgement tick. |
+| **Offered (untested)** | Galaxy S23 (`SM-S911`, `dm1q`, `SM8550`) | iOS 27.2.1 (`24B156`, recommended) / `24A446` | Shown with explicit not-this-phone warning, device note, and acknowledgement tick. |
+| **Offered (untested)** | Galaxy A56 (`SM-A566`, `a56x`, `s5e8855`, profile `a56`) | iOS 16.5 (`20F66`, prelinked with `24A446` XNU) | Shown with explicit warning and acknowledgement tick; Make iOS image builds `20F66` only. |
+| **Not supported** | All other devices | — | **Completely hidden** (`OneiosSystem.offeredOn` / `offeredOnHost`); never shown in Systems. |
+
+### Decentralized host device table
+
+Supported host devices are defined in `akshaynexus/OneiOS` (`runtime/bridges/hw/host_device.rs`), published as
+`devices.json` at the repo root and packed into every runtime tarball at `lib/devices.json`. Non-supported phones stay
+hidden until device-specific porting and a host-table entry are added in `akshaynexus/OneiOS`.
+
+`OneiosHostDevices.resolve` resolves the device list in order without blocking the UI:
+
+1. Daily background fetch of `https://raw.githubusercontent.com/akshaynexus/OneiOS/main/devices.json` (30 min backoff on
+   failure).
+2. Last-good cached copy in app storage.
+3. Staged runtime's `lib/devices.json`.
+4. Built-in offline fallback (`OneiosSystem.PROFILE_IDS` and fallback notes in `Oneios.kt`).
+
+## Architecture: OneOS vs. OneiOS
+
+The integration splits strictly between the Android app (this repository) and the staged OneiOS runtime (from
+`akshaynexus/OneiOS` releases):
+
+| Component | Owned by | Contents & role |
+|---|---|---|
+| **OneOS Android app** | This repository (`app-android`, `full` edition only) | Systems card & iOS screens, root launcher & stage verification (`OneiosRoot`), pinned `assets/root/oneios_root.sh` and boot-status assets (`boot_status.sh`, `OneOSBootStatus.dex`, `oneos_boot_icon.png`), release download/import orchestration (`zstd-jni`), and `oneios-tool serve` JSON-RPC client. |
+| **OneiOS runtime package** (`oneios-runtime-<ver>-arm64.tar.zst` + `.sha256`) | `akshaynexus/OneiOS` GitHub Releases | `bin/xnuhost`, hardware bridges and phone check tools (`bridgectl`, `gpuctl`, `displayctl`, `brightctl`, `camctl`, `oneios-display`, `oneios-audio`), `bin/oneios-tool`, session scripts (`scripts/oneios_switch.sh`, `scripts/oneios_return.sh`), per-build XNU kernels (`kernel/`), prelink pairing files (`lib/kb/<build>/`), IPSW profiles (`lib/profiles/`), manifests (`lib/devices.json`, `lib/checks.json`, `lib/switches.json`), and guest plug-ins (`lib/guest/`). |
+| **iOS image set** (`manifest.json`, volumes, `kernel.kc`, overlay) | User-owned (**never** bundled in git or releases) | Built on-phone via **Make iOS image** (downloads directly from Apple and prelinks locally) or imported from a user-built `.tar.zst`. Neither OneOS nor OneiOS ever hosts or ships Apple firmware, IPSWs, or kernelcaches. |
+
+### Package and manifest contract (format 1, session ABI 1)
+
+Both runtime tarballs and imported image sets are plain ustar/pax/GNU tars compressed with zstd (window at most `2^27`,
+e.g. `zstd -19 --long=27`), containing regular files and directories only (no symlinks, device nodes, or `..` segments),
+with a top-level `runtime.json` or `manifest.json` (`format: 1`).
+
+- **Runtime verification:** `OneiosManifests` checks `format == 1`, `session_abi == 1`, `xnuhost` executable entry, and
+  every file's exact size and SHA-256 while streaming through root's `receive` verb. `scripts/oneios_switch.sh` and
+  `scripts/oneios_return.sh` are ordinary runtime files verified under `runtime.sha256` — they are not embedded in the
+  APK.
+- **Image verification:** every file listed in `manifest.json` is verified by size and SHA-256 on import and recorded in
+  `image.sha256` and `image.ids`. Mutable session overrides live separately in `$STAGE/config/xnuhost.conf` so toggling
+  switches never invalidates image verification.
+- **Multi-build kernels and pairing data:** `runtime.json` advertises per-build kernels (`kernels[]`) and prelink
+  pairing directories (`kbs`, under `runtime/lib/kb/<build>/`). Only Apple's decoded `kernelcache.macho` (fetched from
+  Apple on-device and verified against the pinned SHA-256) is stored in writable `$STAGE/kb/` (or `kb-<BUILD>/`).
+
+## Stage layout and `oneios_root.sh` contract
+
+OneiOS uses its own root-only stage at `/data/local/tmp/oneios` (`root:root`, mode `0700`), completely separate from
+OneOS's Android stage (`/data/local/tmp/oneos`). Neither session kind starts while the other has active mounts or an
+open session.
+
+| Path under `/data/local/tmp/oneios` | Purpose |
+|---|---|
+| `bin/oneios_root.sh` | Pinned root helper (`BuildConfig.ONEIOS_ROOT_SHA256`, `ONEIOS_ROOT_BYTES`). |
+| `bin/boot_status.sh`, `bin/OneOSBootStatus.dex`, `bin/oneos_boot_icon.png` | Shared OneOS boot-status renderer, pinned via `BuildConfig.ONEIOS_BOOT_SCREEN_SHA256`. |
+| `runtime/`, `runtime.conf`, `runtime.sha256`, `runtime.ids` | Staged runtime (including `runtime/scripts/oneios_switch.sh` and `oneios_return.sh`), read-only in a session. |
+| `image/`, `image.conf`, `image.sha256`, `image.ids` | Staged iOS image set, read-only in a session. |
+| `config/xnuhost.conf` | Mutable user/session settings outside `image/` and `manifest.json`; survives runtime/image updates. |
+| `data/` | Guest writable state; preserved across runtime/image updates, deleted by Remove. |
+| `session/` | Active/last session state (`xnuhost.pid`, `xnuhost.log`, `xnuhost.exit`, `ready`, `return.request`, `tmp/`). |
+| `control/` | Host-side switch/return control (`state`, `stop.lock`, `stopped`, `base/`, `bootui/`, `display.log`, `watchdog_feeder.log`, `usb.log`); read-only inside `xnuhost`'s namespace. |
+| `logs/` | Rotated `xnuhost-<epoch>.log` files (last 5 sessions) and kernel update receipts. |
+| `checks/` | Hardware check logs, camera captures, and saved backlight/ALS restore values. |
+| `kb/`, `kb-<BUILD>/` | Cached Apple decoded `kernelcache.macho` per build for fast kernel updates. |
+| `tool/`, `make/`, `make-kernel/`, `kernel.prev/` | `oneios-tool serve` scratch/work folders and previous kernel fallback set. |
+
+### Launcher and verb contract
+
+`OneiosRoot` (`:core:root`) never executes scripts from app storage. Every privileged call uses a fixed launcher string
+that verifies ownership (`0:0`), permissions, byte length, and `BuildConfig.ONEIOS_ROOT_SHA256` before invoking
+`$STAGE/bin/oneios_root.sh` with strictly validated arguments (plain tokens, decimals, 64-hex digests, or safe relative
+paths).
+
+| Category | Verbs | Contract & guarantees |
+|---|---|---|
+| **Read-only inspection** | `status`, `logs`, `logfile` | Never modifies files, properties, or services; `status` answers without creating a stage if absent and runs quick stat/id preflight (`ONEIOS_CHECK_QUICK=1`). All log reads enforce plain-file/no-symlink checks and per-read timeouts. |
+| **Package & kernel staging** | `begin`, `receive`, `script`, `finish` (`runtime\|image\|kernel`), `restore kernel`, `kbinput`, `kbcache`, `kbclean`, `remove` | Writes only inside `$STAGE`. Verifies byte count and SHA-256 on every file received. `script` stages only the pinned boot-status assets (`boot_status.sh`, `OneOSBootStatus.dex`, `oneos_boot_icon.png`). `remove` refuses during an active session. |
+| **Session config** | `conf` (`load\|show\|check\|set\|unset\|write\|write-force\|restore`) | Reads/edits `$STAGE/config/xnuhost.conf` atomically via the staged `oneios-tool` without modifying `image/` or `manifest.json`. |
+| **On-phone tooling & checks** | `tool`, `untool`, `check`, `uncheck`, `checkfile` | Runs verified `runtime/bin/oneios-tool serve` (stdio JSON-RPC) or staged hardware check tools beside One UI. Refuses during an active session; `uncheck` restores backlight/ALS/display state after a stop or timeout. |
+| **Session control** | `switch <versionCode> <ack> [hosted\|takeover]`, `return` | Executes verified `$STAGE/runtime/scripts/oneios_switch.sh` and `oneios_return.sh` detached in `init`'s mount namespace. `switch` runs full preflight hashing before touching One UI; `return` is a no-op if no session is open. |
+
+## Session flow and safety invariants
+
+Every safety mechanism for returning to One UI runs on One UI's side of the kernel and does not depend on iOS or
+`xnuhost` being responsive.
+
+### Session lifecycle
+
+1. **Preflight (`oneios_switch.sh --check`):** Before any host change, verifies root, stage ownership, runtime
+   `session_abi == 1`, arm64 ELF `xnuhost`, full `runtime.sha256` hashes, image manifest and hashes, One UI fully up,
+   no open OneOS/OneiOS session, readable volume keys, battery/free-space minimums, and the acknowledgement tick. Any
+   failure returns `PREFLIGHT REFUSED: <reason>` with One UI untouched.
+2. **Way-back arming & baseline:** Captures One UI's baseline (critical daemon PIDs, SELinux mode, brightness, CPU/GPU
+   clock caps, USB gadget state) and starts the host-side watcher, volume-key readers, and key-state poller in `init`'s
+   mount namespace, holding kernel wakelock `oneios_session`. One UI is not stopped unless every return helper is up.
+3. **Framework handoff & boot screen:** Under `control/stop.lock`, saves shmem THP mode (sets `advise` for 2 MiB host
+   pages), stops One UI's `zygote`/`zygote_secondary` (leaving `surfaceflinger`, vendor composer, `audioserver`, `netd`,
+   `vold`, `keystore2`, and radio running), starts Samsung's software watchdog feeder, and shows OneOS's boot-status
+   screen (`control/bootui/`) until `oneios-display` posts the first non-black guest frame (`session/ready`).
+4. **Isolated `xnuhost` execution:** Starts `xnuhost` inside a new mount namespace and cgroup
+   (`/sys/fs/cgroup/oneios_session`, `oom_score_adj = 500`), waiting on it from the inner shell so its exact exit code
+   or signal is always recorded to `session/xnuhost.exit` and `session/xnuhost.log`.
+5. **Return to One UI (`oneios_return.sh`):** Coordinates via `control/stop.lock`, stops `xnuhost` and the session
+   cgroup/namespace, restores clocks/brightness/shmem/USB, and passes Gates A, B, and C — or triggers the reboot
+   failsafe if any check fails or times out.
+
+### Isolation and hard prohibitions
+
+- **Mount namespace isolation:** `xnuhost` runs in a fresh mount namespace with `$STAGE` bind-mounted over `/data`. One
+  UI's app data, `/data/system`, and `/data/misc` (keystore, gatekeeper, lock-screen state) do not exist in that
+  namespace; the inner shell aborts before starting `xnuhost` if any host `/data` path is visible or if `runtime`,
+  `image`, `control`, `bin`, or `config` is writable.
+- **Resource containment:** `xnuhost` runs in `/sys/fs/cgroup/oneios_session` with `oom_score_adj = 500` so the kernel
+  ends `xnuhost` before host daemons or return helpers under memory pressure.
+- **Forbidden operations:** `xnuhost` and the session scripts never grab side/volume key devices (`EVIOCGRAB` is
+  forbidden on key inputs), never run realtime threads, never leave their cgroup or mount namespace, never lower
+  `xnuhost`'s OOM score, never call `setenforce`, never write `persist.*` properties, never modify One UI partitions,
+  never talk to `vold`/`keystore2`/`gatekeeper`/`weaver`/`locksettings`, and never write under `/sys/power` other than
+  holding the host-side `oneios_session` wakelock.
+
+### Layered return paths
+
+| Priority | Mechanism | Guarantees |
+|---|---|---|
+| 1 | **Volume Up + Volume Down for 3 s** (`getevent -lq` readers + `getevent -pl` `EVIOCGKEY` state poll) | Host-side processes in `init`'s mount namespace, root cgroup, `oom_score_adj = -1000`. Key-state polling works even if a process grabs input events. |
+| 2 | **Host watcher** | Triggers return on `session/return.request` (keys, guest `XH_HALT_RETURN`, or `adb`), on `xnuhost` exit (recording exit code/signal in `session/xnuhost.exit` + OOM/dmesg/lmkd diagnostics), if `xnuhost` fails to start within 60 s, or if `session/ready` is not written within 600 s. |
+| 3 | **In-place return (`oneios_return.sh`)** | Coordinates atomically with the switch via `control/stop.lock`. Sends `SIGTERM` (20 s) then kills the session cgroup/namespace, restores clocks/brightness/shmem/USB, verifies **Gate A** (no leftover session processes or stage mounts, critical host daemons & SELinux unchanged), **Gate B** (restarts vendor composer, SurfaceFlinger, audio/media/zygote restart list), starts One UI's zygote, and verifies **Gate C** (`system_server` survives through user 0 unlock). |
+| 4 | **Per-step return guard & reboot failsafe** | Dedicated guard enforces per-step deadlines (90 s stop, 45 s Gate A, 75 s Gate B, 45 s zygote start, 290 s Gate C; 600 s total). Any failed gate or timeout executes the reboot failsafe (`oneios-inplace-failsafe`) cleanly back to One UI. |
+| 5 | **Power + Volume Down (~7 s)** | PMIC hardware restart. Always boots into One UI because sessions make no persistent changes to partitions, properties, or SELinux. |
+
+### Optional Android takeover mode
+
+On profiles that support it (`s-ultra-8650`, `s-ultra-8850`), the Switch confirm sheet offers an opt-in **Android
+takeover** toggle (`session-mode=takeover`). Before stopping One UI, preflight verifies `xnuhost --host-info` reports
+`takeover=yes`. In takeover mode, `xnuhost` grabs only the touchscreen (`sec_touchscreen`, never key devices), the
+switch stops non-critical services listed in `takeover-stops` (restarted in Gate B), optionally reclaims caches, and
+runs a host-side battery-temperature CPU cap (50 °C / 52 °C / 55 °C return trigger). All state is restored on return.
+
+## Screens in OneOS
+
+All OneiOS UI lives in `app/src/full` (never in OneOS Probe, verified by `ProbeApkCheckTask` and `EditionsTest`) and
+reuses OneOS's One UI layouts and components:
+
+- **Systems card & iOS page (`OneiosActivity`):** Displays phone/stage status, automatic hourly update banner for
+  runtime, kernel, and app releases from `akshaynexus/OneiOS`, the unified setup checklist (**Get the runtime**,
+  **Make iOS image**, **Update the kernel**), primary **Switch** (or **Back to One UI**) button, and overflow actions.
+- **Switch confirm & progress (`OneiosSwitchConfirm`, `OneiosSwitchActivity`):** Shows the ways back to One UI,
+  required experimental and untested-device acknowledgement ticks, optional takeover toggle, and live preflight step
+  progress (`CHECKING: ...` streamed as `@@STEP` lines with elapsed timer). Read-only iOS status checks run
+  independently of Android's `StageCheck`.
+- **Make iOS image (`OneiosToolActivity`, `OneiosMakeImage`):** Runs `oneios-tool serve make-image` directly on the
+  phone with live step progress, byte rates, pause/resume/cancel, and build selection (`24B156` recommended or `24A446` on iOS 27
+  devices; `20F66` on Galaxy A56). Also supports importing a prebuilt `.tar.zst` image set.
+- **Kernel updates (`OneiosKernelUpdate`):** Fetches and caches Apple's pinned kernelcache per build into `kb/` (or
+  `kb-<BUILD>/`), prelinks `kernel.kc` using the staged runtime's `kernel/` and `lib/kb/<build>/`, and preserves the
+  prior kernel in `kernel.prev/` for one-tap rollback (`restore kernel`).
+- **Hardware checks (`OneiosChecksActivity`, `OneiosChecks`):** Runs the staged runtime's diagnostic tools (`bridgectl`,
+  `gpuctl`, `displayctl`, `brightctl`, `camctl`) while One UI keeps running, classifying results via `oneios-tool checks
+  classify` (with local fallback), enforcing per-check timeouts, and restoring backlight/ALS/display state on stop or
+  timeout.
+- **Session logs & bug reports (`OneiosLogsActivity`, `OneiosLogActivity`, `OneiosBugReport`):** Views
+  `session/xnuhost.log`, the five prior rotated logs, and switch/return/display/feeder logs with chunked loading, search,
+  and level chips (`E`, `!!`, `panic`, `guest`). Summarizes boot progress, panics, and exit causes via `oneios-tool
+  serve log-summary` (with local fallback). One-tap **Share logs** exports a zip (including best-effort iOS unified log
+  via `ioslog-show`, `summary.txt`, and versions); **Copy GitHub issue text** copies a clean summary with no personal
+  data or Apple files. OneOS's redacted *Collect logs* (`assets/logs/collect.list`) also collects `oneios/` logs.
+- **Switches & config editor (`OneiosSwitchesActivity`, `OneiosConfEditActivity`):** Graphical toggle list driven by
+  `runtime/lib/switches.json` plus a raw text editor for `$STAGE/config/xnuhost.conf`, validated through `oneios_root.sh
+  conf` without touching `image/` or `manifest.json`.
+
+## Tests and related documentation
+
+- **Unit tests:** `:core:model` (`OneiosTest`, `OneiosHostDevicesTest`, `OneiosPlainTest`, `OneiosToolTest`,
+  `OneiosChecksTest`, `OneiosLogsTest`, `OneiosConfTest`, `OneiosUpdatesTest`) and `:core:root` (`OneiosScriptTest`,
+  `OneiosFlowTest`, `OneiosImportTest`, `OneiosMakeImageTest`, `OneiosKernelUpdateTest`, `OneiosStepsTest`,
+  `OneiosToolSessionTest`, `OneiosToolScriptTest`, `OneiosToolScreensTest`). `OneiosScriptTest` audits `oneios_root.sh`
+  invariants and runs verbs against a fake stage under `dash`, `mksh`, and `busybox`.
+- **Upstream OneiOS documentation** (`https://github.com/akshaynexus/OneiOS`):
+  - [`docs/architecture.md`](https://github.com/akshaynexus/OneiOS/blob/main/docs/architecture.md) — system architecture,
+    XNU hosting, and bridges.
+  - [`oneos/interface.md`](https://github.com/akshaynexus/OneiOS/blob/main/oneos/interface.md) — full session ABI 1,
+    manifest schemas, hardware-check contracts, and log markers.
+  - [`docs/releases.md`](https://github.com/akshaynexus/OneiOS/blob/main/docs/releases.md) — runtime tarball packaging
+    and release layout.
+  - [`tools/oneios-tool/README.md`](https://github.com/akshaynexus/OneiOS/blob/main/tools/oneios-tool/README.md) —
+    `oneios-tool` CLI and `serve` JSON-RPC protocol.
