@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Home, the Switch sheet and Welcome back (the redesign: Main, HomeInner,
+         SwitchSheet and WelcomeBack in oneos-notes/2026-10-24/design-canvas).
+         Fixed text never names a system: %1$s is the image table's name
+         (StringsNeutralTest reads this file). -->
+
+    <!-- Hero -->
+    <string name="home_overline">OneOS</string>
+    <string name="home_line_ready">Geçiş için hazır · Android %1$s</string>
+    <string name="home_line_kept">Uygulamalarınız ve verileriniz korunur</string>
+    <string name="home_line_setup_time">Kurulum yaklaşık 15 dakika sürer</string>
+    <string name="home_line_picked">İndirildi · kuruluma hazır</string>
+    <string name="home_line_setting_up">Kuruluyor · %1$d%%</string>
+    <string name="home_line_setting_up_start">Kuruluyor…</string>
+    <string name="home_line_switching">Geçiş için hazırlanıyor…</string>
+    <string name="home_line_moment">Bu işlem kısa sürecek…</string>
+
+    <!-- Under the main button -->
+    <string name="home_caption_switch">Yaklaşık 1 dakika · One UI mevcut hâliyle kalır</string>
+    <string name="home_caption_setup">Yaklaşık 15 dakika · One UI çalışmaya devam eder</string>
+
+    <!-- The check tiles -->
+    <string name="home_checks_ready">Telefonunuz hazır</string>
+    <string name="home_checks_fix">Geçiş yapmadan önce</string>
+    <string name="home_checks_count">%2$d kontrolden %1$d tanesi</string>
+    <string name="home_checks_checking">Kontrol ediliyor…</string>
+    <string name="home_tile_root">Root</string>
+    <string name="home_tile_space">Depolama</string>
+    <string name="home_tile_battery">Pil</string>
+    <string name="home_tile_lock">Ekran kilidi</string>
+    <string name="home_value_root_app">%1$s izin verildi</string>
+    <string name="home_value_root_ok">İzin verildi</string>
+    <string name="home_value_root_denied">İzin verilmedi</string>
+    <string name="home_value_root_missing">Bulunamadı</string>
+    <string name="home_value_space_free">%1$s boş alan</string>
+    <string name="home_value_space_short">%1$s alan boşaltın</string>
+    <string name="home_value_space_setup">%1$s boş alan · kurulum için %2$s gerekiyor</string>
+    <string name="home_value_space_old">%1$s boş alan · %2$s</string>
+    <plurals name="home_space_old_copies">
+        <item quantity="one">%d eski kopya</item>
+        <item quantity="other">%d eski kopya</item>
+    </plurals>
+    <string name="home_value_battery">%1$d%% · %2$d °C</string>
+    <string name="home_value_battery_no_temp">%1$d%%</string>
+    <string name="home_value_lock_off">Kapalı</string>
+    <string name="home_value_lock_on">Açık</string>
+    <string name="home_value_unknown">Okunamadı</string>
+
+    <!-- Rows -->
+    <string name="home_row_last">Son oturum</string>
+    <string name="home_row_last_time">%2$s içinde %1$s</string>
+    <string name="home_row_last_reading">Nasıl geçtiği inceleniyor…</string>
+    <string name="home_row_last_unread">%1$s · nasıl geçtiğini görmek için dokunun</string>
+    <string name="home_row_systems">Sistemler</string>
+    <string name="home_row_systems_summary">Başka bir sistem kurun veya indirilmiş bir dosya kullanın</string>
+    <string name="home_row_advanced_summary">Depolama, onarım, son oturum ve yardım</string>
+    <string name="home_row_session">Son oturum</string>
+    <string name="home_row_session_summary">Neler yaşandığını ve paylaşabileceğiniz günlükleri görün</string>
+
+    <!-- Setting up -->
+    <string name="home_progress_label">Kurulum ilerlemesi</string>
+
+    <!-- Welcome back -->
+    <string name="home_welcome_good">One UI bıraktığınız gibi</string>
+    <string name="home_welcome_card">%1$s sisteminde geçirdiğiniz süre</string>
+    <string name="home_welcome_card_test">Test çalıştırmanız</string>
+    <string name="home_welcome_in">%1$s içinde</string>
+    <string name="home_welcome_how">geri dönüş şekliniz</string>
+    <string name="home_welcome_logs">Günlükler toplandı. Telefon numaraları, Wi-Fi adları ve hesap bilgileri kaldırıldı.</string>
+    <string name="home_how_keys">Ses tuşları</string>
+    <string name="home_how_app">One UI'a dön</string>
+    <string name="home_how_auto">OneOS sizi geri döndürdü</string>
+    <string name="home_how_restart">Zorla yeniden başlatma</string>
+    <string name="home_how_off">Telefon kapandı</string>
+    <string name="home_how_none">One UI'dan hiç ayrılmadınız</string>
+    <string name="home_how_test">Test çalıştırması</string>
+    <string name="home_how_other">Bilinmiyor</string>
+    <string name="home_switch_again">Tekrar geçiş yap</string>
+    <string name="home_done">Tamam</string>
+
+    <!-- The Switch sheet (SwitchConfirm): the ways back stay listed, the boxes stay required. -->
+    <string name="home_sheet_ways_three">One UI'a dönmenin üç yolu</string>
+    <string name="home_sheet_ways_two">One UI'a dönmenin iki yolu</string>
+    <string name="home_sheet_back_app">One UI'a Dön seçeneğine dokunun</string>
+    <string name="home_sheet_back_app_line">%1$s içindeki OneOS uygulamasından veya Hızlı Ayarlar kutucuğundan</string>
+    <string name="home_sheet_back_keys">Ses Açma + Ses Kısma tuşlarını basılı tutun</string>
+    <string name="home_sheet_back_keys_line">Her iki tuşu birlikte 3 saniye basılı tutun</string>
+    <string name="home_sheet_back_stuck">Logoda mı takıldınız?</string>
+    <string name="home_sheet_back_stuck_line">One UI'a yeniden başlatmak için Güç + Ses Kısma tuşlarını basılı tutun</string>
+
+    <!-- Quick switch (0.4.30): the other systems set up earlier, on Home. -->
+    <string name="home_other_switch">%1$s sistemine geç</string>
+    <string name="home_other_since">%1$s tarihinden beri korunuyor</string>
+    <string name="home_other_kept">uygulamaları ve verileriyle birlikte</string>
+    <string name="home_other_getting_ready">%1$s hazırlanıyor…</string>
+    <string name="home_other_getting_ready_line">Sistem geri yükleniyor. OneOS dosyaları eskiyse bir sonraki adımda güncellenir.</string>
+    <string name="home_other_confirm_title">%1$s sistemine geçilsin mi?</string>
+    <string name="home_other_confirm_message">%1$s, uygulamaları ve verileriyle birlikte geri yüklenir. %2$s de aynı şekilde korunur, böylece buradan tekrar ona dönebilirsiniz. OneOS dosyaları bu uygulamadakilerden eskiyse önce güncellenir (yaklaşık 2 dakika). Ardından geçiş normal şekilde başlatılır.</string>
+    <string name="home_other_current_unknown">şu anda kurulu olan sistem</string>
+    <string name="home_other_confirm_go">Hazırla</string>
+    <string name="home_other_failed">Sistem geri yüklenemedi</string>
+    <!-- The app's own update (0.4.41, AppUpdater): a row on Home. -->
+    <string name="home_update_title">OneOS %1$s sürümüne güncelleyin</string>
+    <string name="home_update_downloading">İndiriliyor… %1$d%%</string>
+    <string name="home_update_confirm">OneOS %1$s, %3$d MB boyutunda indirilir ve Root açıksa %2$s Root yetkisiyle, kapalıysa Android'in yükleyicisi üzerinden yüklenir (onayı orada vermeniz gerekir). Uygulama kapanıp yeniden açılır. Ardından sisteminizi yeniden kurun: yalnızca değişen dosyalar indirilir.</string>
+    <string name="home_update_run">Güncelle</string>
+    <!-- 0.4.42: the app's own update as Home's hero (title at most 40 characters). -->
+    <string name="home_app_update_title">OneOS %1$s kullanıma hazır</string>
+    <string name="home_app_update_for_system">%1$s için güncelleme</string>
+    <string name="home_app_update_your_phone">%1$s cihazınızda</string>
+    <string name="home_app_update_line_system">OneOS %1$s, %2$s %3$s değişikliklerini içerir. Güncelleyin ve ardından sisteminizi yeniden kurun: yalnızca değişen dosyalar indirilir.</string>
+    <string name="home_app_update_line_notes">OneOS %1$s: %2$s</string>
+    <string name="home_app_update_line">Daha yeni bir OneOS sürümü. Sistemleriniz ve ayarlarınız olduğu gibi kalır.</string>
+    <string name="home_app_update_installing">Yükleniyor…</string>
+    <!-- 0.4.47: the update banner on the launch screen (systems_screen.xml). -->
+    <string name="systems_update_banner_title">OneOS %1$s kullanıma hazır</string>
+    <string name="systems_update_banner_for">%1$s sorununu giderir. Güncelle'ye dokunun: yalnızca değişen dosyalar indirilir.</string>
+    <string name="systems_update_banner_default">Yüklemek için Güncelle'ye dokunun. Sistemleriniz ve ayarlarınız olduğu gibi kalır.</string>
+    <string name="systems_update_banner_failed">Güncelleme yüklenemedi. Nedenini görmek için dokunun.</string>
+    <string name="systems_update_banner_confirm">Root kapalı: güncellemeyi Android'in yükleyicisinden onaylayın.</string>
+    <string name="systems_update_action">Güncelle</string>
+    <string name="systems_update_action_retry">Yeniden dene</string>
+    <string name="systems_update_action_confirm">Onayla</string>
+    <string name="home_app_update_confirm">Onayla</string>
+    <string name="systems_phone_status">Telefon durumu</string>
+</resources>
