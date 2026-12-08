@@ -1417,9 +1417,19 @@ a17_on_a16() {
 # after guest_prepare.sh materializes $STAGE/rootfs and before the pivot (a bind
 # mount works onto a read-only target). system_server still loads the classes
 # itself later. No-op when the image lists none of the known entries.
+spawn_preload_scrub() {
+    find_tools
+    [ -n "$BB" ] || return 0
+    r="$STAGE/bin/oneos_root.sh"
+    [ -f "$r" ] || r="$STAGE/oneos_root.sh"
+    [ -f "$r" ] || return 0
+    "$BB" setsid /system/bin/sh "$r" preload-watch > "$STAGE/preload_scrub.log" 2>&1 &
+}
+
 preload_scrub_bind() {
     bb=$1
     stage=$2
+    echo "preload scrub: watcher started ($(date '+%F %T'))" >> "$stage/preload_scrub.log"
     n=0
     while [ $n -lt 900 ]; do
         f="$stage/rootfs/etc/preloaded-classes"
@@ -1797,6 +1807,7 @@ do_finish() {
     marker_text "$P_CODE" "$P_PROFILE" "$P_IMAGE" "$P_SET" "$(date +%s)" > "$STAGE/.oneos_stage.tmp" && own "$STAGE/.oneos_stage.tmp" 0644 &&
         mv -f "$STAGE/.oneos_stage.tmp" "$STAGE/.oneos_stage" || die "could not write the marker"
     rm -f "$STAGE/.oneos_update" "$PLAN" "$RECEIVED"
+    spawn_preload_scrub
     say "@@OK finish"
 }
 
@@ -1895,7 +1906,7 @@ do_launch() {
     check_env "$STAGE/session.env" "$form" "$M_PROFILE" "$M_IMAGE"
     find_tools
     [ -n "$BB" ] || refuse "no busybox at the root manager's paths"
-    preload_scrub_bind "$BB" "$STAGE" &
+    spawn_preload_scrub
     for a in sh nsenter setsid; do
         "$BB" --list 2>/dev/null | grep -q -x "$a" || refuse "$BB lacks $a"
     done
@@ -3247,13 +3258,13 @@ do_bring_clear() {
 [ -n "$T" ] || [ "$(id -u)" = 0 ] || refuse "not root"
 verb=$1
 case "$verb" in
-    begin|receive|keep-raw|keep-files|table|env|finish|launch|recover|restore|remove|remove-system|reset-data|selfupdate|guest-runtime|guest-module|guest-module-state|bring-collect|bring-clear|bring-forget|bring-catalog|debloat) migrate_legacy stage ;;
+    begin|receive|keep-raw|keep-files|table|env|finish|launch|preload-watch|recover|restore|remove|remove-system|reset-data|selfupdate|guest-runtime|guest-module|guest-module-state|bring-collect|bring-clear|bring-forget|bring-catalog|debloat) migrate_legacy stage ;;
     old-list|purge) migrate_legacy copies ;;
 esac
 [ -d "$STAGE" ] && mine "$STAGE" || refuse "$STAGE is not root's folder"
 [ -d "$STAGE/bin" ] && mine "$STAGE/bin" || refuse "$STAGE/bin is not root's folder"
 case "$verb" in
-    begin|receive|keep-raw|keep-files|table|env|finish|launch|recover|restore|remove|remove-system|reset-data|tool-app|purge|selfupdate|guest-module|guest-module-state|bring-collect|bring-clear|bring-forget|bring-catalog|bring-add|debloat|guest-fp-clear) take_lock ;;
+    begin|receive|keep-raw|keep-files|table|env|finish|launch|preload-watch|recover|restore|remove|remove-system|reset-data|tool-app|purge|selfupdate|guest-module|guest-module-state|bring-collect|bring-clear|bring-forget|bring-catalog|bring-add|debloat|guest-fp-clear) take_lock ;;
 esac
 [ $# -gt 0 ] && shift
 case "$verb" in
@@ -3268,6 +3279,7 @@ case "$verb" in
     env) do_env "$@" ;;
     finish) do_finish "$@" ;;
     launch) do_launch "$@" ;;
+    preload-watch) find_tools; [ -n "$BB" ] || exit 0; preload_scrub_bind "$BB" "$STAGE"; exit 0 ;;
     recover) do_recover "$@" ;;
     old-list) do_old_list "$@" ;;
     purge) do_purge "$@" ;;
