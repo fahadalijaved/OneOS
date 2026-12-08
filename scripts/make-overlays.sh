@@ -539,8 +539,11 @@ KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/qti_builtin_display_pub
 # HyperOS: the launcher's back-gesture edge strips (GestureStubLeft/Right, 20 dp) widened to 30 dp: a Galaxy's
 # panel reports an edge swipe's first position 66 to 85 px in, outside the 73 px strip, so back swipes missed
 # (S26 Ultra, 2026-11-28; patches/hyperos_gesture_edge.py, OneOSGestureEdge.java).
+# AOD brightness: route doze brightness through BacklightAdapter instead of Xiaomi's absent displayfeature HAL,
+# and temporarily leave DOZE_SUSPEND for DOZE so Samsung's panel applies updates (patches/hyperos_doze_brightness.py).
 if in_image /system/system_ext/framework/miui-services.jar; then
     KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/hyperos_gesture_edge.py" "$WORK/services" "$ROOT/switcher/patches/OneOSGestureEdge.smali")" || exit 1
+    KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/hyperos_doze_brightness.py" "$WORK/services")" || exit 1
 fi
 # One UI images (set oneui95 r3): Privacy Display binder calls safe without a controller (CoreRune flags off).
 if "$DEBUGFS" -R "cat /system/build.prop" "$IMG" 2>/dev/null | grep -q '^ro.build.version.oneui='; then

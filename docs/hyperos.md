@@ -683,7 +683,17 @@ Same phone and image as the section above; each item was staged by hand and run 
   brightness from two Xiaomi sensors (types 33171029 and 33171027). A Galaxy has neither: every doze state ran
   at the brightness the screen had when it went off (`reason=manual, lux=-1`). `switcher/overlays/hyperos_doze`
   turns on the framework's own automatic brightness while dozing (`config_allowAutoBrightnessWhileDozing`,
-  scale factor 60 percent); `guest_prepare.sh` puts it in the guest's `/oem/overlay` for a HyperOS image.
+  scale factor 60 percent); `guest_prepare.sh` puts it in the guest's `/oem/overlay` for a HyperOS image. On a
+  Galaxy, HyperOS's `LocalDisplayAdapter$LocalDisplayDevice$2` (`services.jar`) still left the panel at `0` or
+  stale brightness in three places: `setDisplayBrightness` checked `isAodNormalbrightness()` (false without a
+  Xiaomi `device_features` file) and skipped `BacklightAdapter`; `run()` skipped leaving `DOZE_SUSPEND` when
+  `val$brightnessChanged` was set, so Samsung's SDM dropped non-zero levels while `active_` was false; and
+  `run()` restored `DOZE_SUSPEND` ~2 ms after `setDisplayBrightness`, cancelling SDM's deferred `DOZE` state
+  before async `SurfaceFlinger` brightness + `Force repainting` committed. `switcher/patches/hyperos_doze_brightness.py`
+  (wired into `scripts/make-overlays.sh`) forces `isAodNormalbrightness()` to true, always exits `DOZE_SUSPEND`
+  to `DOZE`, and sleeps 100 ms in `DOZE` before restoring `DOZE_SUSPEND`. Live-tested on the S26 Ultra (HyperOS 4
+  Global): entering `DOZE` drove `panel0-backlight/brightness` to `536` (`67 CD`), and updates while already in
+  `DOZE_SUSPEND` committed (`1958` / `355 CD`, `8985` / `1763 CD`, restoring auto `541` / `67 CD`).
 - **Signature permission allowlist.** Android refuses a platform-signed app outside `/system` every signature
   permission that no `<signature-permissions>` file lists. Xiaomi keeps those lists for its data-apps in
   `mi_ext`, which is empty in this image: 50 grants were refused at every boot, and the wallpaper carousel
