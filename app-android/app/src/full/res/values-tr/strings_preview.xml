@@ -1,0 +1,14 @@
+<resources>
+    <string name="setup_preview_menu">Kurulumu önizle</string>
+    <string name="setup_preview_title">Kurulum önizlemesi · %1$s</string>
+    <string name="setup_preview_simulated">Simüle edilmiş kurulum. Hiçbir işletim sistemi dosyası değiştirilmez ve herhangi bir işletim sistemi başlatılmaz.</string>
+    <string name="setup_preview_cancel">Önizlemeyi iptal et</string>
+    <string name="setup_preview_boot">Önyüklemeyi önizle</string>
+    <string name="setup_preview_boot_title">%1$s sistemine önyükleme önizlemesi yapılsın mı?</string>
+    <string name="setup_preview_boot_message">Bu işlem yalnızca onay ekranının önizlemesini gösterir. One UI çalışmaya devam eder ve hiçbir Root komutu yürütülmez.</string>
+    <string name="setup_preview_finish">Önizlemeyi bitir</string>
+    <string name="setup_preview_complete">Önizleme tamamlandı</string>
+    <string name="setup_preview_busy">Kurulum önizlemesini başlatmadan önce devam eden OneOS işleminin tamamlanmasını bekleyin.</string>
+    <string name="setup_preview_cancelled">Önizleme iptal edildi. Hiçbir işletim sistemi dosyası değiştirilmedi.</string>
+    <string name="setup_preview_finished">Kurulum önizlemesi tamamlandı. Hiçbir işletim sistemi dosyası değiştirilmedi.</string>
+</resources>
