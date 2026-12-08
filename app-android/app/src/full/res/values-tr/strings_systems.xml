@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Choose a system (SystemsActivity) and Setting up (SetupProgressActivity).
+         Fixed text never names a system: %1$s is ImageRef.name at runtime
+         (StringsNeutralSystemsTest). -->
+
+    <!-- Choose a system -->
+    <string name="systems_title">Bir sistem seçin</string>
+    <string name="systems_subtitle">%1$s cihazınız için tasarlandı. One UI olduğu gibi kalır.</string>
+    <string name="systems_subtitle_unknown">One UI olduğu gibi kalır.</string>
+    <string name="systems_reading">Bu telefon okunuyor…</string>
+    <string name="systems_none_title">Bu telefon için henüz sistem yok</string>
+    <string name="systems_none_line">OneOS'un bu sürümünde bu telefon için uygun bir sistem bulunmuyor. Nedenini Ayarlar › OneOS ekibi için bölümündeki Telefon ayrıntıları kısmında görebilirsiniz.</string>
+    <string name="systems_chip_android">Android %1$s</string>
+    <string name="systems_chip_tested">Bu telefonda test edildi</string>
+    <string name="systems_chip_untested">Bu telefonda henüz test edilmedi</string>
+    <string name="systems_chip_google">Google uygulamaları</string>
+    <string name="systems_chip_download">%1$s indirme</string>
+    <string name="systems_badge_set_up">Kurulabilir</string>
+    <string name="systems_badge_picked">Dosya seçildi</string>
+    <string name="systems_badge_setting_up">Kuruluyor</string>
+    <string name="systems_use">Bunu kullan</string>
+    <string name="systems_download">İndir</string>
+    <string name="systems_have_file">Dosya bende var</string>
+    <string name="systems_set_up">%1$s sistemini kur</string>
+    <string name="systems_show_progress">İlerlemeyi göster</string>
+    <string name="systems_pick_other">Bu dosya %1$s.</string>
+    <string name="systems_size_unknown_title">Önce bu dosyayı kontrol edin</string>
+    <string name="systems_size_unknown_line">Dosya yöneticiniz dosyanın boyutunu belirtmedi. İndirilen bir dosyayı kullan bölümünden kontrol edin; bu işlem bir veya iki dakika sürer.</string>
+    <string name="systems_open_file_page">Dosyayı kontrol et</string>
+    <string name="systems_more_title">İndirilen bir dosyayı kullan</string>
+    <string name="systems_more_summary">Bir dosyayı kontrol edin veya bu telefonda zaten bulunan bir sistemi kullanın</string>
+    <string name="systems_close">Kapat</string>
+
+    <!-- Setting up -->
+    <string name="setup_label">Kurulum</string>
+    <string name="setup_title">%1$s kuruluyor</string>
+    <string name="setup_subtitle">Bu sırada One UI çalışmaya devam eder</string>
+    <string name="setup_percent">%1$d%%</string>
+    <string name="setup_ring_desc">%%1$d tamamlandı. %2$s</string>
+    <string name="setup_eta_minutes">Yaklaşık %1$d dakika kaldı</string>
+    <string name="setup_eta_soon">Bir dakikadan az kaldı</string>
+    <string name="setup_eta_estimating">Kalan süre hesaplanıyor…</string>
+    <string name="setup_ring_done">Tamamlandı</string>
+    <string name="setup_ring_stopped">Durduruldu</string>
+    <string name="setup_ring_failed">Tamamlanamadı</string>
+
+    <string name="setup_step_check">İndirmeyi kontrol et</string>
+    <string name="setup_step_check_pending">Bu telefon için doğru dosya olduğundan emin olur</string>
+    <string name="setup_step_check_done">Bu telefon için doğru dosya</string>
+    <string name="setup_step_check_phone">Bu telefonu kontrol et</string>
+    <string name="setup_step_check_phone_pending">Her şeyin hazır olduğundan emin olur</string>
+    <string name="setup_step_check_phone_done">Her şey hazır</string>
+    <string name="setup_step_install">%1$s sistemini yükle</string>
+    <string name="setup_step_install_generic">Sistemi yükle</string>
+    <string name="setup_step_install_pending">Telefonunuza kopyalar</string>
+    <string name="setup_step_install_done">Yüklendi</string>
+    <string name="setup_step_finish">Son işlemler</string>
+    <string name="setup_step_finish_pending">Son bir kontrolün ardından hazır olacak</string>
+    <string name="setup_step_finish_done">Hazır</string>
+    <string name="setup_step_bytes">%1$s / %2$s</string>
+    <string name="setup_step_stopped">Burada durduruldu</string>
+    <string name="setup_step_failed">Bu adım tamamlanamadı</string>
+    <!-- Read by TalkBack: "Check the download, done, It's the right file for this phone". -->
+    <string name="setup_step_desc">%1$s, %2$s, %3$s</string>
+    <string name="setup_state_done">tamamlandı</string>
+    <string name="setup_state_current">devam ediyor</string>
+    <string name="setup_state_pending">henüz başlamadı</string>
+    <string name="setup_state_stopped">durduruldu</string>
+    <string name="setup_state_failed">tamamlanamadı</string>
+
+    <string name="setup_keep_open">OneOS'u açık tutun ve telefonunuzun şarjda olduğundan emin olun.</string>
+    <string name="setup_stop">Durdur</string>
+    <string name="setup_stopping">Durduruluyor…</string>
+    <string name="setup_done_title">%1$s hazır</string>
+    <string name="setup_done_subtitle">Ana ekrandan bu sisteme geçiş yapabilirsiniz.</string>
+    <string name="setup_done_button">Tamam</string>
+    <string name="setup_failed_title">Kurulum tamamlanamadı</string>
+    <string name="setup_close">Kapat</string>
+    <string name="setup_delete_old">Eski kopyayı sil</string>
+    <string name="setup_delete_old_title">Eski kopya silinsin mi?</string>
+    <string name="setup_delete_old_message">Daha önce kurduğunuz sistem, uygulamaları, hesapları ve ayarlarıyla birlikte eski bir kopya olarak saklandı (%1$s). Depolama alanında yer açmak için silinsin mi? Bu işlem geri alınamaz. One UI ve yeni sistem etkilenmez.</string>
+    <string name="setup_old_size_unknown">boyutu henüz okunmadı</string>
+    <string name="setup_old_deleting">Eski kopya siliniyor…</string>
+    <string name="setup_old_deleted">Eski kopya silindi · %1$s alan boşaltıldı</string>
+    <string name="setup_old_not_deleted">Eski kopya silinmedi: Depolama alanında yer açın bölümüne bakın</string>
+    <string name="setup_idle_title">Devam eden bir kurulum yok</string>
+    <string name="setup_idle_subtitle">Bir sistem kurmak için ana ekrandan sistem seçin.</string>
+
+    <string name="setup_details">Ayrıntılar</string>
+    <string name="setup_details_summary">OneOS ekibi için tüm adımlar</string>
+    <string name="setup_details_result">Verilen sonuç</string>
+    <string name="setup_details_moved">Eski kopyalar olarak saklandı</string>
+    <string name="setup_expanded">Genişletildi</string>
+    <string name="setup_collapsed">Daraltıldı</string>
+    <string name="systems_mirror_title">%1$s indirme kaynağı</string>
+    <string name="systems_pick_on_phone">Zaten indirdiniz mi? Dosyayı bu telefondan seçin</string>
+    <string name="systems_mirror_sourceforge">SourceForge: En yakın yansı, indirmeye kaldığınız yerden devam edebilirsiniz</string>
+    <string name="systems_mirror_drive">Google Drive: OneOS klasörü (genellikle daha hızlı)</string>
+    <string name="systems_mirror_gofile">gofile: OneOS klasörü</string>
+</resources>
