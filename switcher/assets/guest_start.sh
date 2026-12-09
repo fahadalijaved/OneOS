@@ -4425,20 +4425,22 @@ if [ -n "$_g_sdk_full" ] && [ "${_g_sdk_full%%.*}" = "$(getprop ro.build.version
     /data/resetprop -n ro.build.version.sdk_full "$_g_sdk_full" 2>/dev/null && echo "[Pivoted Root] sdk_full: $_h_sdk_full -> $_g_sdk_full (after netd)"
 fi
 rm -f /data/resetprop 2>/dev/null || true
-# Galaxy Tab A9 (gta9, 800x1340 at 213 dpi = sw601dp): 240 dpi gives sw533dp in portrait
+# Galaxy Tab A9 (gta9/gta9wifi, 800x1340 at 213 dpi = sw601dp): 240 dpi gives sw533dp in portrait
 # so SystemUI uses single-column Quick Settings and a centered lockscreen clock.
-if [ "${ONEOS_PROFILE:-}" = gta9 ]; then
-    (
-        _i=0
-        while [ $_i -lt 60 ]; do
-            if [ "$(getprop sys.boot_completed)" = 1 ] && service check window 2>/dev/null | grep -q ": found"; then
-                wm density 240 2>/dev/null && echo "[Pivoted Root] gta9 density set to 240 dpi" >> /data/takeover.log 2>&1
-                break
-            fi
-            sleep 2; _i=$((_i + 1))
-        done
-    ) &
-fi
+case "${ONEOS_PROFILE:-}" in
+    gta9|gta9wifi)
+        (
+            _i=0
+            while [ $_i -lt 60 ]; do
+                if [ "$(getprop sys.boot_completed)" = 1 ] && service check window 2>/dev/null | grep -q ": found"; then
+                    wm density 240 2>/dev/null && echo "[Pivoted Root] ${ONEOS_PROFILE} density set to 240 dpi" >> /data/takeover.log 2>&1
+                    break
+                fi
+                sleep 2; _i=$((_i + 1))
+            done
+        ) &
+        ;;
+esac
 echo "[Pivoted Root] Launching guest Zygote & SystemServer via zygote_exec..."
 if [ -f /data/oneos_root/enabled ]; then
     /system/bin/sh /data/oneos_runtime.sh pre || exit 3

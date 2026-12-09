@@ -259,6 +259,7 @@ profile_info() {
         f5) echo "SM-F946 q5q SM8550 fold" ;;
         f4) echo "SM-F936 q4q SM8475 fold" ;;
         gta9) echo "SM-X115 gta9 MT8781V/CA bar" ;;
+        gta9wifi) echo "SM-X110 gta9wifi MT8781V/CA bar" ;;
         tab-s9) echo "SM-X710 gts9wifi SM8550 bar" ;;
         tab-s10-fe) echo "SM-X526 gts10fe s5e8855 bar" ;;
         tab-s10-fe-wifi) echo "SM-X520 gts10fewifi s5e8855 bar" ;;
@@ -769,6 +770,7 @@ profile_set() {
         "f4 oxygenos16-cph2745") echo oxygen16 ;;
         # 0.5.41: Galaxy Tabs, OxygenOS 17 for tablets only (testing).
         "gta9 oxygenos17-opd2514") echo oxygen17pad ;;
+        "gta9wifi oxygenos17-opd2514") echo oxygen17pad ;;
         "tab-s9 oxygenos17-opd2514") echo oxygen17pad ;;
         "tab-s10-fe oxygenos17-opd2514") echo oxygen17pad ;;
         "tab-s10-fe-wifi oxygenos17-opd2514") echo oxygen17pad ;;
@@ -959,7 +961,7 @@ A17_ON_A16_PROFILES="a06 a07-5g a24 a25 a33 a53 e55 s-fe-9925 s-fe-8450 s-plus-9
 S22_A16_PROFILES="s-9925 s-8450 s-plus-9925 s-plus-8450 s-ultra-9925 s-ultra-8450 s-ultra-8450-jp s-8450-jp s-8450-dcm s-ultra-8450-dcm a24"
 # ColorOS 17 (Find X9 Ultra IN) and Pixel 18 with their One UI 8 sets on the phones held on One UI 8.0/8.5 (0.5.51 the S22s,
 # 0.5.64 the S23 FE, A06, A07 5G, A25, A33, A53 and E55 too), as Profiles.withColorOsOnA16 and Profiles.withPixel18OnA16.
-COLOROS_A16_PROFILES="s-9925 s-8450 s-plus-9925 s-plus-8450 s-ultra-9925 s-ultra-8450 s-ultra-8450-jp s-8450-jp s-8450-dcm s-ultra-8450-dcm a24 s-fe-9925 s-fe-8450 a06 a07-5g a25 a33 a53 e55 gta9"
+COLOROS_A16_PROFILES="s-9925 s-8450 s-plus-9925 s-plus-8450 s-ultra-9925 s-ultra-8450 s-ultra-8450-jp s-8450-jp s-8450-dcm s-ultra-8450-dcm a24 s-fe-9925 s-fe-8450 a06 a07-5g a25 a33 a53 e55 gta9 gta9wifi"
 a17_on_a16_set() { # <profile> <image>
     if [ "$ONEOS_A17_ON_A16" = 1 ] && [ "$2" = coloros17-findx9u-in-1105 ] && in_list "$1" "$COLOROS_A16_PROFILES"; then
         echo x9u-in-1105-a16; return 0
@@ -1334,7 +1336,7 @@ env_value() {
         ONEOS_SPLASH_COMPONENT) echo "$SPLASH_COMPONENT" ;;
         ONEOS_WALLPAPER_PROBE|ONEOS_RECORD) echo 0 ;;
         # 0.5.44: Galaxy Tabs (profiles tab-*) run ColorOS as a tablet (oplus.hardware.type.tablet).
-        ONEOS_GUEST_FORM) if [ "$2" = fold ]; then echo fold; else case "$3" in tab-*|gta9) echo tablet ;; *) echo phone ;; esac; fi ;;
+        ONEOS_GUEST_FORM) if [ "$2" = fold ]; then echo fold; else case "$3" in tab-*|gta9|gta9wifi) echo tablet ;; *) echo phone ;; esac; fi ;;
         ONEOS_GUEST_FOLD) if [ "$2" = fold ]; then echo layout; else echo off; fi ;;
         ONEOS_COVER_TSP|ONEOS_GUEST_FOLD_CONTINUE|ONEOS_GUEST_UNFOLD_PORTRAIT|ONEOS_GUEST_COMPACT_WINDOW|ONEOS_GUEST_WALLPAPER_GRID)
             if [ "$2" = fold ]; then echo 1; else echo 0; fi ;;
