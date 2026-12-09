@@ -2260,8 +2260,30 @@ while [ $i -lt 300 ]; do
     i=$((i + 1))
 done
 echo "$(date +%T) no disabled active A2DP session in 300 s" >> "$LOG"
+
+# Second watch: APM error=1 path (gta9/gta9wifi MT8781).
+# AudioPolicyManager logs "APM failed to make available A2DP device error=1"
+# and active_a2dp_devices stays empty even though A2DP is CONNECTED.
+# Send A2dpSuspended=false to AudioFlinger at every connect to wake the port.
+af_suspend_false() {
+    service call media.audio_flinger 18 i32 0 s16 "A2dpSuspended=false" 2>&1 | \
+        tr -s " \n" " " | head -c 60
+}
+start2=$(date +%s)
+while [ $(( $(date +%s) - start2 )) -lt 600 ]; do
+    sleep 1
+    conn=$(logcat -d -v epoch -T "$start2.000" \
+        -s AHAL_BluetoothAudioPort:I AHAL_StreamBluetooth:D 2>/dev/null | \
+        grep -F "connected BT A2DP Out Device" | tail -n 1)
+    if [ -n "$conn" ]; then
+        sleep 1
+        r=$(af_suspend_false)
+        echo "$(date +%T) A2DP connect: sent A2dpSuspended=false -> $r" >> "$LOG"
+        start2=$(date +%s)
+    fi
+done
+echo "$(date +%T) A2DP connect watch ended (600 s)" >> "$LOG"
 BTRECOVEREOF
-    chmod 700 /data/oneos_bt_recover.sh
     /system/bin/sh /data/oneos_bt_recover.sh < /dev/null > /dev/null 2>&1 &
     echo "[Pivoted Root] MediaTek A2DP first-session recovery armed (/data/oneos_bt_recover.log)"
 else
