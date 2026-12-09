@@ -1969,6 +1969,26 @@ ro.miui.backdrop_sampling_enabled=true"
             echo "guest_props: $key=0 for the session (GPU VirtualDisplay on non-QTI HWC)"
         fi
     fi
+    # GTA9/gta9wifi (MT8781, Samsung ARM gralloc): the guest SurfaceFlinger calls
+    # IMapper4::getMetadata(PlaneLayouts) on Samsung's ARM gralloc, which returns
+    # BAD_VALUE (error 7) for AFBC-compressed buffers because plane layout is
+    # undefined for compressed formats. This floods the log at 60 fps but does
+    # not crash the guest. Set debug.sf.gralloc_metadata_query_mode=0 so the
+    # guest SF skips unsupported metadata queries against the Samsung vendor gralloc.
+    case "${ONEOS_PROFILE:-}" in gta9|gta9wifi)
+        key=debug.sf.gralloc_metadata_query_mode
+        if grep -qxF "$key" "$HOST"; then
+            hv=$(getprop "$key")
+            if [ "$hv" != 0 ] && "$RP" -n "$key" 0 2>/dev/null; then
+                echo "$key=$hv" >> "$OVR"
+                echo "guest_props: $key=$hv overridden to 0 for the session (suppress ARM gralloc Mapper error 7 on MT8781)"
+            fi
+        else
+            drop_new "$key" || true
+            echo "$key=0" >> "$NEW"
+            echo "guest_props: $key=0 for the session (suppress ARM gralloc Mapper error 7 on MT8781)"
+        fi
+    ;; esac
     # Disable ColorOS UniRender compose-uni before SurfaceFlinger boots on non-Qualcomm phones
     # (guest_prepare.sh disables sys_global_uni_render_list.xml, which only flips persist after SF
     # already booted with sys.unirender.composeuni.boot=1 and attached UniRenderSurface to Display 1

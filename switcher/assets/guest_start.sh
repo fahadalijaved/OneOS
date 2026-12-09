@@ -4478,6 +4478,17 @@ case "${ONEOS_PROFILE:-}" in
         # scales freely from idle up to 1100 MHz based on actual GPU load.
         echo 0 > /sys/kernel/ged/hal/custom_boost_gpu_freq 2>/dev/null || true
         echo "[Pivoted Root] GTA9 perf: CPU ceiling -> vendor max (governor unchanged); Mali ceiling 1100 MHz; GED boost floor cleared"
+        # GTA9/gta9wifi: OneOSBootStatus (the boot splash renderer) crashes at ART
+        # FaultManager startup on Samsung kernel 6.12 with kvm-arm.mode=protected.
+        # The guest itself runs fine — boot animation plays, SF is up — but the
+        # OneOS overlay splash is dead, so the black-screen auto-return timer fires
+        # at 150 s. Raise ONEOS_RETURN_BLACK to 600 (= ONEOS_RETURN_MAX) so the
+        # user gets the full session window to reach the guest home screen manually.
+        if [ -f "$STAGE/session.env" ]; then
+            sed -i '/^ONEOS_RETURN_BLACK=/d' "$STAGE/session.env"
+            echo "ONEOS_RETURN_BLACK=600" >> "$STAGE/session.env"
+            echo "[Pivoted Root] GTA9 splash workaround: ONEOS_RETURN_BLACK=600 (boot splash renderer dies on this Samsung kernel; guest runs behind a black screen)"
+        fi
         # GTA9 maximum-performance mode: vendor-maximum only, no overclocking.
         # Restore every cpufreq policy and Mali devfreq to its own cpuinfo/available maximum.
         (
