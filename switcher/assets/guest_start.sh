@@ -2768,6 +2768,7 @@ if [ "${ONEOS_GUEST_SAMSUNG_AUDIO:-1}" = 1 ]; then
     hp=$(sed -n 's/.*dolby_profile=\([0-9]*\).*/\1/p' /data/oneos_host_dolby 2>/dev/null | head -n 1)
     { [ -z "$hp" ] || [ "$hp" = 0 ]; } && hp=2
     [ "$he" = 0 ] || he=1
+    case "${ONEOS_PROFILE:-}" in gta9|gta9wifi) he=0; hp=5 ;; esac
     if [ ! -f /data/user/0/com.fahadali.oneos.guest/files/oneos_sound.conf ] &&
        { [ ! -f /data/oneos_dolby.conf ] || grep -q "^# OneOS: One UI" /data/oneos_dolby.conf; }; then
         printf '# OneOS: One UI s Dolby (Auto as Music)\nenable=%s\nprofile=%s\n' "$he" "$hp" > /data/oneos_dolby.conf
@@ -4450,6 +4451,7 @@ case "${ONEOS_PROFILE:-}" in
             while [ $_i -lt 60 ]; do
                 if [ "$(getprop sys.boot_completed)" = 1 ] && service check window 2>/dev/null | grep -q ": found"; then
                     wm density 240 2>/dev/null && echo "[Pivoted Root] ${ONEOS_PROFILE} density set to 240 dpi" >> /data/takeover.log 2>&1
+                    cmd media_session volume --stream 3 --set 7 >/dev/null 2>&1 || true
                     break
                 fi
                 sleep 2; _i=$((_i + 1))
