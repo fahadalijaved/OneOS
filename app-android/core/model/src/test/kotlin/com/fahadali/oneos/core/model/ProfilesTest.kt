@@ -23,6 +23,19 @@ class ProfilesTest {
     }
 
     @Test
+    fun tabA9ProfilesMatchTheirReportedSocAndDedicatedPixel18Set() {
+        assertEquals(Profiles.GTA9, Profiles.resolve("SM-X115", "gta9", "MT8781V/CA").profile)
+        assertEquals(Profiles.GTA9_WIFI, Profiles.resolve("SM-X110", "gta9wifi", "MT8781V/NA").profile)
+        assertNull(Profiles.resolve("SM-X110", "gta9wifi", "MT8781V/CA").profile)
+
+        val withPixel18 = Profiles.withPixel18OnA16(Profiles.TABLETS)
+        for (profileId in listOf(Profiles.ID_GTA9, Profiles.ID_GTA9_WIFI)) {
+            val choice = withPixel18.single { it.id == profileId }.choice(Images.ID_PIXEL18_PANTHER)
+            assertEquals(profileId, PackageSets.ID_PIXEL18_A16, choice?.packageSetId)
+        }
+    }
+
+    @Test
     fun builtInTable() {
         // 0.4.27: Infinity-X, last, on every phone, untested.
         val ifx = ImageChoice(Images.ID_INFINITYX, PackageSets.ID_INFINITYX, tested = false)

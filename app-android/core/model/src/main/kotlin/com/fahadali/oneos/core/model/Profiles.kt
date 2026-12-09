@@ -1458,12 +1458,14 @@ object Profiles {
         notes = listOf(TABLET, MEDIATEK),
     )
 
-    /** Galaxy Tab A9 Wi-Fi (SM-X110, gta9wifi, MediaTek MT8781V/CA, One UI 8.0 / Android 16). */
+    /** Galaxy Tab A9 Wi-Fi (SM-X110, gta9wifi, MediaTek MT8781V/NA, One UI 8.0/8.5 / Android 16). */
     val GTA9_WIFI = GTA9.copy(
         id = ID_GTA9_WIFI,
         label = "Galaxy Tab A9 Wi-Fi",
         modelPrefix = "SM-X110",
         codename = "gta9wifi",
+        // X110 findings (2026-12-09): this board reports MT8781V/NA; X115 reports MT8781V/CA.
+        socModel = "MT8781V/NA",
     )
 
     /** Galaxy Tab S10 FE 5G, from a probe report of 2026-11-18 (SM-X526B, gts10fe, Exynos 1580, One UI 9.0). */

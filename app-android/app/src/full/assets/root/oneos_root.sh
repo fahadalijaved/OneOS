@@ -259,7 +259,7 @@ profile_info() {
         f5) echo "SM-F946 q5q SM8550 fold" ;;
         f4) echo "SM-F936 q4q SM8475 fold" ;;
         gta9) echo "SM-X115 gta9 MT8781V/CA bar" ;;
-        gta9wifi) echo "SM-X110 gta9wifi MT8781V/CA bar" ;;
+        gta9wifi) echo "SM-X110 gta9wifi MT8781V/NA bar" ;;
         tab-s9) echo "SM-X710 gts9wifi SM8550 bar" ;;
         tab-s10-fe) echo "SM-X526 gts10fe s5e8855 bar" ;;
         tab-s10-fe-wifi) echo "SM-X520 gts10fewifi s5e8855 bar" ;;
