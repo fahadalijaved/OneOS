@@ -1599,11 +1599,12 @@ if [ -f /data/guest_audio.flag ]; then
     # stage file so the proactive arm activates at connect on MTK AIDL too,
     # skipping the exynos_mod_param call (MTK HAL refuses VString, status -3).
     # ONEOS_GUEST_BT_OFFLOAD=1 suppresses this along with the other BT fixes.
+    # Note: inside the pivoted root the stage dir is /postinstall/data/local/tmp/oneos/
     _a2dp_mtk_aidl=0
     if [ "${ONEOS_GUEST_BT_OFFLOAD:-0}" = 0 ] && [ "$_a2dp_sam" = 0 ] && [ "$_a2dp_aidl" = 1 ] &&
        service check android.hardware.audio.core.IModule/bluetooth 2>/dev/null | grep -q ": found"; then
         _a2dp_mtk_aidl=1
-        : > "$STAGE/guest_bt_sw"
+        : > /postinstall/data/local/tmp/oneos/guest_bt_sw
         echo "[Pivoted Root] MTK AIDL A2DP: IModule/bluetooth present, offload disabled (sw=$_a2dp_sw); proactive A2dpSuspended=false arm enabled (guest_bt_sw)"
     fi
     if [ "${ONEOS_GUEST_A2DP_NUDGE:-1}" = 1 ] &&
@@ -4484,9 +4485,9 @@ case "${ONEOS_PROFILE:-}" in
         # OneOS overlay splash is dead, so the black-screen auto-return timer fires
         # at 150 s. Raise ONEOS_RETURN_BLACK to 600 (= ONEOS_RETURN_MAX) so the
         # user gets the full session window to reach the guest home screen manually.
-        if [ -f "$STAGE/session.env" ]; then
-            sed -i '/^ONEOS_RETURN_BLACK=/d' "$STAGE/session.env"
-            echo "ONEOS_RETURN_BLACK=600" >> "$STAGE/session.env"
+        if [ -f /postinstall/data/local/tmp/oneos/session.env ]; then
+            sed -i '/^ONEOS_RETURN_BLACK=/d' /postinstall/data/local/tmp/oneos/session.env
+            echo "ONEOS_RETURN_BLACK=600" >> /postinstall/data/local/tmp/oneos/session.env
             echo "[Pivoted Root] GTA9 splash workaround: ONEOS_RETURN_BLACK=600 (boot splash renderer dies on this Samsung kernel; guest runs behind a black screen)"
         fi
         # GTA9 maximum-performance mode: vendor-maximum only, no overclocking.
