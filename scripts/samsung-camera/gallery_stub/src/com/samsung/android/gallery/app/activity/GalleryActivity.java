@@ -25,6 +25,7 @@ import java.util.Set;
 public final class GalleryActivity extends Activity {
     private static final String TAG = "OneOSGalleryStub";
     private static final String[] GALLERY_PACKAGES = {
+        "com.miui.gallery",
         "com.coloros.gallery3d",
         "com.oneplus.gallery",
         "com.oplus.gallery",
@@ -140,28 +141,33 @@ public final class GalleryActivity extends Activity {
         }
         boolean forward = getCallingActivity() != null;
         for (String pkg : GALLERY_PACKAGES) {
-            Intent inTask = new Intent(Intent.ACTION_VIEW)
-                    .setDataAndType(uri, type)
-                    .setPackage(pkg)
-                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            if (clip != null) {
-                inTask.setClipData(clip);
-            }
-            if (forward) {
-                inTask.addFlags(Intent.FLAG_ACTIVITY_FORWARD_RESULT);
-            }
-            if (tryStart(inTask)) {
-                return true;
-            }
-            Intent newTask = new Intent(Intent.ACTION_VIEW)
-                    .setDataAndType(uri, type)
-                    .setPackage(pkg)
-                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-            if (clip != null) {
-                newTask.setClipData(clip);
-            }
-            if (tryStart(newTask)) {
-                return true;
+            String[] actions = "com.miui.gallery".equals(pkg)
+                    ? new String[] { "com.android.camera.action.REVIEW", Intent.ACTION_VIEW }
+                    : new String[] { Intent.ACTION_VIEW };
+            for (String act : actions) {
+                Intent inTask = new Intent(act)
+                        .setDataAndType(uri, type)
+                        .setPackage(pkg)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                if (clip != null) {
+                    inTask.setClipData(clip);
+                }
+                if (forward) {
+                    inTask.addFlags(Intent.FLAG_ACTIVITY_FORWARD_RESULT);
+                }
+                if (tryStart(inTask)) {
+                    return true;
+                }
+                Intent newTask = new Intent(act)
+                        .setDataAndType(uri, type)
+                        .setPackage(pkg)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                if (clip != null) {
+                    newTask.setClipData(clip);
+                }
+                if (tryStart(newTask)) {
+                    return true;
+                }
             }
         }
         Intent generic = new Intent(Intent.ACTION_VIEW)

@@ -1704,11 +1704,13 @@ if [ $SAMCAM = 1 ]; then
     for CAMDATA in "$STAGE/data/user/0/com.sec.android.app.camera" "$STAGE/data/user_de/0/com.sec.android.app.camera" "$STAGE/data/data/com.sec.android.app.camera"; do
         [ -d "$CAMDATA" ] && [ ! -L "$CAMDATA" ] && { CUID=$(stat -c %u "$CAMDATA" 2>/dev/null); break; }
     done
-    if [ -n "$CUID" ] && [ "$CUID" -ge 10000 ] && [ ! -L "$STAGE/data/sec" ] && [ ! -L "$STAGE/data/sec/camera" ]; then
-        mkdir -p "$STAGE/data/sec/camera" && chown 0:0 "$STAGE/data/sec" && chmod 771 "$STAGE/data/sec" &&
-            chown "$CUID:$CUID" "$STAGE/data/sec/camera" && chmod 2770 "$STAGE/data/sec/camera" &&
+    if [ -n "$CUID" ] && [ "$CUID" -ge 10000 ] && [ ! -L "$STAGE/data/sec" ] && [ ! -L "$STAGE/data/sec/camera" ] && [ ! -L "$STAGE/data/sec/0" ] && [ ! -L "$STAGE/data/sec/0/camera" ]; then
+        mkdir -p "$STAGE/data/sec/camera" "$STAGE/data/sec/0/camera" &&
+            chown 0:0 "$STAGE/data/sec" "$STAGE/data/sec/0" && chmod 771 "$STAGE/data/sec" "$STAGE/data/sec/0" &&
+            chown "$CUID:$CUID" "$STAGE/data/sec/camera" "$STAGE/data/sec/0/camera" &&
+            chmod 2770 "$STAGE/data/sec/camera" "$STAGE/data/sec/0/camera" &&
             $BB chcon -R u:object_r:app_data_file:s0 "$STAGE/data/sec" 2>/dev/null
-        echo "Samsung Camera in the guest: data/sec/camera for uid $CUID"
+        echo "Samsung Camera in the guest: data/sec/camera and data/sec/0/camera for uid $CUID"
     fi
 fi
 # Nothing OS: the apps under system/noth (Essential Space, Essential Recorder,
@@ -2361,7 +2363,7 @@ else
     DOV="$STAGE/product_etc_ov"
     mkdir -p "$DOV"
     if ! mount | grep -q " $DOV "; then
-        $BB mount -t tmpfs -o size=256k,mode=755 tmpfs "$DOV" && $BB mount --make-private "$DOV" 2>/dev/null
+        $BB mount -t tmpfs -o size=512k,mode=755 tmpfs "$DOV" && $BB mount --make-private "$DOV" 2>/dev/null
     fi
     mkdir -p "$DOV/up/displayconfig"
     # Every other phone: the same One UI curve for the ports of its own built-in
@@ -2414,6 +2416,73 @@ else
                 rm -f "$f.auto"
             fi
         done
+    fi
+    if [ "${ONEOS_GUEST_MIUI_FEATURES:-1}" = 1 ] && [ -d "$PETC/device_features" ]; then
+        DEV=$(getprop ro.product.device 2>/dev/null | tr -d '\r')
+        SRC_MOD=""
+        for bp in "$ROOTFS/mi_ext/etc/build.prop" "$ROOTFS/product/etc/build.prop" "$ROOTFS/system/product/etc/build.prop" "$ROOTFS/system/build.prop"; do
+            [ -f "$bp" ] || continue
+            SRC_MOD=$(sed -n 's/^ro\.product\.mod_device=//p' "$bp" | head -n 1 | tr -d '\r')
+            [ -n "$SRC_MOD" ] && break
+        done
+        SRC_BASE=${SRC_MOD%%_*}
+        SRC_XML=""
+        [ -n "$SRC_BASE" ] && [ -f "$PETC/device_features/${SRC_BASE}.xml" ] && SRC_XML="$PETC/device_features/${SRC_BASE}.xml"
+        if [ -z "$SRC_XML" ]; then
+            for x in "$PETC/device_features/"*.xml; do
+                [ -f "$x" ] || continue
+                SRC_XML="$x"
+                SRC_BASE=${x##*/}
+                SRC_BASE=${SRC_BASE%.xml}
+                break
+            done
+        fi
+        if [ -n "$DEV" ] && [ ! -e "$PETC/device_features/${DEV}.xml" ] && [ -f "$SRC_XML" ]; then
+            mkdir -p "$DOV/up/device_features"
+            DF_OUT="$DOV/up/device_features/${DEV}.xml"
+            tr -d '\r' < "$SRC_XML" | sed \
+                -e "s/>${SRC_BASE}</>${DEV}</g" \
+                -e 's|\(<integer name="defaultFps">\)60\(</integer>\)|\1120\2|' \
+                -e 's|\(<integer name="cpu_max_freq">\)[0-9]*\(</integer>\)|\1474\2|' \
+                -e 's|\(<integer name="screen_effect_supported">\)[0-9]*\(</integer>\)|\10\2|' \
+                -e 's|\(<bool name="config_camera_refresh_rate_policy">\)true\(</bool>\)|\1false\2|' \
+                -e 's|\(<bool name="support_aod_aon">\)true\(</bool>\)|\1false\2|' \
+                -e 's|\(<bool name="support_hall_sensor">\)true\(</bool>\)|\1false\2|' \
+                -e 's|\(<bool name="support_small_win_cover">\)true\(</bool>\)|\1false\2|' \
+                -e 's|\(<bool name="support_ir">\)true\(</bool>\)|\1false\2|' \
+                -e 's|\(<bool name="support_back_ir_transmit">\)true\(</bool>\)|\1false\2|' \
+                -e 's|\(<bool name="support_heartbeat_rate">\)true\(</bool>\)|\1false\2|' \
+                -e 's|\(<bool name="support_touchfeature_gamemode">\)true\(</bool>\)|\1false\2|' \
+                -e 's|\(<bool name="support_dolby">\)true\(</bool>\)|\1false\2|' \
+                -e 's|\(<bool name="support_dolby_version_brighten">\)true\(</bool>\)|\1false\2|' \
+                -e 's|\(<bool name="support_bluetooth_cloud_data">\)true\(</bool>\)|\1false\2|' \
+                -e 's|\(<bool name="support_true_color">\)true\(</bool>\)|\1false\2|' \
+                -e 's|\(<bool name="support_truetone">\)true\(</bool>\)|\1false\2|' \
+                -e 's|\(<bool name="support_paper_eyecare">\)true\(</bool>\)|\1false\2|' \
+                -e 's|\(<bool name="support_qingshan_eyecare">\)true\(</bool>\)|\1false\2|' \
+                -e 's|\(<bool name="is_rhythmic_mode_v2_supported">\)true\(</bool>\)|\1false\2|' \
+                -e 's|\(<bool name="support_screen_paper_mode">\)true\(</bool>\)|\1false\2|' \
+                -e 's|\(<bool name="support_papermode_animation">\)true\(</bool>\)|\1false\2|' \
+                -e 's|\(<bool name="support_displayfeature_gamemode">\)true\(</bool>\)|\1false\2|' \
+                -e 's|\(<bool name="support_videobox_display_effect">\)true\(</bool>\)|\1false\2|' \
+                -e 's|\(<bool name="support_screen_color_persist">\)true\(</bool>\)|\1false\2|' \
+                -e 's|\(<bool name="support_dark_mode_notify">\)true\(</bool>\)|\1false\2|' \
+                -e 's|\(<bool name="support_autobrightness_optimize">\)true\(</bool>\)|\1false\2|' \
+                -e 's|\(<bool name="support_autobrightness_by_application_category">\)true\(</bool>\)|\1false\2|' \
+                -e 's|\(<bool name="support_12bit_backlight">\)true\(</bool>\)|\1false\2|' \
+                -e 's|\(<bool name="support_screen_on_delayed">\)true\(</bool>\)|\1false\2|' \
+                -e 's|\(<bool name="support_decrease_brightness_spec_app">\)true\(</bool>\)|\1false\2|' \
+                -e '/<string-array name="knock_support_display_version">/,/<\/string-array>/d' \
+                -e '/<integer-array name="display_version_18_knock_area">/,/<\/integer-array>/d' \
+                > "$DF_OUT"
+            if [ -s "$DF_OUT" ] && grep -q '</features>' "$DF_OUT"; then
+                chmod 755 "$DOV/up/device_features" && chmod 644 "$DF_OUT"
+                echo "Device features: product/etc/device_features/${DEV}.xml (from ${SRC_BASE}.xml, S26U/exclusions applied)"
+            else
+                rm -rf "$DOV/up/device_features"
+                echo "Device features: failed to generate ${DEV}.xml from ${SRC_BASE}.xml, left out"
+            fi
+        fi
     fi
     chmod 755 "$DOV/up" "$DOV/up/displayconfig" && chmod 644 "$DOV/up/displayconfig/"*.xml
     $BB chcon -R u:object_r:system_file:s0 "$DOV/up" 2>/dev/null || true

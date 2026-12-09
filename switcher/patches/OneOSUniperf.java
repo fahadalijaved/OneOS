@@ -43,12 +43,12 @@ public final class OneOSUniperf {
     static final String HASH = "922848bd0e763afabb4f81545353f9b828e2f36e";
 
     static final int HINT_SCROLL = 0x1080, HINT_LAUNCH = 0x1081, HINT_HOT_LAUNCH = 0x1082, HINT_TOUCH = 0x1085,
-            HINT_TOUCH2 = 0x1086, HINT_DRAG = 0x1087;
+            HINT_TOUCH2 = 0x1086, HINT_DRAG = 0x1087, HINT_ANIM = 0x11a0;
 
     // Boost levels: share of each CPU cluster's top frequency as its floor; GPU floor in MHz (0: none).
     static final int NONE = 0, LIGHT = 1, MEDIUM = 2, HIGH = 3;
-    static final int[] CPU_SHARE = {0, 40, 55, 75};
-    static final int[] GPU_MIN = {0, 0, 0, 500};
+    static final int[] CPU_SHARE = {0, 40, 58, 78};
+    static final int[] GPU_MIN = {0, 0, 382, 578};
     static final int HELD_MAX_MS = 3000;
 
     static final String CPUFREQ = "/sys/devices/system/cpu/cpufreq";
@@ -68,10 +68,12 @@ public final class OneOSUniperf {
     static String[] sPolicies = new String[0];
     static int[] sOrigMin, sTop;
     static int[][] sAvail;
+    static int[] sGpuAvail = new int[0];
     static String sOrigGpuMin;
     static int sApplied = -1;
-    static long sCount, sBoostMs, sLastApply;
+    static long sCount, sBoostMs, sLastApply, sQosCount;
     static final HashMap<String, Integer> sByKind = new HashMap<>();
+    static final HashMap<Integer, Integer> sSavedNice = new HashMap<>();
 
     private OneOSUniperf() {
     }
@@ -79,7 +81,14 @@ public final class OneOSUniperf {
     public static void main(String[] args) throws Exception {
         final File flag = args.length > 0 ? new File(args[0]) : null;
         readCpus();
-        sOrigGpuMin = read(KGSL + "/min_clock_mhz");
+        sGpuAvail = ints(read(KGSL + "/freq_table_mhz"));
+        int gpuLo = Integer.MAX_VALUE;
+        for (int f : sGpuAvail) {
+            if (f > 0 && f < gpuLo) {
+                gpuLo = f;
+            }
+        }
+        sOrigGpuMin = gpuLo != Integer.MAX_VALUE ? Integer.toString(gpuLo) : read(KGSL + "/min_clock_mhz");
         Runtime.getRuntime().addShutdownHook(new Thread(OneOSUniperf::restore));
         Binder b = new Binder() {
             @Override
@@ -96,28 +105,38 @@ public final class OneOSUniperf {
         }
         StringBuilder top = new StringBuilder();
         for (int k = 0; k < sPolicies.length; k++) {
-            top.append(k == 0 ? "" : ", ").append(new File(sPolicies[k]).getName()).append(' ').append(sTop[k] / 1000)
-                    .append(" MHz");
+            top.append(k == 0 ? "" : ", ").append(new File(sPolicies[k]).getName()).append(' ')
+                    .append(sOrigMin[k] / 1000).append('-').append(sTop[k] / 1000).append(" MHz");
         }
         System.out.println("READY " + NAME + " uid=" + android.os.Process.myUid() + "; " + top);
         System.out.flush();
 
-        String myNs = ns("self");
+        String initNs = ns("1");
         int guest = -1;
+        long lastScan = 0;
         long lastLog = System.currentTimeMillis();
         while (flag == null || flag.exists()) {
             long now = System.currentTimeMillis();
             apply(now);
             if (guest < 0) {
-                guest = systemServer(myNs);
+                if (now - lastScan >= 2000) {
+                    guest = systemServer(initNs);
+                    lastScan = now;
+                }
             } else if (!new File("/proc/" + guest).exists()) {
                 System.out.println(now() + " guest system_server " + guest + " is gone");
                 break;
             }
             if (now - lastLog >= 60000) {
+                long qos;
+                synchronized (sSavedNice) {
+                    qos = sQosCount;
+                    sQosCount = 0;
+                }
                 synchronized (sBoosts) {
-                    if (sCount > 0) {
-                        System.out.println(now() + " " + sCount + " boosts, " + (sBoostMs / 1000) + " s boosted " + sByKind);
+                    if (sCount > 0 || qos > 0) {
+                        System.out.println(now() + " " + sCount + " boosts, " + (sBoostMs / 1000) + " s boosted, "
+                                + qos + " qos " + sByKind);
                         sCount = 0;
                         sBoostMs = 0;
                         sByKind.clear();
@@ -125,7 +144,10 @@ public final class OneOSUniperf {
                 }
                 lastLog = now;
             }
-            Thread.sleep(50);
+            synchronized (sBoosts) {
+                long waitMs = nextWaitMsLocked(System.currentTimeMillis());
+                sBoosts.wait(waitMs);
+            }
         }
         restore();
         System.exit(0);
@@ -202,37 +224,52 @@ public final class OneOSUniperf {
                 release(h);
                 return true;
             }
-            case 6: // perfSetTidQos(int tid, int level, boolean rtg)
-                data.readInt();
-                data.readInt();
-                data.readBoolean();
+            case 6: { // perfSetTidQos(int tid, int level, boolean rtg)
+                int tid = data.readInt();
+                int lvl = data.readInt();
+                boolean rtg = data.readBoolean();
+                boolean ok = setTidQos(tid, lvl, rtg);
                 reply.writeNoException();
-                reply.writeBoolean(false);
+                reply.writeBoolean(ok);
                 return true;
-            case 7: // perfSetTidQosLevel(int tid, int level, int type)
+            }
+            case 7: { // perfSetTidQosLevel(int tid, int level, int type)
+                int tid = data.readInt();
+                int lvl = data.readInt();
                 data.readInt();
-                data.readInt();
-                data.readInt();
+                boolean ok = setTidQos(tid, lvl, lvl >= 6);
                 reply.writeNoException();
-                reply.writeBoolean(false);
+                reply.writeBoolean(ok);
                 return true;
+            }
             case 8: // perfGetPidQos(int pid)
-            case 9: // perfGetTidQos(int tid)
-                data.readInt();
+            case 9: { // perfGetTidQos(int tid)
+                int tid = data.readInt();
                 reply.writeNoException();
-                reply.writeInt(0);
+                synchronized (sSavedNice) {
+                    reply.writeInt(sSavedNice.containsKey(tid) ? 1 : 0);
+                }
                 return true;
-            case 10: // perfSetTaskRtg(int tid, int grp)
-                data.readInt();
-                data.readInt();
+            }
+            case 10: { // perfSetTaskRtg(int tid, int grp)
+                int tid = data.readInt();
+                int grp = data.readInt();
+                boolean ok = setTidQos(tid, grp > 0 ? 6 : 0, grp > 0);
                 reply.writeNoException();
-                reply.writeBoolean(false);
+                reply.writeBoolean(ok);
                 return true;
-            case 11: // perfResetTaskRtg(int tid)
+            }
+            case 11: { // perfResetTaskRtg(int tid)
+                int tid = data.readInt();
+                boolean ok = setTidQos(tid, 0, false);
+                reply.writeNoException();
+                reply.writeBoolean(ok);
+                return true;
+            }
             case 12: // perfEnableAsyncBinderFlag(int tid)
                 data.readInt();
                 reply.writeNoException();
-                reply.writeBoolean(false);
+                reply.writeBoolean(true);
                 return true;
             case 13: // perfSetMiSchedRelaxed(int) oneway
             case 14: // perfSetMiSchedSync(int) oneway
@@ -314,6 +351,11 @@ public final class OneOSUniperf {
                 def = 500;
                 kind = "touch";
                 break;
+            case HINT_ANIM:
+                level = MEDIUM;
+                def = 800;
+                kind = "anim";
+                break;
             default:
                 level = MEDIUM;
                 def = 1000;
@@ -343,6 +385,7 @@ public final class OneOSUniperf {
             sBoosts.put(h, new Boost(level, now + Math.min(ms, 10000)));
             sCount++;
             sByKind.put(kind, sByKind.getOrDefault(kind, 0) + 1);
+            sBoosts.notifyAll();
         }
         apply(now);
     }
@@ -353,8 +396,23 @@ public final class OneOSUniperf {
         }
         synchronized (sBoosts) {
             sBoosts.remove(h);
+            sBoosts.notifyAll();
         }
         apply(System.currentTimeMillis());
+    }
+
+    static long nextWaitMsLocked(long now) {
+        if (sBoosts.isEmpty()) {
+            return 2000L;
+        }
+        long minRem = 1000L;
+        for (Boost b : sBoosts.values()) {
+            long rem = b.until - now;
+            if (rem < minRem) {
+                minRem = rem;
+            }
+        }
+        return Math.max(20L, Math.min(1000L, minRem));
     }
 
     // ---- actuators ----
@@ -385,7 +443,8 @@ public final class OneOSUniperf {
                 write(sPolicies[k] + "/scaling_min_freq", Integer.toString(Math.max(v, sOrigMin[k])));
             }
             if (GPU_MIN[level] > 0 || sApplied >= 0 && GPU_MIN[sApplied] > 0) {
-                write(KGSL + "/min_clock_mhz", GPU_MIN[level] > 0 ? Integer.toString(GPU_MIN[level])
+                int gm = gpuFloorFreq(GPU_MIN[level]);
+                write(KGSL + "/min_clock_mhz", gm > 0 ? Integer.toString(gm)
                         : (sOrigGpuMin.isEmpty() ? "0" : sOrigGpuMin));
             }
             sApplied = level;
@@ -402,7 +461,64 @@ public final class OneOSUniperf {
         if (!sOrigGpuMin.isEmpty()) {
             write(KGSL + "/min_clock_mhz", sOrigGpuMin);
         }
+        synchronized (sSavedNice) {
+            for (java.util.Map.Entry<Integer, Integer> e : sSavedNice.entrySet()) {
+                try {
+                    android.os.Process.setThreadPriority(e.getKey(), e.getValue());
+                } catch (Throwable ignored) {
+                }
+            }
+            sSavedNice.clear();
+        }
         sApplied = NONE;
+    }
+
+    static boolean setTidQos(int tid, int level, boolean rtg) {
+        if (tid <= 0) {
+            return false;
+        }
+        synchronized (sSavedNice) {
+            if (level > 0) {
+                int target = level >= 6 ? -10 : (level >= 3 ? -6 : -2);
+                int cur;
+                try {
+                    cur = android.os.Process.getThreadPriority(tid);
+                } catch (Throwable t) {
+                    return false;
+                }
+                if (target < cur) {
+                    if (sSavedNice.size() > 256) {
+                        java.util.Iterator<Integer> it = sSavedNice.keySet().iterator();
+                        while (it.hasNext()) {
+                            int k = it.next();
+                            if (!new File("/proc/" + k).exists()) {
+                                it.remove();
+                            }
+                        }
+                    }
+                    sSavedNice.putIfAbsent(tid, cur);
+                    try {
+                        android.os.Process.setThreadPriority(tid, target);
+                    } catch (Throwable t) {
+                        return false;
+                    }
+                }
+                if (rtg) {
+                    write("/dev/cpuset/top-app/tasks", Integer.toString(tid));
+                }
+                sQosCount++;
+                return true;
+            } else {
+                Integer orig = sSavedNice.remove(tid);
+                if (orig != null) {
+                    try {
+                        android.os.Process.setThreadPriority(tid, orig);
+                    } catch (Throwable ignored) {
+                    }
+                }
+                return true;
+            }
+        }
     }
 
     /** The lowest supported frequency of cluster k at or over v. */
@@ -414,6 +530,24 @@ public final class OneOSUniperf {
             }
         }
         return best;
+    }
+
+    /** The lowest supported GPU frequency >= target, or target if unavailable. */
+    static int gpuFloorFreq(int target) {
+        if (target <= 0 || sGpuAvail == null || sGpuAvail.length == 0) {
+            return target;
+        }
+        int best = Integer.MAX_VALUE;
+        int top = 0;
+        for (int f : sGpuAvail) {
+            if (f > top) {
+                top = f;
+            }
+            if (f >= target && f < best) {
+                best = f;
+            }
+        }
+        return best != Integer.MAX_VALUE ? best : (top > 0 ? top : target);
     }
 
     static void readCpus() {
@@ -432,9 +566,9 @@ public final class OneOSUniperf {
         sTop = new int[sPolicies.length];
         sAvail = new int[sPolicies.length][];
         for (int k = 0; k < sPolicies.length; k++) {
-            sOrigMin[k] = num(read(sPolicies[k] + "/scaling_min_freq"));
+            sOrigMin[k] = num(read(sPolicies[k] + "/cpuinfo_min_freq"));
             if (sOrigMin[k] <= 0) {
-                sOrigMin[k] = num(read(sPolicies[k] + "/cpuinfo_min_freq"));
+                sOrigMin[k] = num(read(sPolicies[k] + "/scaling_min_freq"));
             }
             sTop[k] = num(read(sPolicies[k] + "/cpuinfo_max_freq"));
             sAvail[k] = ints(read(sPolicies[k] + "/scaling_available_frequencies"));
@@ -446,8 +580,8 @@ public final class OneOSUniperf {
 
     // ---- helpers ----
 
-    /** The system_server in this mount namespace (the guest's), or -1. */
-    static int systemServer(String myNs) {
+    /** The guest system_server (not in host init's mount namespace), or -1. */
+    static int systemServer(String initNs) {
         File[] procs = new File("/proc").listFiles();
         if (procs == null) {
             return -1;
@@ -457,8 +591,11 @@ public final class OneOSUniperf {
             if (n.isEmpty() || !Character.isDigit(n.charAt(0))) {
                 continue;
             }
-            if ("system_server".equals(read(p.getPath() + "/comm")) && myNs != null && myNs.equals(ns(n))) {
-                return Integer.parseInt(n);
+            if ("system_server".equals(read(p.getPath() + "/comm"))) {
+                String pns = ns(n);
+                if (pns != null && (initNs == null || !initNs.equals(pns))) {
+                    return Integer.parseInt(n);
+                }
             }
         }
         return -1;

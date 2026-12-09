@@ -376,6 +376,12 @@ if [ -f $S/oneos_thermal.ran ]; then
     rm -f $S/oneos_thermal.ran
     echo "One UI heat control (guest): limits lifted:$th"
 fi
+CFL=/sys/devices/system/cpu/cpufreq_limit/cpufreq_max_limit
+if [ -f $S/cpufreq_max_limit.released ] && [ -w $CFL ]; then
+    echo -1 > $CFL 2>/dev/null
+    echo "cpufreq_max_limit reset: $(cat $CFL 2>/dev/null) (One UI's was $(cat $S/cpufreq_max_limit.released))"
+    rm -f $S/cpufreq_max_limit.released
+fi
 # HyperOS's boost HAL stand-in (OneOSUniperf, guest_start.sh): it puts the minimum clocks back when its flag goes;
 # a boost left by a killed one is undone here (every CPU policy and the GPU at their lowest minimum).
 if [ -f $S/data/oneos_uniperf.active ] || [ -f $S/data/oneos_uniperf.log ]; then

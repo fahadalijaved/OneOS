@@ -13,6 +13,7 @@
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
 
     <queries>
+        <package android:name="com.miui.gallery" />
         <package android:name="com.coloros.gallery3d" />
         <package android:name="com.oneplus.gallery" />
         <package android:name="com.oplus.gallery" />
@@ -24,6 +25,14 @@
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.APP_GALLERY" />
+        </intent>
+        <intent>
+            <action android:name="com.android.camera.action.REVIEW" />
+            <data android:mimeType="image/*" />
+        </intent>
+        <intent>
+            <action android:name="com.android.camera.action.REVIEW" />
+            <data android:mimeType="video/*" />
         </intent>
         <intent>
             <action android:name="android.intent.action.VIEW" />
@@ -52,6 +61,7 @@
             android:theme="@android:style/Theme.Translucent.NoTitleBar">
             <intent-filter>
                 <action android:name="com.sec.android.gallery3d.action.QUICK_VIEW" />
+                <action android:name="android.intent.action.QUICK_VIEW" />
                 <action android:name="com.android.camera.action.REVIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="image/*" />
@@ -59,6 +69,7 @@
             </intent-filter>
             <intent-filter>
                 <action android:name="com.sec.android.gallery3d.action.QUICK_VIEW" />
+                <action android:name="android.intent.action.QUICK_VIEW" />
                 <action android:name="com.android.camera.action.REVIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
@@ -66,6 +77,11 @@
 
         <activity-alias
             android:name="com.samsung.android.gallery.app.activity.external.GalleryExternalActivity"
+            android:exported="true"
+            android:targetActivity="com.samsung.android.gallery.app.activity.GalleryActivity" />
+
+        <activity-alias
+            android:name="com.samsung.android.gallery.app.activity.external.ImageQuickViewActivity"
             android:exported="true"
             android:targetActivity="com.samsung.android.gallery.app.activity.GalleryActivity" />
 

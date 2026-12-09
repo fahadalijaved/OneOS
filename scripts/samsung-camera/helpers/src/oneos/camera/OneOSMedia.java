@@ -98,6 +98,8 @@ public final class OneOSMedia {
      */
     private static Cursor redirect(ContentResolver cr, Uri uri, Uri t, String[] projection, Bundle extras, CancellationSignal signal) {
         Bundle b = extras == null ? new Bundle() : new Bundle(extras);
+        b.remove("android:query-arg-join-table");
+        b.remove("android:query-arg-legacy-view");
         for (String k : new String[] {ContentResolver.QUERY_ARG_SQL_SELECTION, ContentResolver.QUERY_ARG_SQL_SORT_ORDER}) {
             String s = b.getString(k);
             if (s != null) b.putString(k, sql(s));
@@ -105,7 +107,10 @@ public final class OneOSMedia {
         String[] sortCols = b.getStringArray(ContentResolver.QUERY_ARG_SORT_COLUMNS);
         if (sortCols != null) {
             String[] m = sortCols.clone();
-            for (int i = 0; i < m.length; i++) m[i] = "datetime".equals(m[i]) ? "datetaken" : "media_id".equals(m[i]) ? "_id" : m[i];
+            for (int i = 0; i < m.length; i++) {
+                String col = stripTable(m[i]);
+                m[i] = "datetime".equals(col) ? "datetaken" : "media_id".equals(col) ? "_id" : col;
+            }
             b.putStringArray(ContentResolver.QUERY_ARG_SORT_COLUMNS, m);
         }
         String[] real = columns(projection);
@@ -127,12 +132,18 @@ public final class OneOSMedia {
     }
 
     private static final String DATETIME = "COALESCE(datetaken, date_modified * 1000)";
+    private static final Pattern TABLE_PREFIX = Pattern.compile("\\b(?:hide_album|files)\\.");
     private static final Pattern DATETIME_COL = Pattern.compile("\\bdatetime\\b");
     private static final Pattern MEDIA_ID_COL = Pattern.compile("\\bmedia_id\\b");
     private static final Pattern SAMSUNG_COL = Pattern.compile(
             "\\b(is_hide|is_cloud|_data_draft|burst_group_id|group_type|sef_file_type|sef_file_sub_type|best_image|recording_mode|is_favorite|cloud_server_id|cloud_server_path)\\b");
 
+    private static String stripTable(String col) {
+        return col == null ? null : TABLE_PREFIX.matcher(col).replaceAll("");
+    }
+
     private static String sql(String s) {
+        s = TABLE_PREFIX.matcher(s).replaceAll("");
         s = DATETIME_COL.matcher(s).replaceAll(DATETIME);
         s = MEDIA_ID_COL.matcher(s).replaceAll("_id");
         return SAMSUNG_COL.matcher(s).replaceAll("NULL");
@@ -143,15 +154,17 @@ public final class OneOSMedia {
         if (projection == null) return null;
         boolean own = true;
         for (String p : projection) {
-            if (p == null || "datetime".equals(p) || "media_id".equals(p) || SAMSUNG_COL.matcher(p).matches()) own = false;
+            String q = stripTable(p);
+            if (p == null || !p.equals(q) || "datetime".equals(q) || "media_id".equals(q) || SAMSUNG_COL.matcher(q).matches()) own = false;
         }
         if (own) return projection;
         LinkedHashSet<String> r = new LinkedHashSet<>();
         for (String p : projection) {
-            if (p == null || SAMSUNG_COL.matcher(p).matches()) continue;
-            if ("datetime".equals(p)) { r.add("datetaken"); r.add("date_modified"); }
-            else if ("media_id".equals(p)) r.add("_id");
-            else r.add(p);
+            String q = stripTable(p);
+            if (q == null || SAMSUNG_COL.matcher(q).matches()) continue;
+            if ("datetime".equals(q)) { r.add("datetaken"); r.add("date_modified"); }
+            else if ("media_id".equals(q)) r.add("_id");
+            else r.add(q);
         }
         if (r.isEmpty()) r.add("_id");
         return r.toArray(new String[0]);
@@ -165,8 +178,8 @@ public final class OneOSMedia {
             int taken = c.getColumnIndex("datetaken"), modified = c.getColumnIndex("date_modified");
             int[] idx = new int[projection.length];
             for (int i = 0; i < projection.length; i++) {
-                String p = projection[i];
-                idx[i] = p == null ? -1 : "datetime".equals(p) ? -2 : c.getColumnIndex("media_id".equals(p) ? "_id" : p);
+                String q = stripTable(projection[i]);
+                idx[i] = q == null ? -1 : "datetime".equals(q) ? -2 : c.getColumnIndex("media_id".equals(q) ? "_id" : q);
             }
             while (c.moveToNext()) {
                 Object[] row = new Object[projection.length];

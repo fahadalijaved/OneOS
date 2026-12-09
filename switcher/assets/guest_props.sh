@@ -437,9 +437,17 @@ add)
     # forces that mode.
     CM=persist.sys.sf.color_mode; CMV=${ONEOS_GUEST_COLOR_MODE:-$(cat "$STAGE/host_color_mode" 2>/dev/null)}
     case "$CMV" in [1-9]|[1-9][0-9]) ;; *) CMV="" ;; esac
-    if [ -n "$CMV" ] && ! grep -qxF "$CM" "$HOST" && ! grep -q '^persist\.sys\.sf\.color_mode=' "$NEW"; then
-        echo "$CM=$CMV" >> "$NEW"
-        echo "guest_props: $CM=$CMV for the session (One UI's color mode)"
+    if [ -n "$CMV" ]; then
+        if grep -qxF "$CM" "$HOST"; then
+            hv=$(getprop "$CM")
+            if [ "$hv" != "$CMV" ] && "$RP" -n "$CM" "$CMV" 2>/dev/null; then
+                echo "$CM=$hv" >> "$OVR"
+                echo "guest_props: $CM=$hv overridden to $CMV for the session (One UI's color mode)"
+            fi
+        elif ! grep -q '^persist\.sys\.sf\.color_mode=' "$NEW"; then
+            echo "$CM=$CMV" >> "$NEW"
+            echo "guest_props: $CM=$CMV for the session (One UI's color mode)"
+        fi
     fi
     # Host display install orientation (oneos_switch.sh, host_install_orientation):
     # tablets such as the Galaxy Tab S12 Ultra (SM-X940, MT6993) report host
@@ -1342,7 +1350,42 @@ add)
 persist.sys.background_blur_supported=true
 persist.sys.background_blur_status_default=true
 persist.sys.advanced_visual_release=3
-ro.miui.backdrop_sampling_enabled=true"
+ro.miui.backdrop_sampling_enabled=true
+persist.sys.hyper_transition=true
+persist.sys.hyper_transition_v=2
+persist.sys.element_transition_supported=true
+persist.sys.remote_to_recents=true
+persist.sys.hyper_view_scale=true
+persist.sys.mi_shadow_supported=true
+persist.sys.sf_charge_anim_supported=true
+persist.settings.on_animation_consume.enabled=true
+persist.sys.perf_turbo_type=19
+persist.sys.touch_up_boost.enable=true
+persist.sys.perfboost_async.enable=true
+persist.sys.hwui.enable_texture_optimize=true
+persist.sys.first.frame.accelerates=true
+persist.sys.cross_process_jump_response_opt=true
+persist.sys.enhance_vkpipelinecache.enable=true
+persist.sys.trim_rendernode.enable=true
+persist.sys.resource_cache_limit.multiple=3
+persist.sys.smartpower.display.enable=true
+persist.miui.perfengine.scene.recognition.enable=true
+persist.sf.force_setaffinity.bigcore=1
+persist.bt.miui_auracast.enable=true
+persist.miui.auto_ui_enable=true
+persist.miui.thirdappopt_enable=true
+persist.sys.smartpower.multitask.sched.support=true
+persist.sys.translate.state.supportAiSubtitles=true
+persist.sys.translate.state.supportVoiceTrans=true
+ro.product.camera.livephoto.support=3"
+        NC=$(nproc 2>/dev/null)
+        case "$NC" in
+            ''|*[!0-9]*) ;;
+            *) [ "$NC" -ge 8 ] && VIS="$VIS
+ro.miui.affinity.sfui=0-$((NC - 1))
+ro.miui.affinity.sfre=0-$((NC - 1))
+ro.miui.affinity.gameisforground=0-$((NC - 1))" ;;
+        esac
         added=""
         for kv in $VIS; do
             k=${kv%%=*}
@@ -1351,6 +1394,26 @@ ro.miui.backdrop_sampling_enabled=true"
             echo "$kv" >> "$NEW"; added="$added ${kv#persist.sys.}"
         done
         [ -n "$added" ] && echo "guest_props: HyperOS visual level for the session:$added"
+    fi
+    if [ "${ONEOS_GUEST_MIUI_SF_TIMING:-1}" = 1 ] &&
+       { [ -e "$ROOTFS/system/system_ext/framework/miui-services.jar" ] || [ -e "$ROOTFS/system_ext/framework/miui-services.jar" ]; }; then
+        sft_ov=""
+        for kv in \
+            debug.sf.enable_adpf_cpu_hint=true; do
+            k=${kv%%=*}; v=${kv#*=}
+            if grep -qxF "$k" "$HOST"; then
+                hv=$(getprop "$k")
+                if [ "$hv" != "$v" ] && "$RP" -n "$k" "$v" 2>/dev/null; then
+                    echo "$k=$hv" >> "$OVR"
+                    sft_ov="$sft_ov ${k#debug.sf.}=$hv->$v"
+                fi
+            else
+                sed -i "/^$(echo "$k" | sed 's/\./\\./g')=/d" "$NEW"
+                echo "$k=$v" >> "$NEW"
+                sft_ov="$sft_ov ${k#debug.sf.}=$v"
+            fi
+        done
+        [ -n "$sft_ov" ] && echo "guest_props: HyperOS SF timing/cache for the session:$sft_ov"
     fi
     # HyperOS's telephony (xiaomi-opt-telephony.jar, XmTelephonyUtils.ModemProvider)
     # takes the modem's maker from ro.vendor.radio.modem.provider, else from
@@ -1385,20 +1448,20 @@ ro.miui.backdrop_sampling_enabled=true"
     # (Qualcomm's Vulkan driver: "Unknown struct ... provided to
     # vkCmdBeginRenderPass" on every frame HyperOS draws, 16,600 a file).
     if [ -f "$ROOTFS/system/lib64/libxqos.so" ]; then
-        for tl in XQos:S perfflinger_client:S DolbyRenderer:S RadioProxyEx:S com.xiaomi.type:S AdrenoVK-0:W; do
+        for tl in XQos:S perfflinger_client:S DolbyRenderer:S RadioProxyEx:S com.xiaomi.type:S AdrenoVK-0:W SDM:S MI-SF:E qdgralloc:E OomAdjuster:E UltraFrameworkServiceFactory:W ThermalResourceMonitor:S; do
             k=log.tag.${tl%:*}
             grep -qxF "$k" "$HOST" && { echo "guest_props: $k is One UI's ($(getprop "$k")), left alone"; continue; }
             sed -i "/^$(echo "$k" | sed 's/\./\\./g')=/d" "$NEW"
             echo "$k=${tl##*:}" >> "$NEW"
         done
-        echo "guest_props: log.tag.XQos, perfflinger_client, DolbyRenderer, RadioProxyEx, com.xiaomi.type = S and AdrenoVK-0 = W for the session (failures and dumps on every frame or call)"
+        echo "guest_props: log.tag spam suppression set for HyperOS/Qualcomm tags"
         # HyperOS Global (11-19, A36, "slightly sluggish"): logd at 35-106 % of a core. Its own debug and info
         # chatter, per 200,000 lines: MI-SF 27,000, backgroundBlur 13,400, AllInOneBase 7,900, hyper_launcher_app
         # 7,500, AllInOneConvertDataDebug 6,200, MiuiBlurUtils 5,700, hyos_spawner 4,800, flutter 4,700,
         # PowerInsight_DisplayCalculator 3,200, the lock screen editor's views 2,500-2,800 each, MIUIInput 2,300.
         # Down to W: their warnings and errors still reach the log and the reports.
         VQ=""
-        for t in MI-SF backgroundBlur AllInOneBase hyper_launcher_app AllInOneConvertDataDebug MiuiBlurUtils hyos_spawner \
+        for t in backgroundBlur AllInOneBase hyper_launcher_app AllInOneConvertDataDebug MiuiBlurUtils hyos_spawner \
                  flutter PowerInsight_DisplayCalculator AllInOneTemplateView Keyguard-Editor-CombinedWallpaperView \
                  Keyguard-Editor-PagerMarginTransformer Keyguard-Editor-GLTextureView MIUIInput; do
             k=log.tag.$t

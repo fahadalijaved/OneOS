@@ -3006,7 +3006,7 @@ while true; do
             # started by guest_start.sh, so nothing moved it. Into the cpuset One UI gives its own.
             for SFP in \$(pidof surfaceflinger); do
                 SFC=\$(cat /proc/\$SFP/cpuset 2>/dev/null)
-                for SFD in /dev/cpuset/sf /dev/cpuset/foreground; do
+                for SFD in /dev/cpuset/foreground-boost /dev/cpuset/sf /dev/cpuset/foreground; do
                     [ \"\$SFC\" = \"\${SFD#/dev/cpuset}\" ] && break
                     [ -f \$SFD/cgroup.procs ] && [ -n \"\$(cat \$SFD/cpus 2>/dev/null)\" ] || continue
                     echo \$SFP > \$SFD/cgroup.procs 2>/dev/null &&
@@ -3019,13 +3019,14 @@ while true; do
             # never made and no photo was saved (0.4.37, Z Fold6 report 034a7e05).
             # Made here once the camera's data folder exists.
             CAMD=$STAGE/data/user/0/com.sec.android.app.camera
-            if [ -d $STAGE/samcam_build ] && [ ! -d $STAGE/data/sec/camera ] && [ -d \$CAMD ] && [ ! -L \$CAMD ] && [ ! -L $STAGE/data/sec ]; then
+            if [ -d $STAGE/samcam_build ] && { [ ! -d $STAGE/data/sec/camera ] || [ ! -d $STAGE/data/sec/0/camera ]; } && [ -d \$CAMD ] && [ ! -L \$CAMD ] && [ ! -L $STAGE/data/sec ] && [ ! -L $STAGE/data/sec/0 ]; then
                 CU=\$(stat -c %u \$CAMD 2>/dev/null)
-                if [ -n \"\$CU\" ] && [ \"\$CU\" -ge 10000 ]; then
-                    mkdir -p $STAGE/data/sec/camera && chown 0:0 $STAGE/data/sec && chmod 771 $STAGE/data/sec &&
-                        chown \$CU:\$CU $STAGE/data/sec/camera && chmod 2770 $STAGE/data/sec/camera &&
+                if [ -n \"\$CU\" ] && [ \"\$CU\" -ge 10000 ] && [ ! -L $STAGE/data/sec/camera ] && [ ! -L $STAGE/data/sec/0/camera ]; then
+                    mkdir -p $STAGE/data/sec/camera $STAGE/data/sec/0/camera &&
+                        chown 0:0 $STAGE/data/sec $STAGE/data/sec/0 && chmod 771 $STAGE/data/sec $STAGE/data/sec/0 &&
+                        chown \$CU:\$CU $STAGE/data/sec/camera $STAGE/data/sec/0/camera && chmod 2770 $STAGE/data/sec/camera $STAGE/data/sec/0/camera &&
                         $BB chcon -R u:object_r:app_data_file:s0 $STAGE/data/sec 2>/dev/null
-                    echo \"[UI Activator] Samsung Camera: data/sec/camera made for uid \$CU (first session with the camera)\"
+                    echo \"[UI Activator] Samsung Camera: data/sec/camera and data/sec/0/camera made for uid \$CU\"
                 fi
             fi
             # Live Alerts (0.4.36, every ColorOS image with the stock features of
@@ -3455,6 +3456,12 @@ while true; do
                 # lifts them when the guest's system_server ends; return_to_oneui.sh does too (oneos_thermal.ran).
                 # Log: thermal.log. ONEOS_GUEST_THERMAL=0: off.
                 if [ $GUEST_SIOP = 1 ] && grep -q -F OneOSThermal $STAGE/OneOSEdmStub.dex 2>/dev/null; then
+                    CFL=/sys/devices/system/cpu/cpufreq_limit/cpufreq_max_limit
+                    if [ \"$HOST_LOW_POWER\" = 0 ] && [ -w \$CFL ] && [ \"\$(cat \$CFL 2>/dev/null)\" != -1 ]; then
+                        _v=\$(cat \$CFL 2>/dev/null)
+                        echo -1 > \$CFL 2>/dev/null && echo \"\$_v\" > $STAGE/cpufreq_max_limit.released
+                        echo \"[UI Activator] One UI heat control: released stale cpufreq_max_limit=\$_v->\$(cat \$CFL 2>/dev/null)\"
+                    fi
                     : > $STAGE/data/oneos_thermal.active
                     : > $STAGE/oneos_thermal.ran
                     ( { $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/env CLASSPATH=/data/oneos_edm_stub.dex /system/bin/app_process /system/bin OneOSThermal \$PID /data/oneos_thermal.active > $STAGE/thermal.log 2>&1; rm -f $STAGE/data/oneos_thermal.active; } </dev/null >/dev/null 2>&1 & )
@@ -5085,7 +5092,13 @@ while true; do
             # patch default_android_service lookups, then flip Enforcing and restart Vending/DroidGuard).
             if [ \"${ONEOS_GUEST_SELINUX_ENFORCING:-}\" = 1 ] || { [ -z \"${ONEOS_GUEST_SELINUX_ENFORCING:-}\" ] && grep -q '\"set\": \"hyper-' \"$STAGE/.oneos_stage\" 2>/dev/null; }; then
                 if grep -q \" ${STAGE#/data}/data /data \" /proc/\$PID/mountinfo 2>/dev/null; then
-                    $BB nsenter -t \$PID -m /system/bin/restorecon -RF /data/app /data/dalvik-cache /data/resource-cache /data/misc/apexdata /data/app-staging /data/anr /data/incremental >/dev/null 2>&1 || true
+                    $BB nsenter -t \$PID -m /system/bin/restorecon -RF /data/app /data/dalvik-cache /data/resource-cache /data/misc /data/app-staging /data/anr /data/incremental >/dev/null 2>&1 || true
+                    for _btd in ${STAGE}/data/user_de/0/com.android.bluetooth ${STAGE}/data/user/0/com.android.bluetooth ${STAGE}/data/user_de/0/com.xiaomi.bluetooth ${STAGE}/data/user/0/com.xiaomi.bluetooth; do
+                        [ -d \"\$_btd\" ] && $BB chcon -R u:object_r:bluetooth_data_file:s0 \"\$_btd\" 2>/dev/null || true
+                    done
+                    for _td in ${STAGE}/data/system/theme ${STAGE}/data/system/theme_magic ${STAGE}/data/system/fonts; do
+                        [ -d \"\$_td\" ] && [ ! -L \"\$_td\" ] && $BB chcon -h -R u:object_r:media_rw_data_file:s0 \"\$_td\" 2>/dev/null || true
+                    done
                 fi
                 _BMLIST=\"\"
                 for _pair in \$(awk -v p=\"${STAGE#/data}/\" 'index(\$4, p) == 1 && index(\$4, p \"data/\") != 1 && index(\$4, p \"rootfs/\") != 1 && \$5 ~ /^\\/(system|system_ext|product|vendor|odm)\\// { print \$4 \":\" \$5 }' /proc/\$PID/mountinfo 2>/dev/null); do
@@ -5427,13 +5440,16 @@ if [ $HEAT_CAP = 1 ] || [ $GUEST_THERMAL_MAP = 1 ]; then
         echo \"# \$(date) OneOS heat cap off (Cool down when hot): the guest thermal status only\" > \$F
     fi
     [ $GUEST_THERMAL_MAP = 1 ] && echo \"# guest thermal status from skin: NONE, LIGHT 47, MODERATE 50, SEVERE 53, the HAL status from 56 C (1 C hysteresis)\" >> \$F
-    full() {
-        c=''
+    release_cfl() {
         if [ \"$HOST_LOW_POWER\" = 0 ] && [ -w \$CFL ] && [ \"\$(cat \$CFL 2>/dev/null)\" != -1 ]; then
             v=\$(cat \$CFL 2>/dev/null)
             echo -1 > \$CFL 2>/dev/null && echo \"\$v\" > $STAGE/cpufreq_max_limit.released
-            c=\" cpufreq_max_limit=\$v->\$(cat \$CFL 2>/dev/null)\"
+            c=\"\$c cpufreq_max_limit=\$v->\$(cat \$CFL 2>/dev/null)\"
         fi
+    }
+    full() {
+        c=''
+        release_cfl
         for p in /sys/devices/system/cpu/cpufreq/policy*; do
             hw=\$(cat \$p/cpuinfo_max_freq 2>/dev/null)
             case \"\$hw\" in ''|*[!0-9]*) continue ;; esac
@@ -5464,7 +5480,11 @@ if [ $HEAT_CAP = 1 ] || [ $GUEST_THERMAL_MAP = 1 ]; then
             fi
         fi
         if [ -f $STAGE/data/oneos_thermal.active ]; then
-            [ \$sp = 1 ] || echo \"\$(date +%T) One UI heat control runs (thermal.log): no cap here\" >> \$F
+            if [ \$sp != 1 ]; then
+                c=''
+                release_cfl
+                echo \"\$(date +%T) One UI heat control runs (thermal.log): no cap here\$c\" >> \$F
+            fi
             sp=1; lvl=0; chl=0; first=1
         elif [ \$sp = 1 ]; then
             echo \"\$(date +%T) One UI heat control ended: the cap again\" >> \$F
@@ -5505,6 +5525,7 @@ if [ $HEAT_CAP = 1 ] || [ $GUEST_THERMAL_MAP = 1 ]; then
             elif [ \"\$new\" != 0 ] && [ \"\$new\" != \$lvl ]; then
                 case \$new in 1) pct=80 ;; 2) pct=65 ;; *) pct=50 ;; esac
                 c=''
+                release_cfl
                 for p in /sys/devices/system/cpu/cpufreq/policy*; do
                     hw=\$(cat \$p/cpuinfo_max_freq 2>/dev/null)
                     case \"\$hw\" in ''|*[!0-9]*) continue ;; esac

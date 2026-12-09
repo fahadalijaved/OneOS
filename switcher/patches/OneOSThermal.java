@@ -200,6 +200,9 @@ public final class OneOSThermal {
                 pid.setpoint(STAGES[s]);
             }
             double o = pid.out(skin, now);
+            if (skin < STAGES[0] && o < 0) {
+                o = 0;
+            }
             int c = cap + (int) Math.round(o * unit);
             int floor = floorsHigh != null && !heavy ? floorsHigh[stage] : floors[stage];
             if (c < floor) {
