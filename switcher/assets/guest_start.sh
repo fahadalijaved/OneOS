@@ -4428,17 +4428,12 @@ fi
 rm -f /data/resetprop 2>/dev/null || true
 # Galaxy Tab A9 (gta9/gta9wifi, 800x1340 at 213 dpi = sw601dp): 240 dpi gives sw533dp in portrait
 # so SystemUI uses single-column Quick Settings and a centered lockscreen clock, plus MediaTek MT8781
-# GPU/CPU/VM performance tuning (no 45 C throttling, Mali-G57 SkiaGL HWUI, reduced swap thrashing).
+# vendor-maximum CPU/GPU clocks (no overclock) and conservative swap tuning. Vendor thermal policy remains active.
 case "${ONEOS_PROFILE:-}" in
     gta9|gta9wifi)
-        setprop debug.egl.hw 1 2>/dev/null || true
-        setprop debug.sf.hw 1 2>/dev/null || true
         # MT8781 is Mali-G57, not Adreno/kgsl. Do not force SkiaGL: upstream
         # guest_props.sh also leaves Vulkan RenderEngine enabled for Mali.
         echo 10 > /proc/sys/vm/swappiness 2>/dev/null || true
-        echo 50 > /proc/sys/vm/vfs_cache_pressure 2>/dev/null || true
-        echo 5 > /proc/sys/vm/dirty_background_ratio 2>/dev/null || true
-        echo 15 > /proc/sys/vm/dirty_ratio 2>/dev/null || true
         for _p in /sys/devices/system/cpu/cpufreq/policy*; do
             _hw=$(cat "$_p/cpuinfo_max_freq" 2>/dev/null)
             [ -n "$_hw" ] && echo "$_hw" > "$_p/scaling_max_freq" 2>/dev/null || true
@@ -4446,36 +4441,14 @@ case "${ONEOS_PROFILE:-}" in
         if [ -r /sys/class/devfreq/13000000.mali/available_frequencies ]; then
             _gmax=$(cat /sys/class/devfreq/13000000.mali/available_frequencies | tr ' ' '\n' | sort -n | tail -n 1)
             [ -n "$_gmax" ] && echo "$_gmax" > /sys/class/devfreq/13000000.mali/max_freq 2>/dev/null || true
-            if [ -r /sys/class/devfreq/13000000.mali/available_governors ]; then
-                _gov=$(cat /sys/class/devfreq/13000000.mali/available_governors 2>/dev/null)
-                case "$_gov" in
-                    *simple_ondemand*) echo simple_ondemand > /sys/class/devfreq/13000000.mali/governor 2>/dev/null || true ;; 
-                    *interactive*) echo interactive > /sys/class/devfreq/13000000.mali/governor 2>/dev/null || true ;; 
-                esac
-            fi
         fi
-        setprop ro.lmk.swap_free_low_percentage 30 2>/dev/null || true
-        setprop ro.slmk.swap_free_low_percentage 30 2>/dev/null || true
-        setprop ro.config.max_starting_bg 8 2>/dev/null || true
         # GTA9 maximum-performance mode: vendor-maximum only, no overclocking.
         # Restore every cpufreq policy and Mali devfreq to its own cpuinfo/available maximum.
-        setprop debug.hwui.use_hint_manager true 2>/dev/null || true
-        setprop debug.sf.hw 1 2>/dev/null || true
-        setprop debug.sf.latch_unsampled_content true 2>/dev/null || true
-        setprop debug.sf.show_refresh_rate_overlay 0 2>/dev/null || true
-        setprop ro.lmk.use_minfree_levels true 2>/dev/null || true
-        setprop dalvik.vm.dex2oat-cpu-set 0,1,2,3,4,5,6,7 2>/dev/null || true
-        setprop dalvik.vm.boot-dex2oat-cpu-set 0,1,2,3,4,5,6,7 2>/dev/null || true
-        setprop dalvik.vm.image-dex2oat-cpu-set 0,1,2,3,4,5,6,7 2>/dev/null || true
-        setprop pm.dexopt.boot-after-ota speed-profile 2>/dev/null || true
-        setprop pm.dexopt.bg-dexopt speed-profile 2>/dev/null || true
-        setprop pm.dexopt.install speed-profile 2>/dev/null || true
         (
             _i=0
             while [ $_i -lt 60 ]; do
                 if [ "$(getprop sys.boot_completed)" = 1 ] && service check window 2>/dev/null | grep -q ": found"; then
                     wm density 240 2>/dev/null && echo "[Pivoted Root] ${ONEOS_PROFILE} density set to 240 dpi" >> /data/takeover.log 2>&1
-                    cmd media_session volume --stream 3 --set 7 >/dev/null 2>&1 || true
                     break
                 fi
                 sleep 2; _i=$((_i + 1))
@@ -4484,38 +4457,10 @@ case "${ONEOS_PROFILE:-}" in
         ;;
 esac
 
-# OneOS-X115: Force classic A2DP media routing for gta9/gta9wifi.
-# Live logs showed A2DP connected with active_a2dp_devices=[] while HFP stayed
-# active and AudioPolicy selected SPEAKER. Use the Bluetooth state only to select
-# A2DP for media; HFP remains available for calls.
-if [ "${ONEOS_PROFILE:-}" = gta9 ] || [ "${ONEOS_PROFILE:-}" = gta9wifi ]; then
-    cat > /data/oneos_gta9_a2dp_activate.sh <<'A2DP_ACTIVATE'
-#!/system/bin/sh
-LOG=/data/oneos_gta9_a2dp.log
-echo "=== $(date '+%F %T') GTA9 A2DP activate" >> "$LOG"
-i=0
-while [ $i -lt 900 ]; do
-    sleep 2
-    bm=$(dumpsys bluetooth_manager 2>/dev/null)
-    if printf '%s' "$bm" | grep -q 'A2dpStateMachine for .*STATE_CONNECTED' ||
-       printf '%s' "$bm" | grep -q 'A2DP connection state changed: .*STATE_CONNECTED'; then
-        if printf '%s' "$bm" | grep -q 'active_a2dp_devices: \[\]'; then
-            addr=$(printf '%s' "$bm" | grep -m1 -Eo '[0-9A-F]{2}(:[0-9A-F]{2}){5}' | head -n1)
-            if [ -n "$addr" ]; then
-                # Supported shell fallback: keep volume low and dispatch media on A2DP-connected device.
-                cmd media_session dispatch play-pause >> "$LOG" 2>&1 || true
-                cmd media_session dispatch play >> "$LOG" 2>&1 || true
-                cmd media_session volume --stream 3 --set 7 >> "$LOG" 2>&1 || true
-                echo "$(date +%T) activated $addr as A2DP; media volume guarded at 7" >> "$LOG"
-            fi
-        fi
-    fi
-    i=$((i + 1))
-done
-A2DP_ACTIVATE
-    chmod 700 /data/oneos_gta9_a2dp_activate.sh
-    /system/bin/sh /data/oneos_gta9_a2dp_activate.sh < /dev/null > /dev/null 2>&1 &
-fi
+# Bluetooth: rely on OneOS's MediaTek BQR/A2DP first-session recovery and A2DP
+# stream nudge above. Do not dispatch synthetic media keys or overwrite the user's
+# stream volume: the guest shell has no supported active-A2DP setter, and forcing
+# play/pause or volume=7 caused unwanted playback/volume reduction.
 
 echo "[Pivoted Root] Launching guest Zygote & SystemServer via zygote_exec..."
 if [ -f /data/oneos_root/enabled ]; then

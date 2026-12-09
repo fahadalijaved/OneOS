@@ -1954,8 +1954,8 @@ ro.miui.backdrop_sampling_enabled=true"
     # device requested composition type change: Client (1) --> Device (2)" and "advanceFrame: no
     # buffer, bailing out (-12)", and 0 frames reached the recorder). Set debug.sf.enable_hwc_vds=0
     # so SurfaceFlinger uses GPU composition for VirtualDisplays. ONEOS_GUEST_HWC_VDS=1 keeps HWC VDS.
-    # ColorOS/OxygenOS guests only (their screen recorder; 0.5.37 review of pull request #355).
-    if [ "${ONEOS_GUEST_HWC_VDS:-0}" != 1 ] && [ "$(getprop ro.soc.manufacturer)" != QTI ] && { [ -d "$ROOTFS/my_product" ] || [ -e "$ROOTFS/system/framework/oplus-services.jar" ]; }; then
+    # ColorOS/OxygenOS and Pixel 18 GSI (non-QTI HWC; captures only, not primary-display Mapper 7).
+    if [ "${ONEOS_GUEST_HWC_VDS:-0}" != 1 ] && [ "$(getprop ro.soc.manufacturer)" != QTI ] && { [ -d "$ROOTFS/my_product" ] || [ -e "$ROOTFS/system/framework/oplus-services.jar" ] || grep -q '^  "image": "pixel18-panther",$' "$STAGE/.oneos_stage" 2>/dev/null; }; then
         key=debug.sf.enable_hwc_vds
         if grep -qxF "$key" "$HOST"; then
             hv=$(getprop "$key")
@@ -1996,8 +1996,8 @@ ro.miui.backdrop_sampling_enabled=true"
     # first-frame thumbnail for ScreenRecorder MP4s in ColorOS Gallery even though frame 0 itself is valid.
     # Setting prefer_hw_codecs=false makes FrameDecoder use CPU buffer mode (c2.android.avc.decoder) for
     # thumbnails only (video playback still uses c2.exynos.* hardware codecs). ONEOS_GUEST_THUMB_SW=0 leaves it.
-    # ColorOS/OxygenOS guests only (their Gallery; 0.5.37 review of pull request #355).
-    if [ "${ONEOS_GUEST_THUMB_SW:-1}" = 1 ] && [ "$(getprop ro.soc.manufacturer)" != QTI ] && { [ -d "$ROOTFS/my_product" ] || [ -e "$ROOTFS/system/framework/oplus-services.jar" ]; }; then
+    # ColorOS/OxygenOS and Pixel 18 GSI (thumbnail extraction only; full video playback keeps hardware decode).
+    if [ "${ONEOS_GUEST_THUMB_SW:-1}" = 1 ] && [ "$(getprop ro.soc.manufacturer)" != QTI ] && { [ -d "$ROOTFS/my_product" ] || [ -e "$ROOTFS/system/framework/oplus-services.jar" ] || grep -q '^  "image": "pixel18-panther",$' "$STAGE/.oneos_stage" 2>/dev/null; }; then
         key=media.stagefright.thumbnail.prefer_hw_codecs
         if grep -qxF "$key" "$HOST"; then
             hv=$(getprop "$key")
@@ -2915,22 +2915,3 @@ restore-persist)
     exit 2
     ;;
 esac
-
-    # OneOS-X115: Mali-G57 / MT8781 SurfaceFlinger stability.
-    # Live logs showed repeated mapper metadata failures and 1-2 FPS windows.
-    # Keep GPU virtual displays, CPU thumbnails, and Vulkan; do not force SkiaGL.
-    if [ "${ONEOS_PROFILE:-}" = gta9 ] || [ "${ONEOS_PROFILE:-}" = gta9wifi ]; then
-        for kv in \
-            "debug.sf.enable_hwc_vds=0" \
-            "debug.sf.hw=1" \
-            "debug.sf.latch_unsampled_content=true" \
-            "media.stagefright.thumbnail.prefer_hw_codecs=false" \
-            "debug.hwui.renderer=vulkan"; do
-            key=${kv%%=*}; g=${kv#*=}; hv=$(getprop "$key")
-            if [ "$hv" != "$g" ]; then
-                echo "$key=$hv" >> "$OVR" 2>/dev/null || true
-                "$RP" -n "$key" "$g" 2>/dev/null && echo "guest_props: $key=$g for the session (GTA9 Mali/SF stability)"
-            fi
-        done
-    fi
-
