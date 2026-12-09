@@ -4431,9 +4431,10 @@ rm -f /data/resetprop 2>/dev/null || true
 # GPU/CPU/VM performance tuning (no 45 C throttling, Mali-G57 SkiaGL HWUI, reduced swap thrashing).
 case "${ONEOS_PROFILE:-}" in
     gta9|gta9wifi)
-        setprop debug.hwui.renderer skiagl 2>/dev/null || true
         setprop debug.egl.hw 1 2>/dev/null || true
         setprop debug.sf.hw 1 2>/dev/null || true
+        # MT8781 is Mali-G57, not Adreno/kgsl. Do not force SkiaGL: upstream
+        # guest_props.sh also leaves Vulkan RenderEngine enabled for Mali.
         echo 10 > /proc/sys/vm/swappiness 2>/dev/null || true
         echo 50 > /proc/sys/vm/vfs_cache_pressure 2>/dev/null || true
         echo 5 > /proc/sys/vm/dirty_background_ratio 2>/dev/null || true
@@ -4458,7 +4459,6 @@ case "${ONEOS_PROFILE:-}" in
         setprop ro.config.max_starting_bg 8 2>/dev/null || true
         # GTA9 maximum-performance mode: vendor-maximum only, no overclocking.
         # Restore every cpufreq policy and Mali devfreq to its own cpuinfo/available maximum.
-        setprop debug.hwui.renderer skiagl 2>/dev/null || true
         setprop debug.hwui.use_hint_manager true 2>/dev/null || true
         setprop debug.sf.hw 1 2>/dev/null || true
         setprop debug.sf.latch_unsampled_content true 2>/dev/null || true
