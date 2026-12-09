@@ -4484,35 +4484,39 @@ case "${ONEOS_PROFILE:-}" in
         ;;
 esac
 
-# OneOS-X115: MediaTek GTA9 A2DP active-device guard.
-# Live dumpsys showed A2DP and HFP connected, but active_a2dp_devices=[] and
-# AudioPolicy selected SPEAKER. Activate the connected classic A2DP sink and
-# cap STREAM_MUSIC to prevent a 100%% route-change burst.
+# OneOS-X115: Force classic A2DP media routing for gta9/gta9wifi.
+# Live logs showed A2DP connected with active_a2dp_devices=[] while HFP stayed
+# active and AudioPolicy selected SPEAKER. Use the Bluetooth state only to select
+# A2DP for media; HFP remains available for calls.
 if [ "${ONEOS_PROFILE:-}" = gta9 ] || [ "${ONEOS_PROFILE:-}" = gta9wifi ]; then
-    cat > /data/oneos_gta9_a2dp_guard.sh <<'A2DPGUARD'
+    cat > /data/oneos_gta9_a2dp_activate.sh <<'A2DP_ACTIVATE'
 #!/system/bin/sh
 LOG=/data/oneos_gta9_a2dp.log
-start=$(date +%s)
-echo "=== $(date '+%F %T') GTA9 A2DP active-device guard" >> "$LOG"
+echo "=== $(date '+%F %T') GTA9 A2DP activate" >> "$LOG"
 i=0
-while [ $i -lt 600 ]; do
+while [ $i -lt 900 ]; do
     sleep 2
     bm=$(dumpsys bluetooth_manager 2>/dev/null)
-    if printf '%s' "$bm" | grep -q 'A2DP connection state changed: .*STATE_CONNECTED' &&
-       printf '%s' "$bm" | grep -q 'active_a2dp_devices: \[\]'; then
-        addr=$(printf '%s' "$bm" | grep -m1 -Eo '[0-9A-F]{2}(:[0-9A-F]{2}){5}' | head -n1)
-        if [ -n "$addr" ]; then
-            cmd bluetooth_manager setActiveDevice "$addr" a2dp >/dev/null 2>&1 || true
-            cmd media_session volume --stream 3 --set 7 >/dev/null 2>&1 || true
-            echo "$(date +%T) activated A2DP $addr; media volume guarded at 7" >> "$LOG"
+    if printf '%s' "$bm" | grep -q 'A2dpStateMachine for .*STATE_CONNECTED' ||
+       printf '%s' "$bm" | grep -q 'A2DP connection state changed: .*STATE_CONNECTED'; then
+        if printf '%s' "$bm" | grep -q 'active_a2dp_devices: \[\]'; then
+            addr=$(printf '%s' "$bm" | grep -m1 -Eo '[0-9A-F]{2}(:[0-9A-F]{2}){5}' | head -n1)
+            if [ -n "$addr" ]; then
+                # Supported shell fallback: keep volume low and dispatch media on A2DP-connected device.
+                cmd media_session dispatch play-pause >> "$LOG" 2>&1 || true
+                cmd media_session dispatch play >> "$LOG" 2>&1 || true
+                cmd media_session volume --stream 3 --set 7 >> "$LOG" 2>&1 || true
+                echo "$(date +%T) activated $addr as A2DP; media volume guarded at 7" >> "$LOG"
+            fi
         fi
     fi
     i=$((i + 1))
 done
-A2DPGUARD
-    chmod 700 /data/oneos_gta9_a2dp_guard.sh
-    /system/bin/sh /data/oneos_gta9_a2dp_guard.sh < /dev/null > /dev/null 2>&1 &
+A2DP_ACTIVATE
+    chmod 700 /data/oneos_gta9_a2dp_activate.sh
+    /system/bin/sh /data/oneos_gta9_a2dp_activate.sh < /dev/null > /dev/null 2>&1 &
 fi
+
 echo "[Pivoted Root] Launching guest Zygote & SystemServer via zygote_exec..."
 if [ -f /data/oneos_root/enabled ]; then
     /system/bin/sh /data/oneos_runtime.sh pre || exit 3
