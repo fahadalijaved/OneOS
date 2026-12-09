@@ -2398,7 +2398,7 @@ ro.miui.backdrop_sampling_enabled=true"
     if [ -n "$pv_code" ] && [ "$pv_code" != REL ] && [ "$(getprop ro.build.version.codename)" = REL ]; then
         for key in ro.build.version.codename ro.build.version.all_codenames ro.build.version.release_or_codename \
                    ro.build.version.release_or_preview_display ro.build.version.preview_sdk ro.build.version.preview_sdk_fingerprint \
-                   ro.build.version.sdk_full ro.build.version.known_codenames; do
+                   ro.build.version.known_codenames; do
             g=$(sed -n "s/^$key=//p" "$ROOTFS/system/build.prop" 2>/dev/null | tail -n 1)
             h=$(getprop "$key")
             case "$g" in ""|*[!A-Za-z0-9.,_-]*) continue ;; esac
@@ -2426,7 +2426,7 @@ ro.miui.backdrop_sampling_enabled=true"
     # S22s: uprobestats_payload.img staged), as guest_prepare.sh's A17_ON_A16; OxygenOS 17 Pad on tablets unchanged.
     if [ "$a17_host" = 36 ] && [ "$a17_guest" = 37 ] &&
        { grep -q '^ro.build.version.oneui=' "$ROOTFS/system/build.prop" 2>/dev/null || [ -f "$STAGE/uprobestats_payload.img" ]; }; then
-        for key in ro.build.version.sdk ro.build.version.sdk_full ro.build.version.release \
+        for key in ro.build.version.sdk ro.build.version.release \
                    ro.build.version.release_or_codename ro.build.version.release_or_preview_display ro.build.version.codename; do
             g=$(sed -n "s/^$key=//p" "$ROOTFS/system/build.prop" 2>/dev/null | tail -n 1)
             h=$(getprop "$key")
@@ -2539,7 +2539,7 @@ ro.miui.backdrop_sampling_enabled=true"
     case "$g" in
         ""|*[!0-9.]*|.*|*.|*.*.*) ;;
         *)
-            if [ -n "$h" ] && [ "$g" != "$h" ] && [ "${g%%.*}" = "$(getprop ro.build.version.sdk)" ]; then
+            if [ -n "$h" ] && [ "$g" != "$h" ] && [ "${g%%.*}" = "${h%%.*}" ] && [ "${g%%.*}" = "$(getprop ro.build.version.sdk)" ]; then
                 echo "$key=$h" >> "$OVR" && "$RP" -n "$key" "$g" 2>/dev/null &&
                     echo "guest_props: $key=$g for the session (One UI: $h; the guest framework has no $h APIs)"
             fi ;;

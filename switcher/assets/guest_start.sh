@@ -78,6 +78,17 @@ if [ "${ONEOS_SHARE_FILES:-0}" = 1 ]; then
         echo "[Pivoted Root] Shared folders: One UI's storage not reachable ($SRC); this session keeps its own"
     fi
 fi
+# OneOS: stash resetprop and host sdk_full before unmounting /postinstall so we can
+# switch ro.build.version.sdk_full after host netd restarts and before guest zygote starts.
+for _rp in /postinstall/data/adb/ksud /postinstall/data/adb/ap/bin/resetprop /postinstall/debug_ramdisk/resetprop /postinstall/sbin/resetprop; do
+    if [ -x "$_rp" ]; then
+        cp -L "$_rp" /data/resetprop 2>/dev/null && chmod 0755 /data/resetprop 2>/dev/null
+        _h_sdk_full=$(getprop ro.build.version.sdk_full)
+        [ -n "$_h_sdk_full" ] && [ -d /postinstall/data/local/tmp/oneos ] && \
+            echo "ro.build.version.sdk_full=$_h_sdk_full" >> /postinstall/data/local/tmp/oneos/guest_props.overridden 2>/dev/null || true
+        break
+    fi
+done
 $BB umount -l /postinstall 2>/dev/null
 if awk '$5 ~ "^/postinstall(/|$)"' /proc/self/mountinfo | grep -q .; then
     echo "[Pivoted Root] FATAL: host mounts still under /postinstall. Not starting the guest."
@@ -4406,6 +4417,28 @@ sm_diag() {
 }
 sm_diag "before zygote"
 ( sleep 45; sm_diag "45 s after zygote" ) &
+# OneOS: netd is already up with host sdk_full (36.0); now set sdk_full to match
+# the guest's ro.build.version.sdk so PackageManagerService does not abort on mismatch.
+_g_sdk_full=$(sed -n 's/^ro\.build\.version\.sdk_full=//p' /system/build.prop 2>/dev/null | tail -n 1)
+if [ -n "$_g_sdk_full" ] && [ "${_g_sdk_full%%.*}" = "$(getprop ro.build.version.sdk)" ] && [ "$_g_sdk_full" != "$(getprop ro.build.version.sdk_full)" ] && [ -x /data/resetprop ]; then
+    _h_sdk_full=$(getprop ro.build.version.sdk_full)
+    /data/resetprop -n ro.build.version.sdk_full "$_g_sdk_full" 2>/dev/null && echo "[Pivoted Root] sdk_full: $_h_sdk_full -> $_g_sdk_full (after netd)"
+fi
+rm -f /data/resetprop 2>/dev/null || true
+# Galaxy Tab A9 (gta9, 800x1340 at 213 dpi = sw601dp): 240 dpi gives sw533dp in portrait
+# so SystemUI uses single-column Quick Settings and a centered lockscreen clock.
+if [ "${ONEOS_PROFILE:-}" = gta9 ]; then
+    (
+        _i=0
+        while [ $_i -lt 60 ]; do
+            if [ "$(getprop sys.boot_completed)" = 1 ] && service check window 2>/dev/null | grep -q ": found"; then
+                wm density 240 2>/dev/null && echo "[Pivoted Root] gta9 density set to 240 dpi" >> /data/takeover.log 2>&1
+                break
+            fi
+            sleep 2; _i=$((_i + 1))
+        done
+    ) &
+fi
 echo "[Pivoted Root] Launching guest Zygote & SystemServer via zygote_exec..."
 if [ -f /data/oneos_root/enabled ]; then
     /system/bin/sh /data/oneos_runtime.sh pre || exit 3
