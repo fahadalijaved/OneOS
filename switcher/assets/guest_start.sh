@@ -4426,9 +4426,25 @@ if [ -n "$_g_sdk_full" ] && [ "${_g_sdk_full%%.*}" = "$(getprop ro.build.version
 fi
 rm -f /data/resetprop 2>/dev/null || true
 # Galaxy Tab A9 (gta9/gta9wifi, 800x1340 at 213 dpi = sw601dp): 240 dpi gives sw533dp in portrait
-# so SystemUI uses single-column Quick Settings and a centered lockscreen clock.
+# so SystemUI uses single-column Quick Settings and a centered lockscreen clock, plus MediaTek MT8781
+# GPU/CPU/VM performance tuning (no 45 C throttling, Mali-G57 SkiaGL HWUI, reduced swap thrashing).
 case "${ONEOS_PROFILE:-}" in
     gta9|gta9wifi)
+        setprop debug.hwui.renderer skiagl 2>/dev/null || true
+        setprop debug.egl.hw 1 2>/dev/null || true
+        setprop debug.sf.hw 1 2>/dev/null || true
+        echo 20 > /proc/sys/vm/swappiness 2>/dev/null || true
+        echo 50 > /proc/sys/vm/vfs_cache_pressure 2>/dev/null || true
+        echo 5 > /proc/sys/vm/dirty_background_ratio 2>/dev/null || true
+        echo 15 > /proc/sys/vm/dirty_ratio 2>/dev/null || true
+        for _p in /sys/devices/system/cpu/cpufreq/policy*; do
+            _hw=$(cat "$_p/cpuinfo_max_freq" 2>/dev/null)
+            [ -n "$_hw" ] && echo "$_hw" > "$_p/scaling_max_freq" 2>/dev/null || true
+        done
+        if [ -r /sys/class/devfreq/13000000.mali/available_frequencies ]; then
+            _gmax=$(tr ' ' '\n' < /sys/class/devfreq/13000000.mali/available_frequencies | sort -n | tail -n 1)
+            [ -n "$_gmax" ] && echo "$_gmax" > /sys/class/devfreq/13000000.mali/max_freq 2>/dev/null || true
+        fi
         (
             _i=0
             while [ $_i -lt 60 ]; do
