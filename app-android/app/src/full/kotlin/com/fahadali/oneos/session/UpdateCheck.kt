@@ -3,7 +3,8 @@ package com.fahadali.oneos.session
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
-import com.fahadali.oneos.core.model.OneiosAppRelease
+import com.fahadali.oneos.BuildConfig
+import com.fahadali.oneos.core.model.AppUpdate
 import com.fahadali.oneos.core.model.OneiosAppReleases
 import com.fahadali.oneos.core.model.OneiosReleases
 import com.fahadali.oneos.core.model.OneiosUpdates
@@ -13,8 +14,8 @@ import java.net.URL
 
 /**
  * The one look for updates (the owner, 2026-11-28: "updates should be checked automatically: the runtime, the kernel
- * and the app itself"; docs/oneios.md, "Updates"). One request to GitHub's API for OneiOS's latest release answers
- * both: its runtime version ([OneiosAuto.latest]) and its OneOS APK ([OneiosAppReleases], handed to [AppUpdater]).
+ * and the app itself"; docs/oneios.md, "Updates"). One request to GitHub lists recent OneiOS releases. It finds the runtime and APK independently
+ * so a runtime-only release does not hide an APK. The future upstream APK channel is a code setting only.
  * Asked at app start and whenever the main screen or iOS 27's page is shown, at most once an hour
  * ([OneiosUpdates.CHECK_EVERY_MS]; 10 minutes after a look that got no answer): no loop, no background timer.
  * Whether the kernel is due is the phone's own state (the image's kernel.kc against the staged runtime's kernel),
@@ -25,11 +26,16 @@ object UpdateCheck {
     private const val KEY_CHECKED = "checked_at"
     private const val KEY_LATEST = "latest"
 
+    private enum class AppSource { ONEIOS_RELEASES, UPSTREAM_ONEOS }
+
+    // Switch only once upstream publishes a compatible package signed by the installed build's key.
+    private val appSource = AppSource.ONEIOS_RELEASES
+
     @Volatile private var running = false
     @Volatile private var nextTryAt = 0L
 
-    /** The newest release's OneOS APK from the last answered look in this run; null before it or when it had none. */
-    @Volatile var app: OneiosAppRelease? = null
+    /** The available APK whose metadata and checksum were fetched; installation still verifies the APK itself. */
+    @Volatile var app: AppUpdate? = null
         private set
 
     private val listeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
@@ -54,12 +60,12 @@ object UpdateCheck {
         running = true
         AppUpdater.markChecking(app, force)
         Thread({
-            val r = runCatching { fetch() }
+            val r = runCatching { fetch(checkApp = !AppUpdater.testChannel(app)) }
             val at = System.currentTimeMillis()
             r.onSuccess { (runtime, apk) ->
                 lookedThisRun = true
                 prefs(app).edit().putLong(KEY_CHECKED, at).apply { if (runtime != null) putString(KEY_LATEST, runtime) }.apply()
-                this.app = apk
+                this.app = apk.getOrNull()
                 AppUpdater.offer(app, apk)
             }.onFailure {
                 nextTryAt = at + OneiosUpdates.RETRY_MS
@@ -75,17 +81,21 @@ object UpdateCheck {
 
     @Volatile private var lookedThisRun = false
 
-    /** The latest release: its runtime version (null: none in it) and its OneOS APK (null: none, or no versionCode in its notes). */
-    private fun fetch(): Pair<String?, OneiosAppRelease?> {
-        val text = get(OneiosReleases.apiUrl(null), 1 shl 20)
-        val runtime = OneiosReleases.parse(text).getOrNull()?.version
-        return runtime to OneiosAppReleases.parse(text)
+    private fun fetch(checkApp: Boolean): Pair<String?, Result<AppUpdate?>> {
+        val recent = OneiosAppReleases.recent(get(OneiosAppReleases.RECENT_API, 1 shl 20)).getOrThrow()
+        val apk = runCatching {
+            if (!checkApp) null else when (appSource) {
+                AppSource.ONEIOS_RELEASES -> recent.app?.takeIf { it.versionCode > BuildConfig.VERSION_CODE }?.let { r ->
+                    val sha = OneiosReleases.parseSha256(get(r.sha256Url, 4096), r.assetName)
+                        ?: throw IOException("${r.assetName}.sha256 does not match the release APK")
+                    r.update(sha)
+                }
+                AppSource.UPSTREAM_ONEOS -> AppUpdate.parse(get(AppUpdate.URL, 4096)).getOrThrow()
+                    .takeIf { it.newerThan(BuildConfig.VERSION_CODE) }
+            }
+        }
+        return recent.runtime?.version to apk
     }
-
-    /** The SHA-256 in an APK's `.sha256` asset (one `sha256sum` line). */
-    fun sha256Of(release: OneiosAppRelease): String =
-        OneiosReleases.parseSha256(get(release.sha256Url, 4096), release.assetName)
-            ?: throw IOException("${release.assetName}.sha256 holds no SHA-256 of ${release.assetName}")
 
     private fun get(url: String, max: Int): String {
         val c = URL(url).openConnection() as HttpURLConnection
@@ -96,7 +106,9 @@ object UpdateCheck {
             c.setRequestProperty("Accept", "application/vnd.github+json")
             c.setRequestProperty("User-Agent", "OneOS")
             if (c.responseCode != HttpURLConnection.HTTP_OK) throw IOException("GitHub answered HTTP ${c.responseCode}")
-            return c.inputStream.use { it.readNBytes(max) }.toString(Charsets.UTF_8)
+            val bytes = c.inputStream.use { it.readNBytes(max + 1) }
+            if (bytes.size > max) throw IOException("GitHub response exceeds $max bytes")
+            return bytes.toString(Charsets.UTF_8)
         } finally {
             c.disconnect()
         }

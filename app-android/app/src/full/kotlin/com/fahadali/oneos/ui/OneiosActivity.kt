@@ -111,6 +111,11 @@ class OneiosActivity : EdgeToEdgeActivity() {
         UpdateCheck.run(this)
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) OneiosReporting.offerAfterInstallOrUpgrade(this)
+    }
+
     override fun onStop() {
         started = false
         ticker.removeCallbacks(tick)
@@ -137,6 +142,7 @@ class OneiosActivity : EdgeToEdgeActivity() {
             Toast.makeText(this, getString(R.string.oneios_logs_share_failed, it), Toast.LENGTH_LONG).show()
         }
         val s = OneiosJob.state
+        if (hasWindowFocus()) OneiosReporting.offerAfterInstallOrUpgrade(this)
         val t = OneiosToolJob.state
         val input = OneiosStepRow.input(this)
         val steps = OneiosSteps.of(input)
@@ -245,14 +251,14 @@ class OneiosActivity : EdgeToEdgeActivity() {
         if (st?.image != null) PrebootCards.row(state, getString(R.string.oneios_page_data), flow.dataLine ?: getString(R.string.environment_unknown))
         // Last session: how it came back; it opens the session logs (no step of their own).
         OneiosFlow.lastReturn(st)?.let { PrebootCards.row(state, getString(R.string.oneios_page_last), it.title + "\n" + it.line, chevron = true) { startActivity(OneiosLogsActivity.intent(this)) } }
-        // One-tap Share logs right on the main iOS page (bundles session logs, switch/return logs, iOS last-boot log and versions).
+        // Guided reports preview text before sharing. A diagnostic ZIP is always a separate choice.
         val exporting = OneiosLogsJob.state.exporting
         if (exporting != null) {
             PrebootCards.row(state, exporting)
             PrebootCards.row(state, getString(R.string.oneios_logs_stop_share)) { OneiosLogsJob.stopShare() }
-        } else if (st?.staged == true) {
-            PrebootCards.row(state, getString(R.string.oneios_logs_share_bug), getString(R.string.oneios_logs_share_bug_line), chevron = true) {
-                OneiosLogsJob.shareBugReport(this, OneiosLogsActivity.header(this), OneiosLogsActivity.versions(this))
+        } else {
+            PrebootCards.row(state, getString(R.string.oneios_reporting_title), getString(R.string.oneios_reporting_summary), chevron = true) {
+                OneiosReporting.menu(this)
             }
         }
 

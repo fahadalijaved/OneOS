@@ -1,0 +1,37 @@
+<resources>
+    <string name="oneios_reporting_title">Reports and issue progress</string>
+    <string name="oneios_reporting_summary">Describe what works, report a problem, or check a fix.</string>
+    <string name="oneios_reporting_opt_title">Help improve OneiOS</string>
+    <string name="oneios_reporting_opt_explain">Optional and recommended: allow preparing a private diagnostic ZIP from Reports. Nothing is collected or sent just by enabling this, and each share needs your choice. You can still report an issue without logs.</string>
+    <string name="oneios_reporting_opt_enable">Offer private diagnostic ZIP sharing</string>
+    <string name="oneios_reporting_opt_skip">Not now</string>
+    <string name="oneios_reporting_settings">Log sharing settings</string>
+    <string name="oneios_reporting_write">Write a report</string>
+    <string name="oneios_reporting_track">Check issue progress</string>
+    <string name="oneios_reporting_write_explain">Use simple words. For a problem, include the app or screen and what you did. Do not type account details or device identifiers.</string>
+    <string name="oneios_reporting_works">What works?</string>
+    <string name="oneios_reporting_broken">What doesn’t work?</string>
+    <string name="oneios_reporting_changed">What changed since your last update?</string>
+    <string name="oneios_reporting_preview">Preview report</string>
+    <string name="oneios_reporting_preview_explain">Review before sharing. GitHub issues are public. This draft does not attach logs or your full config. The next button copies it and opens a blank issue; you decide whether to paste and post.</string>
+    <string name="oneios_reporting_back">Back</string>
+    <string name="oneios_reporting_open_issue">Copy &amp; open GitHub</string>
+    <string name="oneios_reporting_copied">Draft copied. Review it again before posting.</string>
+    <string name="oneios_reporting_private_zip">Private ZIP</string>
+    <string name="oneios_reporting_zip_warning">This ZIP contains the report and unredacted session, switch, return, and available iOS logs. It can contain device identifiers, account or network details. Review the file before sending and choose a developer you trust. Do not attach it to a public issue. The Android share sheet does not send it until you choose a recipient.</string>
+    <string name="oneios_reporting_prepare_zip">Prepare ZIP</string>
+    <string name="oneios_reporting_add_issue">Look up an issue number</string>
+    <string name="oneios_reporting_number">OneiOS issue number</string>
+    <string name="oneios_reporting_number_explain">Enter the number shown on your GitHub issue. Successful lookups are remembered on this phone.</string>
+    <string name="oneios_reporting_loading">Checking GitHub…</string>
+    <string name="oneios_reporting_fetch_failed">Could not load this public issue. Try again or open it on GitHub.</string>
+    <string name="oneios_reporting_view_github">Open on GitHub</string>
+    <string name="oneios_reporting_forget">Forget</string>
+    <string name="oneios_reporting_issue_open">Open</string>
+    <string name="oneios_reporting_issue_completed">Closed as completed</string>
+    <string name="oneios_reporting_issue_closed">Closed</string>
+    <string name="oneios_reporting_issue_state">%1$s\nLast updated: %2$s · %3$d comments</string>
+    <string name="oneios_reporting_labels">Labels: %1$s</string>
+    <string name="oneios_reporting_last_comment">Latest public comment (excerpt)</string>
+    <string name="oneios_reporting_github_details">Open on GitHub for the full discussion and any release or retest instructions.</string>
+</resources>

@@ -10,7 +10,6 @@ import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import com.fahadali.oneos.BuildConfig
 import com.fahadali.oneos.core.model.AppUpdate
-import com.fahadali.oneos.core.model.OneiosAppRelease
 import com.fahadali.oneos.core.model.SuState
 import com.fahadali.oneos.core.root.RootScript
 import com.fahadali.oneos.core.root.SuProbe
@@ -22,7 +21,7 @@ import java.net.URL
 /**
  * OneOS updates itself (0.4.41; owner: "include apk updater in OneOS rather than
  * shipping APK over and over ... all of them have root"). [check] reads the
- * latest GitHub release's update.json (at most every few hours, or when asked);
+ * configured release source (rate-limited, or when asked);
  * [install] downloads the APK it names into `files/oneos-update/OneOS.apk`,
  * checks its size and SHA-256, that it is this app (package name), signed with
  * the certificate this copy is signed with and a higher versionCode, and root
@@ -86,8 +85,8 @@ object AppUpdater : BackgroundJob<AppUpdater.State>(State(), "oneos-update") {
             OldStagesJob.state.busy || RemoveJob.state.busy
 
     /**
-     * Checks for a newer OneOS APK: the test channel keeps its own update.json; normal builds check OneiOS's latest
-     * GitHub release through [UpdateCheck] (signed with the OneiOS debug key, shared with the runtime check).
+     * Checks for a newer OneOS APK: the test channel keeps its own update.json; normal builds check recent OneiOS
+     * GitHub releases through [UpdateCheck] (signed with the OneiOS debug key, shared with the runtime check).
      */
     fun check(ctx: Context, force: Boolean = false) {
         if (state.busy) return
@@ -116,25 +115,18 @@ object AppUpdater : BackgroundJob<AppUpdater.State>(State(), "oneos-update") {
         }
     }
 
-    /**
-     * Called on [UpdateCheck]'s background thread with the latest OneiOS release's APK (null when the release has none).
-     * Fetches the small `.sha256` asset only when the APK is newer than this build.
-     */
-    internal fun offer(app: Context, release: OneiosAppRelease?) {
+    /** Publish metadata from the selected source; download/install still verifies hash, package, newer code and signer. */
+    internal fun offer(app: Context, candidate: Result<AppUpdate?>) {
         if (testCode(app) != null) return
-        if (state.phase == Phase.DOWNLOADING || state.phase == Phase.INSTALLING) return
-        if (release == null || release.versionCode <= BuildConfig.VERSION_CODE) {
-            if (state.phase == Phase.CHECKING || state.phase == Phase.IDLE || state.phase == Phase.AVAILABLE || state.phase == Phase.FAILED) {
-                update(State(Phase.CURRENT))
-            }
-            cleanOldApks(app, null)
-            return
-        }
-        val r = runCatching { release.update(UpdateCheck.sha256Of(release)) }
-        val u = r.getOrNull()
+        if (state.phase == Phase.DOWNLOADING || state.phase == Phase.INSTALLING || state.phase == Phase.CONFIRM) return
+        val failure = candidate.exceptionOrNull()
+        val u = candidate.getOrNull()?.takeIf { it.newerThan(BuildConfig.VERSION_CODE) }
         update(
-            if (u != null) State(Phase.AVAILABLE, u)
-            else State(Phase.FAILED, message = "Could not read ${release.assetName}.sha256: ${r.exceptionOrNull()?.message ?: "no answer"}"),
+            when {
+                failure != null -> State(Phase.FAILED, message = AppText.get(R.string.job_update_check_failed, failure.message ?: AppText.get(R.string.job_update_no_answer)))
+                u != null -> State(Phase.AVAILABLE, u)
+                else -> State(Phase.CURRENT)
+            },
         )
         cleanOldApks(app, u)
     }

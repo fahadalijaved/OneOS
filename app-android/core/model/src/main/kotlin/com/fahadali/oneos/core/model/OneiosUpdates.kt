@@ -32,18 +32,42 @@ object OneiosAppReleases {
      */
     fun parse(text: String): OneiosAppRelease? = runCatching {
         val root = JsonRead.parse(text) as? Map<*, *> ?: return null
+        parse(root)
+    }.getOrNull()
+
+    private fun parse(root: Map<*, *>): OneiosAppRelease? {
+        if (root["draft"] == true || root["prerelease"] == true) return null
         val tag = (root["tag_name"] as? String)?.takeIf { OneiosReleases.validTag(it) } ?: return null
         val assets = (root["assets"] as? List<*>).orEmpty().mapNotNull { it as? Map<*, *> }
-        fun url(a: Map<*, *>): String? = (a["browser_download_url"] as? String)?.takeIf { it.startsWith(DOWNLOAD_PREFIX) }
+        fun url(a: Map<*, *>): String? {
+            val expected = "$DOWNLOAD_PREFIX$tag/${a["name"]}"
+            return (a["browser_download_url"] as? String)?.takeIf { it == expected }
+        }
         val apks = assets.filter { a -> (a["name"] as? String)?.let(ASSET::matches) == true }
         val a = apks.singleOrNull() ?: return null
         val name = a["name"] as String
         val bytes = (a["size"] as? Long)?.takeIf { it in 1..AppUpdate.MAX_BYTES } ?: return null
         val assetUrl = url(a) ?: return null
-        val sha = assets.firstOrNull { it["name"] == "$name.sha256" }?.let(::url) ?: return null
-        val code = CODE.find(root["body"] as? String ?: "")?.groupValues?.get(1)?.toIntOrNull() ?: return null
-        OneiosAppRelease(tag, ASSET.matchEntire(name)!!.groupValues[1], code, name, assetUrl, bytes, sha)
-    }.getOrNull()
+        val sha = assets.singleOrNull { it["name"] == "$name.sha256" }?.let(::url) ?: return null
+        val codes = CODE.findAll(root["body"] as? String ?: "").mapNotNull { it.groupValues[1].toIntOrNull() }.distinct().toList()
+        val code = codes.singleOrNull()?.takeIf { it > 0 } ?: return null
+        return OneiosAppRelease(tag, ASSET.matchEntire(name)!!.groupValues[1], code, name, assetUrl, bytes, sha)
+    }
+
+    const val RECENT_API = "https://api.github.com/repos/${OneiosReleases.REPO}/releases?per_page=20"
+
+    data class Recent(val runtime: OneiosRelease?, val app: OneiosAppRelease?)
+
+    /** Runtime-only releases must not hide an app update; choose APK by Android versionCode, not runtime tag. */
+    fun recent(text: String): Result<Recent> = runCatching {
+        val items = JsonRead.parse(text) as? List<*> ?: error("the releases answer is not a JSON array")
+        val stable = items.mapNotNull { it as? Map<*, *> }
+            .filter { it["draft"] != true && it["prerelease"] != true }
+        Recent(
+            runtime = stable.firstNotNullOfOrNull { OneiosReleases.parse(it).getOrNull() },
+            app = stable.mapNotNull { parse(it) }.maxByOrNull { it.versionCode },
+        )
+    }
 }
 
 /**
@@ -86,7 +110,7 @@ object OneiosUpdates {
      * kernel.kc is not it (null: current, or not known); [appCode]: this OneOS's versionCode; [app]: the newest
      * release's OneOS APK.
      */
-    fun of(stagedRuntime: String?, latestRuntime: String?, kernelDue: String?, appCode: Int, app: OneiosAppRelease?): Available {
+    fun of(stagedRuntime: String?, latestRuntime: String?, kernelDue: String?, appCode: Int, app: AppUpdate?): Available {
         val runtime = latestRuntime?.takeIf {
             stagedRuntime != null && it != stagedRuntime && OneiosManifests.versionAtLeast(it, stagedRuntime)
         }

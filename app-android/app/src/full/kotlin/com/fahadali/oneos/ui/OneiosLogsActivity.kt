@@ -84,28 +84,16 @@ class OneiosLogsActivity : EdgeToEdgeActivity() {
         val idle = !s.listing && s.exporting == null
         PrebootCards.row(PrebootCards.section(list, gap = false), getString(R.string.oneios_logs), getString(R.string.oneios_logs_about))
 
-        // Quick sharing right at the top: one tap for the full bug-report zip (including iOS's last-boot log) or GitHub issue text.
         val found = s.list
         val quick = PrebootCards.section(list)
         if (s.exporting != null) {
             PrebootCards.row(quick, s.exporting)
             PrebootCards.row(quick, getString(R.string.oneios_logs_stop_share)) { OneiosLogsJob.stopShare() }
         } else {
-            val hasLogs = found?.files?.isNotEmpty() == true
             PrebootCards.row(
-                quick,
-                getString(R.string.oneios_logs_share_bug),
-                getString(R.string.oneios_logs_share_bug_line),
-                chevron = true,
-                enabled = idle && hasLogs,
-            ) { OneiosLogsJob.shareBugReport(this, header(this), versions(this)) }
-            PrebootCards.row(
-                quick,
-                getString(R.string.oneios_logs_copy_issue),
-                getString(R.string.oneios_logs_copy_issue_line),
-                chevron = true,
-                enabled = idle && !s.noStage,
-            ) { copyIssueText(this) }
+                quick, getString(R.string.oneios_reporting_title), getString(R.string.oneios_reporting_summary),
+                chevron = true, enabled = idle,
+            ) { OneiosReporting.menu(this) }
         }
 
         val sessions = PrebootCards.section(list, getString(R.string.oneios_logs_sessions))

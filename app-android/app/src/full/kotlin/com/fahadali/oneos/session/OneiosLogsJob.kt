@@ -228,6 +228,7 @@ object OneiosLogsJob : BackgroundJob<OneiosLogsJob.State>(State(), "oneos-oneios
         zipPrefix: String,
         summaryPreamble: List<String>,
         includeIosLog: Boolean,
+        reportDraft: String? = null,
     ): ZipBundle {
         val dir = shareDir(app).apply { deleteRecursively(); mkdirs() }
         val work = File(dir, "work").apply { mkdirs() }
@@ -276,6 +277,12 @@ object OneiosLogsJob : BackgroundJob<OneiosLogsJob.State>(State(), "oneos-oneios
                 }
                 iosLog.delete()
             }
+            check(!stopExport) { "Stopped." }
+            if (reportDraft != null) {
+                z.putNextEntry(ZipEntry("report.md"))
+                z.write(reportDraft.toByteArray(Charsets.UTF_8))
+                z.closeEntry()
+            }
             z.putNextEntry(ZipEntry("summary.txt"))
             z.write(summary.toString().toByteArray())
             z.closeEntry()
@@ -287,10 +294,10 @@ object OneiosLogsJob : BackgroundJob<OneiosLogsJob.State>(State(), "oneos-oneios
     /**
      * One-tap bug-report zip: lists the stage's logs if not read yet, bundles xnuhost/switch/return/helper logs,
      * best-effort pulls iOS's last-boot unified log via `oneios-tool serve ioslog-show`, and writes versions + session
-     * summaries into `summary.txt` (and GitHub-issue Markdown into the share sheet's text). No personal data and no
-     * Apple image/kernelcache files.
+     * summaries into `summary.txt` and the preview into `report.md`. These raw logs can contain sensitive
+     * information. Call only after the user requests and confirms a private diagnostic ZIP.
      */
-    fun shareBugReport(ctx: Context, header: List<String>, versions: OneiosBugReport.Versions) {
+    fun shareBugReport(ctx: Context, header: List<String>, versions: OneiosBugReport.Versions, reportDraft: String) {
         if (state.exporting != null) return
         val app = ctx.applicationContext
         stopExport = false
@@ -311,9 +318,9 @@ object OneiosLogsJob : BackgroundJob<OneiosLogsJob.State>(State(), "oneos-oneios
                     zipPrefix = "oneios-bug-report-",
                     summaryPreamble = header + "" + OneiosBugReport.versionLines(versions),
                     includeIosLog = true,
+                    reportDraft = reportDraft,
                 )
-                val text = OneiosBugReport.issueMarkdown(versions, bundle.lastSummary, bundle.lastLogName, bundle.iosLogIncluded)
-                Shared(bundle.zip, "application/zip", bundle.zip.name, text)
+                Shared(bundle.zip, "application/zip", bundle.zip.name, reportDraft)
             }
             update(state.copy(exporting = null, shared = out.getOrNull(), shareProblem = out.exceptionOrNull()?.let { it.message ?: it.javaClass.simpleName }))
         }

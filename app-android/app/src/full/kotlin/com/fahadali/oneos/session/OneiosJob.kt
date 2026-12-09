@@ -15,6 +15,7 @@ import com.fahadali.oneos.core.model.OneiosKb
 import com.fahadali.oneos.core.model.OneiosManifest
 import com.fahadali.oneos.core.model.OneiosManifests
 import com.fahadali.oneos.core.model.OneiosPackage
+import com.fahadali.oneos.core.model.OneiosAppReleases
 import com.fahadali.oneos.core.model.OneiosRelease
 import com.fahadali.oneos.core.model.OneiosReleases
 import com.fahadali.oneos.core.model.OneiosStaged
@@ -480,6 +481,23 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
         if (!state.busy) update(state.copy(status = st, runtimeRecord = record(app, OneiosKind.RUNTIME), imageRecord = record(app, OneiosKind.IMAGE)))
     }
 
+    /** Match the update banner's runtime selection; a specifically requested release never falls back. */
+    private fun runtimeRelease(tag: String?): OneiosRelease {
+        val api = http(
+            if (tag == null) OneiosAppReleases.RECENT_API else OneiosReleases.apiUrl(tag),
+            accept = "application/vnd.github+json",
+        )
+        if (api.first == 404) throw Failed(OneiosReleases.noRelease(tag))
+        if (api.first != 200) throw Failed("GitHub answered ${api.first} for the release")
+        val body = api.second.toString(Charsets.UTF_8)
+        if (tag == null) {
+            return OneiosAppReleases.recent(body)
+                .getOrElse { throw Failed(it.message ?: "could not read the releases") }
+                .runtime ?: throw Failed("No recent OneiOS release has a runtime package.")
+        }
+        return OneiosReleases.parse(body).getOrElse { throw Failed(it.message ?: "no runtime in the release") }
+    }
+
     /**
      * The runtime package of OneiOS's latest release (or of [tag]) downloaded and staged: the release, and the line
      * for the screen; that line is null when the release's version is [unless] (nothing was downloaded).
@@ -487,10 +505,7 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
     private fun stageRelease(app: Context, tag: String?, unless: String?): Pair<OneiosRelease, String?> {
         val t = tag?.trim()?.takeIf { it.isNotEmpty() }
         if (t != null && !OneiosReleases.validTag(t)) throw Failed("'$t' is not a release tag")
-        val api = http(OneiosReleases.apiUrl(t), accept = "application/vnd.github+json")
-        if (api.first == 404) throw Failed(OneiosReleases.noRelease(t))
-        if (api.first != 200) throw Failed("GitHub answered ${api.first} for the release")
-        val release = OneiosReleases.parse(api.second.toString(Charsets.UTF_8)).getOrElse { throw Failed(it.message ?: "no runtime in the release") }
+        val release = runtimeRelease(t)
         if (unless != null && release.version == unless) return release to null
         val shaAnswer = http(release.sha256Url)
         if (shaAnswer.first != 200) throw Failed("${release.assetName}.sha256 could not be downloaded (${shaAnswer.first})")
@@ -565,9 +580,7 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
     }
 
     private fun checkKernelNow(app: Context): String {
-        val api = http(OneiosReleases.apiUrl(null), accept = "application/vnd.github+json")
-        if (api.first != 200) throw Failed("GitHub answered ${api.first} for the latest release")
-        val release = OneiosReleases.parse(api.second.toString(Charsets.UTF_8)).getOrElse { throw Failed(it.message ?: "no runtime in the release") }
+        val release = runtimeRelease(null)
         val shaAnswer = http(release.sha256Url)
         if (shaAnswer.first != 200) throw Failed("${release.assetName}.sha256 could not be downloaded (${shaAnswer.first})")
         val sha = OneiosReleases.parseSha256(shaAnswer.second.toString(Charsets.UTF_8), release.assetName)
