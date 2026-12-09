@@ -4434,7 +4434,7 @@ case "${ONEOS_PROFILE:-}" in
         setprop debug.hwui.renderer skiagl 2>/dev/null || true
         setprop debug.egl.hw 1 2>/dev/null || true
         setprop debug.sf.hw 1 2>/dev/null || true
-        echo 20 > /proc/sys/vm/swappiness 2>/dev/null || true
+        echo 10 > /proc/sys/vm/swappiness 2>/dev/null || true
         echo 50 > /proc/sys/vm/vfs_cache_pressure 2>/dev/null || true
         echo 5 > /proc/sys/vm/dirty_background_ratio 2>/dev/null || true
         echo 15 > /proc/sys/vm/dirty_ratio 2>/dev/null || true
@@ -4443,9 +4443,33 @@ case "${ONEOS_PROFILE:-}" in
             [ -n "$_hw" ] && echo "$_hw" > "$_p/scaling_max_freq" 2>/dev/null || true
         done
         if [ -r /sys/class/devfreq/13000000.mali/available_frequencies ]; then
-            _gmax=$(tr ' ' '\n' < /sys/class/devfreq/13000000.mali/available_frequencies | sort -n | tail -n 1)
+            _gmax=$(cat /sys/class/devfreq/13000000.mali/available_frequencies | tr ' ' '\n' | sort -n | tail -n 1)
             [ -n "$_gmax" ] && echo "$_gmax" > /sys/class/devfreq/13000000.mali/max_freq 2>/dev/null || true
+            if [ -r /sys/class/devfreq/13000000.mali/available_governors ]; then
+                _gov=$(cat /sys/class/devfreq/13000000.mali/available_governors 2>/dev/null)
+                case "$_gov" in
+                    *simple_ondemand*) echo simple_ondemand > /sys/class/devfreq/13000000.mali/governor 2>/dev/null || true ;; 
+                    *interactive*) echo interactive > /sys/class/devfreq/13000000.mali/governor 2>/dev/null || true ;; 
+                esac
+            fi
         fi
+        setprop ro.lmk.swap_free_low_percentage 30 2>/dev/null || true
+        setprop ro.slmk.swap_free_low_percentage 30 2>/dev/null || true
+        setprop ro.config.max_starting_bg 8 2>/dev/null || true
+        # GTA9 maximum-performance mode: vendor-maximum only, no overclocking.
+        # Restore every cpufreq policy and Mali devfreq to its own cpuinfo/available maximum.
+        setprop debug.hwui.renderer skiagl 2>/dev/null || true
+        setprop debug.hwui.use_hint_manager true 2>/dev/null || true
+        setprop debug.sf.hw 1 2>/dev/null || true
+        setprop debug.sf.latch_unsampled_content true 2>/dev/null || true
+        setprop debug.sf.show_refresh_rate_overlay 0 2>/dev/null || true
+        setprop ro.lmk.use_minfree_levels true 2>/dev/null || true
+        setprop dalvik.vm.dex2oat-cpu-set 0,1,2,3,4,5,6,7 2>/dev/null || true
+        setprop dalvik.vm.boot-dex2oat-cpu-set 0,1,2,3,4,5,6,7 2>/dev/null || true
+        setprop dalvik.vm.image-dex2oat-cpu-set 0,1,2,3,4,5,6,7 2>/dev/null || true
+        setprop pm.dexopt.boot-after-ota speed-profile 2>/dev/null || true
+        setprop pm.dexopt.bg-dexopt speed-profile 2>/dev/null || true
+        setprop pm.dexopt.install speed-profile 2>/dev/null || true
         (
             _i=0
             while [ $_i -lt 60 ]; do
