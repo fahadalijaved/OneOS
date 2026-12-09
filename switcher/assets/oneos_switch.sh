@@ -235,6 +235,14 @@ if [ "$APP" = 1 ]; then
     case "$RMAX:$RBLACK" in *[!0-9:]*|:*|*:) refuse "ONEOS_RETURN_MAX/ONEOS_RETURN_BLACK not numbers" ;; esac
     [ "$RMAX" -ge 300 ] && [ "$RMAX" -le 900 ] || refuse "ONEOS_RETURN_MAX=$RMAX (300..900)"
     [ "$RBLACK" -ge 60 ] && [ "$RBLACK" -le "$RMAX" ] || refuse "ONEOS_RETURN_BLACK=$RBLACK (60..ONEOS_RETURN_MAX)"
+    # GTA9/gta9wifi: OneOSBootStatus (boot splash) crashes at ART startup on this Samsung kernel.
+    # The guest runs fine but the black-screen timer fires at 150 s. Force both limits to 600 s
+    # so the user gets the full session window to reach the home screen past the black splash.
+    case "${ONEOS_PROFILE:-}" in gta9|gta9wifi)
+        RBLACK=600; RMAX=600
+        export ONEOS_RETURN_BLACK=600 ONEOS_RETURN_MAX=600
+        echo "oneos_switch: GTA9 splash workaround: ONEOS_RETURN_BLACK=600 ONEOS_RETURN_MAX=600"
+    ;; esac
     [ "${ONEOS_RETURN_KEYS:-1}" = 1 ] || refuse "ONEOS_RETURN_KEYS=$ONEOS_RETURN_KEYS"
     # 0.4.7: the app's session.env asks for the in-place return (run 48); any
     # check that fails there still reboots (return_to_oneui.sh failsafe).

@@ -1590,23 +1590,12 @@ if [ -f /data/guest_audio.flag ]; then
     _a2dp_sw=0
     [ "$(getprop persist.bluetooth.a2dp_offload.disabled)" = true ] && _a2dp_sw=1
     # MediaTek AIDL split-module A2DP (gta9/gta9wifi, MT8781, 0.5.65):
-    # The vendor audio HAL publishes both IModule/default and IModule/bluetooth.
-    # The guest audio policy opens the bluetooth module output once to probe
-    # dynamic profiles, then closes it; that close leaves the shared BT port
-    # in DISABLED state ("transfer: stream state is disabled"). A2DP offload is
-    # already disabled on this SoC (persist.bluetooth.a2dp_offload.disabled=true
-    # from One UI), so the proactive arm's sw=0 guard would never fire. Mark the
-    # stage file so the proactive arm activates at connect on MTK AIDL too,
-    # skipping the exynos_mod_param call (MTK HAL refuses VString, status -3).
-    # ONEOS_GUEST_BT_OFFLOAD=1 suppresses this along with the other BT fixes.
-    # Note: inside the pivoted root the stage dir is /postinstall/data/local/tmp/oneos/
+    # guest_props.sh writes $STAGE/guest_bt_sw before the pivot when it detects
+    # MTK AIDL (IModule/bluetooth present, ro.soc.manufacturer=Mediatek).
+    # Read the marker from /data/oneos_guest_bt_sw (stage data dir = /data in pivot).
+    # The proactive arm below activates when _a2dp_mtk_aidl=1.
     _a2dp_mtk_aidl=0
-    if [ "${ONEOS_GUEST_BT_OFFLOAD:-0}" = 0 ] && [ "$_a2dp_sam" = 0 ] && [ "$_a2dp_aidl" = 1 ] &&
-       service check android.hardware.audio.core.IModule/bluetooth 2>/dev/null | grep -q ": found"; then
-        _a2dp_mtk_aidl=1
-        : > /postinstall/data/local/tmp/oneos/guest_bt_sw
-        echo "[Pivoted Root] MTK AIDL A2DP: IModule/bluetooth present, offload disabled (sw=$_a2dp_sw); proactive A2dpSuspended=false arm enabled (guest_bt_sw)"
-    fi
+    [ -f /data/oneos_guest_bt_sw ] && _a2dp_mtk_aidl=1 &&         echo "[Pivoted Root] MTK AIDL A2DP: marker present (sw=$_a2dp_sw); proactive A2dpSuspended=false arm enabled"
     if [ "${ONEOS_GUEST_A2DP_NUDGE:-1}" = 1 ] &&
        { service check android.hardware.audio.core.IModule/bluetooth 2>/dev/null | grep -q ": found" ||
          [ "$_a2dp_sam" = 1 ]; }; then
@@ -4479,17 +4468,6 @@ case "${ONEOS_PROFILE:-}" in
         # scales freely from idle up to 1100 MHz based on actual GPU load.
         echo 0 > /sys/kernel/ged/hal/custom_boost_gpu_freq 2>/dev/null || true
         echo "[Pivoted Root] GTA9 perf: CPU ceiling -> vendor max (governor unchanged); Mali ceiling 1100 MHz; GED boost floor cleared"
-        # GTA9/gta9wifi: OneOSBootStatus (the boot splash renderer) crashes at ART
-        # FaultManager startup on Samsung kernel 6.12 with kvm-arm.mode=protected.
-        # The guest itself runs fine — boot animation plays, SF is up — but the
-        # OneOS overlay splash is dead, so the black-screen auto-return timer fires
-        # at 150 s. Raise ONEOS_RETURN_BLACK to 600 (= ONEOS_RETURN_MAX) so the
-        # user gets the full session window to reach the guest home screen manually.
-        if [ -f /postinstall/data/local/tmp/oneos/session.env ]; then
-            sed -i '/^ONEOS_RETURN_BLACK=/d' /postinstall/data/local/tmp/oneos/session.env
-            echo "ONEOS_RETURN_BLACK=600" >> /postinstall/data/local/tmp/oneos/session.env
-            echo "[Pivoted Root] GTA9 splash workaround: ONEOS_RETURN_BLACK=600 (boot splash renderer dies on this Samsung kernel; guest runs behind a black screen)"
-        fi
         # GTA9 maximum-performance mode: vendor-maximum only, no overclocking.
         # Restore every cpufreq policy and Mali devfreq to its own cpuinfo/available maximum.
         (
