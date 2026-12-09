@@ -215,7 +215,10 @@ add)
             # rild: the phone radio daemon reads vendor.rild.libpath when it
             # (re)starts; vivo OriginOS (MediaTek) sets mtk-ril.so.
             if (key ~ /^(persist\.)?(apexd|ro\.apex|ro\.boot|ro\.bootimage|ro\.crypto|ro\.hardware|ro\.vndk|ro\.zygote|init|vold|ro\.vold|sys\.usb|persist\.sys\.usb|ro\.adb|ro\.debuggable|ro\.secure|selinux|ro\.build\.selinux|ro\.kernel|ro\.dalvik\.vm\.native\.bridge|vendor\.rild|rild|ro\.vendor\.rild)\./) next
-            if (key ~ /^(apexd|ro\.apex|init|vold|selinux)$/) next
+            if (key ~ /^(apexd|ro\.apex|init|vold|selinux|ro\.debuggable|ro\.secure|ro\.adb\.secure|ro\.build\.selinux)$/) next
+            # Guest-only partition signing/type/fingerprint props (e.g. test-keys, userdebug)
+            # that One UI does not define must not leak into Play Integrity / DroidGuard checks.
+            if (key ~ /^ro\.([A-Za-z0-9_]+\.)?build\.(tags|type|keys|fingerprint)$/) next
             # Key attestation reports these as the device identity (KeyMint
             # checks them against the phone): always the phone values, never
             # the guest image ones (Pixel ships a yogi set).

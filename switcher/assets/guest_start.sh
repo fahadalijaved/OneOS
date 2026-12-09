@@ -193,8 +193,10 @@ echo -n "FD 8: "
 $BB readlink /proc/$$/fd/8
 exec 8<&-
 
-echo "[Pivoted Root] Testing su availability:"
-su -c id || echo "su check non-fatal"
+if [ -x /system/xbin/su ]; then
+    echo "[Pivoted Root] Testing su availability:"
+    su -c id || echo "su check non-fatal"
+fi
 # OneOS: what the guest gets of host /data/adb and /data/apex (guest_prepare.sh
 # binds both read-only); a failure above or a write error later points here.
 for d in /data/adb /data/apex; do
@@ -2352,7 +2354,7 @@ if [ -x /system_ext/bin/hyos_spawner ] && [ -x /data/socket_exec ]; then
     # RUST_BACKTRACE: S26 Ultra HyperOS 6a6f1a40, the launcher died at each start (GLOBAL_RUNTIME not set) after the
     # spawner's "panicked at src/app.rs:163:35 ... unwrap() on a None value"; the backtrace names what was missing.
     RUST_BACKTRACE=1 /data/socket_exec hyos_spawner /system_ext/bin/hyos_spawner /system_ext/bin --spawner --start-spawner-server \
-        </dev/null >/data/hyos_spawner.log 2>&1 &
+        </dev/null >/dev/null 2>&1 &
     echo "[Pivoted Root] hyos_spawner PID: $! (socket /dev/socket/hyos_spawner)"
 fi
 

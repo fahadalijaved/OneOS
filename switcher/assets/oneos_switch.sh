@@ -5073,6 +5073,43 @@ while true; do
 
             # Mount emulated primary storage
             $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/sm mount \"emulated;0\" 2>/dev/null || true
+
+            # Prevent BackgroundServiceStartNotAllowedException in com.android.se
+            if $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/pm path com.android.se >/dev/null 2>&1; then
+                $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/cmd deviceidle whitelist +com.android.se >/dev/null 2>&1 || true
+            fi
+
+            # Enforce SELinux for HyperOS Play Integrity (relabel guest /data/app & dalvik-cache,
+            # patch default_android_service lookups, then flip Enforcing and restart Vending/DroidGuard).
+            if [ \"${ONEOS_GUEST_SELINUX_ENFORCING:-}\" = 1 ] || { [ -z \"${ONEOS_GUEST_SELINUX_ENFORCING:-}\" ] && grep -q '\"set\": \"hyper-' \"$STAGE/.oneos_stage\" 2>/dev/null; }; then
+                if grep -q \" ${STAGE#/data}/data /data \" /proc/\$PID/mountinfo 2>/dev/null; then
+                    $BB nsenter -t \$PID -m /system/bin/restorecon -RF /data/app /data/dalvik-cache /data/resource-cache /data/misc/apexdata /data/app-staging /data/anr /data/incremental >/dev/null 2>&1 || true
+                fi
+                _BMLIST=\"\"
+                for _pair in \$(awk -v p=\"${STAGE#/data}/\" 'index(\$4, p) == 1 && index(\$4, p \"data/\") != 1 && index(\$4, p \"rootfs/\") != 1 && \$5 ~ /^\\/(system|system_ext|product|vendor|odm)\\// { print \$4 \":\" \$5 }' /proc/\$PID/mountinfo 2>/dev/null); do
+                    _src=\"/data\${_pair%%:*}\"; _dst=\"\${_pair#*:}\"
+                    [ -f \"\$_src\" ] && [ ! -L \"\$_src\" ] && _BMLIST=\"\$_BMLIST \$_dst\"
+                done
+                [ -n \"\$_BMLIST\" ] && $BB nsenter -t \$PID -m /system/bin/restorecon -F \$_BMLIST >/dev/null 2>&1 || true
+                /data/adb/ksud sepolicy patch \"allow adservices default_android_service service_manager find
+allow bluetooth default_android_service service_manager find
+allow platform_app default_android_service service_manager find
+allow platform_app_36 default_android_service service_manager find
+allow priv_app default_android_service service_manager find
+allow priv_app_36 default_android_service service_manager find
+allow radio default_android_service service_manager find
+allow system_app default_android_service service_manager find
+allow system_server default_android_service service_manager { find add }
+allow untrusted_app default_android_service service_manager find
+allow untrusted_app_34 default_android_service service_manager find
+allow vendor_qti_embmssl_app default_android_service service_manager find
+allow vendor_wlc_app default_android_service service_manager find
+allow vendor_xpanprovider_app default_android_service service_manager find\" >/dev/null 2>&1 || true
+                setenforce 1 2>/dev/null || true
+                $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/am force-stop com.google.android.gms.unstable >/dev/null 2>&1 || true
+                $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/am force-stop com.android.vending >/dev/null 2>&1 || true
+                echo \"[UI Activator] SELinux: \$(getenforce 2>/dev/null)\"
+            fi
             # Wifi: ColorOS boots scan-only (wifi_on=0) and One UI's supplicant
             # has exited. Turning Wi-Fi on makes the guest ask servicemanager for
             # the supplicant, so the host init starts Samsung's. wifi_on then

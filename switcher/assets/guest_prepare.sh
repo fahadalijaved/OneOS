@@ -4773,6 +4773,16 @@ if [ "${ONEOS_GUEST_SEAPP:-1}" = 1 ]; then
         case "$c" in *debug*) continue ;; esac
         [ -f "$c" ] && cat "$c"
     done | awk '$1 == "(type" || $1 == "(typealias" { t = $2; sub(/\).*$/, "", t); print t }' | sort -u > "$HOST_TYPES"
+    PLAT_USERS="$STAGE/guest_plat_seapp_users.txt"
+    if [ -f "$ROOTFS/system/etc/selinux/plat_seapp_contexts" ]; then
+        awk '!/^[ \t]*#/ { for (i = 1; i <= NF; i++) if ($i ~ /^user=/) { u = $i; sub(/^user=/, "", u); print u } }' \
+            "$ROOTFS/system/etc/selinux/plat_seapp_contexts" | sort -u > "$PLAT_USERS"
+    else
+        : > "$PLAT_USERS"
+    fi
+    if [ ! -s "$PLAT_USERS" ]; then
+        printf '%s\n' _app _isolated system bluetooth network_stack nfc secure_element radio shared_relro shell webview_zygote _sdksandbox _pcc_component > "$PLAT_USERS"
+    fi
     SEAPP_OK=1
     for t in untrusted_app priv_app platform_app system_app app_data_file privapp_data_file system_app_data_file; do
         grep -qx "$t" "$HOST_TYPES" || SEAPP_OK=0
@@ -4783,18 +4793,31 @@ if [ "${ONEOS_GUEST_SEAPP:-1}" = 1 ]; then
         for f in $SEAPP_FILES; do
             [ -f "$f" ] || continue
             out="$STAGE/oneos_$(basename "$f")"
-            awk -v types="$HOST_TYPES" '
-                BEGIN { while ((getline t < types) > 0) known[t] = 1 }
+            awk -v types="$HOST_TYPES" -v platusers="$PLAT_USERS" '
+                BEGIN {
+                    while ((getline t < types) > 0) known[t] = 1
+                    while ((getline u < platusers) > 0) plat_user[u] = 1
+                }
                 /^[ \t]*#/ || NF == 0 { print; next }
                 {
-                    bad = ""; mapped = ""; line = ""
+                    u = ""; priv = 0; sei = ""
+                    for (i = 1; i <= NF; i++) {
+                        if ($i ~ /^user=/) { u = $i; sub(/^user=/, "", u) }
+                        else if ($i == "isPrivApp=true") priv = 1
+                        else if ($i ~ /^seinfo=/) { sei = $i; sub(/^seinfo=/, "", sei) }
+                    }
+                    bad = ""; mapped = ""
                     for (i = 1; i <= NF; i++) {
                         if ($i ~ /^(domain|type)=/) {
                             k = $i; sub(/=.*$/, "", k); v = $i; sub(/^[a-z]*=/, "", v)
                             if (!(v in known)) {
                                 b = v; sub(/_[0-9]+$/, "", b)
                                 if (b != v && (b in known)) { $i = k "=" b; mapped = mapped " " v "->" b }
-                                else bad = bad " " v
+                                else if (u != "" && !(u in plat_user)) {
+                                    if (k == "domain") fb = (priv ? "priv_app" : (sei == "untrusted_app" ? "untrusted_app" : "platform_app"))
+                                    else fb = (priv ? "privapp_data_file" : "app_data_file")
+                                    $i = k "=" fb; mapped = mapped " " v "->" fb
+                                } else bad = bad " " v
                             }
                         }
                     }
@@ -7463,7 +7486,16 @@ mount | grep -q "$ROOTFS/data " || $BB mount --bind "$STAGE/data" "$ROOTFS/data"
 # etc.: One UI's live /data/apex (its decompressed APEXes) showed up inside the
 # stage tree, and One UI's APEXes read back with I/O errors afterwards.
 $BB mount --make-private "$ROOTFS/data"
-mount | grep -q "$ROOTFS/data/adb " || $BB mount --bind /data/adb "$ROOTFS/data/adb"
+ADB_APEX_LIST="apex"
+if [ "${ONEOS_GUEST_KSU_MANAGER:-0}" = 1 ]; then
+    mount | grep -q "$ROOTFS/data/adb " || $BB mount --bind /data/adb "$ROOTFS/data/adb"
+    ADB_APEX_LIST="adb apex"
+elif ! mount | grep -q "$ROOTFS/data/adb "; then
+    ADB_RO=""; [ ! -f "$STAGE/data/oneos_root/enabled" ] && ADB_RO="ro,"
+    $BB mount -t tmpfs -o "${ADB_RO}mode=0700,size=4k,nosuid,nodev" tmpfs "$ROOTFS/data/adb" || exit 3
+    $BB mount --make-private "$ROOTFS/data/adb" 2>/dev/null || true
+    [ -f "$STAGE/data/oneos_root/enabled" ] || echo "Host /data/adb hidden from the guest (guest root off)"
+fi
 mount | grep -q "$ROOTFS/data/apex " || $BB mount --bind /data/apex "$ROOTFS/data/apex"
 # OneOS: both read-only for the guest. /data/adb is the root manager's own
 # (ksud, modules, allowlist); nothing the container runs has to write it now
@@ -7473,7 +7505,7 @@ mount | grep -q "$ROOTFS/data/apex " || $BB mount --bind /data/apex "$ROOTFS/dat
 # this one bind, never the /data filesystem; checked below: host /data must
 # still be read-write. ONEOS_GUEST_DATA_ADB_RW=1 / ONEOS_GUEST_DATA_APEX_RW=1
 # keep a bind writable (not with ONEOS_APP).
-for d in adb apex; do
+for d in $ADB_APEX_LIST; do
     case "$d" in
         adb) knob=ONEOS_GUEST_DATA_ADB_RW; keep=${ONEOS_GUEST_DATA_ADB_RW:-0} ;;
         *) knob=ONEOS_GUEST_DATA_APEX_RW; keep=${ONEOS_GUEST_DATA_APEX_RW:-0} ;;
@@ -7526,7 +7558,7 @@ fi
 # Every mount here is under the guest's private tree and made private itself;
 # init's mount table is checked afterwards, and all of it undone if anything
 # reached One UI's /data/adb.
-if [ -f /data/adb/ksud ] && [ "${ONEOS_GUEST_KSUD_WRAP:-1}" = 1 ]; then
+if [ "${ONEOS_GUEST_KSU_MANAGER:-0}" = 1 ] && [ -f /data/adb/ksud ] && [ "${ONEOS_GUEST_KSUD_WRAP:-1}" = 1 ]; then
     KW="$STAGE/data/oneos_ksu"
     GA="$ROOTFS/data/adb"
     mkdir -p "$KW/modules" "$KW/modules_update" && chmod 755 "$KW" && chmod 755 "$KW/modules" "$KW/modules_update"
@@ -8102,30 +8134,32 @@ if [ "${ONEOS_GUEST_CLEAR_DATA:-1}" = 0 ]; then
 fi
 
 echo "=== 6. $(date +%T) Setting up /system/xbin/su (KernelSU Bridge) ==="
-if ! mount | grep -q "$ROOTFS/system/xbin "; then
-    if [ -f "$STAGE/data/oneos_root/enabled" ]; then
+if [ -f "$STAGE/data/oneos_root/enabled" ]; then
+    if ! mount | grep -q "$ROOTFS/system/xbin "; then
         $BB mount -t tmpfs tmpfs "$ROOTFS/system/xbin" || exit 3
-    else
-        $BB mount -t tmpfs tmpfs "$ROOTFS/system/xbin"
-    fi
-    # The guest's ksud copy (section 5d) when there is one: as su, its -M
-    # (mount master) enters pid 1's namespace too, One UI's with the plain copy.
-    if [ -f "$STAGE/data/oneos_root/enabled" ]; then
         # The isolated broker is the guest's su. A host provider can expose su
         # virtually through its kernel, leaving no regular host file to copy.
         SU_SRC="$STAGE/guest_root"
-    else
+        cp "$SU_SRC" "$ROOTFS/system/xbin/su" && chmod 755 "$ROOTFS/system/xbin/su" || exit 3
+        [ -x "$ROOTFS/system/xbin/su" ] || exit 3
+    fi
+elif [ "${ONEOS_GUEST_KSU_MANAGER:-0}" = 1 ]; then
+    if ! mount | grep -q "$ROOTFS/system/xbin "; then
+        $BB mount -t tmpfs tmpfs "$ROOTFS/system/xbin"
+        # The guest's ksud copy (section 5d) when there is one: as su, its -M
+        # (mount master) enters pid 1's namespace too, One UI's with the plain copy.
         SU_SRC="$STAGE/data/oneos_ksu/ksud.guest"
         [ -f "$SU_SRC" ] || SU_SRC="/data/adb/ksud"
         [ -f "$SU_SRC" ] || SU_SRC=$(which su 2>/dev/null)
         [ -f "$SU_SRC" ] || SU_SRC=$(find /data/adb /system/bin -name su 2>/dev/null | head -n 1)
-    fi
-    if [ -f "$STAGE/data/oneos_root/enabled" ]; then
-        cp "$SU_SRC" "$ROOTFS/system/xbin/su" && chmod 755 "$ROOTFS/system/xbin/su" || exit 3
-        [ -x "$ROOTFS/system/xbin/su" ] || exit 3
-    else
         [ -f "$SU_SRC" ] && cp "$SU_SRC" "$ROOTFS/system/xbin/su" && chmod 755 "$ROOTFS/system/xbin/su"
     fi
+else
+    if [ -e "$ROOTFS/system/xbin/su" ] && ! mount | grep -q "$ROOTFS/system/xbin "; then
+        $BB mount -t tmpfs -o ro,mode=0755,size=4k,nosuid,nodev tmpfs "$ROOTFS/system/xbin" &&
+            $BB mount --make-private "$ROOTFS/system/xbin" 2>/dev/null || true
+    fi
+    echo "Guest root off: /system/xbin/su not staged"
 fi
 
 # Bring apps from inside the guest (0.5.07, owner: "bring apps inside the OneOS
