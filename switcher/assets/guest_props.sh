@@ -2915,3 +2915,22 @@ restore-persist)
     exit 2
     ;;
 esac
+
+    # OneOS-X115: Mali-G57 / MT8781 SurfaceFlinger stability.
+    # Live logs showed repeated mapper metadata failures and 1-2 FPS windows.
+    # Keep GPU virtual displays, CPU thumbnails, and Vulkan; do not force SkiaGL.
+    if [ "${ONEOS_PROFILE:-}" = gta9 ] || [ "${ONEOS_PROFILE:-}" = gta9wifi ]; then
+        for kv in \
+            "debug.sf.enable_hwc_vds=0" \
+            "debug.sf.hw=1" \
+            "debug.sf.latch_unsampled_content=true" \
+            "media.stagefright.thumbnail.prefer_hw_codecs=false" \
+            "debug.hwui.renderer=vulkan"; do
+            key=${kv%%=*}; g=${kv#*=}; hv=$(getprop "$key")
+            if [ "$hv" != "$g" ]; then
+                echo "$key=$hv" >> "$OVR" 2>/dev/null || true
+                "$RP" -n "$key" "$g" 2>/dev/null && echo "guest_props: $key=$g for the session (GTA9 Mali/SF stability)"
+            fi
+        done
+    fi
+
