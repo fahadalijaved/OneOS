@@ -67,6 +67,7 @@
 typedef struct { int l, t, r, b; } Rect;
 typedef struct { float l, t, r, b; } FloatRect;
 typedef struct { const void *begin, *end, *cap; } Vec; /* libc++ std::vector, read only by the callee */
+typedef struct { float l, t, r, b, radius; } OutlineClip;
 
 /* A privacy shield unit in LayerFECompositionState (0x48 bytes). */
 typedef struct {
@@ -92,15 +93,20 @@ typedef struct {
     int foreign;   /* frames of another Output since the last of output's */
     int lead, trail, coarse, corner, edge; /* debug.oneos.pd.lead, .trail, .motion, .corner, debug.oneos.pd_edge */
     int steady;    /* debug.oneos.pd.steady */
+    int log;       /* debug.oneos.pd.log */
     int growing;   /* grow is set: the area is moving, or stopped less than two frames ago */
     int still;     /* frames the area has held still */
     int whole;     /* the panel's whole-screen privacy is on (screen_mode) */
     int read;      /* the properties and screen_mode were read once */
     int moved;     /* this frame's area is not the one of the frame before */
     int head, count; /* hist: where the next area goes, how many are in it */
+    int prev_have[2];
+    float prev_r[2];
+    float cur_r[2];
     long long at;  /* when they were read (systemTime, ns) */
     Rect hist[HIST]; /* the areas of the frames before, a ring */
 } OneOSState;
+_Static_assert(sizeof(OneOSState) <= 320, "OneOSState exceeds 320-byte bss slot");
 extern OneOSState oneos_pd_state; /* address from the build script */
 
 /* The library's own functions (addresses from the build script). */
@@ -114,6 +120,7 @@ int close(int fd);
 long long systemTime(int clock); /* libutils, PLT */
 int __android_log_print(int prio, const char *tag, const char *fmt, ...);
 
+#define FE_ALPHA 0x20        /* LayerFECompositionState::alpha */
 #define FE_TRANSFORM 0x40    /* LayerFECompositionState::geomLayerTransform */
 #define FE_BUFFER 0x270      /* LayerFECompositionState::buffer */
 #define FE_TYPE 0x5bc        /* privacyShieldType: 1 whole layer, 0x65 under one, 3 units */
@@ -157,6 +164,15 @@ static void join(Rect *r, const Rect *with) {
     if (with->b > r->b) r->b = with->b;
 }
 
+static __attribute__((noinline)) void clip_frect(FloatRect *a, float l, float t, float r, float b, int *clipped) {
+    if (!(r > l && b > t) || !usable(l) || !usable(t) || !usable(r) || !usable(b)) return;
+    if (l > a->l + 0.5f || t > a->t + 0.5f || r < a->r - 0.5f || b < a->b - 0.5f) *clipped = 1;
+    if (l > a->l) a->l = l;
+    if (t > a->t) a->t = t;
+    if (r < a->r) a->r = r;
+    if (b < a->b) a->b = b;
+}
+
 static int near(int a, int b) { int d = a - b; return d >= -2 && d <= 2; }
 
 /* Where an edge at e will be in `lead` frames, when it was at `old` k frames ago. */
@@ -169,7 +185,7 @@ static int ahead(int e, int old, int lead, int k) {
 
 /* Once per frame (for the first layer of the output that goes to the composer): what to send for the
  * notifications' area `now` (0 = there is none in this frame). */
-static void guard(OneOSState *s, void *output, const Rect *now, const Rect *panel) {
+static __attribute__((noinline)) void guard(OneOSState *s, void *output, const Rect *now, const Rect *panel) {
     if (!s->output) s->output = output;
     if (s->output != output) {
         /* Another display's frames (a screen recording) come between this one's; an Output that was
@@ -259,7 +275,7 @@ static void guard(OneOSState *s, void *output, const Rect *now, const Rect *pane
 }
 
 /* A small number from a system property; def if it is not set or not a number. */
-static int number(const char *name, int def, int max) {
+static __attribute__((noinline)) int number(const char *name, int def, int max) {
     char value[96];
     int n = __system_property_get(name, value);
     if (n < 1 || n > 2) return def;
@@ -271,6 +287,20 @@ static int number(const char *name, int def, int max) {
     return v > max ? max : v;
 }
 
+/* Combined layer-to-display scale factor (uniform min of x and y scale). 0 if invalid. */
+static __attribute__((noinline)) float layer_scale(const char *fe, const char *os) {
+    FloatRect unit = { 0.0f, 0.0f, 100.0f, 100.0f };
+    FloatRect s = transformFloatRect(fe + FE_TRANSFORM, &unit);
+    FloatRect d = transformFloatRect(os + OUT_TRANSFORM, &s);
+    float w = d.r - d.l;
+    float h = d.b - d.t;
+    if (w < 0.0f) w = -w;
+    if (h < 0.0f) h = -h;
+    float m = w < h ? w : h;
+    if (!usable(m) || m <= 0.0f) return 0.0f;
+    return m / 100.0f;
+}
+
 /* The corner radius of a layer in display pixels: the smallest of its four corners (a region must not be
  * rounder than the window), by the layer's and the display's scale. 0 if it has none. */
 static float corner(const char *fe, const char *os) {
@@ -280,13 +310,7 @@ static float corner(const char *fe, const char *os) {
         if (c < r) r = c;
     }
     if (!(r > 0.0f) || !usable(r)) return 0.0f;
-    FloatRect unit = { 0.0f, 0.0f, 100.0f, 100.0f };
-    FloatRect s = transformFloatRect(fe + FE_TRANSFORM, &unit);
-    FloatRect d = transformFloatRect(os + OUT_TRANSFORM, &s);
-    float w = d.r - d.l;
-    if (w < 0.0f) w = -w;
-    if (!usable(w)) return 0.0f;
-    return r * w / 100.0f;
+    return r * layer_scale(fe, os);
 }
 
 /* compositionengine::OutputLayer and Output virtual calls (slots read from PrivacyShieldOverrider::apply
@@ -299,6 +323,105 @@ static float corner(const char *fe, const char *os) {
 #define OUT_LAYER_COUNT 0x160
 #define OUT_LAYER_AT 0x168
 #define FE_GET_STATE 0x0
+
+#define MAX_UNITS 16
+
+static __attribute__((noinline)) void merge_box(Rect *dst, float *dr, int *any, const Rect *src, float sr) {
+    if (!*any) {
+        *dst = *src;
+        *dr = sr;
+        *any = 1;
+    } else {
+        join(dst, src);
+        if (sr < *dr) *dr = sr;
+    }
+}
+
+static __attribute__((noinline)) void alloc_notifs(Rect *urect, float *urad, int nu, Rect *rect,
+                                                   float *radius, int *have) {
+    if (nu == 1) {
+        rect[0] = urect[0];
+        radius[0] = urad[0];
+        have[0] = 1;
+        return;
+    }
+    /* Stable top-to-bottom order (left-to-right tie-break). */
+    for (int a = 1; a < nu; a++) {
+        Rect tr = urect[a];
+        float tf = urad[a];
+        int b = a - 1;
+        while (b >= 0 && (urect[b].t > tr.t || (urect[b].t == tr.t && urect[b].l > tr.l))) {
+            urect[b + 1] = urect[b];
+            urad[b + 1] = urad[b];
+            b--;
+        }
+        urect[b + 1] = tr;
+        urad[b + 1] = tf;
+    }
+    if (nu == 2) {
+        rect[0] = urect[0];
+        radius[0] = urad[0];
+        rect[1] = urect[1];
+        radius[1] = urad[1];
+    } else {
+        /* 3+ notifications: isolate a horizontally swiped card if any; else split at largest vertical gap. */
+        long sum_cx = 0;
+        for (int j = 0; j < nu; j++) sum_cx += (urect[j].l + urect[j].r) >> 1;
+        int mover = -1, best_dx = 16;
+        for (int j = 0; j < nu; j++) {
+            long cx = (urect[j].l + urect[j].r) >> 1;
+            long avg_other = (sum_cx - cx) / (nu - 1);
+            int dx = (int)(cx >= avg_other ? cx - avg_other : avg_other - cx);
+            if (dx > best_dx) {
+                best_dx = dx;
+                mover = j;
+            }
+        }
+        if (mover >= 0) {
+            int any0 = 0;
+            for (int j = 0; j < nu; j++) {
+                if (j != mover) merge_box(&rect[0], &radius[0], &any0, &urect[j], urad[j]);
+            }
+            rect[1] = urect[mover];
+            radius[1] = urad[mover];
+        } else {
+            int split = 1, max_gap = urect[1].t - urect[0].b, bot = urect[0].b;
+            for (int k = 1; k < nu; k++) {
+                int gap = urect[k].t - bot;
+                if (gap > max_gap) {
+                    max_gap = gap;
+                    split = k;
+                }
+                if (urect[k].b > bot) bot = urect[k].b;
+            }
+            int any0 = 0, any1 = 0;
+            for (int j = 0; j < split; j++) merge_box(&rect[0], &radius[0], &any0, &urect[j], urad[j]);
+            for (int j = split; j < nu; j++) merge_box(&rect[1], &radius[1], &any1, &urect[j], urad[j]);
+        }
+    }
+    have[0] = 1;
+    have[1] = 1;
+}
+
+static __attribute__((noinline)) void refresh_state(OneOSState *state, long long t) {
+    int fd = open("/sys/class/lcd/panel/screen_mode", 0x80000 /* O_RDONLY | O_CLOEXEC */);
+    state->whole = 0;
+    if (fd >= 0) {
+        char mode = 0;
+        long got = read(fd, &mode, 1);
+        close(fd);
+        state->whole = got == 1 && mode == '1';
+    }
+    state->lead = number("debug.oneos.pd.lead", 0, 12);
+    state->trail = number("debug.oneos.pd.trail", 0, HIST);
+    state->coarse = number("debug.oneos.pd.motion", 0, 1);
+    state->corner = number("debug.oneos.pd.corner", 0, 1);
+    state->steady = number("debug.oneos.pd.steady", 0, 1);
+    state->edge = number("debug.oneos.pd_edge", EDGE, 64);
+    state->log = number("debug.oneos.pd.log", 0, 1);
+    state->at = t;
+    state->read = 1;
+}
 
 void oneos_pd(void *outputLayer, const char *st, const char *fe) {
     void *hwcLayer = *(void *const *)(st + OL_HWC_LAYER);
@@ -317,11 +440,17 @@ void oneos_pd(void *outputLayer, const char *st, const char *fe) {
     int start = -1;              /* 1: this layer is the output's first that goes to the composer */
     const char *os = 0;
     Rect rect[2];
-    float radius[2];
+    float radius[2] = { 0.0f, 0.0f };
     unsigned index[2];
-    int have[2] = { 0, 0 }; /* [0]: shield units (index 1), [1]: whole layers (index 2) */
-    int clipped = 0;        /* a shield unit is cut: by its view's clip, the panel's edge or the edge inset */
+    int have[2] = { 0, 0 };
+    Rect urect[MAX_UNITS];
+    float urad[MAX_UNITS];
+    int nu = 0;
+    Rect win_rect = { 0, 0, 0, 0 };
+    int have_win = 0;
+    int clipped = 0;
     float leash = 0.0f, window = 0.0f;
+    int dbg_la = -1, dbg_ua = -1, dbg_pa = -1, dbg_nout = 0;
 
     for (unsigned long i = 0; i < count; i++) {
         void *other = ((void *(*)(void *, unsigned long))(*(void ***)output)[OUT_LAYER_AT / 8])(output, i);
@@ -344,26 +473,13 @@ void oneos_pd(void *outputLayer, const char *st, const char *fe) {
              * the tuning properties are read at most every quarter second: the display driver logs every
              * read of the node, four lines a frame before (S26 Ultra, 2026-12-03). */
             long long t = systemTime(1 /* SYSTEM_TIME_MONOTONIC */);
-            if (!state->read || t - state->at > 250000000LL || t < state->at) {
-                int fd = open("/sys/class/lcd/panel/screen_mode", 0x80000 /* O_RDONLY | O_CLOEXEC */);
-                state->whole = 0;
-                if (fd >= 0) {
-                    char mode = 0;
-                    long got = read(fd, &mode, 1);
-                    close(fd);
-                    state->whole = got == 1 && mode == '1';
-                }
-                state->lead = number("debug.oneos.pd.lead", 2, 12);
-                state->trail = number("debug.oneos.pd.trail", 1, HIST);
-                state->coarse = number("debug.oneos.pd.motion", 0, 1);
-                state->corner = number("debug.oneos.pd.corner", 0, 1);
-                state->steady = number("debug.oneos.pd.steady", 0, 1);
-                state->edge = number("debug.oneos.pd_edge", EDGE, 64);
-                state->at = t;
-                state->read = 1;
-            }
+            if (!state->read || t - state->at > 250000000LL || t < state->at) refresh_state(state, t);
             if (state->whole) {
-                if (start == 1) guard(state, output, 0, &panel);
+                if (start == 1) {
+                    guard(state, output, 0, &panel);
+                    state->prev_have[0] = 0;
+                    state->prev_have[1] = 0;
+                }
                 return;
             }
             os = VCALL(output, OUT_GET_STATE);
@@ -379,6 +495,10 @@ void oneos_pd(void *outputLayer, const char *st, const char *fe) {
             if (!cut(&frame, &panel)) frame.r = frame.l; /* nothing of this layer; the guard still runs */
         }
 
+        float la = *(const float *)(ofe + FE_ALPHA);
+        if (type == 3 && dbg_la < 0) dbg_la = usable(la) ? (int)(la * 100.0f) : -2;
+        if (!usable(la) || la <= 0.05f) continue;
+
         /* A whole private layer counts only with a buffer: the task leash itself (type 1) and the shadow or
          * dim layers under it have none, and their frames are larger than the window. The leash's corner
          * radius is the window's when the window's own layers carry none. */
@@ -392,25 +512,38 @@ void oneos_pd(void *outputLayer, const char *st, const char *fe) {
 
         Rect area = *(const Rect *)((const char *)VCALL(other, OL_GET_STATE) + OL_DISPLAY_FRAME);
         if (!cut(&area, type == 3 ? &panel : &frame)) continue;
-        int k = 1;
-        float r0 = 0.0f;
         if (type == 3) {
             const Unit *u = *(const Unit *const *)(ofe + FE_UNITS);
             const Unit *end = *(const Unit *const *)(ofe + FE_UNITS + 8);
-            Rect units = { 0, 0, 0, 0 };
-            int any = 0;
+            if (!u || end <= u) continue;
+            unsigned long nunits = (unsigned long)(end - u);
+            if (nunits > 128) end = u + 128;
+            float sc = -1.0f;
             for (; u != end; u++) {
                 if (u->type != 1) continue;
+                if (dbg_ua < 0) {
+                    dbg_ua = usable(u->alpha) ? (int)(u->alpha * 100.0f) : -2;
+                    dbg_pa = usable(u->privacyAlpha) ? (int)(u->privacyAlpha * 100.0f) : -2;
+                }
+                if (!usable(u->alpha) || u->alpha <= 0.05f) continue;
+                if (!usable(u->privacyAlpha) || u->privacyAlpha <= 0.05f) continue;
+                if (la * u->alpha * u->privacyAlpha <= 0.05f) continue;
                 FloatRect a = u->draw;
-                if (u->clip.r > u->clip.l && u->clip.b > u->clip.t) {
-                    /* half a pixel: the clip of a whole card is its own bounds, rounded */
-                    if (u->clip.l > a.l + 0.5f || u->clip.t > a.t + 0.5f || u->clip.r < a.r - 0.5f ||
-                        u->clip.b < a.b - 0.5f)
-                        clipped = 1;
-                    if (u->clip.l > a.l) a.l = u->clip.l;
-                    if (u->clip.t > a.t) a.t = u->clip.t;
-                    if (u->clip.r < a.r) a.r = u->clip.r;
-                    if (u->clip.b < a.b) a.b = u->clip.b;
+                if (!usable(a.l) || !usable(a.t) || !usable(a.r) || !usable(a.b) ||
+                    !(a.r > a.l && a.b > a.t)) continue;
+                clip_frect(&a, u->clip.l, u->clip.t, u->clip.r, u->clip.b, &clipped);
+                const OutlineClip *ob = (const OutlineClip *)u->outline[0];
+                const OutlineClip *oe = (const OutlineClip *)u->outline[1];
+                if (ob && oe > ob) {
+                    unsigned long obytes = (unsigned long)((const char *)oe - (const char *)ob);
+                    if ((obytes % sizeof(OutlineClip)) == 0) {
+                        unsigned long nout = obytes / sizeof(OutlineClip);
+                        if (nout > 32) nout = 32;
+                        dbg_nout += (int)nout;
+                        for (unsigned long oi = 0; oi < nout; oi++) {
+                            clip_frect(&a, ob[oi].l, ob[oi].t, ob[oi].r, ob[oi].b, &clipped);
+                        }
+                    }
                 }
                 if (!(a.r > a.l && a.b > a.t)) continue;
                 FloatRect s = transformFloatRect(ofe + FE_TRANSFORM, &a); /* layer -> layer stack */
@@ -419,57 +552,108 @@ void oneos_pd(void *outputLayer, const char *st, const char *fe) {
                 Rect r = { floori(d.l), floori(d.t), ceili(d.r), ceili(d.b) };
                 if (r.l < area.l || r.t < area.t || r.r > area.r || r.b > area.b) clipped = 1;
                 if (!cut(&r, &area)) continue;
-                float ur = usable(u->radius) && u->radius > 0.0f ? u->radius : 0.0f;
-                if (!any) {
-                    units = r;
-                    r0 = ur;
-                    any = 1;
+                int rw = r.r - r.l, rh = r.b - r.t;
+                if (rw < 4 || rh < 4) continue;
+                if (sc < 0.0f) sc = layer_scale(ofe, os);
+                float ur = usable(u->radius) && u->radius > 0.0f ? u->radius * sc : 0.0f;
+                if (nu < MAX_UNITS) {
+                    urect[nu] = r;
+                    urad[nu] = ur;
+                    nu++;
                 } else {
-                    join(&units, &r);
-                    if (ur < r0) r0 = ur;
+                    join(&urect[MAX_UNITS - 1], &r);
+                    if (ur < urad[MAX_UNITS - 1]) urad[MAX_UNITS - 1] = ur;
                 }
             }
-            if (!any) continue;
-            area = units;
-            k = 0;
         } else {
             float wr = corner(ofe, os);
             if (wr > window) window = wr;
-        }
-        if (!have[k]) {
-            rect[k] = area;
-            radius[k] = r0;
-            have[k] = 1;
-        } else {
-            join(&rect[k], &area);
-            if (r0 < radius[k]) radius[k] = r0;
-        }
-    }
-    /* The notifications' area is the same in every layer's call of one frame (cut to the panel only). */
-    if (start == 1) guard(state, output, have[0] ? &rect[0] : 0, &panel);
-    if (have[0]) {
-        if (state->output == output && state->valid) {
-            if (state->coarse && state->mode) {
-                clipped = 1; /* a band or the whole panel, not the cards' shape */
-                rect[0].l = panel.l;
-                rect[0].r = panel.r;
-                if (state->mode == 2) {
-                    rect[0].t = panel.t;
-                    rect[0].b = panel.b;
-                } else {
-                    rect[0].t = state->anchor.t - 2;
-                    rect[0].b = state->anchor.b + 2;
-                    cut(&rect[0], &panel);
-                }
-            } else if (state->send.r > state->send.l && state->send.b > state->send.t) {
-                join(&rect[0], &state->send);
+            if (!have_win) {
+                win_rect = area;
+                have_win = 1;
+            } else {
+                join(&win_rect, &area);
             }
         }
-        if (clipped && state->corner) radius[0] = 0.0f;
-        if (!cut(&rect[0], &frame)) have[0] = 0;
     }
-    if (!have[0] && !have[1]) return;
-    if (have[1]) radius[1] = window > 0.0f ? window : leash; /* one radius for the windows' area */
+
+    /* Allocate the composer's two hardware areas (index 1, index 2). */
+    if (have_win) {
+        rect[1] = win_rect;
+        radius[1] = window > 0.0f ? window : leash;
+        have[1] = 1;
+    }
+    if (nu > 0) {
+        if (have_win) {
+            int any0 = 0;
+            for (int j = 0; j < nu; j++) merge_box(&rect[0], &radius[0], &any0, &urect[j], urad[j]);
+            have[0] = 1;
+        } else {
+            alloc_notifs(urect, urad, nu, rect, radius, have);
+        }
+    }
+
+    int single_notif = have[0] && (have_win || !have[1]);
+    if (start == 1) guard(state, output, single_notif ? &rect[0] : 0, &panel);
+    if (single_notif && state->output == output && state->valid &&
+        (state->lead > 0 || state->trail > 0 || state->steady || state->coarse)) {
+        if (state->coarse && state->mode) {
+            clipped = 1;
+            rect[0].l = panel.l;
+            rect[0].r = panel.r;
+            if (state->mode == 2) {
+                rect[0].t = panel.t;
+                rect[0].b = panel.b;
+            } else {
+                rect[0].t = state->anchor.t - 2;
+                rect[0].b = state->anchor.b + 2;
+                cut(&rect[0], &panel);
+            }
+        } else if (state->send.r > state->send.l && state->send.b > state->send.t) {
+            join(&rect[0], &state->send);
+        }
+    }
+
+    for (int s = 0; s < 2; s++) {
+        if (!have[s]) {
+            if (start == 1) state->prev_have[s] = 0;
+            continue;
+        }
+        if (rect[s].l < frame.l || rect[s].t < frame.t || rect[s].r > frame.r || rect[s].b > frame.b)
+            clipped = 1;
+        if (!cut(&rect[s], &frame) || rect[s].r - rect[s].l < 4 || rect[s].b - rect[s].t < 4) {
+            have[s] = 0;
+            if (start == 1) state->prev_have[s] = 0;
+            continue;
+        }
+        if (s == 0 || !have_win) {
+            int sw = rect[s].r - rect[s].l, sh = rect[s].b - rect[s].t;
+            float maxr = (float)(sw < sh ? sw : sh) * 0.5f;
+            float tr = (clipped && state->corner) ? 0.0f : radius[s];
+            if (tr > maxr) tr = maxr;
+            if (state->output == output) {
+                if (start == 1) {
+                    if (state->prev_have[s] && tr > state->prev_r[s] + 2.0f) {
+                        tr = state->prev_r[s] + (tr - state->prev_r[s]) * 0.35f;
+                        if (tr > maxr) tr = maxr;
+                    }
+                    state->prev_r[s] = tr;
+                    state->prev_have[s] = 1;
+                    state->cur_r[s] = tr;
+                } else if (state->prev_have[s]) {
+                    tr = state->cur_r[s] < maxr ? state->cur_r[s] : maxr;
+                }
+            }
+            radius[s] = tr;
+        }
+    }
+
+    if (!have[0] && !have[1]) {
+        if (state->log && start == 1 && dbg_la >= 0) {
+            __android_log_print(4, "OneOSPD", "empty la=%d ua=%d pa=%d nout=%d", dbg_la, dbg_ua, dbg_pa, dbg_nout);
+        }
+        return;
+    }
 
     int first = have[0] ? 0 : 1;
     int n = have[0] + have[1];
@@ -478,10 +662,18 @@ void oneos_pd(void *outputLayer, const char *st, const char *fe) {
     Vec rects = { &rect[first], &rect[first] + n, &rect[first] + n };
     Vec radii = { &radius[first], &radius[first] + n, &radius[first] + n };
     Vec indices = { &index[first], &index[first] + n, &index[first] + n };
-#ifdef OPD_LOG
-    __android_log_print(4, "OneOSPD", "n=%d first index=%u rect=[%d,%d,%d,%d] radius=%d (window %d leash %d) frame=[%d,%d,%d,%d]",
-                        n, index[first], rect[first].l, rect[first].t, rect[first].r, rect[first].b, (int)radius[first],
-                        (int)window, (int)leash, frame.l, frame.t, frame.r, frame.b);
-#endif
+    if (state->log && start == 1) {
+        if (n == 2) {
+            __android_log_print(4, "OneOSPD",
+                                "n=2 nu=%d r1=[%d,%d,%d,%d](%d) r2=[%d,%d,%d,%d](%d)",
+                                nu, rect[0].l, rect[0].t, rect[0].r, rect[0].b, (int)radius[0],
+                                rect[1].l, rect[1].t, rect[1].r, rect[1].b, (int)radius[1]);
+        } else {
+            __android_log_print(4, "OneOSPD",
+                                "n=1 idx=%u nu=%d rect=[%d,%d,%d,%d] r=%d clip=%d",
+                                index[first], nu, rect[first].l, rect[first].t, rect[first].r, rect[first].b,
+                                (int)radius[first], clipped);
+        }
+    }
     qtiSetPrivacyRegions(hwcLayer, &rects, &radii, &indices);
 }

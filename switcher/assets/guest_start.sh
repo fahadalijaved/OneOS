@@ -3207,16 +3207,20 @@ fi
 # logcat writes the same 0/1. Back to 1 (screen on, the old state) when the reader ends. A One UI guest writes it
 # itself. ONEOS_GUEST_LCD_STATE=0 leaves the node alone.
 if [ "${ONEOS_GUEST_LCD_STATE:-1}" = 1 ] && [ -w /sys/class/power_supply/battery/lcd ] && ! grep -q '^ro.build.version.oneui=' /system/build.prop 2>/dev/null; then
+    [ -w /sys/class/power_supply/battery/siop_level ] && echo 100 > /sys/class/power_supply/battery/siop_level 2>/dev/null
+    [ -w /sys/class/power_supply/battery/pd_disable ] && echo 0 > /sys/class/power_supply/battery/pd_disable 2>/dev/null
+    [ -w /sys/class/sec/switch/afc_disable ] && echo 0 > /sys/class/sec/switch/afc_disable 2>/dev/null
     $BB sh -c '
         L=/sys/class/power_supply/battery/lcd
         echo 1 > $L
         n=0
+        c=0
         while [ $n -lt 20 ]; do
             logcat -b events -v raw -s power_screen_state -T "$(date +%s).000" 2>/dev/null |
                 while read -r l; do
                     case "$l" in
-                        "[0,"*) echo 0 > $L ;;
-                        "[1,"*) echo 1 > $L ;;
+                        "[0,"*) echo 0 > $L; [ $c -lt 10 ] && { c=$((c + 1)); echo "$(date +%T) battery/lcd -> 0"; } ;;
+                        "[1,"*) echo 1 > $L; [ $c -lt 10 ] && { c=$((c + 1)); echo "$(date +%T) battery/lcd -> 1"; } ;;
                     esac
                 done
             echo 1 > $L
@@ -3225,7 +3229,13 @@ if [ "${ONEOS_GUEST_LCD_STATE:-1}" = 1 ] && [ -w /sys/class/power_supply/battery
             sleep 5
         done
     ' </dev/null >> /data/oneos_lcd_state.log 2>&1 &
-    echo "$(date +%T) screen state for the battery driver: guest screen on/off written to battery/lcd" >> /data/oneos_lcd_state.log
+    _bf=$(cat /sys/class/power_supply/battery/batt_full_capacity 2>/dev/null)
+    _pd=$(cat /sys/class/power_supply/battery/pd_disable 2>/dev/null)
+    _af=$(cat /sys/class/sec/switch/afc_disable 2>/dev/null)
+    _si=$(cat /sys/class/power_supply/battery/siop_level 2>/dev/null)
+    _hv=$(cat /sys/class/power_supply/battery/hv_charger_status 2>/dev/null)
+    _ct=$(cat /sys/class/power_supply/battery/charging_type 2>/dev/null)
+    echo "$(date +%T) screen state for the battery driver: guest screen on/off written to battery/lcd (full_cap=$_bf pd_disable=$_pd afc_disable=$_af siop=$_si hv=$_hv type=$_ct)" >> /data/oneos_lcd_state.log
 fi
 DT2W=${ONEOS_GUEST_DT2W:-1}
 # 0.5.32: not in a One UI image. Its own input service (SemInputDeviceManagerService) already writes the panel's

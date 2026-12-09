@@ -2542,6 +2542,30 @@ if [ "$ONEUI95_TAB_S9_FE" = 1 ] && [ "${ONEOS_GUEST_TAB_S9_FE_BRIGHTNESS:-1}" = 
         fi
     fi
 fi
+# HyperOS Global call recording: TeleService ships config_call_recording=true and
+# InCallUI ships global_call_recorder=1 + CallRecorderService, but Global ROMs ship
+# a single-bool static RRO (MiuiTelephonyResCustOverlay.apk) overriding
+# bool/config_call_recording=false. Whiteout that RRO on a private tmpfs lowerdir so
+# native MIUI Call Recording settings and the InCallUI Record button work.
+if [ "${ONEOS_GUEST_CALL_RECORDING:-1}" = 1 ]; then
+    cr_overlay="$GUEST_PRODUCT/overlay"
+    cr_tmp="$STAGE/miui-callrec-product-overlay"
+    if [ -f "$cr_overlay/MiuiTelephonyResCustOverlay.apk" ] && [ ! -L "$cr_overlay/MiuiTelephonyResCustOverlay.apk" ] &&
+       [ -d "$cr_overlay" ] && [ ! -L "$cr_overlay" ]; then
+        $BB umount -l "$cr_tmp" 2>/dev/null || true
+        if mkdir -p "$cr_tmp" &&
+           $BB mount -t tmpfs -o size=64k,mode=755 tmpfs "$cr_tmp" &&
+           $BB mount --make-private "$cr_tmp" &&
+           $BB mknod "$cr_tmp/MiuiTelephonyResCustOverlay.apk" c 0 0 &&
+           chmod 755 "$cr_tmp" &&
+           $BB chcon -R u:object_r:system_file:s0 "$cr_tmp" &&
+           $BB mount -t overlay overlay -o "ro,lowerdir=$cr_tmp:$cr_overlay" "$cr_overlay"; then
+            echo "Call recording: hid product/overlay/MiuiTelephonyResCustOverlay.apk (restored TeleService config_call_recording=true)"
+        else
+            echo "!!! Call recording: could not mount product/overlay whiteout for MiuiTelephonyResCustOverlay.apk"
+        fi
+    fi
+fi
 if [ "$ONEUI95_FOLD8" = 1 ]; then
     fold8_settings="$STAGE/Fold8OneUI95Settings.apk"
     donor_settings="$ROOTFS/system/priv-app/SecSettings/SecSettings.apk"

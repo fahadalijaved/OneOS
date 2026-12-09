@@ -630,7 +630,7 @@ rm -f "$STAGE/screen_mode.host"
 # $STAGE/pd_edge_bound. Only for a HyperOS set whose SurfaceFlinger carries the regions patch, on a composer with
 # privacy areas on (1 or 2); never wider than Samsung's own.
 PDO=/vendor/etc/display/privacy_regions_offsets.xml
-PDF=${ONEOS_PD_FADE:-6}
+PDF=${ONEOS_PD_FADE:-0}
 case "$PDF" in ''|*[!0-9]*) PDF=6 ;; esac
 [ "$PDF" -le 12 ] || PDF=12
 rm -f "$STAGE/pd_edge_bound"
@@ -641,7 +641,7 @@ if [ -f "$PDO" ] && $BB awk -v m="$PDO" '$5 == m { f = 1 } END { exit !f }' /pro
     echo "preflight: privacy regions: a copy an earlier session left over $PDO taken away"
 fi
 case "$(getprop vendor.display.enable_privacy_layers)" in 1|2) PDL=1 ;; *) PDL=0 ;; esac
-if [ "${ONEOS_PD_EDGE:-0}" = 1 ] && [ $PDL = 1 ] && [ -e /sys/class/lcd/panel/screen_mode ] && [ -f "$PDO" ] &&
+if [ "${ONEOS_PD_EDGE:-1}" = 1 ] && [ $PDL = 1 ] && [ -e /sys/class/lcd/panel/screen_mode ] && [ -f "$PDO" ] &&
    [ -f "$STAGE/miui-services_patched.jar" ] && [ -f "$STAGE/libsurfaceflinger_patched.so" ] && [ ! -L "$STAGE/libsurfaceflinger_patched.so" ] &&
    grep -q -a -F debug.oneos.pd_edge "$STAGE/libsurfaceflinger_patched.so"; then
     pd_width() { $BB nsenter -t 1 -m -- grep -o '<DimmingWidth>[0-9]*</DimmingWidth>' "$PDO" 2>/dev/null | head -n 1 | tr -cd '0-9'; }
@@ -3364,14 +3364,16 @@ while true; do
             # camera open in the 0.4.32 reports waited the 5 s (Infinity-X, Pixel
             # and ColorOS on the S23, S24/S25 Ultra, A56, A57, Z Flip5) and
             # CameraX apps gave up with ERROR_CAMERA_OPEN_TIMEOUT.
-            if [ \"${ONEOS_GUEST_EDM_STUB:-0}\" = 1 ] && [ -f $STAGE/OneOSEdmStub.dex ] && [ ! -L $STAGE/OneOSEdmStub.dex ]; then
+            if [ -f $STAGE/OneOSEdmStub.dex ] && [ ! -L $STAGE/OneOSEdmStub.dex ]; then
                 # Inside the guest like the worker below: started on One UI's side
                 # (uid system) it was gone 45 s after HOME on the Fold8 Ultra and
                 # every open waited the 5 s again (run 22), while the worker in the
                 # guest stayed. It also registers itself again if the name goes.
-                ($BB nohup $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/env CLASSPATH=/data/oneos_edm_stub.dex /system/bin/app_process /system/bin OneOSEdmStub \$PID > $STAGE/edm_stub.log 2>&1 </dev/null &)
-                sleep 2
-                echo \"[UI Activator] Knox edm stub: \$(head -n 1 $STAGE/edm_stub.log 2>/dev/null | tr -d '\n' || true); \$(timeout 10 service check edmnativehelper 2>&1 | tr -d '\n')\"
+                if [ \"${ONEOS_GUEST_EDM_STUB:-1}\" = 1 ]; then
+                    ($BB nohup $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/env CLASSPATH=/data/oneos_edm_stub.dex /system/bin/app_process /system/bin OneOSEdmStub \$PID > $STAGE/edm_stub.log 2>&1 </dev/null &)
+                    sleep 2
+                    echo \"[UI Activator] Knox edm stub: \$(head -n 1 $STAGE/edm_stub.log 2>/dev/null | tr -d '\n' || true); \$(timeout 10 service check edmnativehelper 2>&1 | tr -d '\n')\"
+                fi
                 # CFMS stand-in (0.5.17, patches/OneOSCfmsStub.java): One UI's libgui in the shared
                 # cameraserver waited 5 s for CustomFrequencyManagerService on every camera Surface
                 # (Galaxy S26 Exynos: 23 waits a session, Samsung Camera timed out). Registered only
@@ -5099,7 +5101,15 @@ allow priv_app default_android_service service_manager find
 allow priv_app_36 default_android_service service_manager find
 allow radio default_android_service service_manager find
 allow system_app default_android_service service_manager find
+allow system_app su binder { call transfer }
+allow platform_app su binder { call transfer }
+allow priv_app su binder { call transfer }
+allow cameraserver default_android_service service_manager find
+allow cameraserver su binder { call transfer }
 allow system_server default_android_service service_manager { find add }
+allow system_server sysfs lnk_file { read open getattr }
+allow system_server sysfs_battery dir { search read open getattr }
+allow system_server sysfs_battery file { read open getattr }
 allow untrusted_app default_android_service service_manager find
 allow untrusted_app_34 default_android_service service_manager find
 allow vendor_qti_embmssl_app default_android_service service_manager find

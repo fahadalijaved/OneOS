@@ -13,10 +13,12 @@ import java.io.IOException;
  * fast charger for a slow one: no "Charging rapidly", no fast-charging animation (owner's A36 on HyperOS 4
  * Global, 11-20: 45 W Super Fast Charging, direct charging on, "Max charging current: 0"). One UI itself reads
  * Samsung's own nodes. With a charger online and no maximum from the HAL, this fills one in from
- * /sys/class/power_supply/battery/charging_type and direct_charging_status:
+ * /sys/class/power_supply/battery/hv_charger_status, charging_type, direct_charging_status and charge_type:
  * <ul>
- * <li>Super Fast Charging (PPS: charging_type with APDO, or direct charging on): 10 V, 2.5 A (25 W)</li>
- * <li>Fast charging (AFC, QC 2.0, a fixed PD profile: HV, AFC, QC, PDIC, or charge_type Fast): 9 V, 1.67 A (15 W)</li>
+ * <li>Super Fast Charging 3.0 (hv_charger_status 5): 20 V, 3.0 A (60 W)</li>
+ * <li>Super Fast Charging 2.0 (hv_charger_status 4): 15 V, 3.0 A (45 W)</li>
+ * <li>Super Fast Charging 1.0 (hv_charger_status 3, APDO, or direct charging on): 10 V, 2.5 A (25 W)</li>
+ * <li>Fast charging (hv_charger_status 1/2, HV, AFC, QC, PDIC, or charge_type Fast): 9 V, 1.67 A (15 W)</li>
  * <li>Any other charger: 5 V, 1.2 A (6 W), Android's normal "Charging"</li>
  * </ul>
  * Android's thresholds (config_chargingSlowlyThreshold 5 W, config_chargingFastThreshold 7.5 W) then pick the
@@ -42,13 +44,20 @@ public final class OneOSChargePower {
                 return;
             }
             String t = type.toUpperCase(java.util.Locale.ROOT);
+            String hv = read(BATTERY + "hv_charger_status");
             String dc = read(BATTERY + "direct_charging_status");
             String chargeType = read(BATTERY + "charge_type");
-            if (t.contains("APDO") || "1".equals(dc)) {
+            if ("5".equals(hv)) {
+                h.maxChargingVoltageMicrovolts = 20000000;
+                h.maxChargingCurrentMicroamps = 3000000;
+            } else if ("4".equals(hv)) {
+                h.maxChargingVoltageMicrovolts = 15000000;
+                h.maxChargingCurrentMicroamps = 3000000;
+            } else if ("3".equals(hv) || t.contains("APDO") || "1".equals(dc)) {
                 h.maxChargingVoltageMicrovolts = 10000000;
                 h.maxChargingCurrentMicroamps = 2500000;
-            } else if (t.contains("HV") || t.contains("AFC") || t.contains("QC") || t.contains("PDIC")
-                    || "Fast".equalsIgnoreCase(chargeType)) {
+            } else if ("1".equals(hv) || "2".equals(hv) || t.contains("HV") || t.contains("AFC")
+                    || t.contains("QC") || t.contains("PDIC") || "Fast".equalsIgnoreCase(chargeType)) {
                 h.maxChargingVoltageMicrovolts = 9000000;
                 h.maxChargingCurrentMicroamps = 1670000;
             } else if (t.contains("NONE") || t.contains("UNKNOWN") || t.isEmpty()) {

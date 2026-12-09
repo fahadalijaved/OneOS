@@ -18,6 +18,22 @@ CALL = re.compile(r"^(\s*)invoke-(?:virtual|interface)(?:/range)? \{[^}]*\}, Lmi
                   r"(\s*\n)*\s*move-result-object ([vp]\d+)\n", re.M)
 WRAP = ("{ind}invoke-static/range {{{r} .. {r}}}, Lcom/android/server/OneOSMiCharge;->quickChargeType(Ljava/lang/String;)Ljava/lang/String;\n\n"
         "{ind}move-result-object {r}\n")
+POWER_CALL = re.compile(r"^(\s*)invoke-(?:virtual|interface)(?:/range)? \{[^}]*\}, Lmiui/util/IMiCharge;->getChargingPowerMax\(\)Ljava/lang/String;\n"
+                        r"(\s*\n)*\s*move-result-object ([vp]\d+)\n", re.M)
+POWER_WRAP = ("{ind}invoke-static/range {{{r} .. {r}}}, Lcom/android/server/OneOSMiCharge;->chargingPowerMax(Ljava/lang/String;)Ljava/lang/String;\n\n"
+              "{ind}move-result-object {r}\n")
+PLUG_STORE = re.compile(r"^(\s*)invoke-static \{([vp]\d+), ([vp]\d+)\}, Lcom/android/server/MiuiBatteryServiceImpl;->-\$\$Nest\$fputmPlugType\(Lcom/android/server/MiuiBatteryServiceImpl;I\)V\n", re.M)
+POLL_HOOK = (
+    "\n{ind}invoke-static {{{plug}}}, Lcom/android/server/OneOSMiCharge;->pollQuickChargeType(I)I\n\n"
+    "{ind}move-result v6\n\n"
+    "{ind}if-ltz v6, :cond_oneos_qc_skip\n\n"
+    "{ind}iget-object v7, p0, Lcom/android/server/MiuiBatteryServiceImpl$9;->this$0:Lcom/android/server/MiuiBatteryServiceImpl;\n\n"
+    "{ind}invoke-static {{v7}}, Lcom/android/server/MiuiBatteryServiceImpl;->-$$Nest$fgetmHandler(Lcom/android/server/MiuiBatteryServiceImpl;)Lcom/android/server/MiuiBatteryServiceImpl$BatteryHandler;\n\n"
+    "{ind}move-result-object v7\n\n"
+    "{ind}const/4 v8, 0x3\n\n"
+    "{ind}invoke-virtual {{v7, v8, v6}}, Lcom/android/server/MiuiBatteryServiceImpl$BatteryHandler;->sendMessage(II)V\n\n"
+    "{ind}:cond_oneos_qc_skip\n"
+)
 
 
 def main(root, helper):
@@ -29,9 +45,17 @@ def main(root, helper):
                 continue
             p = os.path.join(d, f)
             s = open(p).read()
-            if "IMiCharge;->getQuickChargeType()" not in s or "OneOSMiCharge" in s:
-                continue
-            out, k = CALL.subn(lambda m: m.group(0) + "\n" + WRAP.format(ind=m.group(1), r=m.group(3)), s)
+            out = s
+            k = 0
+            if "IMiCharge;->getQuickChargeType()" in out and "OneOSMiCharge;->quickChargeType" not in out:
+                out, c1 = CALL.subn(lambda m: m.group(0) + "\n" + WRAP.format(ind=m.group(1), r=m.group(3)), out)
+                k += c1
+            if "IMiCharge;->getChargingPowerMax()" in out and "OneOSMiCharge;->chargingPowerMax" not in out:
+                out, c2 = POWER_CALL.subn(lambda m: m.group(0) + "\n" + POWER_WRAP.format(ind=m.group(1), r=m.group(3)), out)
+                k += c2
+            if "MiuiBatteryServiceImpl;->-$$Nest$fputmPlugType" in out and "OneOSMiCharge;->pollQuickChargeType" not in out:
+                out, c3 = PLUG_STORE.subn(lambda m: m.group(0) + POLL_HOOK.format(ind=m.group(1), plug=m.group(3)), out, count=1)
+                k += c3
             if k:
                 open(p, "w").write(out)
                 n += k
