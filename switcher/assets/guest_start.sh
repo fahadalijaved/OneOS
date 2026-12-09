@@ -1589,6 +1589,23 @@ if [ -f /data/guest_audio.flag ]; then
     service check android.hardware.audio.core.IModule/default 2>/dev/null | grep -q ": found" && _a2dp_aidl=1
     _a2dp_sw=0
     [ "$(getprop persist.bluetooth.a2dp_offload.disabled)" = true ] && _a2dp_sw=1
+    # MediaTek AIDL split-module A2DP (gta9/gta9wifi, MT8781, 0.5.65):
+    # The vendor audio HAL publishes both IModule/default and IModule/bluetooth.
+    # The guest audio policy opens the bluetooth module output once to probe
+    # dynamic profiles, then closes it; that close leaves the shared BT port
+    # in DISABLED state ("transfer: stream state is disabled"). A2DP offload is
+    # already disabled on this SoC (persist.bluetooth.a2dp_offload.disabled=true
+    # from One UI), so the proactive arm's sw=0 guard would never fire. Mark the
+    # stage file so the proactive arm activates at connect on MTK AIDL too,
+    # skipping the exynos_mod_param call (MTK HAL refuses VString, status -3).
+    # ONEOS_GUEST_BT_OFFLOAD=1 suppresses this along with the other BT fixes.
+    _a2dp_mtk_aidl=0
+    if [ "${ONEOS_GUEST_BT_OFFLOAD:-0}" = 0 ] && [ "$_a2dp_sam" = 0 ] && [ "$_a2dp_aidl" = 1 ] &&
+       service check android.hardware.audio.core.IModule/bluetooth 2>/dev/null | grep -q ": found"; then
+        _a2dp_mtk_aidl=1
+        : > "$STAGE/guest_bt_sw"
+        echo "[Pivoted Root] MTK AIDL A2DP: IModule/bluetooth present, offload disabled (sw=$_a2dp_sw); proactive A2dpSuspended=false arm enabled (guest_bt_sw)"
+    fi
     if [ "${ONEOS_GUEST_A2DP_NUDGE:-1}" = 1 ] &&
        { service check android.hardware.audio.core.IModule/bluetooth 2>/dev/null | grep -q ": found" ||
          [ "$_a2dp_sam" = 1 ]; }; then
@@ -1597,7 +1614,7 @@ if [ -f /data/guest_audio.flag ]; then
         for tl in audio_hw_playback:W audio_hw_HalOdmAdapter:I audio_hw_a2dp_proxy:I audio_hw_proxy2:I AHAL_StreamBluetooth:D AHAL_BluetoothAudioPort:I; do
             setprop "log.tag.${tl%%:*}" "${tl#*:}" 2>/dev/null
         done
-        $BB sh -c 'bb=$1; sam=$2; aidl=$3; sw=${4:-0}; last=0; fails=0; sent=0; a2dp_armed=0; skips=0
+        $BB sh -c 'bb=$1; sam=$2; aidl=$3; sw=${4:-0}; mtk_aidl=${5:-0}; last=0; fails=0; sent=0; a2dp_armed=0; skips=0
             af_param() {
                 /system/bin/sh /data/oneos_genv.sh /system/bin/env CLASSPATH=/data/oneos_edm_stub.dex /system/bin/app_process /system/bin OneOSAudioParam "$@" ||
                     { [ $# -eq 1 ] && service call media.audio_flinger 18 i32 0 s16 "$1"; }
@@ -1613,7 +1630,8 @@ if [ -f /data/guest_audio.flag ]; then
                         a2dp_armed=0; sent=0; fails=0; skips=0
                         continue ;;
                     *"connected BT A2DP Out Device"*)
-                        [ "$sam" = 1 ] && [ "$aidl" = 1 ] && [ "$sw" = 0 ] && [ "$a2dp_armed" = 0 ] || continue
+                        # Proactive arm: Samsung AIDL (sam=1, sw=0) or MTK AIDL (mtk_aidl=1, sw=1 is fine).
+                        { { [ "$sam" = 1 ] && [ "$sw" = 0 ]; } || [ "$mtk_aidl" = 1 ]; } && [ "$aidl" = 1 ] && [ "$a2dp_armed" = 0 ] || continue
                         a2dp_armed=1
                         proactive=1 ;;
                     *"stream state is disabled"*|*"A2dp routing was requested even though not ready"*) ;;
@@ -1644,6 +1662,10 @@ if [ -f /data/guest_audio.flag ]; then
                     fi
                     a2dp_armed=1
                     r_conn=$(exynos_mod_param "l_a2dp_format=2097152" "connect=128;format=2097152" 2>&1 | tr -s " \n" " " | head -c 240)
+                elif [ "$mtk_aidl" = 1 ] && [ "$proactive" = 1 ]; then
+                    # MTK AIDL: port needs ~300 ms after connect before A2dpSuspended=false takes.
+                    $bb usleep 300000 2>/dev/null || sleep 1
+                    a2dp_armed=1
                 fi
                 r=$(af_param "A2dpSuspended=false" 2>&1 | tr -s " \n" " " | head -c 80)
                 if [ "$act" = reroute ]; then
@@ -1651,8 +1673,8 @@ if [ -f /data/guest_audio.flag ]; then
                 fi
                 [ "$proactive" = 1 ] || sent=1
                 echo "$(date +%T) A2DP recovery (${l#*: }): ${r_conn:+l_a2dp_format+connect -> $r_conn; }A2dpSuspended=false$([ "$act" = reroute ] && echo ", media route again") -> $r" | cut -c1-440
-            done' oneos_a2dp_watch "$BB" "$_a2dp_sam" "$_a2dp_aidl" "$_a2dp_sw" >> /data/oneos_a2dp.log 2>&1 &
-        echo "[Pivoted Root] A2DP: Bluetooth stream watch on (sam=$_a2dp_sam aidl=$_a2dp_aidl sw=$_a2dp_sw; /data/oneos_a2dp.log)"
+            done' oneos_a2dp_watch "$BB" "$_a2dp_sam" "$_a2dp_aidl" "$_a2dp_sw" "$_a2dp_mtk_aidl" >> /data/oneos_a2dp.log 2>&1 &
+        echo "[Pivoted Root] A2DP: Bluetooth stream watch on (sam=$_a2dp_sam aidl=$_a2dp_aidl sw=$_a2dp_sw mtk_aidl=$_a2dp_mtk_aidl; /data/oneos_a2dp.log)"
     fi
     ([ -f /data/oneos_audio_rt ] && ulimit -r 99 2>/dev/null; exec /system/bin/audioserver) > /dev/null 2>&1 &
     AS_PID=$!
@@ -4434,14 +4456,25 @@ case "${ONEOS_PROFILE:-}" in
         # MT8781 is Mali-G57, not Adreno/kgsl. Do not force SkiaGL: upstream
         # guest_props.sh also leaves Vulkan RenderEngine enabled for Mali.
         echo 10 > /proc/sys/vm/swappiness 2>/dev/null || true
+        # Force all CPU policies to their vendor-maximum freq and performance governor.
+        # policy0 (little, 2.0 GHz) is already on performance from One UI; policy6
+        # (big, 2.2 GHz) runs sugov_ext by default and must be forced as well.
         for _p in /sys/devices/system/cpu/cpufreq/policy*; do
             _hw=$(cat "$_p/cpuinfo_max_freq" 2>/dev/null)
             [ -n "$_hw" ] && echo "$_hw" > "$_p/scaling_max_freq" 2>/dev/null || true
+            echo performance > "$_p/scaling_governor" 2>/dev/null || true
         done
+        # Mali-G57 max: 1100 MHz. Set devfreq ceiling to vendor maximum.
         if [ -r /sys/class/devfreq/13000000.mali/available_frequencies ]; then
             _gmax=$(cat /sys/class/devfreq/13000000.mali/available_frequencies | tr ' ' '\n' | sort -n | tail -n 1)
             [ -n "$_gmax" ] && echo "$_gmax" > /sys/class/devfreq/13000000.mali/max_freq 2>/dev/null || true
         fi
+        # Samsung's vendor.samsung.hardware.hyper-service sets custom_boost_gpu_freq=37
+        # (level 37 = 390 MHz floor) which pins the Mali DVFS at idle speed even though
+        # the ceiling (custom_upbound_gpu_freq=0 = level 0 = 1100 MHz) is already open.
+        # Clear the boost floor so simple_ondemand can scale freely to 1100 MHz.
+        echo 0 > /sys/kernel/ged/hal/custom_boost_gpu_freq 2>/dev/null || true
+        echo "[Pivoted Root] GTA9 perf: CPU policies -> performance @ vendor max; Mali ceiling 1100 MHz; GED boost floor cleared"
         # GTA9 maximum-performance mode: vendor-maximum only, no overclocking.
         # Restore every cpufreq policy and Mali devfreq to its own cpuinfo/available maximum.
         (
