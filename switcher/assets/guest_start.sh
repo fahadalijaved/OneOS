@@ -4456,25 +4456,28 @@ case "${ONEOS_PROFILE:-}" in
         # MT8781 is Mali-G57, not Adreno/kgsl. Do not force SkiaGL: upstream
         # guest_props.sh also leaves Vulkan RenderEngine enabled for Mali.
         echo 10 > /proc/sys/vm/swappiness 2>/dev/null || true
-        # Force all CPU policies to their vendor-maximum freq and performance governor.
-        # policy0 (little, 2.0 GHz) is already on performance from One UI; policy6
-        # (big, 2.2 GHz) runs sugov_ext by default and must be forced as well.
+        # CPU: raise the scaling ceiling to the vendor hardware maximum on every
+        # policy cluster (policy0 little 2.0 GHz, policy6 big 2.2 GHz).
+        # Leave the governor untouched: schedutil/sugov_ext scale with load and
+        # drop back at idle. Forcing "performance" would pin all cores at max
+        # permanently, burning power and heat for no gain at rest.
         for _p in /sys/devices/system/cpu/cpufreq/policy*; do
             _hw=$(cat "$_p/cpuinfo_max_freq" 2>/dev/null)
             [ -n "$_hw" ] && echo "$_hw" > "$_p/scaling_max_freq" 2>/dev/null || true
-            echo performance > "$_p/scaling_governor" 2>/dev/null || true
         done
-        # Mali-G57 max: 1100 MHz. Set devfreq ceiling to vendor maximum.
+        # Mali-G57 max: 1100 MHz. Raise the devfreq ceiling to vendor maximum.
+        # The governor (simple_ondemand) stays in place and scales with GPU load.
         if [ -r /sys/class/devfreq/13000000.mali/available_frequencies ]; then
             _gmax=$(cat /sys/class/devfreq/13000000.mali/available_frequencies | tr ' ' '\n' | sort -n | tail -n 1)
             [ -n "$_gmax" ] && echo "$_gmax" > /sys/class/devfreq/13000000.mali/max_freq 2>/dev/null || true
         fi
         # Samsung's vendor.samsung.hardware.hyper-service sets custom_boost_gpu_freq=37
-        # (level 37 = 390 MHz floor) which pins the Mali DVFS at idle speed even though
-        # the ceiling (custom_upbound_gpu_freq=0 = level 0 = 1100 MHz) is already open.
-        # Clear the boost floor so simple_ondemand can scale freely to 1100 MHz.
+        # (GED level 37 = 390 MHz floor lock), pinning the Mali DVFS at idle speed
+        # even though the ceiling (custom_upbound_gpu_freq=0 = level 0 = 1100 MHz)
+        # is already open. Write 0 to remove the floor lock; simple_ondemand then
+        # scales freely from idle up to 1100 MHz based on actual GPU load.
         echo 0 > /sys/kernel/ged/hal/custom_boost_gpu_freq 2>/dev/null || true
-        echo "[Pivoted Root] GTA9 perf: CPU policies -> performance @ vendor max; Mali ceiling 1100 MHz; GED boost floor cleared"
+        echo "[Pivoted Root] GTA9 perf: CPU ceiling -> vendor max (governor unchanged); Mali ceiling 1100 MHz; GED boost floor cleared"
         # GTA9 maximum-performance mode: vendor-maximum only, no overclocking.
         # Restore every cpufreq policy and Mali devfreq to its own cpuinfo/available maximum.
         (
