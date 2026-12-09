@@ -94,6 +94,7 @@ typedef struct {
     int lead, trail, coarse, corner, edge; /* debug.oneos.pd.lead, .trail, .motion, .corner, debug.oneos.pd_edge */
     int steady;    /* debug.oneos.pd.steady */
     int log;       /* debug.oneos.pd.log */
+    int edgefill;  /* debug.oneos.pd.edgefill */
     int growing;   /* grow is set: the area is moving, or stopped less than two frames ago */
     int still;     /* frames the area has held still */
     int whole;     /* the panel's whole-screen privacy is on (screen_mode) */
@@ -164,7 +165,7 @@ static void join(Rect *r, const Rect *with) {
     if (with->b > r->b) r->b = with->b;
 }
 
-static __attribute__((noinline)) void clip_frect(FloatRect *a, float l, float t, float r, float b, int *clipped) {
+static __attribute__((noinline, minsize)) void clip_frect(FloatRect *a, float l, float t, float r, float b, int *clipped) {
     if (!(r > l && b > t) || !usable(l) || !usable(t) || !usable(r) || !usable(b)) return;
     if (l > a->l + 0.5f || t > a->t + 0.5f || r < a->r - 0.5f || b < a->b - 0.5f) *clipped = 1;
     if (l > a->l) a->l = l;
@@ -185,7 +186,7 @@ static int ahead(int e, int old, int lead, int k) {
 
 /* Once per frame (for the first layer of the output that goes to the composer): what to send for the
  * notifications' area `now` (0 = there is none in this frame). */
-static __attribute__((noinline)) void guard(OneOSState *s, void *output, const Rect *now, const Rect *panel) {
+static __attribute__((noinline, minsize)) void guard(OneOSState *s, void *output, const Rect *now, const Rect *panel) {
     if (!s->output) s->output = output;
     if (s->output != output) {
         /* Another display's frames (a screen recording) come between this one's; an Output that was
@@ -275,7 +276,7 @@ static __attribute__((noinline)) void guard(OneOSState *s, void *output, const R
 }
 
 /* A small number from a system property; def if it is not set or not a number. */
-static __attribute__((noinline)) int number(const char *name, int def, int max) {
+static __attribute__((noinline, minsize)) int number(const char *name, int def, int max) {
     char value[96];
     int n = __system_property_get(name, value);
     if (n < 1 || n > 2) return def;
@@ -288,7 +289,7 @@ static __attribute__((noinline)) int number(const char *name, int def, int max) 
 }
 
 /* Combined layer-to-display scale factor (uniform min of x and y scale). 0 if invalid. */
-static __attribute__((noinline)) float layer_scale(const char *fe, const char *os) {
+static __attribute__((noinline, minsize)) float layer_scale(const char *fe, const char *os) {
     FloatRect unit = { 0.0f, 0.0f, 100.0f, 100.0f };
     FloatRect s = transformFloatRect(fe + FE_TRANSFORM, &unit);
     FloatRect d = transformFloatRect(os + OUT_TRANSFORM, &s);
@@ -326,7 +327,7 @@ static float corner(const char *fe, const char *os) {
 
 #define MAX_UNITS 16
 
-static __attribute__((noinline)) void merge_box(Rect *dst, float *dr, int *any, const Rect *src, float sr) {
+static __attribute__((noinline, minsize)) void merge_box(Rect *dst, float *dr, int *any, const Rect *src, float sr) {
     if (!*any) {
         *dst = *src;
         *dr = sr;
@@ -337,7 +338,7 @@ static __attribute__((noinline)) void merge_box(Rect *dst, float *dr, int *any, 
     }
 }
 
-static __attribute__((noinline)) void alloc_notifs(Rect *urect, float *urad, int nu, Rect *rect,
+static __attribute__((noinline, minsize)) void alloc_notifs(Rect *urect, float *urad, int nu, Rect *rect,
                                                    float *radius, int *have) {
     if (nu == 1) {
         rect[0] = urect[0];
@@ -403,7 +404,63 @@ static __attribute__((noinline)) void alloc_notifs(Rect *urect, float *urad, int
     have[1] = 1;
 }
 
-static __attribute__((noinline)) void refresh_state(OneOSState *state, long long t) {
+static __attribute__((noinline, minsize)) int unit_to_disp(const char *ofe, const char *os, const FloatRect *in, Rect *out) {
+    FloatRect s = transformFloatRect(ofe + FE_TRANSFORM, in);
+    FloatRect d = transformFloatRect(os + OUT_TRANSFORM, &s);
+    if (!usable(d.l) || !usable(d.t) || !usable(d.r) || !usable(d.b)) return 0;
+    out->l = floori(d.l);
+    out->t = floori(d.t);
+    out->r = ceili(d.r);
+    out->b = ceili(d.b);
+    return 1;
+}
+
+static __attribute__((noinline, minsize)) int add_edge_filler(Rect *rect, float *radius, int *have, const int *cut0) {
+    int sw = rect[0].r - rect[0].l, sh = rect[0].b - rect[0].t;
+    float maxr = (float)(sw < sh ? sw : sh) * 0.5f;
+    float r0 = radius[0] < maxr ? radius[0] : maxr;
+    if (r0 < 4.0f) return 0;
+    for (int k = 0; k < 2; k++) {
+        int c0 = cut0[k], c1 = cut0[k + 2];
+        if (c0 > 2 && c1 > 2) {
+            int m = c0 < c1 ? c0 : c1;
+            float nr = r0 - (float)m;
+            radius[0] = nr > 0.0f ? nr : 0.0f;
+            return 0;
+        }
+    }
+    int side = -1, best = 2;
+    for (int k = 0; k < 4; k++) {
+        int s = (k >> 1) + ((k & 1) << 1); /* 0(L), 2(R), 1(T), 3(B) */
+        if (cut0[s] > best) {
+            best = cut0[s];
+            side = s;
+        }
+    }
+    if (side < 0) return 0;
+    int ri = (int)(r0 + 0.5f);
+    int dim = (side & 1) ? sh : sw;
+    int span = dim - ri - 8;
+    if (span < ri) span = ri;
+    if (span > dim - ri) span = dim - ri;
+    if (span < 4) return 0;
+    Rect f = rect[0];
+    if (side == 0) f.r = f.l + span;
+    else if (side == 2) f.l = f.r - span;
+    else if (side == 1) f.b = f.t + span;
+    else f.t = f.b - span;
+    float fr = r0 - (float)best;
+    if (fr < 0.0f) fr = 0.0f;
+    int fw = f.r - f.l, fh = f.b - f.t;
+    float fmax = (float)(fw < fh ? fw : fh) * 0.5f;
+    if (fr > fmax) fr = fmax;
+    rect[1] = f;
+    radius[1] = fr;
+    have[1] = 1;
+    return 1;
+}
+
+static __attribute__((noinline, minsize)) void refresh_state(OneOSState *state, long long t) {
     int fd = open("/sys/class/lcd/panel/screen_mode", 0x80000 /* O_RDONLY | O_CLOEXEC */);
     state->whole = 0;
     if (fd >= 0) {
@@ -419,11 +476,12 @@ static __attribute__((noinline)) void refresh_state(OneOSState *state, long long
     state->steady = number("debug.oneos.pd.steady", 0, 1);
     state->edge = number("debug.oneos.pd_edge", EDGE, 64);
     state->log = number("debug.oneos.pd.log", 0, 1);
+    state->edgefill = number("debug.oneos.pd.edgefill", 1, 1);
     state->at = t;
     state->read = 1;
 }
 
-void oneos_pd(void *outputLayer, const char *st, const char *fe) {
+__attribute__((minsize)) void oneos_pd(void *outputLayer, const char *st, const char *fe) {
     void *hwcLayer = *(void *const *)(st + OL_HWC_LAYER);
     if (!hwcLayer) return;
     (void)fe;
@@ -449,6 +507,8 @@ void oneos_pd(void *outputLayer, const char *st, const char *fe) {
     Rect win_rect = { 0, 0, 0, 0 };
     int have_win = 0;
     int clipped = 0;
+    int cut0[4] = { 0, 0, 0, 0 };
+    int is_filler = 0;
     float leash = 0.0f, window = 0.0f;
     int dbg_la = -1, dbg_ua = -1, dbg_pa = -1, dbg_nout = 0;
 
@@ -546,14 +606,21 @@ void oneos_pd(void *outputLayer, const char *st, const char *fe) {
                     }
                 }
                 if (!(a.r > a.l && a.b > a.t)) continue;
-                FloatRect s = transformFloatRect(ofe + FE_TRANSFORM, &a); /* layer -> layer stack */
-                FloatRect d = transformFloatRect(os + OUT_TRANSFORM, &s);  /* -> display */
-                if (!usable(d.l) || !usable(d.t) || !usable(d.r) || !usable(d.b)) continue;
-                Rect r = { floori(d.l), floori(d.t), ceili(d.r), ceili(d.b) };
+                Rect r;
+                if (!unit_to_disp(ofe, os, &a, &r)) continue;
                 if (r.l < area.l || r.t < area.t || r.r > area.r || r.b > area.b) clipped = 1;
                 if (!cut(&r, &area)) continue;
                 int rw = r.r - r.l, rh = r.b - r.t;
                 if (rw < 4 || rh < 4) continue;
+                if (nu == 0) {
+                    Rect ur_disp;
+                    if (unit_to_disp(ofe, os, &u->draw, &ur_disp)) {
+                        int d0 = r.l - ur_disp.l; cut0[0] = d0 > 0 ? d0 : 0;
+                        int d1 = r.t - ur_disp.t; cut0[1] = d1 > 0 ? d1 : 0;
+                        int d2 = ur_disp.r - r.r; cut0[2] = d2 > 0 ? d2 : 0;
+                        int d3 = ur_disp.b - r.b; cut0[3] = d3 > 0 ? d3 : 0;
+                    }
+                }
                 if (sc < 0.0f) sc = layer_scale(ofe, os);
                 float ur = usable(u->radius) && u->radius > 0.0f ? u->radius * sc : 0.0f;
                 if (nu < MAX_UNITS) {
@@ -613,6 +680,8 @@ void oneos_pd(void *outputLayer, const char *st, const char *fe) {
             join(&rect[0], &state->send);
         }
     }
+    if (nu == 1 && !have_win && have[0] && !have[1] && state->edgefill)
+        is_filler = add_edge_filler(rect, radius, have, cut0);
 
     for (int s = 0; s < 2; s++) {
         if (!have[s]) {
@@ -631,7 +700,9 @@ void oneos_pd(void *outputLayer, const char *st, const char *fe) {
             float maxr = (float)(sw < sh ? sw : sh) * 0.5f;
             float tr = (clipped && state->corner) ? 0.0f : radius[s];
             if (tr > maxr) tr = maxr;
-            if (state->output == output) {
+            if (s == 1 && is_filler) {
+                if (start == 1) state->prev_have[1] = 0;
+            } else if (state->output == output) {
                 if (start == 1) {
                     if (state->prev_have[s] && tr > state->prev_r[s] + 2.0f) {
                         tr = state->prev_r[s] + (tr - state->prev_r[s]) * 0.35f;
