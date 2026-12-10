@@ -669,6 +669,249 @@ class OneiosScriptTest {
         assertSetHolds(f)
     }
 
+    // --- The FairPlay, Apple ID shim and SAPD pieces (docs/oneios.md, "Patches") ----------------------
+
+    /** A runtime with the patches stand-in as bin/oneios-tool and an image set of 24A446 with a kernel.kc and owner-trust.json. */
+    private fun patchesStage(f: Fake) {
+        val bid = "xnu-12377.121.6-ios-27.0.1-24A446-abcdef012345"
+        val xnu = ByteArray(100) { it.toByte() }
+        val tool = OneiosScriptTest::class.java.getResourceAsStream("/oneios/patches-tool.sh")!!.readBytes()
+        assertOk(f.verb(OneiosRoot.Verb.BEGIN, listOf("runtime")))
+        assertOk(f.receive("runtime", "runtime.json", "{}".toByteArray()))
+        assertOk(f.receive("runtime", "kernel/xnu.macho", xnu, "0644"))
+        assertOk(f.receive("runtime", "bin/xnuhost", ELF, "0755"))
+        assertOk(f.receive("runtime", "bin/oneios-tool", tool, "0755"))
+        assertOk(f.verb(OneiosRoot.Verb.FINISH, listOf("runtime", "4", "0.1.0", "1", "bin/xnuhost", "1", "0", bid, Hashes.sha256(xnu), "xnu-12377.121.6")))
+        val kc = ByteArray(500) { (it % 251).toByte() }
+        val trust = "{\n  \"cdhashes\": []\n}\n".toByteArray()
+        val manifest = """
+            { "format": 1, "name": "oneios-image", "os": "iOS", "version": "27.0.1", "build": "24A446",
+              "files": [
+                { "path": "kernel.kc", "size": ${kc.size}, "sha256": "${Hashes.sha256(kc)}", "role": "kernel", "read_only": true, "hashes": "kernel.kc.hashes" },
+                { "path": "kernel.kc.hashes", "size": 8, "sha256": "${Hashes.sha256("hashes-1".toByteArray())}", "role": "hashes" },
+                { "path": "overlay/userland/owner-trust.json", "size": ${trust.size}, "sha256": "${Hashes.sha256(trust)}", "role": "overlay" }
+              ] }
+        """.trimIndent().toByteArray()
+        assertOk(f.verb(OneiosRoot.Verb.BEGIN, listOf("image")))
+        assertOk(f.receive("image", "manifest.json", manifest))
+        assertOk(f.receive("image", "kernel.kc", kc, "0644"))
+        assertOk(f.receive("image", "kernel.kc.hashes", "hashes-1".toByteArray(), "0644"))
+        assertOk(f.receive("image", "overlay/userland/owner-trust.json", trust, "0644"))
+        assertOk(f.verb(OneiosRoot.Verb.FINISH, listOf("image", "4", "1", "27.0.1", "24A446")))
+        f.scripts()
+        assertSetHolds(f)
+        for (name in listOf("patches", "addon", "sapd", "kit")) f.file(name).mkdirs()
+    }
+
+    /** The stand-in tool's mode for one of the four commands. */
+    private fun patchesMode(f: Fake, name: String, mode: String) = f.file("$name/mode").writeText("$mode\n")
+
+    /**
+     * Root's read-only `patches` (docs/oneios.md, "Patches"): the staged runtime's `oneios-tool image patches
+     * --stage STAGE` (a stand-in, `resources/oneios/patches-tool.sh`) names every piece; root checks the ids,
+     * their order, the states and the counts, and answers one `@@RESULT patch <id> <state> <detail>` line per
+     * item and `@@RESULT patches <applied> <missing> <unknown>`. It writes nothing, not even a scratch folder.
+     * An older tool, a failing one, and an answer that is not the contract's are refused and change nothing.
+     */
+    @Test
+    fun patchesListsThePiecesOfTheStagedSetAndWritesNothing() = each { f ->
+        patchesStage(f)
+        val before = snapshot(f)
+        val o = f.verb(OneiosRoot.Verb.PATCHES)
+        assertOk(o)
+        assertEquals(listOf("image patches --stage ${f.stage.path}"), f.lines("patches/calls"))
+        assertEquals("patches", o.reply.ok)
+        assertEquals(
+            listOf(
+                "patch kernel applied series 0001-0118",
+                "patch kernel-fairplay applied series 0118",
+                "patch kernel-service-addon applied series 0124",
+                "patch kernel-sapd-inject applied series 0126",
+                "patch kernel-appleid-compat applied series 0127",
+                "patch addon missing",
+                "patch shim-appleid missing",
+                "patch shim-activation missing",
+                "patch shim-location missing",
+                "patch shim-fairplay missing",
+                "patch sapd-service missing",
+                "patch sapd-mescal missing",
+                "patch sapd-assets missing",
+                "patch corefp-kit missing",
+                "patch conf applied xnuhost.conf",
+                "patch boot applied kernel.kc.gpuaddon",
+                "patches 7 9 0",
+            ),
+            o.reply.results,
+        )
+        assertEquals(before, snapshot(f))
+        for ((mode, why) in listOf(
+            "old" to "needs a newer runtime",
+            "error" to "the patch list",
+            "wrongorder" to "the patch list",
+            "badstate" to "the patch list",
+            "badcounts" to "the patch list",
+        )) {
+            patchesMode(f, "patches", mode)
+            val r = f.verb(OneiosRoot.Verb.PATCHES)
+            assertEquals(mode, 2, r.exit)
+            assertTrue("$mode: ${r.reply.refused}", r.reply.refused.orEmpty().contains(why))
+            assertEquals(mode, before, snapshot(f))
+        }
+    }
+
+    /**
+     * Root's `addon-merge` (docs/oneios.md, "Patches"): the staged runtime's `oneios-tool image addon-merge
+     * --stage STAGE --out DIR` writes kernel.kc.gpuaddon, owner-trust.json and the set's manifest.json into
+     * root's empty scratch folder; root checks every word of the placed line and every file, rewrites
+     * image.sha256 and image.ids and moves the three files in, so the set passes the switch's own preflight.
+     * `none` says so and writes nothing; a stray file, a wrong sum, an older tool and a failing tool are
+     * refused and leave the set exactly as it was.
+     */
+    @Test
+    fun addonMergePutsTheRuntimesAddonIntoTheStagedSetAndTheSetStillHolds() = each { f ->
+        patchesStage(f)
+        patchesMode(f, "addon", "placed")
+        val sums = f.file("data/local/tmp/oneios/image.sha256")
+        val before = sums.readText()
+        val o = f.verb(OneiosRoot.Verb.ADDON_MERGE)
+        assertOk(o)
+        assertEquals(listOf("image addon-merge --stage ${f.stage.path} --out ${f.stage.path}/addon/out"), f.lines("addon/calls"))
+        assertEquals("addon-merge", o.reply.ok)
+        assertEquals(1, o.reply.results.size)
+        assertTrue(o.text, o.reply.results.single().startsWith("addon placed kernel.kc.gpuaddon "))
+        assertTrue(o.text, o.reply.results.single().endsWith(", owner-trust.json ${Hashes.sha256(File(f.stage, "image/overlay/userland/owner-trust.json").readBytes())}"))
+        assertTrue(File(f.stage, "image/kernel.kc.gpuaddon").isFile)
+        assertFalse(File(f.stage, "addon").exists())
+        assertSetHolds(f)
+
+        // Nothing for this set: `none`, nothing written.
+        val placed = sums.readText()
+        patchesMode(f, "addon", "none")
+        val none = f.verb(OneiosRoot.Verb.ADDON_MERGE)
+        assertOk(none)
+        assertEquals(listOf("addon none the runtime carries no add-on for this set"), none.reply.results)
+        assertEquals(placed, sums.readText())
+        assertSetHolds(f)
+
+        // A stray file, a wrong sum, an older tool, a failing tool: refused, the set as it was.
+        val addon = Hashes.sha256(File(f.stage, "image/kernel.kc.gpuaddon").readBytes())
+        for (mode in listOf("stray", "wrongsum", "old", "error")) {
+            patchesMode(f, "addon", mode)
+            val r = f.verb(OneiosRoot.Verb.ADDON_MERGE)
+            assertEquals(mode, 2, r.exit)
+            assertTrue("$mode: ${r.reply.refused}", r.reply.refused!!.isNotEmpty())
+            assertEquals(mode, placed, sums.readText())
+            assertEquals(mode, addon, Hashes.sha256(File(f.stage, "image/kernel.kc.gpuaddon").readBytes()))
+            assertFalse(mode, File(f.stage, "addon").exists())
+            assertSetHolds(f)
+        }
+    }
+
+    /**
+     * Root's `sapd-kit <dir>` and `sapd-place <kitdir>` (docs/oneios.md, "Patches"): the staged runtime's
+     * `oneios-tool sapd kit-fetch --out DIR` writes the kit into a folder of the stage and root checks every
+     * `@@KIT file:` line against what the tool wrote; `sapd-place` then puts the same three files into the
+     * image set as `addon-merge` does. A kit that cannot be fetched, a stray file, a wrong sum, an older tool
+     * and a failing tool are refused, leave no half-fetched folder and leave the set exactly as it was.
+     */
+    @Test
+    fun sapdKitIsFetchedCheckedAndPlacedIntoTheStagedSet() = each { f ->
+        patchesStage(f)
+        val kit = File(f.stage, "sapd-kit")
+        val sums = f.file("data/local/tmp/oneios/image.sha256")
+        val before = sums.readText()
+        patchesMode(f, "kit", "placed")
+        patchesMode(f, "sapd", "placed")
+        // Nothing to place from: a folder that is not there.
+        assertRefused(f.verb(OneiosRoot.Verb.SAPD_PLACE, listOf(kit.path)), "is not a kit folder")
+        // The kit: every file line checked against the file.
+        val k = f.verb(OneiosRoot.Verb.SAPD_KIT, listOf(kit.path))
+        assertOk(k)
+        assertEquals(listOf("sapd kit-fetch --out ${kit.path}"), f.lines("kit/calls"))
+        assertEquals(listOf("kit placed 2 files in sapd-kit"), k.reply.results)
+        assertEquals("sapd-kit", k.reply.ok)
+        assertEquals(setOf("sapd/sapd-service.bin", "sapd/mescal.bin"), kit.walkTopDown().filter { it.isFile }.map { it.relativeTo(kit).path }.toSet())
+        assertFalse(File(f.stage, "sapdkit").exists())
+        // A folder that already holds a kit is not fetched into again.
+        assertRefused(f.verb(OneiosRoot.Verb.SAPD_KIT, listOf(kit.path)), "is not empty")
+        // Placed: the same three files as the add-on, the lists rewritten, the set holds.
+        val o = f.verb(OneiosRoot.Verb.SAPD_PLACE, listOf(kit.path))
+        assertOk(o)
+        assertEquals(listOf("image sapd-place --stage ${f.stage.path} --out ${f.stage.path}/sapd/out --kit ${kit.path}"), f.lines("sapd/calls"))
+        assertEquals("sapd-place", o.reply.ok)
+        assertTrue(o.text, o.reply.results.single().startsWith("sapd placed kernel.kc.gpuaddon "))
+        assertTrue(File(f.stage, "image/kernel.kc.gpuaddon").isFile)
+        assertFalse(File(f.stage, "sapd").exists())
+        assertSetHolds(f)
+        val placed = sums.readText()
+
+        // The kit's own refusals leave no half-fetched folder and no change of the set.
+        for (mode in listOf("stray", "wrongsum", "old", "error")) {
+            kit.deleteRecursively()
+            patchesMode(f, "kit", mode)
+            val r = f.verb(OneiosRoot.Verb.SAPD_KIT, listOf(kit.path))
+            assertEquals(mode, 2, r.exit)
+            assertTrue("$mode: ${r.reply.refused}", r.reply.refused!!.isNotEmpty())
+            assertFalse(mode, kit.exists())
+            assertFalse(mode, File(f.stage, "sapdkit").exists())
+            assertEquals(mode, placed, sums.readText())
+            assertSetHolds(f)
+        }
+        // Nothing to fetch: `none`, nothing written, nothing placed.
+        patchesMode(f, "kit", "none")
+        val none = f.verb(OneiosRoot.Verb.SAPD_KIT, listOf(kit.path))
+        assertOk(none)
+        assertEquals(listOf("kit none the kit's index names no file for this set"), none.reply.results)
+        assertFalse(kit.exists())
+        assertEquals(placed, sums.readText())
+
+        // The placing verb's own refusals, with a kit there: the set as it was.
+        patchesMode(f, "kit", "placed")
+        assertOk(f.verb(OneiosRoot.Verb.SAPD_KIT, listOf(kit.path)))
+        for (mode in listOf("stray", "wrongsum", "old", "error")) {
+            patchesMode(f, "sapd", mode)
+            val r = f.verb(OneiosRoot.Verb.SAPD_PLACE, listOf(kit.path))
+            assertEquals(mode, 2, r.exit)
+            assertTrue("$mode: ${r.reply.refused}", r.reply.refused!!.isNotEmpty())
+            assertFalse(mode, File(f.stage, "sapd").exists())
+            assertEquals(mode, placed, sums.readText())
+            assertSetHolds(f)
+        }
+        assertTrue(before != placed)
+    }
+
+    /** All four verbs refuse while an iOS session is open, and change nothing. */
+    @Test
+    fun thePiecesVerbsRefuseDuringASession() = each { f ->
+        patchesStage(f)
+        val sums = f.file("data/local/tmp/oneios/image.sha256")
+        val before = sums.readText()
+        f.control.mkdirs()
+        File(f.control, "boot").writeText("boot-1\n")
+        File(f.control, "state").writeText("running\n")
+        val kit = File(f.stage, "sapd-kit").path
+        assertRefused(f.verb(OneiosRoot.Verb.PATCHES), "session is running")
+        assertRefused(f.verb(OneiosRoot.Verb.ADDON_MERGE), "session is running")
+        assertRefused(f.verb(OneiosRoot.Verb.SAPD_KIT, listOf(kit)), "session is running")
+        assertRefused(f.verb(OneiosRoot.Verb.SAPD_PLACE, listOf(kit)), "session is running")
+        assertEquals(before, sums.readText())
+        assertFalse(File(f.stage, "sapd-kit").exists())
+        assertFalse(File(f.stage, "addon").exists())
+        assertFalse(File(f.stage, "sapd").exists())
+        assertFalse(File(f.stage, "sapdkit").exists())
+    }
+
+    /** Every verb of the launcher is dispatched by the script, and its usage line names it. */
+    @Test
+    fun everyVerbOfTheLauncherIsDispatchedByTheScript() {
+        val text = rootScript.readText()
+        val usage = text.lines().single { it.contains("oneios_root.sh status|begin|") }
+        for (v in OneiosRoot.Verb.entries) {
+            assertTrue(v.word, text.contains("\n    ${v.word}) do_"))
+            assertTrue(v.word, Regex("(^|[ |\"])" + Regex.escape(v.word) + "([|\"])").containsMatchIn(usage))
+        }
+    }
+
     /**
      * Update the kernel's two root verbs (docs/oneios.md, "Kernel updates"): `kbcache` keeps the kernelcache the
      * tool fetched from Apple and decoded only when root's own hash of it is the pin, removes the downloaded IM4P,
@@ -1574,6 +1817,21 @@ class OneiosScriptTest {
         bad(OneiosRoot.Verb.SWITCH, "100", "1", "fast")
         bad(OneiosRoot.Verb.SWITCH, "100", "1", "takeover", "x")
         bad(OneiosRoot.Verb.REMOVE, "all")
+        // The FairPlay, Apple ID shim and SAPD pieces: `patches` and `addon-merge` take nothing, `sapd-kit` and
+        // `sapd-place` a plain absolute folder path (root checks that it is inside the stage).
+        good(OneiosRoot.Verb.PATCHES)
+        bad(OneiosRoot.Verb.PATCHES, "x")
+        good(OneiosRoot.Verb.ADDON_MERGE)
+        bad(OneiosRoot.Verb.ADDON_MERGE, "x")
+        good(OneiosRoot.Verb.SAPD_KIT, "/data/local/tmp/oneios/sapd-kit")
+        good(OneiosRoot.Verb.SAPD_PLACE, "/data/local/tmp/oneios/sapd-kit")
+        bad(OneiosRoot.Verb.SAPD_KIT)
+        bad(OneiosRoot.Verb.SAPD_KIT, "sapd-kit")
+        bad(OneiosRoot.Verb.SAPD_KIT, "/data/local/tmp/oneios/../x")
+        bad(OneiosRoot.Verb.SAPD_KIT, "/data/local/tmp/oneios/sapd kit")
+        bad(OneiosRoot.Verb.SAPD_KIT, "/data/local/tmp/oneios/sapd-kit", "x")
+        bad(OneiosRoot.Verb.SAPD_PLACE, "sapd-kit")
+        bad(OneiosRoot.Verb.SAPD_PLACE, "/data/local/tmp/oneios/sapd-kit;reboot")
         assertTrue(runCatching { OneiosRoot.launcher(OneiosRoot.Verb.BEGIN, listOf("image; reboot"), h, 10) }.isFailure)
         val text = OneiosRoot.launcher(OneiosRoot.Verb.RECEIVE, listOf("image", "os.img", "12", h, "0644"), h, 10)
         assertTrue(text.contains("set -- receive image os.img 12 $h 0644\n"))

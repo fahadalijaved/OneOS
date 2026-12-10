@@ -68,7 +68,22 @@ object OneiosFlow {
          * The FairPlay kit onto the staged image set (root's `corefp-place`, docs/corefp.md): the installed
          * Apple Music package's libCoreFP.so set under `overlay/userland/corefp/`, from this phone, no PC.
          */
-        COREFP_PLACE;
+        COREFP_PLACE,
+
+        /**
+         * Read only: what the staged set and its runtime carry of the FairPlay, Apple ID shim and SAPD pieces
+         * (root's `patches`; the app's OneiosPatches).
+         */
+        PATCHES,
+
+        /** The staged runtime's add-on into the image set (root's `addon-merge`). */
+        ADDON_MERGE,
+
+        /** The SAPD kit into a folder of the stage (root's `sapd-kit`). */
+        SAPD_KIT,
+
+        /** The SAPD kit of that folder into the image set (root's `sapd-place`). */
+        SAPD_PLACE;
 
         val copies: Boolean get() = kind != null
     }

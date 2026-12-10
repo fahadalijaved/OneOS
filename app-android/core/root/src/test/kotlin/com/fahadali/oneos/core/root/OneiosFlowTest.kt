@@ -50,6 +50,8 @@ class OneiosFlowTest {
             "left" to "/data/local/tmp/oneios/x ", "extra" to "x ", "bad" to "3: x", "missing" to " nsenter", "a" to "nsenter", "m" to "/proc/1/mountinfo",
             "SESSION" to "/data/local/tmp/oneios/session", "CTL" to "/data/local/tmp/oneios/control", "SELF_NS" to "mnt:[1]", "INIT_NS" to "mnt:[2]",
             "2" to "9", "why" to "",
+            // The FairPlay, Apple ID shim and SAPD pieces: what the placing verbs' refusals call themselves.
+            "tp_what" to "the runtime add-on",
         )
         val out = mutableListOf<String>()
         for (m in Regex("""refuse "([^"]*(?:"[^"]*"\)[^"]*)?)"""").findAll(text)) {

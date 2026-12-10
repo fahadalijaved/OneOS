@@ -97,8 +97,38 @@ object OneiosRoot {
          * folder; root checks every file line and moves them in, rewriting image.sha256, image.ids and
          * manifest.json. Never during a session.
          */
-        COREFP_PLACE("corefp-place", Stdin.NONE);
+        COREFP_PLACE("corefp-place", Stdin.NONE),
+
+        /**
+         * Read only: what the staged set and its runtime carry of the FairPlay, Apple ID shim and SAPD pieces
+         * ([OneiosPatches]): the staged runtime's `oneios-tool image patches --stage STAGE`, one
+         * `@@RESULT patch <id> <state> <detail>` line per item and `@@RESULT patches <applied> <missing> <unknown>`.
+         * Root writes nothing. Refuses during a session.
+         */
+        PATCHES("patches", Stdin.NONE),
+
+        /**
+         * The staged runtime's add-on into the image set (`oneios-tool image addon-merge --stage STAGE --out DIR`):
+         * `kernel.kc.gpuaddon`, `overlay/userland/owner-trust.json` and the set's `manifest.json`, checked and moved
+         * in as `corefp-place` does. Never during a session; a refusal leaves the set as it was.
+         */
+        ADDON_MERGE("addon-merge", Stdin.NONE),
+
+        /**
+         * The SAPD kit of a folder of the stage into the image set (`oneios-tool image sapd-place --stage STAGE
+         * --out DIR --kit KITDIR`): the same three files as [ADDON_MERGE]. Never during a session.
+         */
+        SAPD_PLACE("sapd-place", Stdin.NONE),
+
+        /**
+         * The SAPD kit into a folder of the stage (`oneios-tool sapd kit-fetch --out DIR`): root checks every
+         * `@@KIT file:` line against what the tool wrote. Never during a session.
+         */
+        SAPD_KIT("sapd-kit", Stdin.NONE);
     }
+
+    /** The folder of the stage the app fetches the SAPD kit into ([SAPD_KIT]) and places from ([SAPD_PLACE]). */
+    const val SAPD_KIT_DIR = "$STAGE/sapd-kit"
 
     /** What the launcher's checks look at: the phone, or a fake root in the tests. */
     data class Layout(val stage: String, val sh: String, val proc: String, val uid: String, val owner: String) {
@@ -226,6 +256,15 @@ object OneiosRoot {
                 need(1)
                 args.getOrNull(0)?.let { if (!APK.matches(it)) p += "corefp-place: '${it.take(40)}' is not an APK path" }
             }
+            Verb.PATCHES, Verb.ADDON_MERGE -> need(0)
+            Verb.SAPD_PLACE, Verb.SAPD_KIT -> {
+                // A folder of the stage (the app's /data/local/tmp/oneios/sapd-kit): a plain absolute path, never
+                // a `..`; root checks that it is inside the stage.
+                need(1)
+                args.getOrNull(0)?.let {
+                    if (!STAGE_DIR.matches(it) || ".." in it) p += "${verb.word}: '${it.take(40)}' is not a plain folder path"
+                }
+            }
         }
         return p
     }
@@ -253,6 +292,9 @@ object OneiosRoot {
 
     /** The installed Apple Music package's APK: a plain absolute path ending `.apk` (the phone's /data/app path). */
     private val APK = Regex("^/[A-Za-z0-9._/-]{1,300}\\.apk$")
+
+    /** A folder of the stage: a plain absolute path without `..` (root checks that it is inside the stage). */
+    private val STAGE_DIR = Regex("^/[A-Za-z0-9._/-]{1,200}$")
 
     const val TEMPLATE = $$"""umask 077
 set -- @ARGS@

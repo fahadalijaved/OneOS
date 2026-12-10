@@ -131,6 +131,12 @@ object OneiosPlain {
             "this runtime has no bin/oneios-tool" in p || ("no image corefp-place" in p) ||
                 "bin/oneios-tool is not the file that was staged" in p ->
                 m("Get a newer OneiOS runtime", "The FairPlay kit needs bin/oneios-tool from a newer runtime. Get the runtime again, then put the kit in.", OneiosFix.GET_RUNTIME, OneiosPart.RUNTIME)
+            "needs a newer runtime" in p ->
+                m("Get a newer OneiOS runtime", "The staged runtime's oneios-tool cannot do this yet. Get a newer OneiOS runtime, then try again.", OneiosFix.GET_RUNTIME, OneiosPart.RUNTIME)
+            "the patch list" in p ->
+                m("The patch list didn't load", "The staged runtime's oneios-tool stopped with a reason. Check again; if it stays, open Session logs.", OneiosFix.CHECK_AGAIN, OneiosPart.OTHER)
+            "the runtime add-on" in p || "the sapd placement" in p || "the sapd kit" in p ->
+                m("The pieces didn't go in", "The staged runtime's oneios-tool stopped with a reason, and the image set is as it was. Check again; if it stays, open Session logs.", OneiosFix.CHECK_AGAIN, OneiosPart.IMAGE)
             "no ios image set is staged" in p ->
                 m("Make your iOS image", "This phone downloads iOS 27.0.1 from Apple and builds it itself. Or choose an image set you have.", OneiosFix.IMPORT_IMAGE, OneiosPart.IMAGE, Level.INFO)
             "no image set is staged" in p ->

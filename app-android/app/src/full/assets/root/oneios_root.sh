@@ -149,6 +149,25 @@
 #                               atomically. Never during a session. The
 #                               package and the set's build are read only;
 #                               a package with no libCoreFP.so is `none`.
+#   patches                     read only: what the staged set and its runtime
+#                               carry of the FairPlay, Apple ID shim and SAPD
+#                               pieces (`image patches --stage STAGE`), one
+#                               `@@RESULT patch <id> <state> <detail>` line per
+#                               item and `@@RESULT patches <applied> <missing>
+#                               <unknown>`. Writes nothing.
+#   addon-merge                 the staged runtime's add-on into the image set
+#                               (`image addon-merge --stage STAGE --out DIR`):
+#                               kernel.kc.gpuaddon, overlay/userland/
+#                               owner-trust.json and the set's manifest.json,
+#                               checked and moved in as corefp-place does.
+#   sapd-place <kitdir>         the SAPD kit of <kitdir> into the image set
+#                               (`image sapd-place --stage STAGE --out DIR
+#                               --kit KITDIR`): the same three files.
+#   sapd-kit <dir>              the SAPD kit into a folder of the stage
+#                               (`sapd kit-fetch --out DIR`): root checks every
+#                               `@@KIT file:` line and what the tool wrote.
+#                               All four refuse during a session, and a refusal
+#                               leaves the staged set exactly as it was.
 #
 # Writes: only under $STAGE (/data/local/tmp/oneios), which is root's, mode
 # 0700, and separate from OneOS's Android stage. Nothing of One UI's data, no
@@ -1128,6 +1147,335 @@ EOF2
     say "@@OK corefp-place"
 }
 
+# --- The FairPlay, Apple ID shim and SAPD pieces of a staged set (docs/oneios.md, "Patches") ---
+# What the staged image set and its runtime carry for FairPlay, the Apple ID shim and SAPD, and the three
+# verbs that put the missing pieces in. All of it goes through the staged runtime's bin/oneios-tool:
+#
+#   patches              read only: `image patches --stage STAGE` prints one
+#                        `@@PATCH <id> <applied|missing|unknown> <detail>` line per item, in the fixed
+#                        order of PATCH_IDS, and last `@@PATCHES done: N items, A applied, M missing,
+#                        U unknown`. Root checks every word and answers `@@RESULT patch <id> <state>
+#                        <detail>` for each and `@@RESULT patches <applied> <missing> <unknown>`. It
+#                        writes nothing, not even a scratch folder.
+#   addon-merge          `image addon-merge --stage STAGE --out DIR`: the runtime's add-on as
+#                        image/kernel.kc.gpuaddon, overlay/userland/owner-trust.json and the set's
+#                        manifest.json.
+#   sapd-place <kitdir>  `image sapd-place --stage STAGE --out DIR --kit KITDIR`: the same three names,
+#                        from the kit `sapd-kit` fetched.
+#   sapd-kit <dir>       `sapd kit-fetch --out DIR`: the kit's files into a folder of the stage; root
+#                        checks every `@@KIT file: PATH SHA256 BYTES` line against what the tool wrote.
+#
+# The two placing verbs are do_corefp_place's: the tool writes into root's scratch folder (empty, 0700),
+# root checks every word of the placed line (`@@ADDON`/`@@SAPD placed: kernel.kc.gpuaddon SHA BYTES;
+# owner-trust.json SHA; manifest.json SHA`), every file the tool wrote (its size, its SHA-256, nothing
+# else), rewrites image.sha256 and image.ids, and moves the three files into image/. A tool with nothing
+# for this set (`none`, with an empty folder), one that fails, an older runtime's tool, a stray file or
+# a wrong sum is refused and leaves the set exactly as it was. Never during a session.
+PATCH_IDS="kernel kernel-fairplay kernel-service-addon kernel-sapd-inject kernel-appleid-compat addon shim-appleid shim-activation shim-location shim-fairplay sapd-service sapd-mescal sapd-assets corefp-kit conf boot"
+# One file of the SAPD kit: 1 GiB at most.
+KIT_MAX=1073741824
+
+# The staged runtime's bin/oneios-tool: the file root hashed when the runtime was staged.
+tool_check() {
+    [ -f "$STAGE/runtime.conf" ] && mine "$STAGE/runtime.conf" && [ -d "$STAGE/runtime" ] ||
+        refuse "no OneiOS runtime is staged: oneios-tool comes with it"
+    [ -f "$TOOL_BIN" ] && [ ! -L "$TOOL_BIN" ] && [ -x "$TOOL_BIN" ] ||
+        refuse "this runtime has no bin/oneios-tool: get a newer runtime"
+    tc_want=$(awk '$2 == "bin/oneios-tool" { print $1 }' "$STAGE/runtime.sha256" 2>/dev/null | head -n 1)
+    [ -n "$tc_want" ] && [ "$(sha "$TOOL_BIN")" = "$tc_want" ] ||
+        refuse "bin/oneios-tool is not the file that was staged: stage the runtime again"
+}
+
+# The staged image set with its two lists.
+image_check() {
+    [ -f "$STAGE/image/manifest.json" ] && mine "$STAGE/image/manifest.json" &&
+        [ -f "$STAGE/image.sha256" ] && mine "$STAGE/image.sha256" && [ -f "$STAGE/image.ids" ] && mine "$STAGE/image.ids" ||
+        refuse "no image set is staged: make or import one first"
+}
+
+# One line of the tool's own words for the app: no control characters, no leading or trailing space,
+# 200 characters at most.
+clean_text() {
+    printf '%s' "$1" | tr -d '\001-\037\177' | cut -c1-200 | sed 's/^ *//; s/ *$//'
+}
+
+do_patches() {
+    [ $# -eq 0 ] || usage "patches"
+    stage_ok
+    session_open && refuse "an iOS session is running: return to One UI first"
+    tool_check
+    image_check
+    # Read only: nothing is written, not even a scratch folder (the tool's answer is held in a variable).
+    p_out=$("$TOOL_BIN" image patches --stage "$STAGE" </dev/null 2>&1)
+    p_rc=$?
+    # The tool's own last line (its standard error, if any, is merged in and may follow it).
+    p_last=$(printf '%s\n' "$p_out" | grep -F '@@PATCHES ' 2>/dev/null | tail -n 1)
+    case "$p_last" in
+        "@@PATCHES error: "*) refuse "the patch list: ${p_last#@@PATCHES error: }" ;;
+        "@@PATCHES done: "*) ;;
+        *)
+            # An older runtime's tool: `image` with a command it does not know prints its usage and exits 1.
+            if [ $p_rc = 1 ] && ! printf '%s\n' "$p_out" | grep -q '^@@PATCH'; then
+                refuse "the patch list needs a newer runtime (its oneios-tool has no image patches)"
+            fi
+            refuse "the patch list: oneios-tool image patches ended with status $p_rc without an answer" ;;
+    esac
+    [ $p_rc = 0 ] || refuse "the patch list: oneios-tool said done and ended with status $p_rc"
+    p_i=0 p_a=0 p_m=0 p_u=0
+    while read -r p_id p_state p_detail; do
+        [ -n "$p_id" ] || continue
+        p_i=$((p_i + 1))
+        [ "$p_id" = "$(printf '%s' "$PATCH_IDS" | cut -d' ' -f$p_i)" ] ||
+            refuse "the patch list: oneios-tool named '$p_id' as item $p_i, which is not in this OneOS's order"
+        case "$p_state" in
+            applied) p_a=$((p_a + 1)) ;;
+            missing) p_m=$((p_m + 1)) ;;
+            unknown) p_u=$((p_u + 1)) ;;
+            *) refuse "the patch list: '$p_id' is not applied, missing or unknown" ;;
+        esac
+        p_detail=$(clean_text "$p_detail")
+        say "@@RESULT patch $p_id $p_state${p_detail:+ $p_detail}"
+    done <<EOF
+$(printf '%s\n' "$p_out" | sed -n 's/^@@PATCH //p')
+EOF
+    p_all=$(printf '%s' "$PATCH_IDS" | wc -w | tr -d ' ')
+    [ "$p_i" = "$p_all" ] || refuse "the patch list: oneios-tool named $p_i items, this OneOS knows $p_all"
+    read -r p_dn p_dw1 p_da p_dw2 p_dm p_dw3 p_du p_dw4 p_more <<EOF
+${p_last#@@PATCHES done: }
+EOF
+    p_dw1=${p_dw1%,} p_dw2=${p_dw2%,} p_dw3=${p_dw3%,}
+    [ "$p_dw1" = items ] && [ "$p_dw2" = applied ] && [ "$p_dw3" = missing ] && [ "$p_dw4" = unknown ] && [ -z "$p_more" ] &&
+        is_dec "$p_dn" && is_dec "$p_da" && is_dec "$p_dm" && is_dec "$p_du" ||
+        refuse "the patch list: oneios-tool's done line is not as expected: $(echo "$p_last" | cut -c1-200)"
+    [ "$p_dn" = "$p_i" ] && [ "$p_da" = "$p_a" ] && [ "$p_dm" = "$p_m" ] && [ "$p_du" = "$p_u" ] ||
+        refuse "the patch list: oneios-tool's counts ($p_dn $p_da $p_dm $p_du) are not the lines it printed ($p_i $p_a $p_m $p_u)"
+    say "@@RESULT patches $p_a $p_m $p_u"
+    say "@@OK patches"
+}
+
+# Root's scratch folder of a placing verb goes before every refusal and at its end.
+trio_clean() { rm -rf "$X" "$W.tmp"; }
+
+# <verb> <tag> <word> <kit dir or -> <what a refusal calls it>: the tool's three files into the image set.
+trio_place() {
+    tp_verb=$1 tp_tag=$2 tp_word=$3 tp_kit=$4 tp_what=$5
+    X="$STAGE/$tp_word"
+    W="$X/out"
+    [ ! -L "$X" ] || refuse "$X is a link"
+    rm -rf "$X" "$W.tmp" && mkdir "$X" "$W" "$W.tmp" && own "$X" 0700 && own "$W" 0700 && own "$W.tmp" 0700 ||
+        die "could not make $X"
+    [ -z "$(ls -A "$W")" ] || die "$W is not empty"
+    if [ "$tp_kit" = - ]; then
+        tp_cmd="image addon-merge"
+        TMPDIR="$W.tmp" nice -n 10 "$TOOL_BIN" image addon-merge --stage "$STAGE" --out "$W" \
+            </dev/null >"$X/tool.out" 2>"$X/tool.err"
+    else
+        tp_cmd="image sapd-place"
+        TMPDIR="$W.tmp" nice -n 10 "$TOOL_BIN" image sapd-place --stage "$STAGE" --out "$W" --kit "$tp_kit" \
+            </dev/null >"$X/tool.out" 2>"$X/tool.err"
+    fi
+    tp_rc=$?
+    tp_placed=$(grep -F "$tp_tag placed: " "$X/tool.out" 2>/dev/null | tail -n 1)
+    tp_last=$(tail -n 1 "$X/tool.out" 2>/dev/null)
+    case "$tp_placed" in "$tp_tag placed: "*) tp_last=$tp_placed ;; esac
+    tp_err=$(grep -v '^ *$' "$X/tool.err" 2>/dev/null | tail -n 1 | cut -c1-200)
+    case "$tp_last" in
+        "$tp_tag none: "*)
+            [ $tp_rc = 0 ] || { trio_clean; refuse "$tp_what: oneios-tool meant to place nothing and ended with status $tp_rc"; }
+            [ -z "$(ls -A "$W")" ] || { trio_clean; refuse "$tp_what: oneios-tool said none and wrote files anyway"; }
+            trio_clean
+            say "@@RESULT $tp_word none $(clean_text "${tp_last#$tp_tag none: }")"
+            say "@@OK $tp_verb"
+            return 0 ;;
+        "$tp_tag error: "*)
+            trio_clean
+            refuse "$tp_what: ${tp_last#$tp_tag error: }" ;;
+        "$tp_tag placed: "*) ;;
+        *)
+            if [ $tp_rc = 1 ] && ! grep -q "^$tp_tag" "$X/tool.out" && ! grep -q "$tp_cmd" "$X/tool.err"; then
+                trio_clean
+                refuse "$tp_what needs a newer runtime (its oneios-tool has no $tp_cmd)"
+            fi
+            trio_clean
+            refuse "$tp_what: oneios-tool $tp_cmd ended with status $tp_rc${tp_err:+: $tp_err}" ;;
+    esac
+    [ $tp_rc = 0 ] || { trio_clean; refuse "$tp_what: oneios-tool said placed and ended with status $tp_rc${tp_err:+: $tp_err}"; }
+    # kernel.kc.gpuaddon SHA BYTES; owner-trust.json SHA; manifest.json SHA
+    read -r tp_n1 tp_asha tp_abytes tp_n2 tp_tsha tp_n3 tp_msha tp_more <<EOF
+${tp_last#$tp_tag placed: }
+EOF
+    tp_abytes=${tp_abytes%;} tp_tsha=${tp_tsha%;} tp_msha=${tp_msha%;}
+    [ "$tp_n1" = "$GPU_ADDON" ] && [ "$tp_n2" = owner-trust.json ] && [ "$tp_n3" = manifest.json ] && [ -z "$tp_more" ] &&
+        is_hex64 "$tp_asha" && is_dec "$tp_abytes" && is_hex64 "$tp_tsha" && is_hex64 "$tp_msha" ||
+        { trio_clean; refuse "$tp_what: oneios-tool's placed line is not as expected: $(echo "$tp_last" | cut -c1-200)"; }
+    # Exactly the three files, as the line says.
+    [ "$(cd "$W" && find . | LC_ALL=C sort | tr '\n' ' ')" = ". ./$GPU_ADDON ./manifest.json ./owner-trust.json " ] ||
+        { trio_clean; refuse "$tp_what: oneios-tool left other files than $GPU_ADDON, owner-trust.json and manifest.json"; }
+    for tp_f in "$GPU_ADDON" owner-trust.json manifest.json; do
+        [ -f "$W/$tp_f" ] && [ ! -L "$W/$tp_f" ] || { trio_clean; refuse "$tp_what: $tp_f is not a plain file"; }
+    done
+    [ "$(stat -c %s "$W/$GPU_ADDON" 2>/dev/null)" = "$tp_abytes" ] && [ "$tp_abytes" -le $GPU_ADDON_MAX ] &&
+        [ "$(sha "$W/$GPU_ADDON")" = "$tp_asha" ] ||
+        { trio_clean; refuse "$tp_what: the add-on the tool wrote is not the one it named ($tp_abytes bytes, 64 MiB at most)"; }
+    [ "$(sha "$W/owner-trust.json")" = "$tp_tsha" ] && [ "$(sha "$W/manifest.json")" = "$tp_msha" ] ||
+        { trio_clean; refuse "$tp_what: owner-trust.json or manifest.json is not the file the tool named"; }
+    # The tool's manifest is this set's, moved on: it names the new owner-trust.json and the set's kernel.kc.
+    grep -Fq "\"sha256\": \"$tp_tsha\"" "$W/manifest.json" ||
+        { trio_clean; refuse "$tp_what: the tool's manifest.json does not name the new owner-trust.json"; }
+    tp_kc=$(awk '$2 == "kernel.kc" { print $1 }' "$STAGE/image.sha256" 2>/dev/null | head -n 1)
+    [ -z "$tp_kc" ] || grep -Fq "\"sha256\": \"$tp_kc\"" "$W/manifest.json" ||
+        { trio_clean; refuse "$tp_what: the tool's manifest.json does not name this set's kernel.kc"; }
+    # Nothing of the set's own is a link, and the folder of owner-trust.json is there.
+    for tp_t in "$STAGE/image/$GPU_ADDON" "$STAGE/image/$GPU_TRUST" "$STAGE/image/manifest.json"; do
+        [ ! -L "$tp_t" ] || { trio_clean; refuse "$tp_what: $tp_t is a link"; }
+    done
+    tp_dir=$(dirname "$STAGE/image/$GPU_TRUST")
+    [ ! -L "$tp_dir" ] || { trio_clean; refuse "$tp_what: $tp_dir is a link"; }
+    [ -d "$tp_dir" ] || { mkdir -p "$tp_dir" && own "$tp_dir" 0700; } || die "could not make $tp_dir"
+    # The new image.sha256 first, checked, before anything moves.
+    {
+        echo "$tp_asha $GPU_ADDON"
+        echo "$tp_tsha $GPU_TRUST"
+        echo "$tp_msha manifest.json"
+    } > "$X/sums.changes" && sums_set "$STAGE/image.sha256" "$X/sums.changes" > "$X/image.sha256" ||
+        die "could not rewrite image.sha256"
+    for tp_l in "$tp_asha  $GPU_ADDON" "$tp_tsha  $GPU_TRUST" "$tp_msha  manifest.json"; do
+        [ "$(grep -Fxc -- "$tp_l" "$X/image.sha256")" = 1 ] || die "the rewritten image.sha256 lacks '$tp_l'"
+    done
+    # The moves: every state between them fails the switch's preflight (a file its list does not name, or
+    # whose id or sum differs) rather than booting half-placed.
+    tp_fail="$tp_what is half in place: run it again, or import the image set again"
+    mv -f "$W/$GPU_ADDON" "$STAGE/image/$GPU_ADDON" && own "$STAGE/image/$GPU_ADDON" 0644 &&
+        mv -f "$W/owner-trust.json" "$STAGE/image/$GPU_TRUST" && own "$STAGE/image/$GPU_TRUST" 0644 &&
+        mv -f "$W/manifest.json" "$STAGE/image/manifest.json" && own "$STAGE/image/manifest.json" 0644 &&
+        mv -f "$X/image.sha256" "$STAGE/image.sha256" || die "could not move the files in: $tp_fail"
+    tp_aid=$(file_id "$STAGE/image/$GPU_ADDON")
+    tp_tid=$(file_id "$STAGE/image/$GPU_TRUST")
+    tp_mid=$(file_id "$STAGE/image/manifest.json")
+    [ -n "$tp_aid" ] && [ -n "$tp_tid" ] && [ -n "$tp_mid" ] || die "could not read the new files back: $tp_fail"
+    {
+        echo "$tp_aid $GPU_ADDON"
+        echo "$tp_tid $GPU_TRUST"
+        echo "$tp_mid manifest.json"
+    } > "$X/ids.changes" && ids_set "$STAGE/image.ids" "$X/ids.changes" > "$X/image.ids" &&
+        mv -f "$X/image.ids" "$STAGE/image.ids" || die "could not rewrite image.ids: $tp_fail"
+    own "$STAGE/image.sha256" 0600 && own "$STAGE/image.ids" 0600 || die "could not set the lists' mode: $tp_fail"
+    [ -n "$T" ] || sync
+    trio_clean
+    say "@@RESULT $tp_word placed $GPU_ADDON $tp_asha ($tp_abytes bytes), owner-trust.json $tp_tsha"
+    say "@@OK $tp_verb"
+}
+
+do_addon_merge() {
+    [ $# -eq 0 ] || usage "addon-merge"
+    stage_ok
+    session_open && refuse "an iOS session is running: return to One UI first"
+    tool_check
+    image_check
+    trio_place addon-merge @@ADDON addon - "the runtime add-on"
+}
+
+# A kit folder of this stage: a plain path under $STAGE, root's, not a link, with files in it.
+kit_ok() { # <dir>
+    case "$1" in "$STAGE"/*) ;; *) return 1 ;; esac
+    is_path "${1#$STAGE/}" || return 1
+    [ -d "$1" ] && [ ! -L "$1" ] && mine "$1" || return 1
+    [ -n "$(ls -A "$1")" ] || return 1
+}
+
+do_sapd_place() {
+    [ $# -eq 1 ] || usage "sapd-place <kitdir>"
+    stage_ok
+    session_open && refuse "an iOS session is running: return to One UI first"
+    tool_check
+    image_check
+    kit_ok "$1" || refuse "the SAPD placement: $1 is not a kit folder of this stage: fetch the kit first"
+    trio_place sapd-place @@SAPD sapd "$1" "the SAPD placement"
+}
+
+do_sapd_kit() {
+    [ $# -eq 1 ] || usage "sapd-kit <dir>"
+    k_dir=$1
+    case "$k_dir" in "$STAGE"/*) ;; *) usage "sapd-kit: '$k_dir' is not a folder of the stage" ;; esac
+    is_path "${k_dir#$STAGE/}" || usage "sapd-kit: '$k_dir' is not a plain path"
+    [ "$k_dir" != "$STAGE/sapdkit" ] || usage "sapd-kit: '$k_dir' is root's own work folder"
+    stage_ok
+    session_open && refuse "an iOS session is running: return to One UI first"
+    tool_check
+    [ ! -L "$k_dir" ] || refuse "the SAPD kit: $k_dir is a link"
+    if [ -e "$k_dir" ]; then
+        [ -d "$k_dir" ] && mine "$k_dir" || refuse "the SAPD kit: $k_dir is not root's folder"
+        [ -z "$(ls -A "$k_dir")" ] || refuse "the SAPD kit: $k_dir is not empty"
+    else
+        mkdir -p "$k_dir" && own "$k_dir" 0700 || die "could not make $k_dir"
+    fi
+    # Root's own folder for the tool's output and its TMPDIR; the kit itself is the tool's --out.
+    X="$STAGE/sapdkit"
+    rm -rf "$X" && mkdir "$X" "$X/tmp" && own "$X" 0700 && own "$X/tmp" 0700 || die "could not make $X"
+    kit_clean() { rm -rf "$X" "$k_dir"; }
+    TMPDIR="$X/tmp" nice -n 10 "$TOOL_BIN" sapd kit-fetch --out "$k_dir" </dev/null >"$X/tool.out" 2>"$X/tool.err"
+    k_rc=$?
+    k_placed=$(grep -F '@@KIT placed: ' "$X/tool.out" 2>/dev/null | tail -n 1)
+    k_last=$(tail -n 1 "$X/tool.out" 2>/dev/null)
+    case "$k_placed" in "@@KIT placed: "*) k_last=$k_placed ;; esac
+    k_err=$(grep -v '^ *$' "$X/tool.err" 2>/dev/null | tail -n 1 | cut -c1-200)
+    case "$k_last" in
+        "@@KIT none: "*)
+            [ $k_rc = 0 ] || { kit_clean; refuse "the SAPD kit: oneios-tool meant to fetch nothing and ended with status $k_rc"; }
+            [ -z "$(ls -A "$k_dir")" ] || { kit_clean; refuse "the SAPD kit: oneios-tool said none and wrote files anyway"; }
+            kit_clean
+            say "@@RESULT kit none $(clean_text "${k_last#@@KIT none: }")"
+            say "@@OK sapd-kit"
+            return 0 ;;
+        "@@KIT error: "*)
+            kit_clean
+            refuse "the SAPD kit: ${k_last#@@KIT error: }" ;;
+        "@@KIT placed: "*) ;;
+        *)
+            if [ $k_rc = 1 ] && ! grep -q '^@@KIT' "$X/tool.out" && ! grep -q 'kit-fetch' "$X/tool.err"; then
+                kit_clean
+                refuse "the SAPD kit needs a newer runtime (its oneios-tool has no sapd kit-fetch)"
+            fi
+            kit_clean
+            refuse "the SAPD kit: oneios-tool sapd kit-fetch ended with status $k_rc${k_err:+: $k_err}" ;;
+    esac
+    [ $k_rc = 0 ] || { kit_clean; refuse "the SAPD kit: oneios-tool said placed and ended with status $k_rc${k_err:+: $k_err}"; }
+    # Every file line: PATH SHA256 BYTES, a plain relative path, the file as it says.
+    k_list="$X/files.list"
+    true > "$k_list"
+    k_n=0
+    [ -z "$(find "$k_dir" -type l 2>/dev/null | head -n 1)" ] || { kit_clean; refuse "the SAPD kit: the tool left a link in the kit"; }
+    while read -r k_path k_sha k_bytes; do
+        [ -n "$k_path" ] && [ -n "$k_sha" ] && [ -n "$k_bytes" ] || continue
+        is_path "$k_path" || { kit_clean; refuse "the SAPD kit: an odd path from the tool: $k_path"; }
+        is_hex64 "$k_sha" && is_dec "$k_bytes" && [ "$k_bytes" -le $KIT_MAX ] ||
+            { kit_clean; refuse "the SAPD kit: $k_path has an odd SHA-256 or size"; }
+        [ -f "$k_dir/$k_path" ] && [ ! -L "$k_dir/$k_path" ] ||
+            { kit_clean; refuse "the SAPD kit: the tool named $k_path but wrote no such file"; }
+        [ "$(stat -c %s "$k_dir/$k_path" 2>/dev/null)" = "$k_bytes" ] && [ "$(sha "$k_dir/$k_path")" = "$k_sha" ] ||
+            { kit_clean; refuse "the SAPD kit: $k_path is not the file the tool named"; }
+        echo "$k_path" >> "$k_list"
+        k_n=$((k_n + 1))
+    done <<EOF
+$(sed -n 's/^@@KIT file: //p' "$X/tool.out")
+EOF
+    read -r k_pn k_pw k_more <<EOF
+${k_last#@@KIT placed: }
+EOF
+    [ "$k_pw" = files ] && [ -z "$k_more" ] && is_dec "$k_pn" ||
+        { kit_clean; refuse "the SAPD kit: oneios-tool's placed line is not as expected: $(echo "$k_last" | cut -c1-200)"; }
+    [ "$k_n" -ge 1 ] && [ "$k_n" = "$k_pn" ] ||
+        { kit_clean; refuse "the SAPD kit: the tool named $k_n files, its placed line $k_pn"; }
+    # Nothing else: exactly the named files.
+    k_extra=$(cd "$k_dir" && find . ! -type d | sed 's|^\./||' |
+        awk -v s="$k_list" 'BEGIN { while ((getline l < s) > 0) listed[l] = 1 } !($0 in listed)')
+    [ -z "$k_extra" ] || { kit_clean; refuse "the SAPD kit: the tool left other files: $(echo $k_extra | cut -c1-200)"; }
+    rm -rf "$X"
+    [ -n "$T" ] || sync
+    say "@@RESULT kit placed $k_n files in ${k_dir#$STAGE/}"
+    say "@@OK sapd-kit"
+}
+
 do_finish_kernel() {
     [ $# -eq 2 ] || [ $# -eq 4 ] || usage "finish kernel <kc-sha256> <build-id> [kb-<BUILD> <xnu path>]"
     kc=$1 bid=$2
@@ -2021,5 +2369,9 @@ case "$verb" in
     untool) do_untool "$@" ;;
     conf) do_conf "$@" ;;
     corefp-place) do_corefp_place "$@" ;;
-    *) usage "oneios_root.sh status|begin|receive|script|kbinput|kbcache|kbclean|finish|restore|switch|return|remove|check|uncheck|checkfile|logs|logfile|tool|untool|conf|corefp-place" ;;
+    patches) do_patches "$@" ;;
+    addon-merge) do_addon_merge "$@" ;;
+    sapd-place) do_sapd_place "$@" ;;
+    sapd-kit) do_sapd_kit "$@" ;;
+    *) usage "oneios_root.sh status|begin|receive|script|kbinput|kbcache|kbclean|finish|restore|switch|return|remove|check|uncheck|checkfile|logs|logfile|tool|untool|conf|corefp-place|patches|addon-merge|sapd-place|sapd-kit" ;;
 esac

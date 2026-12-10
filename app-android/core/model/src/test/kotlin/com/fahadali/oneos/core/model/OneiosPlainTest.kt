@@ -319,4 +319,42 @@ class OneiosPlainTest {
         assertEquals("Root isn't allowed for OneOS", refused.title)
         assertEquals(OneiosPart.PHONE, refused.part)
     }
+
+    /**
+     * The FairPlay, Apple ID shim and SAPD pieces (root's `patches`, `addon-merge`, `sapd-kit`, `sapd-place`): a
+     * runtime whose oneios-tool has no command says to get a newer OneiOS runtime, and anything else says that the
+     * staged runtime's tool stopped with a reason and the set is as it was.
+     */
+    @Test
+    fun thePiecesRefusalsSayGetANewerRuntimeOrThatTheSetIsAsItWas() {
+        for (p in listOf(
+            "the patch list needs a newer runtime (its oneios-tool has no image patches)",
+            "the runtime add-on needs a newer runtime (its oneios-tool has no image addon-merge)",
+            "the SAPD placement needs a newer runtime (its oneios-tool has no image sapd-place)",
+            "the SAPD kit needs a newer runtime (its oneios-tool has no sapd kit-fetch)",
+            "this runtime has no bin/oneios-tool: get a newer runtime",
+        )) {
+            val m = of(p)
+            assertEquals(p, "Get a newer OneiOS runtime", m.title)
+            assertEquals(p, OneiosFix.GET_RUNTIME, m.fix)
+            assertEquals(p, OneiosPart.RUNTIME, m.part)
+            assertPlain(m)
+        }
+        val list = of("the patch list: oneios-tool's done line is not as expected: @@PATCHES done: 16 items")
+        assertEquals("The patch list didn't load", list.title)
+        assertEquals(OneiosFix.CHECK_AGAIN, list.fix)
+        assertPlain(list)
+        for (p in listOf(
+            "the runtime add-on: oneios-tool left other files than kernel.kc.gpuaddon, owner-trust.json and manifest.json",
+            "the SAPD placement: the tool's manifest.json does not name this set's kernel.kc",
+            "the SAPD kit: sapd/mescal.bin is not the file the tool named",
+            "the SAPD kit: /data/local/tmp/oneios/sapd-kit is not empty",
+        )) {
+            val m = of(p)
+            assertEquals(p, "The pieces didn't go in", m.title)
+            assertEquals(p, OneiosPart.IMAGE, m.part)
+            assertTrue(p, m.line.contains("image set is as it was"))
+            assertPlain(m)
+        }
+    }
 }
