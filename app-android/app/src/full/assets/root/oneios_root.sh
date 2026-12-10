@@ -137,6 +137,18 @@
 #                               load, show and check only read; the others
 #                               never during a session. A tool without conf:
 #                               the plain file, no checks
+#   corefp-place <apk>          the FairPlay kit onto the staged image set,
+#                               from one of the installed Apple Music
+#                               package's APKs (the app lists them with
+#                               `pm path`): the staged runtime's oneios-tool
+#                               writes overlay/userland/corefp/... and a
+#                               manifest.json into root's scratch folder,
+#                               root checks every line (`@@COREFP file:`) and
+#                               moves the files into image/, rewriting
+#                               image.sha256, image.ids and manifest.json
+#                               atomically. Never during a session. The
+#                               package and the set's build are read only;
+#                               a package with no libCoreFP.so is `none`.
 #
 # Writes: only under $STAGE (/data/local/tmp/oneios), which is root's, mode
 # 0700, and separate from OneOS's Android stage. Nothing of One UI's data, no
@@ -979,6 +991,141 @@ EOF
     [ -n "$T" ] || sync
     rm -rf "$g_w" "$g_w.tmp" "$g_x"
     gpu_say placed "kernel.kc.gpuaddon $g_asha ($g_abytes bytes), owner-trust.json $g_tsha"
+}
+
+# --- The FairPlay kit onto an existing image set (docs/corefp.md) ------------
+# The installed Apple Music package's APKs carry Apple's ARM64 libCoreFP.so set. The staged
+# runtime's oneios-tool (`image corefp-place`) writes it under overlay/userland/corefp/ and a
+# manifest.json into root's scratch folder; root checks every file line, moves the files into
+# image/, and rewrites image.sha256, image.ids and manifest.json. Never during a session.
+CP_MAX=1073741824
+# A relative, plain path under overlay/userland/ (no "..", no leading dot, no odd bytes).
+is_corefp_path() {
+    case "$1" in
+        ''|/*|*/|.*|*/.*|*..*|*//*|*[!A-Za-z0-9._+/-]*) return 1 ;;
+    esac
+    [ ${#1} -le 200 ]
+}
+
+do_corefp_place() {
+    [ $# -eq 1 ] || usage "corefp-place <apk>"
+    apk=$1
+    stage_ok
+    session_open && refuse "an iOS session is running: return to One UI first"
+    [ -f "$STAGE/runtime.conf" ] && mine "$STAGE/runtime.conf" && [ -d "$STAGE/runtime" ] ||
+        refuse "no OneiOS runtime is staged: oneios-tool comes with it"
+    [ -f "$TOOL_BIN" ] && [ ! -L "$TOOL_BIN" ] && [ -x "$TOOL_BIN" ] ||
+        refuse "this runtime has no bin/oneios-tool: get a newer runtime"
+    c_want=$(awk '$2 == "bin/oneios-tool" { print $1 }' "$STAGE/runtime.sha256" 2>/dev/null | head -n 1)
+    [ -n "$c_want" ] && [ "$(sha "$TOOL_BIN")" = "$c_want" ] ||
+        refuse "bin/oneios-tool is not the file that was staged: stage the runtime again"
+    [ -f "$STAGE/image/manifest.json" ] && mine "$STAGE/image/manifest.json" &&
+        [ -f "$STAGE/image.sha256" ] && mine "$STAGE/image.sha256" && [ -f "$STAGE/image.ids" ] && mine "$STAGE/image.ids" ||
+        refuse "no image set is staged: make or import one first"
+    [ -f "$apk" ] && mine "$apk" || refuse "no installed Apple Music package at $apk"
+    # Root's own scratch folder: --out (empty, 0700), its TMPDIR, and the tool's output and error.
+    X="$STAGE/cp"
+    W="$X/out"
+    [ ! -L "$X" ] || refuse "$X is a link"
+    rm -rf "$X" "$W.tmp" && mkdir "$X" "$W" "$W.tmp" && own "$X" 0700 && own "$W" 0700 && own "$W.tmp" 0700 ||
+        die "could not make $X"
+    TMPDIR="$W.tmp" nice -n 10 "$TOOL_BIN" image corefp-place --stage "$STAGE" --out "$W" --apk "$apk" \
+        </dev/null >"$X/tool.out" 2>"$X/tool.err"
+    c_rc=$?
+    # Every line of the run that is a file or the placed one, before the case reads its last line.
+    c_placed=$(grep -F '@@COREFP placed: ' "$X/tool.out" 2>/dev/null | tail -n 1)
+    c_last=$(tail -n 1 "$X/tool.out" 2>/dev/null)
+    case "$c_placed" in "@@COREFP placed: "*) c_last=$c_placed ;; esac
+    c_err=$(grep -v '^ *$' "$X/tool.err" 2>/dev/null | tail -n 1 | cut -c1-300)
+    case "$c_last" in
+        "@@COREFP none: "*)
+            [ $c_rc = 0 ] || refuse "the FairPlay kit: oneios-tool meant to place it and ended with status $c_rc"
+            rm -rf "$X"
+            say "@@RESULT corefp none ${c_last#@@COREFP none: }"
+            say "@@OK corefp-place"
+            return 0 ;;
+        "@@COREFP error: "*)
+            refuse "the FairPlay kit: ${c_last#@@COREFP error: }" ;;
+        "@@COREFP placed: "*)
+            [ $c_rc = 0 ] || refuse "the FairPlay kit: oneios-tool said placed and ended with status $c_rc${c_err:+: $c_err}" ;;
+        *)
+            refuse "the FairPlay kit needs a newer runtime (its oneios-tool has no image corefp-place)${c_err:+: $c_err}" ;;
+    esac
+    # The last line: "<n> files; manifest.json <sha> <bytes>; CoreFP <sha>".
+    read -r c_n1 c_n2 c_m1 c_msha c_mbytes c_core c_corefp c_more <<EOF
+${c_last#@@COREFP placed: }
+EOF
+    c_msha=${c_msha%;}
+    c_mbytes=${c_mbytes%;}
+    [ "$c_n2" = files\; ] && [ "$c_m1" = manifest.json ] && [ "$c_core" = CoreFP ] && [ -z "$c_more" ] &&
+        is_dec "$c_n1" && is_hex64 "$c_msha" && is_dec "$c_mbytes" && is_hex64 "$c_corefp" ||
+        { refuse "the FairPlay kit: oneios-tool's placed line is not as expected: $(echo "$c_last" | cut -c1-200)"; }
+    # Every file line: PATH SHA256 BYTES, a plain overlay/userland/ path, the file as it says.
+    c_changes="$X/sums.changes"
+    true > "$c_changes"
+    c_files=0
+    while read -r c_path c_sha c_bytes; do
+        [ -n "$c_path" ] && [ -n "$c_sha" ] && [ -n "$c_bytes" ] || continue
+        c_rel=${c_path#overlay/userland/corefp/}
+        [ "$c_rel" != "$c_path" ] && is_corefp_path "$c_rel" || refuse "the FairPlay kit: an odd path from the tool: $c_path"
+        is_hex64 "$c_sha" && is_dec "$c_bytes" && [ "$c_bytes" -le $CP_MAX ] || refuse "the FairPlay kit: $c_path has an odd SHA-256 or size"
+        [ -f "$W/$c_path" ] && [ ! -L "$W/$c_path" ] || refuse "the FairPlay kit: the tool named $c_path but wrote no such file"
+        [ "$(stat -c %s "$W/$c_path" 2>/dev/null)" = "$c_bytes" ] && [ "$(sha "$W/$c_path")" = "$c_sha" ] ||
+            refuse "the FairPlay kit: $c_path is not the file the tool named"
+        grep -Fq "\"path\": \"$c_path\"" "$W/manifest.json" || refuse "the FairPlay kit: the tool's manifest.json lacks $c_path"
+        echo "$c_sha  $c_path" >> "$c_changes"
+        c_files=$((c_files + 1))
+    done <<EOF2
+$(sed -n 's/^@@COREFP file: //p' "$X/tool.out")
+EOF2
+    [ "$c_files" -ge 1 ] && [ "$c_files" = "$c_n1" ] || refuse "the FairPlay kit: the tool named $c_files files, its placed line $c_n1"
+    [ -f "$W/manifest.json" ] && [ ! -L "$W/manifest.json" ] || refuse "the FairPlay kit: the tool wrote no manifest.json"
+    [ "$(stat -c %s "$W/manifest.json" 2>/dev/null)" = "$c_mbytes" ] && [ "$(sha "$W/manifest.json")" = "$c_msha" ] ||
+        refuse "the FairPlay kit: manifest.json is not the file the tool named"
+    # The tool's manifest is this set's, moved on: it names the same kernel and every new file.
+    c_kc=$(awk '$2 == "kernel.kc" { print $1 }' "$STAGE/image.sha256" 2>/dev/null | head -n 1)
+    [ -z "$c_kc" ] || grep -Fq "\"sha256\": \"$c_kc\"" "$W/manifest.json" ||
+        refuse "the FairPlay kit: the tool's manifest.json does not name this set's kernel.kc"
+    # Nothing else: exactly the named files and the manifest.
+    c_extra=$(cd "$W" && find . ! -type d | sed 's|^\./||' |
+        awk -v s="$c_changes" 'BEGIN { while ((getline l < s) > 0) { split(l, w, " "); listed[w[2]] = 1 } listed["manifest.json"] = 1 }
+             !($0 in listed)')
+    [ -z "$c_extra" ] || refuse "the FairPlay kit: the tool left other files: $(echo $c_extra | cut -c1-200)"
+    # The new image.sha256 first, checked, before anything moves: the files' lines and the new
+    # manifest.json's (the set's own manifest is replaced whole).
+    { cat "$c_changes"; echo "$c_msha  manifest.json"; } > "$X/all.changes"
+    sums_set "$STAGE/image.sha256" "$X/all.changes" > "$X/image.sha256" || die "could not rewrite image.sha256"
+    while read -r c_sum c_path; do
+        [ -n "$c_path" ] || continue
+        [ "$(grep -Fxc -- "$c_sum  $c_path" "$X/image.sha256")" = 1 ] ||
+            die "the rewritten image.sha256 lacks '$c_path $c_sum'"
+    done < "$X/all.changes"
+    # The moves: every folder first, then each file, then the manifest and the two lists. Every state
+    # between them fails the switch's preflight (a file its list does not name, or whose sum differs).
+    c_fail="the FairPlay kit is half in place: run it again, or import the image set again"
+    while read -r c_sum c_path; do
+        c_dir=$(dirname "$STAGE/image/$c_path")
+        [ ! -L "$c_dir" ] || die "$c_dir is a link: $c_fail"
+        [ -d "$c_dir" ] || { mkdir -p "$c_dir" && own "$c_dir" 0700; } || die "could not make $c_dir: $c_fail"
+        mv -f "$W/$c_path" "$STAGE/image/$c_path" && own "$STAGE/image/$c_path" 0644 ||
+            die "could not move $c_path in: $c_fail"
+    done < "$c_changes"
+    mv -f "$W/manifest.json" "$STAGE/image/manifest.json" && own "$STAGE/image/manifest.json" 0644 ||
+        die "could not move manifest.json in: $c_fail"
+    # The ids lines: the moved files' and the manifest's device/inode/size/mtime.
+    {
+        while read -r c_sum c_path; do
+            echo "$(file_id "$STAGE/image/$c_path") $c_path"
+        done < "$c_changes"
+        echo "$(file_id "$STAGE/image/manifest.json") manifest.json"
+    } > "$X/ids.changes" && ids_set "$STAGE/image.ids" "$X/ids.changes" > "$X/image.ids" &&
+        mv -f "$X/image.ids" "$STAGE/image.ids" || die "could not rewrite image.ids: $c_fail"
+    mv -f "$X/image.sha256" "$STAGE/image.sha256" || die "could not move image.sha256 in: $c_fail"
+    chmod 0600 "$STAGE/image.sha256" "$STAGE/image.ids"
+    [ -n "$T" ] || sync
+    rm -rf "$X"
+    say "@@RESULT corefp placed $c_files files under overlay/userland/corefp (CoreFP $c_corefp)"
+    say "@@OK corefp-place"
 }
 
 do_finish_kernel() {
@@ -1873,5 +2020,6 @@ case "$verb" in
     tool) do_tool "$@" ;;
     untool) do_untool "$@" ;;
     conf) do_conf "$@" ;;
-    *) usage "oneios_root.sh status|begin|receive|script|kbinput|kbcache|kbclean|finish|restore|switch|return|remove|check|uncheck|checkfile|logs|logfile|tool|untool|conf" ;;
+    corefp-place) do_corefp_place "$@" ;;
+    *) usage "oneios_root.sh status|begin|receive|script|kbinput|kbcache|kbclean|finish|restore|switch|return|remove|check|uncheck|checkfile|logs|logfile|tool|untool|conf|corefp-place" ;;
 esac

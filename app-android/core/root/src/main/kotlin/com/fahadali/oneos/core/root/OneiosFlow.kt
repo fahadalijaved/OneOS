@@ -62,7 +62,13 @@ object OneiosFlow {
         FINISH_KERNEL,
 
         /** Back to the kept kernel set (root's `restore kernel`). */
-        RESTORE_KERNEL;
+        RESTORE_KERNEL,
+
+        /**
+         * The FairPlay kit onto the staged image set (root's `corefp-place`, docs/corefp.md): the installed
+         * Apple Music package's libCoreFP.so set under `overlay/userland/corefp/`, from this phone, no PC.
+         */
+        COREFP_PLACE;
 
         val copies: Boolean get() = kind != null
     }

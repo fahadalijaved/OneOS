@@ -128,8 +128,17 @@ object OneiosPlain {
             // Not set up yet (next step, not a fault).
             "oneios is not set up on this phone" in p || "no oneios runtime is staged" in p ->
                 m("Get the OneiOS runtime", "It holds xnuhost, the program that runs iOS. Download it from OneiOS's releases, or use your own file.", OneiosFix.GET_RUNTIME, OneiosPart.RUNTIME, Level.INFO)
+            "this runtime has no bin/oneios-tool" in p || ("no image corefp-place" in p) ||
+                "bin/oneios-tool is not the file that was staged" in p ->
+                m("Get a newer OneiOS runtime", "The FairPlay kit needs bin/oneios-tool from a newer runtime. Get the runtime again, then put the kit in.", OneiosFix.GET_RUNTIME, OneiosPart.RUNTIME)
             "no ios image set is staged" in p ->
                 m("Make your iOS image", "This phone downloads iOS 27.0.1 from Apple and builds it itself. Or choose an image set you have.", OneiosFix.IMPORT_IMAGE, OneiosPart.IMAGE, Level.INFO)
+            "no image set is staged" in p ->
+                m("Make your iOS image", "This phone downloads iOS 27.0.1 from Apple and builds it itself. Or choose an image set you have.", OneiosFix.IMPORT_IMAGE, OneiosPart.IMAGE, Level.INFO)
+            "no installed apple music package at" in p ->
+                m("Apple Music is not installed", "Install Apple Music, open it once, then put the FairPlay kit in.", OneiosFix.CHECK_AGAIN, OneiosPart.IMAGE)
+            "the fairplay kit" in p ->
+                m("The FairPlay kit didn't go in", "The staged runtime's oneios-tool stopped with a reason. Check again; if it stays, open Session logs.", OneiosFix.CHECK_AGAIN, OneiosPart.IMAGE)
             ("oneios_switch.sh" in p || "oneios_return.sh" in p) && ("missing" in p || "not staged" in p || "not root's" in p) ->
                 m("OneOS's switch files are missing", "Getting the runtime again puts them back on the phone.", OneiosFix.GET_RUNTIME, OneiosPart.RUNTIME)
 

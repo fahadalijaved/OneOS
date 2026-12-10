@@ -586,6 +586,90 @@ class OneiosScriptTest {
     }
 
     /**
+     * The FairPlay kit onto a staged image set (`corefp-place <apk>`, docs/corefp.md): the staged runtime's
+     * `oneios-tool image corefp-place` is a stand-in (`resources/oneios/corefp-tool.sh`); root checks every
+     * `@@COREFP file:` line, moves the files under `image/overlay/userland/corefp/`, and rewrites image.sha256,
+     * image.ids and manifest.json, so the set passes the switch's own preflight. `none` says so and writes nothing;
+     * an older tool, a stray file, or a line whose SHA-256 is not the file's is refused and leaves the set as it was.
+     */
+    @Test
+    fun corefpPlacePutsTheKitIntoTheStagedSetAndTheSetStillHolds() = each { f ->
+        corefpStage(f)
+        val tool = OneiosScriptTest::class.java.getResourceAsStream("/oneios/corefp-tool.sh")!!.readBytes()
+        val kc = ByteArray(500) { (it % 251).toByte() }
+        val apk = File(f.root, "install/base.apk").apply { parentFile!!.mkdirs(); writeBytes(ByteArray(64) { 3 }) }
+        // The stand-in's two .so files.
+        f.file("corefp").mkdirs()
+        for (name in listOf("libCore-first.so", "libCore-second.so")) {
+            f.file("corefp/$name").writeBytes(ByteArray(200 + name.length) { (it * 7).toByte() })
+        }
+        f.file("corefp/mode").writeText("placed\n")
+
+        val o = f.verb(OneiosRoot.Verb.COREFP_PLACE, listOf(apk.path))
+        assertOk(o)
+        assertTrue(o.text, o.text.contains("@@RESULT corefp placed 2 files under overlay/userland/corefp"))
+        assertEquals(listOf("image corefp-place --stage ${f.stage.path} --out ${f.stage.path}/cp/out --apk ${apk.path}"), f.lines("corefp/calls"))
+        // The files are in the set, with the first .so's SHA-256 in the set's lists and its manifest.
+        val first = File(f.stage, "image/overlay/userland/corefp/lib/arm64-v8a/libCore-first.so")
+        assertTrue(o.text, first.isFile)
+        val sha = Hashes.sha256(first.readBytes())
+        assertTrue(f.file("data/local/tmp/oneios/image.sha256").readText().contains("$sha  overlay/userland/corefp/lib/arm64-v8a/libCore-first.so"))
+        assertTrue(File(f.stage, "image/manifest.json").readText().contains("overlay/userland/corefp/lib/arm64-v8a/libCore-first.so"))
+        assertSetHolds(f)
+        assertFalse(File(f.stage, "cp").exists())
+
+        // A package with no libCoreFP.so: `none`, nothing written.
+        val before = f.file("data/local/tmp/oneios/image.sha256").readText()
+        f.file("corefp/mode").writeText("none\n")
+        val none = f.verb(OneiosRoot.Verb.COREFP_PLACE, listOf(apk.path))
+        assertOk(none)
+        assertEquals(listOf("corefp none none of the 1 APKs holds lib/arm64-v8a/libCoreFP.so"), none.reply.results)
+        assertEquals(before, f.file("data/local/tmp/oneios/image.sha256").readText())
+        assertSetHolds(f)
+
+        // A stray file, a wrong SHA-256, an older tool, a failing tool: refused, the set as it was.
+        for (mode in listOf("stray", "wrongsum", "old", "error")) {
+            f.file("corefp/mode").writeText("$mode\n")
+            val r = f.verb(OneiosRoot.Verb.COREFP_PLACE, listOf(apk.path))
+            assertEquals(mode, 2, r.exit)
+            assertTrue(mode, r.reply.refused!!.isNotEmpty())
+            assertEquals(mode, before, f.file("data/local/tmp/oneios/image.sha256").readText())
+            assertSetHolds(f)
+        }
+    }
+
+    /** A runtime with the corefp stand-in as bin/oneios-tool and an image set of 24A446 with a kernel.kc. */
+    private fun corefpStage(f: Fake) {
+        val bid = "xnu-12377.121.6-ios-27.0.1-24A446-abcdef012345"
+        val xnu = ByteArray(100) { it.toByte() }
+        val tool = OneiosScriptTest::class.java.getResourceAsStream("/oneios/corefp-tool.sh")!!.readBytes()
+        assertOk(f.verb(OneiosRoot.Verb.BEGIN, listOf("runtime")))
+        assertOk(f.receive("runtime", "runtime.json", "{}".toByteArray()))
+        assertOk(f.receive("runtime", "kernel/xnu.macho", xnu, "0644"))
+        assertOk(f.receive("runtime", "bin/xnuhost", ELF, "0755"))
+        assertOk(f.receive("runtime", "bin/oneios-tool", tool, "0755"))
+        assertOk(f.verb(OneiosRoot.Verb.FINISH, listOf("runtime", "4", "0.1.0", "1", "bin/xnuhost", "1", "0", bid, Hashes.sha256(xnu), "xnu-12377.121.6")))
+        val kc = ByteArray(500) { (it % 251).toByte() }
+        val trust = "{\n  \"cdhashes\": []\n}\n".toByteArray()
+        val manifest = """
+            { "format": 1, "name": "oneios-image", "os": "iOS", "version": "27.0.1", "build": "24A446",
+              "files": [
+                { "path": "kernel.kc", "size": ${kc.size}, "sha256": "${Hashes.sha256(kc)}", "role": "kernel", "read_only": true, "hashes": "kernel.kc.hashes" },
+                { "path": "kernel.kc.hashes", "size": 8, "sha256": "${Hashes.sha256("hashes-1".toByteArray())}", "role": "hashes" },
+                { "path": "overlay/userland/owner-trust.json", "size": ${trust.size}, "sha256": "${Hashes.sha256(trust)}", "role": "overlay" }
+              ] }
+        """.trimIndent().toByteArray()
+        assertOk(f.verb(OneiosRoot.Verb.BEGIN, listOf("image")))
+        assertOk(f.receive("image", "manifest.json", manifest))
+        assertOk(f.receive("image", "kernel.kc", kc, "0644"))
+        assertOk(f.receive("image", "kernel.kc.hashes", "hashes-1".toByteArray(), "0644"))
+        assertOk(f.receive("image", "overlay/userland/owner-trust.json", trust, "0644"))
+        assertOk(f.verb(OneiosRoot.Verb.FINISH, listOf("image", "4", "1", "27.0.1", "24A446")))
+        f.scripts()
+        assertSetHolds(f)
+    }
+
+    /**
      * Update the kernel's two root verbs (docs/oneios.md, "Kernel updates"): `kbcache` keeps the kernelcache the
      * tool fetched from Apple and decoded only when root's own hash of it is the pin, removes the downloaded IM4P,
      * and `status` then reports it (the cache a later update builds from without a download); `kbclean` removes

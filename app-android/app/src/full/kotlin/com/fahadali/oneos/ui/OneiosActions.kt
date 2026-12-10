@@ -14,6 +14,7 @@ import com.fahadali.oneos.core.model.OneiosImageChoice
 import com.fahadali.oneos.core.model.OneiosKind
 import com.fahadali.oneos.core.model.OneiosPlain
 import com.fahadali.oneos.core.model.Units
+import com.fahadali.oneos.core.root.OneiosCorefp
 import com.fahadali.oneos.core.root.OneiosFlow
 import com.fahadali.oneos.session.OneiosJob
 import com.fahadali.oneos.session.OneiosToolJob
@@ -259,6 +260,30 @@ internal object OneiosActions {
             .setPositiveButton(R.string.oneios_kernel_restore) { _, _ -> OneiosJob.restoreKernel(a) }.show()
     }
 
+    /**
+     * Apple Music's FairPlay kit onto the staged image set ([OneiosCorefp]; docs/corefp.md): the app's own read
+     * of the phone's PackageManager says whether the app is installed and which APK root gets. A phone without
+     * it gets the why (and install it, open it once), not a run.
+     */
+    fun confirmCorefp(a: AppCompatActivity) {
+        if (OneiosJob.state.busy || OneiosToolJob.state.busy) return
+        val installed = OneiosCorefp.installed(a.applicationContext.packageManager)
+        val problem = OneiosCorefp.problem(installed)
+        if (problem != null) {
+            AlertDialog.Builder(a).setTitle(R.string.oneios_corefp_missing).setMessage(problem)
+                .setPositiveButton(android.R.string.ok, null).show()
+            return
+        }
+        val who = buildString {
+            append(installed!!.packageName)
+            installed.versionName?.let { append(" ").append(it) }
+        }
+        AlertDialog.Builder(a).setTitle(R.string.oneios_corefp)
+            .setMessage(a.getString(R.string.oneios_corefp_confirm, who))
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.oneios_corefp_run) { _, _ -> OneiosJob.placeCorefp(a) }.show()
+    }
+
     /** The step's name, as Set up iOS 27's checklist says it. */
     fun stepTitle(a: AppCompatActivity, step: OneiosFlow.Step): String = a.getString(
         when (step) {
@@ -294,6 +319,7 @@ internal object OneiosActions {
             OneiosFlow.Job.STAGE_KB -> R.string.oneios_running_stage_kb
             OneiosFlow.Job.FINISH_KERNEL -> R.string.oneios_running_finish_kernel
             OneiosFlow.Job.RESTORE_KERNEL -> R.string.oneios_running_restore_kernel
+            OneiosFlow.Job.COREFP_PLACE -> R.string.oneios_running_corefp
         },
     )
 }

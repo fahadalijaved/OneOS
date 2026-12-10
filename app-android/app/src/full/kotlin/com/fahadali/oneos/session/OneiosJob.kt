@@ -24,6 +24,7 @@ import com.fahadali.oneos.core.model.PhoneProfile
 import com.fahadali.oneos.core.model.Profiles
 import com.fahadali.oneos.core.model.TarReader
 import com.fahadali.oneos.core.model.Units
+import com.fahadali.oneos.core.root.OneiosCorefp
 import com.fahadali.oneos.core.root.OneiosFlow
 import com.fahadali.oneos.core.root.OneiosImport
 import com.fahadali.oneos.core.root.OneiosKernelUpdate
@@ -693,6 +694,27 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
         job(ctx, Phase.STAGING, OneiosFlow.Job.RESTORE_KERNEL, "Restoring the kept kernel set…") { app ->
             must(root(app, OneiosRoot.Verb.RESTORE, listOf("kernel")))
             "The kept kernel set is the image's again."
+        }
+
+    /**
+     * The FairPlay kit onto the staged image set (docs/corefp.md, [OneiosCorefp]): the installed Apple Music
+     * package's `libCoreFP.so` set as `overlay/userland/corefp/...`, through root's `corefp-place` and the staged
+     * runtime's `oneios-tool image corefp-place`. No PC, no network. The package is the app's own read of the
+     * phone's PackageManager; root gets its base APK.
+     */
+    fun placeCorefp(ctx: Context) =
+        job(ctx, Phase.STAGING, OneiosFlow.Job.COREFP_PLACE, "Putting Apple Music's FairPlay kit into the image…") { app ->
+            val installed = OneiosCorefp.installed(app.packageManager)
+            OneiosCorefp.problem(installed)?.let { throw Failed(it) }
+            val done = must(root(app, OneiosRoot.Verb.COREFP_PLACE, listOf(installed!!.base)))
+            when {
+                done.reply.results.any { it.startsWith("corefp placed ") } ->
+                    "The FairPlay kit is in the image set: " + done.reply.results.first { it.startsWith("corefp placed ") }
+                done.reply.results.any { it.startsWith("corefp none ") } ->
+                    "Apple Music's APK holds no libCoreFP.so for this phone: " +
+                        done.reply.results.first { it.startsWith("corefp none ") }.removePrefix("corefp none ")
+                else -> "The FairPlay kit was placed: the set passes its checks."
+            }
         }
 
     /**

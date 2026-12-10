@@ -88,7 +88,16 @@ object OneiosRoot {
          * operation ([CONF_OPS]); stdin carries `set`'s and `unset`'s names, or the text of `write` and `check`
          * (empty for the others).
          */
-        CONF("conf", Stdin.DATA);
+        CONF("conf", Stdin.DATA),
+
+        /**
+         * The FairPlay kit onto the staged image set ([OneiosCorefp], docs/corefp.md): one of the installed Apple
+         * Music package's APKs (`pm path`, the app's own read of it). The staged runtime's
+         * `oneios-tool image corefp-place` writes `overlay/userland/corefp/...` and a manifest into root's scratch
+         * folder; root checks every file line and moves them in, rewriting image.sha256, image.ids and
+         * manifest.json. Never during a session.
+         */
+        COREFP_PLACE("corefp-place", Stdin.NONE);
     }
 
     /** What the launcher's checks look at: the phone, or a fake root in the tests. */
@@ -98,7 +107,7 @@ object OneiosRoot {
         }
     }
 
-    private val TOKEN = Regex("^[A-Za-z0-9][A-Za-z0-9._+,/-]{0,199}$")
+    private val TOKEN = Regex("^[A-Za-z0-9/+][A-Za-z0-9._+,/-]{0,199}$")
     private val DEC = Regex("^[0-9]{1,18}$")
 
     /** `conf`'s operations: read (load: the catalog and the file; show; check: stdin's text, nothing written) and write. */
@@ -212,6 +221,11 @@ object OneiosRoot {
                 args.getOrNull(1)?.let { if (it != "0" && it != "1") p += "switch: the tick is 0 or 1" }
                 args.getOrNull(2)?.let { if (it !in SESSION_MODES) p += "switch: the session mode is hosted or takeover" }
             }
+            Verb.COREFP_PLACE -> {
+                // The installed package's APK path on the phone (/data/app/.../base.apk): a plain absolute path.
+                need(1)
+                args.getOrNull(0)?.let { if (!APK.matches(it)) p += "corefp-place: '${it.take(40)}' is not an APK path" }
+            }
         }
         return p
     }
@@ -236,6 +250,9 @@ object OneiosRoot {
     }
 
     private val PATH = Regex("^/[A-Za-z0-9._/-]+$")
+
+    /** The installed Apple Music package's APK: a plain absolute path ending `.apk` (the phone's /data/app path). */
+    private val APK = Regex("^/[A-Za-z0-9._/-]{1,300}\\.apk$")
 
     const val TEMPLATE = $$"""umask 077
 set -- @ARGS@
