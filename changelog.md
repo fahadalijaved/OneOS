@@ -1301,3 +1301,10 @@ Tabs, and voice wake-up off by default in every system.
 - **ColorOS on the Galaxy S24 Ultra**: the control center, notification shade and PIN pad should no longer be see-through.
 - **Full session logs record again on the Galaxy S24 FE** (a root tool covered the system's log reader).
 - **Reports**: when the other system dies, the report keeps the line that names the cause.
+
+New in 0.5.66: **a hotfix for 0.5.65's voice wake-up check**, and calls on ColorOS on One UI 8 phones.
+- **Pixel 18 and the other systems with Google's app no longer restart it every 30 seconds**: 0.5.65's voice wake-up
+  check stopped the Google app twice a minute, because the system gave the assistant role straight back (heat, battery
+  and jank, and Google Assistant gone). "Hey Google" stays off.
+- **Calls on ColorOS 17 on the Galaxy S23 FE, S22s, A25, A33 and A53 (One UI 8)**: Samsung's calling service is added
+  again on these phones, so VoLTE registers; where there is no 3G or 2G (Australia), every call failed at once.

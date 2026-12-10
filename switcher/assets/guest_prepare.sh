@@ -817,6 +817,35 @@ sec_ims_stage() {
 # the overlay below) a file at a time, rather than adding $SECIMS as a second
 # overlay lower layer: some kernels (Galaxy S24 Ultra, report 8fe87c0c9064a2a2)
 # reject an overlay with more than one lower dir (mount ... : Invalid argument).
+# Samsung IMS on a system_ext without overlayfs (the android12-5.10 kernels refuse both overlay forms): its
+# mount points, each in a bound copy of its folder (only names the image lacks), then sec_ims_bind.
+sec_ims_farm_bind() {
+        secims_farm_ok=1
+        if [ ! -e "$GUEST_SYSTEM_EXT/priv-app/OneOSSecIms" ]; then
+            farm_dir "$GUEST_SYSTEM_EXT/priv-app" "$STAGE/sysext_secims_privapp_farm" OneOSSecIms/ || secims_farm_ok=0
+        fi
+        for d in framework lib64 etc etc/permissions; do
+            [ $secims_farm_ok = 1 ] && [ -d "$SECIMS/$d" ] || continue
+            [ -d "$GUEST_SYSTEM_EXT/$d" ] || continue
+            pts=""
+            for f in "$SECIMS/$d"/*; do
+                [ -f "$f" ] || continue
+                bn=${f##*/}
+                [ -e "$GUEST_SYSTEM_EXT/$d/$bn" ] || pts="$pts $bn"
+            done
+            if [ -n "$pts" ]; then
+                dn=$(echo "$d" | tr '/' '_')
+                # shellcheck disable=SC2086
+                farm_dir "$GUEST_SYSTEM_EXT/$d" "$STAGE/sysext_secims_${dn}_farm" $pts || { secims_farm_ok=0; break; }
+            fi
+        done
+        if [ $secims_farm_ok = 1 ] && sec_ims_bind; then
+            SECIMS_BOUND=1
+        else
+            SEC_IMS=0; rm -f "$STAGE/data/oneos_sec_ims"
+            echo "Samsung IMS in the guest: off (system_ext without overlayfs: its bound copies failed)"
+        fi
+}
 # Only empty mount points are created in the overlay's tmpfs upper; the content
 # stays on the staged copy. The return path unmounts every mount under the stage.
 sec_ims_bind() {
@@ -2109,6 +2138,13 @@ if { [ -d /system_ext/apex ] && [ -d "$GUEST_SYSTEM_EXT" ]; } || [ $INJ = 1 ] ||
             elif [ $SEC_IMS = 1 ] && [ $NT_A16 = 1 ]; then
                 # Nothing OS 5 on One UI 8 (pull request #416): bound copies without overlayfs below instead.
                 echo "Samsung IMS in the guest: overlay on $GUEST_SYSTEM_EXT refused (bound copies without overlayfs next)"
+            elif [ $SEC_IMS = 1 ] && [ -d "$GUEST_SYSTEM_EXT/apex" ]; then
+                # 0.5.66 (S23 FE ColorOS 17 R2619, Australia: LTE only, no 3G): both overlay forms refused and
+                # the image has its own apex mount point, so no copy of system_ext's top level follows below; Samsung
+                # IMS was off and every call failed at once (VoLTE never registered). Its bound copies, as for
+                # Nothing OS 5 on One UI 8.
+                echo "Samsung IMS in the guest: overlay on $GUEST_SYSTEM_EXT refused (bound copies without overlayfs)"
+                sec_ims_farm_bind
             elif [ $SEC_IMS = 1 ]; then
                 SEC_IMS=0; rm -f "$STAGE/data/oneos_sec_ims"
                 echo "Samsung IMS in the guest: off (overlay on $GUEST_SYSTEM_EXT refused)"
@@ -2180,31 +2216,7 @@ if { [ -d /system_ext/apex ] && [ -d "$GUEST_SYSTEM_EXT" ]; } || [ $INJ = 1 ] ||
                 # mount points the same way, each in a bound copy of its folder (only names the image lacks), then
                 # sec_ims_bind. Every other system keeps IMS off on these kernels, as before.
                 if [ $NT_A16 = 1 ] && [ $SEC_IMS = 1 ] && [ $SECIMS_BOUND = 0 ]; then
-                    secims_farm_ok=1
-                    if [ ! -e "$GUEST_SYSTEM_EXT/priv-app/OneOSSecIms" ]; then
-                        farm_dir "$GUEST_SYSTEM_EXT/priv-app" "$STAGE/sysext_secims_privapp_farm" OneOSSecIms/ || secims_farm_ok=0
-                    fi
-                    for d in framework lib64 etc etc/permissions; do
-                        [ $secims_farm_ok = 1 ] && [ -d "$SECIMS/$d" ] || continue
-                        [ -d "$GUEST_SYSTEM_EXT/$d" ] || continue
-                        pts=""
-                        for f in "$SECIMS/$d"/*; do
-                            [ -f "$f" ] || continue
-                            bn=${f##*/}
-                            [ -e "$GUEST_SYSTEM_EXT/$d/$bn" ] || pts="$pts $bn"
-                        done
-                        if [ -n "$pts" ]; then
-                            dn=$(echo "$d" | tr '/' '_')
-                            # shellcheck disable=SC2086
-                            farm_dir "$GUEST_SYSTEM_EXT/$d" "$STAGE/sysext_secims_${dn}_farm" $pts || { secims_farm_ok=0; break; }
-                        fi
-                    done
-                    if [ $secims_farm_ok = 1 ] && sec_ims_bind; then
-                        SECIMS_BOUND=1
-                    else
-                        SEC_IMS=0; rm -f "$STAGE/data/oneos_sec_ims"
-                        echo "Samsung IMS in the guest: off (system_ext without overlayfs: its bound copies failed)"
-                    fi
+                    sec_ims_farm_bind
                 fi
                 # 0.5.51: Samsung Camera's system_ext entries (priv-app/SamsungCamera, its jars and permission
                 # files) the same way, from a layer of their own: only the camera's mount points, nothing else of

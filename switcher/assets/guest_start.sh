@@ -1859,8 +1859,15 @@ if [ -f /data/guest_audio.flag ]; then
                 # 0.5.59: the assistant role too. hotword_off leaves it until the voice interaction service is published
                 # (S23 HyperOS 683c420d), so a start that came before it is finished here (also on the Exynos 2200).
                 ast=$(/system/bin/sh /data/oneos_genv.sh /system/bin/cmd role get-role-holders --user 0 android.app.role.ASSISTANT 2>/dev/null)
-                if { [ -n "$vis" ] && [ "$vis" != null ]; } || ! echo "$hop" | grep -q ignore ||
-                   { [ ! -e /system/framework/oplus-services.jar ] && echo "$ast" | grep -q googlequicksearchbox; }; then
+                # 0.5.66 (owner, A36 Pixel 18 12-10, 0.5.65 on every guest: Google's app force-stopped every 31 s, 90 times
+                # in one session, heat and jank): Pixel's role controller gives the assistant role straight back to the
+                # Google app after each removal, so a drift in the role alone ran hotword_off every 30 s. With the voice
+                # interaction service empty and the hotword app op ignored nothing can listen; the role alone is tried
+                # once per session, never again.
+                rdrift=0
+                [ ! -e /system/framework/oplus-services.jar ] && echo "$ast" | grep -q googlequicksearchbox && [ "${HW_ROLE_TRIED:-0}" = 0 ] && rdrift=1
+                if { [ -n "$vis" ] && [ "$vis" != null ]; } || ! echo "$hop" | grep -q ignore || [ $rdrift = 1 ]; then
+                    [ $rdrift = 1 ] && HW_ROLE_TRIED=1
                     hotword_off
                     echo "$(date +%T) voice wake-up was set up again (voice_interaction_service [$vis], assistant [$ast], $(echo "$hop" | head -c 60)): off again" | tee -a /data/oneos_hotword_off.log
                 fi
