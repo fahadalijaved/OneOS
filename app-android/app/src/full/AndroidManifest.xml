@@ -76,6 +76,12 @@
             android:exported="false"
             android:label="@string/oneios_checks"
             android:parentActivityName=".ui.OneiosActivity" />
+        <!-- FairPlay, Apple ID shim and SAPD pieces of the staged set: what is in, what is missing, and the action that puts it in. -->
+        <activity
+            android:name=".ui.OneiosPatchesActivity"
+            android:exported="false"
+            android:label="@string/oneios_patches"
+            android:parentActivityName=".ui.OneiosActivity" />
         <!-- Session logs of the iOS system: xnuhost's, the switch's and the return's, read as root (read only). -->
         <activity
             android:name=".ui.OneiosLogsActivity"

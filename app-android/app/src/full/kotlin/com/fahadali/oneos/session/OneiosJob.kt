@@ -15,6 +15,7 @@ import com.fahadali.oneos.core.model.OneiosKb
 import com.fahadali.oneos.core.model.OneiosManifest
 import com.fahadali.oneos.core.model.OneiosManifests
 import com.fahadali.oneos.core.model.OneiosPackage
+import com.fahadali.oneos.core.model.OneiosPatches
 import com.fahadali.oneos.core.model.OneiosAppReleases
 import com.fahadali.oneos.core.model.OneiosRelease
 import com.fahadali.oneos.core.model.OneiosReleases
@@ -98,6 +99,11 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
         /** What the app checked when it staged the runtime and the image set (size, files). */
         val runtimeRecord: OneiosStaged? = null,
         val imageRecord: OneiosStaged? = null,
+        /**
+         * What the staged set and its runtime carry of the FairPlay, Apple ID shim and SAPD pieces (root's
+         * `patches`, read only); null until the patches screen read it.
+         */
+        val patches: OneiosPatches.Report? = null,
     ) {
         val busy: Boolean get() = phase != Phase.IDLE
 
@@ -362,7 +368,7 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
      * the screen can say why (before, it stayed on "Checking…").
      */
     private fun job(ctx: Context, phase: Phase, kind: OneiosFlow.Job, first: String, onOk: (() -> Unit)? = null, work: (Context) -> String?) {
-        val readOnly = kind == OneiosFlow.Job.CHECK
+        val readOnly = kind == OneiosFlow.Job.CHECK || kind == OneiosFlow.Job.PATCHES
         if (!canStart(readOnly)) return
         val app = ctx.applicationContext
         cancelled = false
@@ -386,6 +392,7 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
                     Phase.IDLE, status, offered, why ?: result.getOrNull(), failed = why != null,
                     last = kind, failure = why,
                     runtimeRecord = record(app, OneiosKind.RUNTIME), imageRecord = record(app, OneiosKind.IMAGE),
+                    patches = patchesRead,
                 ),
             )
             if (why == null) onOk?.invoke()
@@ -715,6 +722,70 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
                         done.reply.results.first { it.startsWith("corefp none ") }.removePrefix("corefp none ")
                 else -> "The FairPlay kit was placed: the set passes its checks."
             }
+        }
+
+    // --- The FairPlay, Apple ID shim and SAPD pieces (docs/oneios.md, "Patches") -------------------
+
+    /** What root's `patches` last answered; the job's own result, kept for the state the screens read. */
+    @Volatile private var patchesRead: OneiosPatches.Report? = null
+
+    /** Root's `patches` (read only): what the staged set and its runtime carry, and what is missing. */
+    private fun readPatches(app: Context): OneiosPatches.Report {
+        val r = must(root(app, OneiosRoot.Verb.PATCHES))
+        return OneiosPatches.parse(r.reply.results) ?: throw Failed("root's patch list could not be read")
+    }
+
+    /**
+     * Read only: the FairPlay, Apple ID shim and SAPD pieces of the staged set (the patches screen's list).
+     * Root runs the staged runtime's `oneios-tool image patches` and writes nothing.
+     */
+    fun patches(ctx: Context) =
+        job(ctx, Phase.CHECKING, OneiosFlow.Job.PATCHES, "Reading what the staged set carries…") { app ->
+            val report = readPatches(app)
+            patchesRead = report
+            report.line
+        }
+
+    /**
+     * The staged runtime's add-on into the image set (root's `addon-merge`): `kernel.kc.gpuaddon`,
+     * `overlay/userland/owner-trust.json` and the set's `manifest.json`, with image.sha256 and image.ids rewritten.
+     * A refusal leaves the set exactly as it was; the list is read again afterwards.
+     */
+    fun mergeAddon(ctx: Context) =
+        job(ctx, Phase.STAGING, OneiosFlow.Job.ADDON_MERGE, "Merging the runtime's add-on into the image…") { app ->
+            val done = must(root(app, OneiosRoot.Verb.ADDON_MERGE))
+            val line = done.reply.results.lastOrNull { it.startsWith("addon ") } ?: "The add-on was placed."
+            patchesRead = readPatches(app)
+            line
+        }
+
+    /**
+     * The SAPD kit into a folder of the stage (root's `sapd-kit`, the staged runtime's `oneios-tool sapd
+     * kit-fetch`), without placing it: every file line is checked by root against what the tool wrote.
+     */
+    fun fetchSapdKit(ctx: Context) =
+        job(ctx, Phase.STAGING, OneiosFlow.Job.SAPD_KIT, "Fetching the SAPD kit…") { app ->
+            val kit = must(root(app, OneiosRoot.Verb.SAPD_KIT, listOf(OneiosRoot.SAPD_KIT_DIR)))
+            kit.reply.results.lastOrNull { it.startsWith("kit ") } ?: "The SAPD kit was fetched."
+        }
+
+    /**
+     * The SAPD kit fetched into the stage (root's `sapd-kit`) and placed in the image set (root's `sapd-place`):
+     * the same three files as [mergeAddon]. A kit the tool has nothing for (`none`) is reported and nothing is
+     * placed. A refusal leaves the set exactly as it was; the list is read again afterwards.
+     */
+    fun placeSapd(ctx: Context) =
+        job(ctx, Phase.STAGING, OneiosFlow.Job.SAPD_PLACE, "Fetching the SAPD kit and putting it into the image…") { app ->
+            val kit = must(root(app, OneiosRoot.Verb.SAPD_KIT, listOf(OneiosRoot.SAPD_KIT_DIR)))
+            val fetched = kit.reply.results.lastOrNull { it.startsWith("kit ") }
+            if (fetched != null && !fetched.startsWith("kit placed ")) {
+                patchesRead = readPatches(app)
+                return@job fetched
+            }
+            val done = must(root(app, OneiosRoot.Verb.SAPD_PLACE, listOf(OneiosRoot.SAPD_KIT_DIR)))
+            val placed = done.reply.results.lastOrNull { it.startsWith("sapd ") } ?: "The SAPD kit was placed."
+            patchesRead = readPatches(app)
+            listOfNotNull(fetched, placed).joinToString("; ")
         }
 
     /**

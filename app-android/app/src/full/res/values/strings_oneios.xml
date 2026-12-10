@@ -122,6 +122,10 @@
     <string name="oneios_running_finish_kernel">Activating the phone-built kernel</string>
     <string name="oneios_running_restore_kernel">Restoring the kept kernel set</string>
     <string name="oneios_running_corefp">Putting Apple Music\'s FairPlay kit into the image</string>
+    <string name="oneios_running_patches">Reading what the staged set carries</string>
+    <string name="oneios_running_addon">Merging the runtime\'s add-on into the image</string>
+    <string name="oneios_running_sapd_kit">Fetching the SAPD kit</string>
+    <string name="oneios_running_sapd">Putting the SAPD kit into the image</string>
 
     <!-- iOS 27's page, as a system's page. -->
     <string name="oneios_state_title">On this phone</string>
@@ -371,4 +375,66 @@
     <string name="oneios_logs_copy_issue">Copy GitHub issue text</string>
     <string name="oneios_logs_copy_issue_line">Versions and last session summary, ready to paste into an issue.</string>
     <string name="oneios_logs_issue_copied">Bug report text copied to clipboard.</string>
+
+    <!-- FairPlay, Apple ID shim and SAPD pieces of the staged set (OneiosPatchesActivity; docs/oneios.md, "Patches"). -->
+    <string name="oneios_patches">FairPlay, Apple ID and SAPD</string>
+    <string name="oneios_patches_menu">FairPlay, Apple ID and SAPD pieces</string>
+    <string name="oneios_patches_about">What the staged iOS image set and its runtime carry for FairPlay, the Apple ID shim and SAPD. Every piece that is missing can be put in from this phone: no PC.</string>
+    <string name="oneios_patches_loading">Reading what the staged set carries…</string>
+    <string name="oneios_patches_counts">%1$d applied, %2$d missing, %3$d unknown</string>
+    <string name="oneios_patches_all_applied">Every piece is in the staged set.</string>
+    <string name="oneios_patches_read_again">Read again</string>
+    <string name="oneios_patches_read_again_line">Asks the staged runtime\'s oneios-tool again; nothing is changed</string>
+    <string name="oneios_patches_state_applied">Applied</string>
+    <string name="oneios_patches_state_missing">Missing</string>
+    <string name="oneios_patches_state_unknown">Unknown</string>
+    <string name="oneios_patches_session_open">An iOS session is open. Return to One UI to read or change the set.</string>
+    <string name="oneios_patches_session_returning">Finishing return to One UI. The pieces unlock in a few seconds.</string>
+    <string name="oneios_patches_problem">What root said</string>
+    <string name="oneios_patches_none">The staged runtime\'s oneios-tool named no piece.</string>
+    <string name="oneios_patches_run_kernel">Update the kernel</string>
+    <string name="oneios_patches_run_addon">Merge the add-on</string>
+    <string name="oneios_patches_run_corefp">Put the kit in</string>
+    <string name="oneios_patches_run_sapd">Fetch and place</string>
+    <string name="oneios_patches_addon">Merge the runtime\'s add-on</string>
+    <string name="oneios_patches_addon_confirm">This takes the add-on of the staged OneiOS runtime and puts it into the staged image set: kernel.kc.gpuaddon, overlay/userland/owner-trust.json and the set\'s manifest.json are replaced, and the set\'s hash lists are rewritten. Nothing else of the set changes, and iOS\'s data is kept.\n\nRoot checks every file the tool writes before anything moves. If the tool has nothing for this set, or anything does not check out, nothing is changed.</string>
+    <string name="oneios_patches_addon_run">Merge it</string>
+    <string name="oneios_patches_sapd">Fetch and place the SAPD kit</string>
+    <string name="oneios_patches_sapd_confirm">This downloads the SAPD kit with the staged runtime\'s oneios-tool into a folder of the iOS stage, checks every file it wrote, and then puts the kit into the staged image set: kernel.kc.gpuaddon, overlay/userland/owner-trust.json and the set\'s manifest.json are replaced, and the set\'s hash lists are rewritten. Nothing else of the set changes, and iOS\'s data is kept.\n\nRoot checks every file before anything moves. If the kit cannot be fetched, or anything does not check out, nothing is changed.</string>
+    <string name="oneios_patches_sapd_run">Fetch and place</string>
+    <!-- One piece, as the tool names it and what it is. -->
+    <string name="oneios_patches_id_kernel">Kernel patches</string>
+    <string name="oneios_patches_id_kernel_about">The iOS 27 patches of the kernel in the image set. Update the kernel builds and puts them in.</string>
+    <string name="oneios_patches_id_kernel_fairplay">Kernel: FairPlay bridge</string>
+    <string name="oneios_patches_id_kernel_fairplay_about">The kernel side of FairPlay, which answers iOS\'s FairPlay calls. It comes with the kernel.</string>
+    <string name="oneios_patches_id_kernel_service_addon">Kernel: service add-on</string>
+    <string name="oneios_patches_id_kernel_service_addon_about">The kernel\'s room for the runtime\'s own services. It comes with the kernel.</string>
+    <string name="oneios_patches_id_kernel_sapd_inject">Kernel: SAPD injection</string>
+    <string name="oneios_patches_id_kernel_sapd_inject_about">Where the kernel lets the SAPD pieces in. It comes with the kernel.</string>
+    <string name="oneios_patches_id_kernel_appleid_compat">Kernel: Apple ID compatibility</string>
+    <string name="oneios_patches_id_kernel_appleid_compat_about">What the kernel answers an Apple ID sign-in with. It comes with the kernel.</string>
+    <string name="oneios_patches_id_addon">Runtime add-on</string>
+    <string name="oneios_patches_id_addon_about">The add-on of the staged OneiOS runtime, as kernel.kc.gpuaddon and the set\'s owner-trust.json. Merged from the runtime.</string>
+    <string name="oneios_patches_id_shim_appleid">Apple ID shim</string>
+    <string name="oneios_patches_id_shim_appleid_about">What answers iOS\'s Apple ID calls. It comes with the runtime\'s add-on.</string>
+    <string name="oneios_patches_id_shim_activation">Activation shim</string>
+    <string name="oneios_patches_id_shim_activation_about">What answers iOS\'s activation calls. It comes with the runtime\'s add-on.</string>
+    <string name="oneios_patches_id_shim_location">Location shim</string>
+    <string name="oneios_patches_id_shim_location_about">What answers iOS\'s location calls. It comes with the runtime\'s add-on.</string>
+    <string name="oneios_patches_id_shim_fairplay">FairPlay shim</string>
+    <string name="oneios_patches_id_shim_fairplay_about">What answers iOS\'s FairPlay calls in user space. It comes with the runtime\'s add-on.</string>
+    <string name="oneios_patches_id_sapd_service">SAPD service</string>
+    <string name="oneios_patches_id_sapd_service_about">The SAPD service the kit starts. Fetched and placed from this phone.</string>
+    <string name="oneios_patches_id_sapd_mescal">SAPD Mescal</string>
+    <string name="oneios_patches_id_sapd_mescal_about">The Mescal part of the SAPD kit. Fetched and placed with it.</string>
+    <string name="oneios_patches_id_sapd_assets">SAPD assets</string>
+    <string name="oneios_patches_id_sapd_assets_about">The files the SAPD service reads. Fetched and placed with it.</string>
+    <string name="oneios_patches_id_corefp_kit">FairPlay kit</string>
+    <string name="oneios_patches_id_corefp_kit_about">Apple Music\'s libCoreFP.so set, added to the image set from the Apple Music app on this phone.</string>
+    <string name="oneios_patches_id_conf">xnuhost settings</string>
+    <string name="oneios_patches_id_conf_about">The switches of the staged set. They are read from the set; change them in Switches.</string>
+    <string name="oneios_patches_id_boot">Boot add-on</string>
+    <string name="oneios_patches_id_boot_about">What the runtime loads beside the kernel at the start of iOS. Nothing in the app changes it.</string>
+    <string name="oneios_patches_id_other">Other piece</string>
+    <string name="oneios_patches_id_other_about">A piece this version of OneOS does not know. Update OneOS to see what it is.</string>
 </resources>

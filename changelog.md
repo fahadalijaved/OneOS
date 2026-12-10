@@ -1270,3 +1270,18 @@ louder speaker in the other system on Snapdragon Galaxies, and **OneOS in Russia
 - **Faces and fingerprints** are kept per system: each one enrols its own.
 - **Galaxy A55**: a phone restart during the other system's first start fixed.
 - **Russian**: every screen of the app, the probe and the guest app translated (reckaH2281).
+
+New in the OneiOS branch: **the FairPlay, Apple ID shim and SAPD pieces of a staged iOS set can be seen and put in from
+the phone**, with no PC.
+- **A new screen, FairPlay, Apple ID and SAPD** (iOS 27's page, overflow menu; shown when a runtime and an image set are
+  staged): one row per piece the staged runtime's `oneios-tool image patches` names, each Applied, Missing or Unknown
+  with a short explanation and the tool's own words. A piece that is not in has the button that puts it in: Update the
+  kernel, Merge the add-on, Put the kit in (Apple Music's FairPlay kit) or Fetch and place (the SAPD kit).
+- **Four new root verbs** (`patches`, `addon-merge`, `sapd-place <kitdir>`, `sapd-kit <dir>`): `patches` only reads and
+  writes nothing; the other three check every word and every file the staged runtime's oneios-tool writes before
+  anything moves, rewrite the set's hash lists and move `kernel.kc.gpuaddon`, `overlay/userland/owner-trust.json` and
+  the set's `manifest.json` in. All four refuse while an iOS session is open, refuse a runtime whose tool has no such
+  command (get a newer OneiOS runtime), and a refusal leaves the staged set exactly as it was.
+- **Not run on a phone yet**: tested against the root script under the machine's shells with stand-in tools, and the
+  app's unit tests. The staged runtime's `oneios-tool` needs `image patches`, `image addon-merge`, `image sapd-place`
+  and `sapd kit-fetch`; with an older runtime the screen says to get a newer OneiOS runtime.

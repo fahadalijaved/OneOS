@@ -320,6 +320,34 @@ internal object OneiosActions {
             OneiosFlow.Job.FINISH_KERNEL -> R.string.oneios_running_finish_kernel
             OneiosFlow.Job.RESTORE_KERNEL -> R.string.oneios_running_restore_kernel
             OneiosFlow.Job.COREFP_PLACE -> R.string.oneios_running_corefp
+            OneiosFlow.Job.PATCHES -> R.string.oneios_running_patches
+            OneiosFlow.Job.ADDON_MERGE -> R.string.oneios_running_addon
+            OneiosFlow.Job.SAPD_KIT -> R.string.oneios_running_sapd_kit
+            OneiosFlow.Job.SAPD_PLACE -> R.string.oneios_running_sapd
         },
     )
+
+    /**
+     * The staged runtime's add-on into the image set ([OneiosJob.mergeAddon]; root's `addon-merge`), asked first:
+     * the dialog says which three files change and that a refusal leaves the set as it was.
+     */
+    fun confirmAddonMerge(a: AppCompatActivity) {
+        if (OneiosJob.state.busy || OneiosToolJob.state.busy) return
+        AlertDialog.Builder(a).setTitle(R.string.oneios_patches_addon)
+            .setMessage(R.string.oneios_patches_addon_confirm)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.oneios_patches_addon_run) { _, _ -> OneiosJob.mergeAddon(a) }.show()
+    }
+
+    /**
+     * The SAPD kit fetched into the stage and placed in the image set ([OneiosJob.placeSapd]; root's `sapd-kit`
+     * and `sapd-place`), asked first: the dialog says what is fetched and which three files change.
+     */
+    fun confirmSapd(a: AppCompatActivity) {
+        if (OneiosJob.state.busy || OneiosToolJob.state.busy) return
+        AlertDialog.Builder(a).setTitle(R.string.oneios_patches_sapd)
+            .setMessage(R.string.oneios_patches_sapd_confirm)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.oneios_patches_sapd_run) { _, _ -> OneiosJob.placeSapd(a) }.show()
+    }
 }

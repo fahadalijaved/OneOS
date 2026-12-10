@@ -401,6 +401,7 @@ class OneiosActivity : EdgeToEdgeActivity() {
         item(M_LOGS, R.string.oneios_logs)
         if (st?.image != null && st.runtime != null) item(M_KERNEL_CHECK, R.string.oneios_kernel_check, enabled = idle)
         if (st?.image != null && st.runtime != null) item(M_COREFP, R.string.oneios_corefp, enabled = idle)
+        if (st?.image != null && st.runtime != null) item(M_PATCHES, R.string.oneios_patches_menu)
         if (st?.imageKernel?.hasFallback == true) item(M_KERNEL_RESTORE, R.string.oneios_kernel_restore, enabled = idle)
         item(M_RUNTIME_OTHER, R.string.oneios_runtime_other, enabled = idle)
         item(M_IMAGE_FILE, R.string.oneios_image_file, enabled = idle)
@@ -418,6 +419,7 @@ class OneiosActivity : EdgeToEdgeActivity() {
             M_LOGS -> startActivity(OneiosLogsActivity.intent(this))
             M_KERNEL_CHECK -> OneiosJob.checkKernel(this)
             M_COREFP -> OneiosActions.confirmCorefp(this)
+            M_PATCHES -> startActivity(OneiosPatchesActivity.intent(this))
             M_KERNEL_RESTORE -> OneiosActions.confirmRestoreKernel(this)
             M_RUNTIME_OTHER -> OneiosActions.askRuntimeOther(this, picker)
             M_IMAGE_FILE -> picker.pick(OneiosKind.IMAGE)
@@ -441,6 +443,7 @@ class OneiosActivity : EdgeToEdgeActivity() {
         private const val M_KERNELCACHE = 10
         private const val M_REMOVE = 11
         private const val M_COREFP = 12
+        private const val M_PATCHES = 13
 
         fun intent(ctx: android.content.Context): Intent = Intent(ctx, OneiosActivity::class.java)
     }

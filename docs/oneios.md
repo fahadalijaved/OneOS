@@ -102,6 +102,7 @@ paths).
 | **Session config** | `conf` (`load\|show\|check\|set\|unset\|write\|write-force\|restore`) | Reads/edits `$STAGE/config/xnuhost.conf` atomically via the staged `oneios-tool` without modifying `image/` or `manifest.json`. |
 | **On-phone tooling & checks** | `tool`, `untool`, `check`, `uncheck`, `checkfile` | Runs verified `runtime/bin/oneios-tool serve` (stdio JSON-RPC) or staged hardware check tools beside One UI. Refuses during an active session; `uncheck` restores backlight/ALS/display state after a stop or timeout. |
 | **Session control** | `switch <versionCode> <ack> [hosted\|takeover]`, `return` | Executes verified `$STAGE/runtime/scripts/oneios_switch.sh` and `oneios_return.sh` detached in `init`'s mount namespace. `switch` runs full preflight hashing before touching One UI; `return` is a no-op if no session is open. |
+| **FairPlay, Apple ID shim and SAPD pieces** | `patches`, `addon-merge`, `sapd-place <kitdir>`, `sapd-kit <dir>` | `patches` is read only: the staged `oneios-tool image patches --stage STAGE` names every piece (`@@PATCH <id> <applied\|missing\|unknown> <detail>` in the fixed id order `kernel`, `kernel-fairplay`, `kernel-service-addon`, `kernel-sapd-inject`, `kernel-appleid-compat`, `addon`, `shim-appleid`, `shim-activation`, `shim-location`, `shim-fairplay`, `sapd-service`, `sapd-mescal`, `sapd-assets`, `corefp-kit`, `conf`, `boot`, then `@@PATCHES done: N items, A applied, M missing, U unknown`), and root answers `@@RESULT patch <id> <state> <detail>` per item and `@@RESULT patches <applied> <missing> <unknown>`; it writes nothing. `addon-merge` (`image addon-merge`) and `sapd-place` (`image sapd-place --kit`) write `kernel.kc.gpuaddon`, `overlay/userland/owner-trust.json` and the set's `manifest.json` into root's empty scratch folder; root checks every word of the `@@ADDON`/`@@SAPD placed:` line and every file (size, SHA-256, nothing else), rewrites `image.sha256` and `image.ids` and moves the three files in. `sapd-kit` (`sapd kit-fetch --out DIR`) checks every `@@KIT file: PATH SHA256 BYTES` line against what the tool wrote. All four refuse during a session, refuse a runtime whose tool has no command ("needs a newer runtime"), and a refusal leaves the staged set exactly as it was. |
 
 ## Session flow and safety invariants
 
@@ -191,14 +192,23 @@ reuses OneOS's One UI layouts and components:
 - **Switches & config editor (`OneiosSwitchesActivity`, `OneiosConfEditActivity`):** Graphical toggle list driven by
   `runtime/lib/switches.json` plus a raw text editor for `$STAGE/config/xnuhost.conf`, validated through `oneios_root.sh
   conf` without touching `image/` or `manifest.json`.
+- **FairPlay, Apple ID shim and SAPD pieces (`OneiosPatchesActivity`, `OneiosPatches`):** Reachable from the iOS page's
+  overflow menu when a runtime and an image set are staged. One row per piece the staged runtime's
+  `oneios-tool image patches` names (root's read-only `patches` verb), each Applied / Missing / Unknown with a short
+  explanation and the tool's own words, and for a piece that is not in, the button that puts it in from this phone:
+  **Update the kernel** (the kernel items), **Merge the add-on** (`addon-merge`, with the shims), **Put the kit in**
+  (Apple Music's FairPlay kit, `corefp-place`) or **Fetch and place** (the SAPD kit, `sapd-kit` then `sapd-place`).
+  The two that change the set ask first and state which files change; a refusal leaves the set as it was.
 
 ## Tests and related documentation
 
-- **Unit tests:** `:core:model` (`OneiosTest`, `OneiosHostDevicesTest`, `OneiosPlainTest`, `OneiosToolTest`,
-  `OneiosChecksTest`, `OneiosLogsTest`, `OneiosConfTest`, `OneiosUpdatesTest`) and `:core:root` (`OneiosScriptTest`,
-  `OneiosFlowTest`, `OneiosImportTest`, `OneiosMakeImageTest`, `OneiosKernelUpdateTest`, `OneiosStepsTest`,
-  `OneiosToolSessionTest`, `OneiosToolScriptTest`, `OneiosToolScreensTest`). `OneiosScriptTest` audits `oneios_root.sh`
-  invariants and runs verbs against a fake stage under `dash`, `mksh`, and `busybox`.
+- **Unit tests:** `:core:model` (`OneiosTest`, `OneiosHostDevicesTest`, `OneiosPlainTest`, `OneiosPatchesTest`,
+  `OneiosToolTest`, `OneiosChecksTest`, `OneiosLogsTest`, `OneiosConfTest`, `OneiosUpdatesTest`) and `:core:root`
+  (`OneiosScriptTest`, `OneiosFlowTest`, `OneiosImportTest`, `OneiosMakeImageTest`, `OneiosKernelUpdateTest`,
+  `OneiosStepsTest`, `OneiosToolSessionTest`, `OneiosToolScriptTest`, `OneiosToolScreensTest`). `OneiosScriptTest`
+  audits `oneios_root.sh` invariants and runs verbs against a fake stage under `dash`, `mksh`, and `busybox`; the
+  four piece verbs (`patches`, `addon-merge`, `sapd-place`, `sapd-kit`) run against the stand-in
+  `resources/oneios/patches-tool.sh` in their placed, none, error, stray-file, wrong-sum and old-runtime modes.
 - **Upstream OneiOS documentation** (`https://github.com/akshaynexus/OneiOS`):
   - [`docs/architecture.md`](https://github.com/akshaynexus/OneiOS/blob/main/docs/architecture.md) — system architecture,
     XNU hosting, and bridges.
