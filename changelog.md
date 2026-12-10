@@ -1308,3 +1308,8 @@ New in 0.5.66: **a hotfix for 0.5.65's voice wake-up check**, and calls on Color
   and jank, and Google Assistant gone). "Hey Google" stays off.
 - **Calls on ColorOS 17 on the Galaxy S23 FE, S22s, A25, A33 and A53 (One UI 8)**: Samsung's calling service is added
   again on these phones, so VoLTE registers; where there is no 3G or 2G (Australia), every call failed at once.
+
+New in 0.5.67: **a hotfix for 0.5.66: systems stuck on the boot logo.** A note added to the audio keeper in
+0.5.66 had an apostrophe in it, inside the keeper's own quoted script, which ended that script early: the
+keeper's loop then ran in the guest's start script and the guest never started its framework (S23 FE and A34
+ColorOS reports). Every guest with the audio keeper was affected; nothing else changes.

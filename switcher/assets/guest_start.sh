@@ -1859,8 +1859,8 @@ if [ -f /data/guest_audio.flag ]; then
                 # 0.5.59: the assistant role too. hotword_off leaves it until the voice interaction service is published
                 # (S23 HyperOS 683c420d), so a start that came before it is finished here (also on the Exynos 2200).
                 ast=$(/system/bin/sh /data/oneos_genv.sh /system/bin/cmd role get-role-holders --user 0 android.app.role.ASSISTANT 2>/dev/null)
-                # 0.5.66 (owner, A36 Pixel 18 12-10, 0.5.65 on every guest: Google's app force-stopped every 31 s, 90 times
-                # in one session, heat and jank): Pixel's role controller gives the assistant role straight back to the
+                # 0.5.66 (owner, A36 Pixel 18 12-10, 0.5.65 on every guest: the Google app force-stopped every 31 s, 90 times
+                # in one session, heat and jank): the Pixel role controller gives the assistant role straight back to the
                 # Google app after each removal, so a drift in the role alone ran hotword_off every 30 s. With the voice
                 # interaction service empty and the hotword app op ignored nothing can listen; the role alone is tried
                 # once per session, never again.
