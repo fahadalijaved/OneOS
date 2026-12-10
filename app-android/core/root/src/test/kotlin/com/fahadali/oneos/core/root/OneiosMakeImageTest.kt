@@ -311,6 +311,17 @@ class OneiosMakeImageTest {
     }
 
     @Test
+    fun theA55BuildsIos165UsingTheSharedProfileAnd24A446Pairing() {
+        val a55 = OneiosImageChoice.of(Profiles.resolve("SM-A556E", "a55x", "s5e8845").profile)
+        val io = Fake(listOf(withKernel), tools = listOf(withMake), makeImage = made16, fetch = fetched, im4p = decoded())
+        val outcome = OneiosMakeImage(stage, a55).run(io)
+        assertTrue(outcome.toString(), outcome is OneiosMakeImage.Outcome.Staged)
+        assertEquals("20F66", (outcome as OneiosMakeImage.Outcome.Staged).build)
+        assertEquals(OneiosTool.kernelcacheFetchRequest(stage).second, io.keys.first())
+        assertEquals(OneiosTool.makeImageRequest(stage, a56.profile, null, "runtime/lib/kb/24A446").second, io.keys.last())
+    }
+
+    @Test
     fun theA56WithThePinnedKernelcacheCachedFetchesNothing() {
         val cached = withKernel.copy(kb = OneiosStatus.Kb(kb.kernelcacheSha256.uppercase(), 12))
         val io = Fake(listOf(cached), tools = listOf(withMake), makeImage = made16)

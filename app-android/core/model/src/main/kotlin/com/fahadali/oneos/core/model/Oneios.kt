@@ -60,7 +60,8 @@ object OneiosSystem {
      * (base) on its three profiles only (SM-S942 m1q SM8850, the docomo SC-51G, the Exynos SM-S942 m1s s5e9965; OneiOS
      * galaxy-s26 / galaxy-s26-exynos host rows, burugou05-wq/OneOS d8d58e64), which makes iOS 27; and the Galaxy A56
      * (SM-A566, a56x, s5e8855; OneiOS issue 73), which makes and starts iOS 16.5 (20F66), not iOS 27
-     * ([OneiosImageChoice.of]). Since OneiOS issue 100 also the Galaxy S25 Ultra (SM-S938, pa3q), S25+ (SM-S936, pa2q),
+     * ([OneiosImageChoice.of]); the Galaxy A55 (SM-A556, a55x, s5e8845) shares that image, using its own
+     * experimental hosted runtime profile. Since OneiOS issue 100 also the Galaxy S25 Ultra (SM-S938, pa3q), S25+ (SM-S936, pa2q),
      * S25 (SM-S931, pa1q; all SM8750) and S26 Ultra (SM-S948, m3q, SM8850), which have OneiOS host rows
      * (galaxy-s25-ultra, galaxy-s25-plus, galaxy-s25, galaxy-s26-ultra) and make iOS 27; and since OneiOS issue 111 the
      * Galaxy S23 (SM-S911, dm1q, SM8550), which has the galaxy-s23 host row (1080x2340@120) and makes iOS 27. A phone no profile matches
@@ -78,6 +79,7 @@ object OneiosSystem {
         Profiles.ID_S_8850_JP,
         Profiles.ID_S_9965,
         Profiles.ID_A56,
+        Profiles.ID_A55,
     )
 
     /**
@@ -104,6 +106,7 @@ object OneiosSystem {
     fun notThisPhoneNote(profile: PhoneProfile?, hostDevice: HostDeviceRow? = null): String? =
         hostDevice?.note?.takeIf { it.isNotBlank() } ?: when (profile?.id) {
             Profiles.ID_A56 -> "On the Galaxy A56 this app makes and starts iOS 16.5 (20F66), not iOS 27; this path has not run on an A56 yet. A return that fails restarts the phone into One UI."
+            Profiles.ID_A55 -> "The Galaxy A55 uses a OneiOS runtime with the galaxy-a55 profile and iOS 16.5 (20F66). The contributor reported boot and brightness on SM-A556E. This app and runtime combination still needs a hardware retest."
             null, Profiles.ID_S_ULTRA_8650 -> null
             else -> if (profile.id in PROFILE_IDS) "This phone is not verified on hardware through this switch yet. A return that fails restarts the phone into One UI." else null
         }
@@ -139,7 +142,14 @@ object OneiosSystem {
 
     /** Whether the Switch sheet offers the Android takeover's toggle on this phone. */
     fun takeoverOfferedOn(profile: PhoneProfile?, hostDevice: HostDeviceRow? = null): Boolean =
-        (hostDevice?.takeover == true) || (profile != null && profile.enabled && profile.id in TAKEOVER_PROFILE_IDS)
+        profile?.id != Profiles.ID_A55 && hostDevice?.name != "galaxy-a55" &&
+            ((hostDevice?.takeover == true) || (profile != null && profile.enabled && profile.id in TAKEOVER_PROFILE_IDS))
+
+    /** An A55 switch requires the image the experimental hosted profile was designed for. */
+    fun a55ImageProblem(profile: PhoneProfile?, imageBuild: String?): String? =
+        if (profile?.id == Profiles.ID_A55 && imageBuild != OneiosImageChoice.IOS_16_5_A56.build) {
+            "The Galaxy A55 requires iOS 16.5 (20F66). Use Make iOS image or import a compatible image set."
+        } else null
 
     /** Root's switch verb's arguments: the versionCode, the tick, and the mode only for the takeover (hosted: two words, as before). */
     fun switchArgs(versionCode: Int, takeover: Boolean): List<String> =
