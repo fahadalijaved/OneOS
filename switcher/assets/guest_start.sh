@@ -2269,16 +2269,19 @@ af_suspend_false() {
     service call media.audio_flinger 18 i32 0 s16 "A2dpSuspended=false" 2>&1 | \
         tr -s " \n" " " | head -c 60
 }
+# Watch AudioService BluetoothActiveDeviceChanged (fires after APM setDeviceConnectionState).
+# The HAL-level "connected BT A2DP Out Device" fires too early -- the port is
+# still DISABLED when we send A2dpSuspended=false. AudioService's
+# BluetoothActiveDeviceChanged fires after setDeviceConnectionState, which is
+# exactly when the port needs to be re-enabled. Wait 600ms then send.
 start2=$(date +%s)
 while [ $(( $(date +%s) - start2 )) -lt 600 ]; do
     sleep 1
-    conn=$(logcat -d -v epoch -T "$start2.000" \
-        -s AHAL_BluetoothAudioPort:I AHAL_StreamBluetooth:D 2>/dev/null | \
-        grep -F "connected BT A2DP Out Device" | tail -n 1)
+    conn=$(logcat -d -v epoch -T "$start2.000" -s AudioSvc.DevInventory:I 2>/dev/null |         grep "setBluetoothActiveDevice" | grep "state=2" | tail -n 1)
     if [ -n "$conn" ]; then
         sleep 1
         r=$(af_suspend_false)
-        echo "$(date +%T) A2DP connect: sent A2dpSuspended=false -> $r" >> "$LOG"
+        echo "$(date +%T) A2DP active device (state=2): sent A2dpSuspended=false -> $r" >> "$LOG"
         start2=$(date +%s)
     fi
 done
