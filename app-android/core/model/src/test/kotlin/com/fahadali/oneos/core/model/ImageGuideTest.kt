@@ -9,7 +9,7 @@ class ImageGuideTest {
     @Test
     fun checkedInGuideMatchesThePhoneList() {
         val doc = File("../../../docs/download-images.md")
-        val now = ImageGuide.markdown()
+        val now = ImageGuide.markdown(profiles = Profiles.RELEASE)
         if (!doc.isFile || doc.readText() != now) {
             File("build/download-images.md").apply { parentFile.mkdirs() }.writeText(now)
         }

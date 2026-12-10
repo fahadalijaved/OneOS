@@ -1,5 +1,5 @@
-# OneOS package set oxygen17pad: sha256sum of out/overlays_oxygen17pad_r1 (scripts/make-overlays.sh on the OnePlus Pad 4 OxygenOS 17 image, CP2A.260605.016, 2026-11-24; vold and SurfaceFlinger pinned for it, oplus-framework_patched.jar appended to guards.txt), minus tethering_payload.img, OneOSWallpapersFoldGrid.apk, OneOSFoldCutout.apk, OneOSTabletQs.apk and oneos-apex-requires.txt.
-# app/build.gradle.kts packs exactly these files into the APK and fails the build when out/overlays_oxygen17pad_r1 differs.
+# OneOS package set oxygen17pad: sha256sum of out/overlays_oxygen17pad_r2 (scripts/make-overlays.sh on the OnePlus Pad 4 OxygenOS 17 image, CP2A.260605.016, 2026-11-24; vold and SurfaceFlinger pinned for it, oplus-framework_patched.jar appended to guards.txt), minus tethering_payload.img, OneOSWallpapersFoldGrid.apk, OneOSFoldCutout.apk, OneOSTabletQs.apk and oneos-apex-requires.txt. 0.5.65 r2: r1 with samcam.tar (the Galaxy S26 Ultra's Samsung Camera rewritten for this image, build-cached.sh SAMCAM_BAR=1 from a folder pulled with scripts/image-pull.py; OPPO's camera died at start on its camera SDK on the Tab S11 Ultra, report 8237b690daaa7ff2), 2026-12-08.
+# app/build.gradle.kts packs exactly these files into the APK and fails the build when out/overlays_oxygen17pad_r2 differs.
 86c15a7927c61c75475be7ccbcef3eab56c962cf5c89837fd1e01ddfb90148b6  OneOSGuest.apk
 d3c19c5cd8ec908439f3362a5341889faab22df29977099ddf0308fa94e974f5  OplusGestureUI_patched.apk
 0c4c92964adc4e18e0e3761057dd2215f62d923102b376a78cb07e1ca336ed91  OplusGestureUI_patched.apk.src_sha256
@@ -24,6 +24,7 @@ ff5daff7d6c3aadb8202070920867c2c01dfe1dad6bcea354d7b6ce085323473  oplus-telephon
 a74644f7a3817f52fdf59e248b88fdac19fca7a87a74a2e2ed91063ad213404f  permission_payload.img
 df141e3656cbbe576a98975cdd17327f7e4a7dc671a1725c504886ebf5009a05  rkpd_payload.img
 f45b10cbc8deb9d2cf32a33df4e778904334cc8cdb0cb628043153029ddf9379  runtime_payload.img
+7f8d79e0009e6666481a8435bfc845bc708cb05d282f42f9e54caae9ada805b1  samcam.tar
 448f4909cc27a33be33ea85d3d950d38d285c2964c930c043eb3827c89ff267f  sdkext_payload.img
 e0c49883974c10f5601950c0f54c3da29658dda1ce17c08c5af1364bbd31bdd8  service.incremental_patched.so
 67e84d07f6bcb953b118ef9f29dd3f8e00e0ebb85f70a53ec65b5cd27a8d2145  services_patched.jar

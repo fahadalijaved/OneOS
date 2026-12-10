@@ -142,5 +142,11 @@
     "name": "Sunehildeep",
     "description": "HyperOS 4 Global on One UI 9.5 (Galaxy S26 Ultra): Privacy Display, its own PIN, fingerprint and face, call mic modes and AOD.",
     "url": "https://github.com/Sunehildeep"
+  },
+  {
+    "login": "shantanunautiyal",
+    "name": "Shantanu Nautiyal",
+    "description": "Galaxy Tab A9 and Tab A9 Wi-Fi: Pixel 18 and ColorOS 17 Pad, with tablet layout, Bluetooth audio and performance tuning.",
+    "url": "https://github.com/shantanunautiyal"
   }
 ]

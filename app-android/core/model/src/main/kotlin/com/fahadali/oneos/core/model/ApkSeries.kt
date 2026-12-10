@@ -58,7 +58,7 @@ enum class ApkSeries(val id: String, val label: String, val profileIds: List<Str
             // 0.5.57: the au S22 (SCG13), the docomo S22 (SC-51C) and S22 Ultra (SC-52C).
             Profiles.ID_S_8450_JP, Profiles.ID_S_8450_DCM, Profiles.ID_S_ULTRA_8450_DCM,
             // 0.5.41: the Galaxy Tabs (OxygenOS 17 for tablets, testing).
-            Profiles.ID_TAB_S9, Profiles.ID_TAB_S10_FE, Profiles.ID_TAB_S10_FE_WIFI, Profiles.ID_TAB_S10_FE_PLUS_WIFI, Profiles.ID_TAB_S12_ULTRA, Profiles.ID_TAB_S9_FE_PLUS, Profiles.ID_TAB_S9_FE, Profiles.ID_TAB_S9_FE_5G, Profiles.ID_TAB_S9_ULTRA, Profiles.ID_TAB_S11, Profiles.ID_TAB_S11_ULTRA, Profiles.ID_TAB_S11_ULTRA_5G,
+            Profiles.ID_TAB_S9, Profiles.ID_GTA9, Profiles.ID_GTA9_WIFI, Profiles.ID_TAB_S10_FE, Profiles.ID_TAB_S10_FE_WIFI, Profiles.ID_TAB_S10_FE_PLUS_WIFI, Profiles.ID_TAB_S12_ULTRA, Profiles.ID_TAB_S9_FE_PLUS, Profiles.ID_TAB_S9_FE, Profiles.ID_TAB_S9_FE_5G, Profiles.ID_TAB_S9_ULTRA, Profiles.ID_TAB_S11, Profiles.ID_TAB_S11_ULTRA, Profiles.ID_TAB_S11_ULTRA_5G,
         ),
     ),
     ;

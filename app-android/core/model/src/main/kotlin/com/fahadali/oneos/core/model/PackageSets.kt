@@ -818,14 +818,14 @@ object PackageSets {
 
     /**
      * OxygenOS 17 for tablets (0.5.41, testing; [Images.OXYGEN17_PAD], the Galaxy Tab profiles only): make-overlays.sh on
-     * the OnePlus Pad 4 image (out/overlays_oxygen17pad_r1: the guard jars, the guest vold as gvld (the Find X9 Ultra IN
+     * the OnePlus Pad 4 image (out/overlays_oxygen17pad_r1, r2 + samcam.tar: the guard jars, the guest vold as gvld (the Find X9 Ultra IN
      * layout), SurfaceFlinger without the QTI composer client, One UI's camera codes, the SMS centre, OPPO's IMS
      * provisioning, raise to wake from a Galaxy's pick-up sensor, the OneOS app and 16 APEX payloads).
      */
     val OXYGEN17_PAD = PackageSet(
         id = ID_OXYGEN17_PAD,
         imageId = Images.ID_OXYGEN17_PAD,
-        sourceDir = "out/overlays_oxygen17pad_r1",
+        sourceDir = "out/overlays_oxygen17pad_r2", // 0.5.65 r2: samcam.tar, the S26 Ultra's Samsung Camera for this image (OPPO's camera died at start on its SDK, Tab S11 Ultra 8237b690daaa7ff2)
         files = listOf(
             PackageFile("services_patched.jar", FileRole.GUARD_JAR),
             PackageFile("oplus-services_patched.jar", FileRole.GUARD_JAR),
@@ -842,9 +842,11 @@ object PackageSets {
             PackageFile("libcamera_client_patched.so", FileRole.GUARD_LIBRARY),
             PackageFile("OplusGestureUI_patched.apk", FileRole.GUEST_FIX),
             PackageFile("OplusGestureUI_patched.apk.src_sha256", FileRole.GUEST_FIX),
+            // 0.5.65 (r2): guest_prepare.sh unpacks it into the stage's samcam_build; OplusCamera is then hidden.
+            PackageFile("samcam.tar", FileRole.GUEST_FIX),
         ) + (COMMON_PAYLOADS + listOf("cellbroadcast")).map { PackageFile("${it}_payload.img", FileRole.APEX_PAYLOAD) },
         omitted = listOf(TETHERING, WALLPAPER_GRID_RRO, "OneOSFoldCutout.apk", "OneOSTabletQs.apk", "oneos-apex-requires.txt"),
-        approxBytes = 442_258_204L,
+        approxBytes = 520_379_164L,
         hasReturnApp = true,
     )
 

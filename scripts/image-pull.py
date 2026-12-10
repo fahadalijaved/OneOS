@@ -13,10 +13,13 @@ Usage: scripts/image-pull.py <source> <out dir> <path in image> [<path> ...]
   source: hf:<path in the fahadalijaved/OneOS-mirror dataset> (e.g. hf:images/OneOS_OneUI9.5b2_S26Ultra.img.gz),
           an https URL, or a local .img.gz or raw .img (a local raw image is read directly).
   paths:  as inside the image, e.g. system/lib64/libvkmanager.so (system-as-root: the image's root holds system/).
+          A wildcard in the last part (system/framework/*.jar) pulls every match; a path ending in / writes
+          that directory's names to <out dir>/<path with / as _>.ls instead (/ itself: root.ls; no file data read).
+  --full-names: write each file as <out dir>/_<path with / as _> (no clash between same-named files).
 Each file is written to <out dir>/<basename>, with its sha256 printed. <out dir>/.cache* is the block cache: a
 second run with the same out dir and source reuses it (pass 1 is skipped).
 """
-import hashlib, json, os, struct, sys, urllib.request, zlib
+import fnmatch, hashlib, json, os, struct, sys, urllib.request, zlib
 
 CHUNK = 4 << 20
 
@@ -265,13 +268,49 @@ class Image:
 def main():
     if len(sys.argv) < 4:
         raise SystemExit(__doc__)
-    src, outdir, paths = sys.argv[1], sys.argv[2], sys.argv[3:]
+    full = '--full-names' in sys.argv
+    args = [a for a in sys.argv[1:] if a != '--full-names']
+    src, outdir, paths = args[0], args[1], args[2:]
     img = Image(src, outdir)
     img.setup()
     targets = {}
 
-    def wanted_now():
+    pending = [p for p in paths if '*' in p.rsplit('/', 1)[-1] or p.endswith('/')]
+    paths[:] = [p for p in paths if p not in pending]
+    listed = {}
+
+    def expand():
+        """Wildcards and listings, once their directory and its blocks are in the cache."""
         more = set()
+        for p in list(pending):
+            d = p.rstrip('/') if p.endswith('/') else p.rsplit('/', 1)[0]
+            miss = set()
+            try:
+                n = img.resolve(d, miss)
+            except SystemExit as e:
+                print(e, flush=True)
+                pending.remove(p)
+                continue
+            if not n:
+                more |= miss
+                continue
+            m2 = set()
+            ext = img.blocks_of(n, m2)[4]
+            need = {b for _, pb, ln in ext for b in range(pb, pb + ln)} | m2
+            if need - img.have:
+                more |= need - img.have
+                continue
+            names = sorted(e for e in img.dir_entries(n) if e not in ('.', '..'))
+            pending.remove(p)
+            if p.endswith('/'):
+                listed[p] = names
+            else:
+                pat = p.rsplit('/', 1)[1]
+                paths.extend(d + '/' + e for e in names if fnmatch.fnmatchcase(e, pat) and d + '/' + e not in paths)
+        return more
+
+    def wanted_now():
+        more = expand() if pending else set()
         for p in paths:
             if p in targets:
                 continue
@@ -298,7 +337,7 @@ def main():
         return more - img.have
 
     first = wanted_now()
-    if any(p not in targets for p in paths):
+    if pending or any(p not in targets for p in paths):
         first |= img.dirs_and_blocks()
     for _ in range(8):
         want = (first | wanted_now()) - img.have
@@ -306,13 +345,19 @@ def main():
         if not want:
             break
         img.fetch(want, wanted_now)
+    for p in pending:
+        print('NOT FOUND', p)
+    for p, names in listed.items():
+        out = os.path.join(outdir, (p.strip('/').replace('/', '_') or 'root') + '.ls')
+        open(out, 'w').write(''.join(e + '\n' for e in names))
+        print('%d names  %s -> %s' % (len(names), p, out))
     for p in paths:
         n = targets.get(p)
         if not n:
             print('NOT FOUND', p)
             continue
         data = img.content(n)
-        out = os.path.join(outdir, os.path.basename(p))
+        out = os.path.join(outdir, '_' + p.strip('/').replace('/', '_') if full else os.path.basename(p))
         open(out, 'wb').write(data)
         print('%s  %s (%d bytes) -> %s' % (hashlib.sha256(data).hexdigest(), p, len(data), out))
     print('passes: %d' % img.passes)

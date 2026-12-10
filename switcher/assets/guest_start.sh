@@ -78,6 +78,19 @@ if [ "${ONEOS_SHARE_FILES:-0}" = 1 ]; then
         echo "[Pivoted Root] Shared folders: One UI's storage not reachable ($SRC); this session keeps its own"
     fi
 fi
+# OneOS: stash resetprop and host sdk_full before unmounting /postinstall so we can
+# switch ro.build.version.sdk_full after host netd restarts and before guest zygote starts.
+case "${ONEOS_PROFILE:-}" in gta9|gta9wifi)
+for _rp in /postinstall/data/adb/ksud /postinstall/data/adb/ap/bin/resetprop /postinstall/debug_ramdisk/resetprop /postinstall/sbin/resetprop; do
+    if [ -x "$_rp" ]; then
+        cp -L "$_rp" /data/resetprop 2>/dev/null && chmod 0755 /data/resetprop 2>/dev/null
+        _h_sdk_full=$(getprop ro.build.version.sdk_full)
+        [ -n "$_h_sdk_full" ] && [ -d /postinstall/data/local/tmp/oneos ] && \
+            echo "ro.build.version.sdk_full=$_h_sdk_full" >> /postinstall/data/local/tmp/oneos/guest_props.overridden 2>/dev/null || true
+        break
+    fi
+done
+;; esac
 $BB umount -l /postinstall 2>/dev/null
 if awk '$5 ~ "^/postinstall(/|$)"' /proc/self/mountinfo | grep -q .; then
     echo "[Pivoted Root] FATAL: host mounts still under /postinstall. Not starting the guest."
@@ -1430,7 +1443,7 @@ fi
 # for the policy service without a timeout).
 # The Galaxy Tab S9 FE only (pull request #371): real-time priority for the guest audioserver, and One UI guests keep Dolby to SoundAlive (marker file).
 rm -f /data/oneos_audio_rt
-case "${ONEOS_PROFILE:-}:$(getprop ro.product.model)" in tab-s9-fe:*|tab-s9-fe-5g:*|*:SM-X51*) : > /data/oneos_audio_rt ;; esac
+case "${ONEOS_PROFILE:-}:$(getprop ro.product.model)" in tab-s9-fe:*|tab-s9-fe-5g:*|*:SM-X51*|gta9:*|gta9wifi:*|*:SM-X11*) : > /data/oneos_audio_rt ;; esac
 if [ -f /data/guest_audio.flag ]; then
     echo "[Pivoted Root] Starting guest audioserver..."
     mkdir -p /data/misc/audioserver && chown 1041:1005 /data/misc/audioserver && chmod 0700 /data/misc/audioserver
@@ -1578,6 +1591,13 @@ if [ -f /data/guest_audio.flag ]; then
     service check android.hardware.audio.core.IModule/default 2>/dev/null | grep -q ": found" && _a2dp_aidl=1
     _a2dp_sw=0
     [ "$(getprop persist.bluetooth.a2dp_offload.disabled)" = true ] && _a2dp_sw=1
+    # MediaTek AIDL split-module A2DP (gta9/gta9wifi, MT8781, 0.5.65):
+    # guest_props.sh writes $STAGE/guest_bt_sw before the pivot when it detects
+    # MTK AIDL (IModule/bluetooth present, ro.soc.manufacturer=Mediatek).
+    # Read the marker from /data/oneos_guest_bt_sw (stage data dir = /data in pivot).
+    # The proactive arm below activates when _a2dp_mtk_aidl=1.
+    _a2dp_mtk_aidl=0
+    [ -f /data/oneos_guest_bt_sw ] && _a2dp_mtk_aidl=1 &&         echo "[Pivoted Root] MTK AIDL A2DP: marker present (sw=$_a2dp_sw); proactive A2dpSuspended=false arm enabled"
     if [ "${ONEOS_GUEST_A2DP_NUDGE:-1}" = 1 ] &&
        { service check android.hardware.audio.core.IModule/bluetooth 2>/dev/null | grep -q ": found" ||
          [ "$_a2dp_sam" = 1 ]; }; then
@@ -1586,7 +1606,7 @@ if [ -f /data/guest_audio.flag ]; then
         for tl in audio_hw_playback:W audio_hw_HalOdmAdapter:I audio_hw_a2dp_proxy:I audio_hw_proxy2:I AHAL_StreamBluetooth:D AHAL_BluetoothAudioPort:I; do
             setprop "log.tag.${tl%%:*}" "${tl#*:}" 2>/dev/null
         done
-        $BB sh -c 'bb=$1; sam=$2; aidl=$3; sw=${4:-0}; last=0; fails=0; sent=0; a2dp_armed=0; skips=0
+        $BB sh -c 'bb=$1; sam=$2; aidl=$3; sw=${4:-0}; mtk_aidl=${5:-0}; last=0; fails=0; sent=0; a2dp_armed=0; skips=0
             af_param() {
                 /system/bin/sh /data/oneos_genv.sh /system/bin/env CLASSPATH=/data/oneos_edm_stub.dex /system/bin/app_process /system/bin OneOSAudioParam "$@" ||
                     { [ $# -eq 1 ] && service call media.audio_flinger 18 i32 0 s16 "$1"; }
@@ -1602,7 +1622,8 @@ if [ -f /data/guest_audio.flag ]; then
                         a2dp_armed=0; sent=0; fails=0; skips=0
                         continue ;;
                     *"connected BT A2DP Out Device"*)
-                        [ "$sam" = 1 ] && [ "$aidl" = 1 ] && [ "$sw" = 0 ] && [ "$a2dp_armed" = 0 ] || continue
+                        # Proactive arm: Samsung AIDL (sam=1, sw=0) or MTK AIDL (mtk_aidl=1, sw=1 is fine).
+                        { { [ "$sam" = 1 ] && [ "$sw" = 0 ]; } || [ "$mtk_aidl" = 1 ]; } && [ "$aidl" = 1 ] && [ "$a2dp_armed" = 0 ] || continue
                         a2dp_armed=1
                         proactive=1 ;;
                     *"stream state is disabled"*|*"A2dp routing was requested even though not ready"*) ;;
@@ -1633,6 +1654,10 @@ if [ -f /data/guest_audio.flag ]; then
                     fi
                     a2dp_armed=1
                     r_conn=$(exynos_mod_param "l_a2dp_format=2097152" "connect=128;format=2097152" 2>&1 | tr -s " \n" " " | head -c 240)
+                elif [ "$mtk_aidl" = 1 ] && [ "$proactive" = 1 ]; then
+                    # MTK AIDL: port needs ~300 ms after connect before A2dpSuspended=false takes.
+                    $bb usleep 300000 2>/dev/null || sleep 1
+                    a2dp_armed=1
                 fi
                 r=$(af_param "A2dpSuspended=false" 2>&1 | tr -s " \n" " " | head -c 80)
                 if [ "$act" = reroute ]; then
@@ -1640,8 +1665,8 @@ if [ -f /data/guest_audio.flag ]; then
                 fi
                 [ "$proactive" = 1 ] || sent=1
                 echo "$(date +%T) A2DP recovery (${l#*: }): ${r_conn:+l_a2dp_format+connect -> $r_conn; }A2dpSuspended=false$([ "$act" = reroute ] && echo ", media route again") -> $r" | cut -c1-440
-            done' oneos_a2dp_watch "$BB" "$_a2dp_sam" "$_a2dp_aidl" "$_a2dp_sw" >> /data/oneos_a2dp.log 2>&1 &
-        echo "[Pivoted Root] A2DP: Bluetooth stream watch on (sam=$_a2dp_sam aidl=$_a2dp_aidl sw=$_a2dp_sw; /data/oneos_a2dp.log)"
+            done' oneos_a2dp_watch "$BB" "$_a2dp_sam" "$_a2dp_aidl" "$_a2dp_sw" "$_a2dp_mtk_aidl" >> /data/oneos_a2dp.log 2>&1 &
+        echo "[Pivoted Root] A2DP: Bluetooth stream watch on (sam=$_a2dp_sam aidl=$_a2dp_aidl sw=$_a2dp_sw mtk_aidl=$_a2dp_mtk_aidl; /data/oneos_a2dp.log)"
     fi
     ([ -f /data/oneos_audio_rt ] && ulimit -r 99 2>/dev/null; exec /system/bin/audioserver) > /dev/null 2>&1 &
     AS_PID=$!
@@ -1805,6 +1830,15 @@ if [ -f /data/guest_audio.flag ]; then
             hotword_off
             KALAMA_HW=1
             echo "$(date +%T) a voice wake-up model load killed the audio HAL in an earlier session: voice wake-up off at the start, re-checked every 30 s" | tee -a /data/oneos_hotword_off.log
+        fi
+        # 0.5.65 (owner, 12-10: voice wake-up off by default in guests): after the S22 Ultra Snapdragon (taro) in One UI 9.5
+        # (R2480) and Pixel 18 (R2523), where a Hey Google recognition start took the audio DSP down ~70 times and left the
+        # sound card offline for the rest of the session, a path none of the checks above catch in time, voice wake-up
+        # goes off at the start in every guest, re-checked every 30 s. ONEOS_GUEST_HOTWORD_KEEP=1 keeps it.
+        if [ "${ONEOS_GUEST_HOTWORD_KEEP:-0}" != 1 ] && [ "${KALAMA_HW:-0}" != 1 ]; then
+            hotword_off
+            KALAMA_HW=1
+            echo "$(date +%T) voice wake-up off by default in the guest (Hey Google DSP hotword, assistant role, Bixby wake-up), re-checked every 30 s" | tee -a /data/oneos_hotword_off.log
         fi
         miss=0; r=0; last=0; qc=0
         while [ -f /data/guest_audio.flag ]; do
@@ -2237,8 +2271,34 @@ while [ $i -lt 300 ]; do
     i=$((i + 1))
 done
 echo "$(date +%T) no disabled active A2DP session in 300 s" >> "$LOG"
+
+case "${ONEOS_PROFILE:-}" in gta9|gta9wifi) ;; *) exit 0 ;; esac
+# Second watch: APM error=1 path (gta9/gta9wifi MT8781).
+# AudioPolicyManager logs "APM failed to make available A2DP device error=1"
+# and active_a2dp_devices stays empty even though A2DP is CONNECTED.
+# Send A2dpSuspended=false to AudioFlinger at every connect to wake the port.
+af_suspend_false() {
+    service call media.audio_flinger 18 i32 0 s16 "A2dpSuspended=false" 2>&1 | \
+        tr -s " \n" " " | head -c 60
+}
+# Watch AudioService BluetoothActiveDeviceChanged (fires after APM setDeviceConnectionState).
+# The HAL-level "connected BT A2DP Out Device" fires too early -- the port is
+# still DISABLED when we send A2dpSuspended=false. AudioService's
+# BluetoothActiveDeviceChanged fires after setDeviceConnectionState, which is
+# exactly when the port needs to be re-enabled. Wait 600ms then send.
+start2=$(date +%s)
+while [ $(( $(date +%s) - start2 )) -lt 600 ]; do
+    sleep 1
+    conn=$(logcat -d -v epoch -T "$start2.000" -s AudioSvc.DevInventory:I 2>/dev/null |         grep "setBluetoothActiveDevice" | grep "state=2" | tail -n 1)
+    if [ -n "$conn" ]; then
+        sleep 1
+        r=$(af_suspend_false)
+        echo "$(date +%T) A2DP active device (state=2): sent A2dpSuspended=false -> $r" >> "$LOG"
+        start2=$(date +%s)
+    fi
+done
+echo "$(date +%T) A2DP connect watch ended (600 s)" >> "$LOG"
 BTRECOVEREOF
-    chmod 700 /data/oneos_bt_recover.sh
     /system/bin/sh /data/oneos_bt_recover.sh < /dev/null > /dev/null 2>&1 &
     echo "[Pivoted Root] MediaTek A2DP first-session recovery armed (/data/oneos_bt_recover.log)"
 else
@@ -2757,6 +2817,7 @@ if [ "${ONEOS_GUEST_SAMSUNG_AUDIO:-1}" = 1 ]; then
     hp=$(sed -n 's/.*dolby_profile=\([0-9]*\).*/\1/p' /data/oneos_host_dolby 2>/dev/null | head -n 1)
     { [ -z "$hp" ] || [ "$hp" = 0 ]; } && hp=2
     [ "$he" = 0 ] || he=1
+    case "${ONEOS_PROFILE:-}" in gta9|gta9wifi) he=0; hp=5 ;; esac
     if [ ! -f /data/user/0/com.fahadali.oneos.guest/files/oneos_sound.conf ] &&
        { [ ! -f /data/oneos_dolby.conf ] || grep -q "^# OneOS: One UI" /data/oneos_dolby.conf; }; then
         printf '# OneOS: One UI s Dolby (Auto as Music)\nenable=%s\nprofile=%s\n' "$he" "$hp" > /data/oneos_dolby.conf
@@ -4406,6 +4467,64 @@ sm_diag() {
 }
 sm_diag "before zygote"
 ( sleep 45; sm_diag "45 s after zygote" ) &
+# OneOS: netd is already up with host sdk_full (36.0); now set sdk_full to match
+# the guest's ro.build.version.sdk so PackageManagerService does not abort on mismatch.
+_g_sdk_full=$(sed -n 's/^ro\.build\.version\.sdk_full=//p' /system/build.prop 2>/dev/null | tail -n 1)
+if [ -f /data/resetprop ] && [ -n "$_g_sdk_full" ] && [ "${_g_sdk_full%%.*}" = "$(getprop ro.build.version.sdk)" ] && [ "$_g_sdk_full" != "$(getprop ro.build.version.sdk_full)" ] && [ -x /data/resetprop ]; then
+    _h_sdk_full=$(getprop ro.build.version.sdk_full)
+    /data/resetprop -n ro.build.version.sdk_full "$_g_sdk_full" 2>/dev/null && echo "[Pivoted Root] sdk_full: $_h_sdk_full -> $_g_sdk_full (after netd)"
+fi
+rm -f /data/resetprop 2>/dev/null || true
+# Galaxy Tab A9 (gta9/gta9wifi, 800x1340 at 213 dpi = sw601dp): 240 dpi gives sw533dp in portrait
+# so SystemUI uses single-column Quick Settings and a centered lockscreen clock, plus MediaTek MT8781
+# vendor-maximum CPU/GPU clocks (no overclock) and conservative swap tuning. Vendor thermal policy remains active.
+case "${ONEOS_PROFILE:-}" in
+    gta9|gta9wifi)
+        # MT8781 is Mali-G57, not Adreno/kgsl. Do not force SkiaGL: upstream
+        # guest_props.sh also leaves Vulkan RenderEngine enabled for Mali.
+        echo 10 > /proc/sys/vm/swappiness 2>/dev/null || true
+        # CPU: raise the scaling ceiling to the vendor hardware maximum on every
+        # policy cluster (policy0 little 2.0 GHz, policy6 big 2.2 GHz).
+        # Leave the governor untouched: schedutil/sugov_ext scale with load and
+        # drop back at idle. Forcing "performance" would pin all cores at max
+        # permanently, burning power and heat for no gain at rest.
+        for _p in /sys/devices/system/cpu/cpufreq/policy*; do
+            _hw=$(cat "$_p/cpuinfo_max_freq" 2>/dev/null)
+            [ -n "$_hw" ] && echo "$_hw" > "$_p/scaling_max_freq" 2>/dev/null || true
+        done
+        # Mali-G57 max: 1100 MHz. Raise the devfreq ceiling to vendor maximum.
+        # The governor (simple_ondemand) stays in place and scales with GPU load.
+        if [ -r /sys/class/devfreq/13000000.mali/available_frequencies ]; then
+            _gmax=$(cat /sys/class/devfreq/13000000.mali/available_frequencies | tr ' ' '\n' | sort -n | tail -n 1)
+            [ -n "$_gmax" ] && echo "$_gmax" > /sys/class/devfreq/13000000.mali/max_freq 2>/dev/null || true
+        fi
+        # Samsung's vendor.samsung.hardware.hyper-service sets custom_boost_gpu_freq=37
+        # (GED level 37 = 390 MHz floor lock), pinning the Mali DVFS at idle speed
+        # even though the ceiling (custom_upbound_gpu_freq=0 = level 0 = 1100 MHz)
+        # is already open. Write 0 to remove the floor lock; simple_ondemand then
+        # scales freely from idle up to 1100 MHz based on actual GPU load.
+        echo 0 > /sys/kernel/ged/hal/custom_boost_gpu_freq 2>/dev/null || true
+        echo "[Pivoted Root] GTA9 perf: CPU ceiling -> vendor max (governor unchanged); Mali ceiling 1100 MHz; GED boost floor cleared"
+        # GTA9 maximum-performance mode: vendor-maximum only, no overclocking.
+        # Restore every cpufreq policy and Mali devfreq to its own cpuinfo/available maximum.
+        (
+            _i=0
+            while [ $_i -lt 60 ]; do
+                if [ "$(getprop sys.boot_completed)" = 1 ] && service check window 2>/dev/null | grep -q ": found"; then
+                    wm density 240 2>/dev/null && echo "[Pivoted Root] ${ONEOS_PROFILE} density set to 240 dpi" >> /data/takeover.log 2>&1
+                    break
+                fi
+                sleep 2; _i=$((_i + 1))
+            done
+        ) &
+        ;;
+esac
+
+# Bluetooth: rely on OneOS's MediaTek BQR/A2DP first-session recovery and A2DP
+# stream nudge above. Do not dispatch synthetic media keys or overwrite the user's
+# stream volume: the guest shell has no supported active-A2DP setter, and forcing
+# play/pause or volume=7 caused unwanted playback/volume reduction.
+
 echo "[Pivoted Root] Launching guest Zygote & SystemServer via zygote_exec..."
 if [ -f /data/oneos_root/enabled ]; then
     /system/bin/sh /data/oneos_runtime.sh pre || exit 3

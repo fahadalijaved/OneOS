@@ -23,6 +23,19 @@ class ProfilesTest {
     }
 
     @Test
+    fun tabA9ProfilesMatchTheirReportedSocAndDedicatedPixel18Set() {
+        assertEquals(Profiles.GTA9, Profiles.resolve("SM-X115", "gta9", "MT8781V/CA").profile)
+        assertEquals(Profiles.GTA9_WIFI, Profiles.resolve("SM-X110", "gta9wifi", "MT8781V/NA").profile)
+        assertNull(Profiles.resolve("SM-X110", "gta9wifi", "MT8781V/CA").profile)
+
+        val withPixel18 = Profiles.withPixel18OnA16(Profiles.TABLETS)
+        for (profileId in listOf(Profiles.ID_GTA9, Profiles.ID_GTA9_WIFI)) {
+            val choice = withPixel18.single { it.id == profileId }.choice(Images.ID_PIXEL18_PANTHER)
+            assertEquals(profileId, PackageSets.ID_PIXEL18_A16, choice?.packageSetId)
+        }
+    }
+
+    @Test
     fun builtInTable() {
         // 0.4.27: Infinity-X, last, on every phone, untested.
         val ifx = ImageChoice(Images.ID_INFINITYX, PackageSets.ID_INFINITYX, tested = false)
@@ -359,7 +372,7 @@ class ProfilesTest {
                 // 0.5.42: the Galaxy S22+ with Snapdragon.
                 Profiles.S_PLUS_8450,
                 // 0.5.41: the Galaxy Tabs, OxygenOS 17 for tablets only (testing).
-                Profiles.TAB_S9, Profiles.TAB_S10_FE, Profiles.TAB_S10_FE_WIFI, Profiles.TAB_S10_FE_PLUS_WIFI, Profiles.TAB_S12_ULTRA, Profiles.TAB_S9_FE_PLUS, Profiles.TAB_S9_FE,
+                Profiles.TAB_S9, Profiles.GTA9, Profiles.GTA9_WIFI, Profiles.TAB_S10_FE, Profiles.TAB_S10_FE_WIFI, Profiles.TAB_S10_FE_PLUS_WIFI, Profiles.TAB_S12_ULTRA, Profiles.TAB_S9_FE_PLUS, Profiles.TAB_S9_FE,
                 // 0.5.47: the Galaxy Tab S9 FE 5G (owner).
                 Profiles.TAB_S9_FE_5G,
                 Profiles.TAB_S9_ULTRA, Profiles.TAB_S11,
@@ -823,7 +836,7 @@ class ProfilesTest {
                 assertNull(p.id, p.choice(Images.ID_ONEUI95))
             }
         }
-        assertEquals(64, Profiles.BUILT_IN.count { it.choice(Images.ID_ONEUI95) != null }) // 0.5.51: + the au S25; + the Tab S10 FE+; + the Tab S11 Ultra 5G
+        assertEquals(66, Profiles.BUILT_IN.count { it.choice(Images.ID_ONEUI95) != null }) // 0.5.51: + the au S25; + the Tab S10 FE+; + the Tab S11 Ultra 5G; pull request #482: + the Tab A9 and Tab A9 Wi-Fi
         assertEquals(listOf(Images.ID_OXYGEN16), Profiles.A06.choices.map { it.imageId })
     }
 }

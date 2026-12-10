@@ -395,6 +395,28 @@ mkdir -p "$ROOTFS/postinstall" "$ROOTFS/dev" "$ROOTFS/proc" "$ROOTFS/sys" \
 
 echo "=== 4. $(date +%T) Setting up Core System Bind Mounts ==="
 mount | grep -q "$ROOTFS/proc " || $BB mount -t proc proc "$ROOTFS/proc"
+# Pull request #482 (Galaxy Tab A9, OxygenOS 17 Pad): some images' /system/etc/preloaded-classes list classes that
+# live on the system server classpath (services.jar and family), not the zygote boot classpath, and the guest zygote
+# died preloading them (NoClassDefFoundError). The image is read-only and SHA-pinned, so a scrubbed copy is bound over
+# it for the session; system_server still loads those classes itself. Tab A9 only; nothing when no line matches.
+case "${ONEOS_PROFILE:-}" in gta9|gta9wifi)
+    pc="$ROOTFS/system/etc/preloaded-classes"
+    if [ -f "$pc" ] && ! grep -q " $pc " /proc/self/mountinfo 2>/dev/null; then
+        before=$(wc -l < "$pc")
+        $BB grep -vE \
+            '^android\.app\.SystemServiceRegistry|^android\.telecom\.TelecomFrameworkInitializer|^android\.telephony\.TelephonyFrameworkInitializer|^android\.telephony\.TelephonyServicesInitializer|^android\.npumanager\.NpuManagerFrameworkInitializer|^android\.content\.pm\.webapp\.WebAppFrameworkInitializer|^android\.nfc\.NfcFrameworkInitializer' \
+            "$pc" > "$STAGE/preloaded-classes.clean" 2>/dev/null
+        after=$(wc -l < "$STAGE/preloaded-classes.clean" 2>/dev/null)
+        if [ -n "$after" ] && [ "$after" != "$before" ]; then
+            chmod 0644 "$STAGE/preloaded-classes.clean"; chown root:root "$STAGE/preloaded-classes.clean" 2>/dev/null
+            chcon u:object_r:system_file:s0 "$STAGE/preloaded-classes.clean" 2>/dev/null
+            $BB mount --bind "$STAGE/preloaded-classes.clean" "$pc" &&
+                echo "preloaded-classes: $before -> $after lines (system server classes the zygote cannot preload left out)"
+        else
+            rm -f "$STAGE/preloaded-classes.clean"
+        fi
+    fi
+;; esac
 # The host's /sys with everything mounted under it (not a fresh sysfs): the
 # guest needs the cgroup2 hierarchy at /sys/fs/cgroup, or zygote cannot put
 # system_server in a process group ("createProcessGroup(1000, 0) failed: No
@@ -6405,24 +6427,43 @@ fi
 # takes the stack down. One instruction: the shadow-stack push after its BTI landing pad becomes RET, before
 # the return address is signed, so it is safe on every CPU. Made here from the image's own file, only when
 # both hashes match (before and after); anything else is left as it is. ONEOS_GUEST_BT_BQR_PATCH=0: off.
+# OnePlus Pad 4 on OxygenOS 17 (the OPD2514 build's library, BuildId aba6967c; 0.5.65, Galaxy Tab S11 Ultra report
+# 8237b690daaa7ff2: Bluetooth aborted 6 times in 40 s, then off): OPPO's controller start sends its HDT vendor
+# command (0xfc5b) when a persist.vendor.bluetooth.support*hdt property says yes; the Galaxy's controller answers
+# UNKNOWN_HCI_COMMAND and the IsValid assertion in read_local_hdt_features_handler takes the stack down. The
+# function that queues the HDT commands (0xce3490, its caller ignores x0) returns at once, and BTM_IsOPPHDTSupported
+# (0xab30e8) returns false, so no later HDT command goes to a peer either. The library has BTI + PAC: BTI C
+# replaces PACIASP before RET. Same hash pins and fallback as above. ONEOS_GUEST_BT_HDT_PATCH=0: off.
 BTJ="$ROOTFS/system/lib64/libbluetooth_jni.so"
-BTJ_OLD=a82e3a5a6396a2338d8889404ebfeb2976247550291a3c5fb07a358657036621
-BTJ_NEW=c7a41a6f64e09204c3d1833c0abf631e889c62a8a9c8fbb8f8855eaf17e6abf3
-if [ "${ONEOS_GUEST_BT_BQR_PATCH:-1}" = 1 ] && [ -f "$BTJ" ] && [ ! -L "$BTJ" ] &&
-   [ "$($BB sha256sum "$BTJ" 2>/dev/null | cut -c1-64)" = "$BTJ_OLD" ]; then
+BTJ_NEW=; BTJ_WHAT=
+if [ -f "$BTJ" ] && [ ! -L "$BTJ" ]; then
+    case "$($BB sha256sum "$BTJ" 2>/dev/null | cut -c1-64)" in
+        a82e3a5a6396a2338d8889404ebfeb2976247550291a3c5fb07a358657036621)
+            [ "${ONEOS_GUEST_BT_BQR_PATCH:-1}" = 1 ] &&
+                BTJ_NEW=c7a41a6f64e09204c3d1833c0abf631e889c62a8a9c8fbb8f8855eaf17e6abf3 BTJ_WHAT="no BQR vendor-event callback" ;;
+        61b7da95fd9f0973a44f83bd8bb6c42bb750463812f66c95b5c392934cc4a051)
+            [ "${ONEOS_GUEST_BT_HDT_PATCH:-1}" = 1 ] &&
+                BTJ_NEW=4ae3d0634d8651daaaf37defb93a5a702b85d081102bb884f76e2b26b98af590 BTJ_WHAT="no OPPO HDT vendor command" ;;
+    esac
+fi
+if [ -n "$BTJ_NEW" ]; then
     BTP="$STAGE/libbluetooth_jni_patched.so"
     if [ "$($BB sha256sum "$BTP" 2>/dev/null | cut -c1-64)" != "$BTJ_NEW" ]; then
         rm -f "$BTP.tmp"
         cp -f "$BTJ" "$BTP.tmp" &&
-            $BB printf '\300\003\137\326' | $BB dd of="$BTP.tmp" bs=1 seek=8231888 count=4 conv=notrunc 2>/dev/null &&
+            case "$BTJ_NEW" in
+                c7a41a6f*) $BB printf '\300\003\137\326' | $BB dd of="$BTP.tmp" bs=1 seek=8231888 count=4 conv=notrunc 2>/dev/null ;;
+                4ae3d063*) $BB printf '\137\044\003\325\300\003\137\326' | $BB dd of="$BTP.tmp" bs=1 seek=13513872 count=8 conv=notrunc 2>/dev/null &&
+                    $BB printf '\137\044\003\325\000\000\200\122\300\003\137\326' | $BB dd of="$BTP.tmp" bs=1 seek=11219176 count=12 conv=notrunc 2>/dev/null ;;
+            esac &&
             [ "$($BB sha256sum "$BTP.tmp" 2>/dev/null | cut -c1-64)" = "$BTJ_NEW" ] && mv -f "$BTP.tmp" "$BTP" ||
-            { rm -f "$BTP.tmp"; echo "Bluetooth BQR patch: not made (hash after the change did not match); the image's own library stays"; }
+            { rm -f "$BTP.tmp"; echo "Bluetooth library patch ($BTJ_WHAT): not made (hash after the change did not match); the image's own library stays"; }
     fi
     if [ "$($BB sha256sum "$BTP" 2>/dev/null | cut -c1-64)" = "$BTJ_NEW" ]; then
         chmod 644 "$BTP"
         $BB chcon u:object_r:system_lib_file:s0 "$BTP" 2>/dev/null || true
         $BB umount -l "$BTJ" 2>/dev/null || true
-        $BB mount --bind "$BTP" "$BTJ" && echo "Bound libbluetooth_jni_patched.so -> $BTJ (no BQR vendor-event callback)"
+        $BB mount --bind "$BTP" "$BTJ" && echo "Bound libbluetooth_jni_patched.so -> $BTJ ($BTJ_WHAT)"
     fi
 fi
 # Short-circuit uncached blocking binder lookups for absent QTI Perf/IOP and OPPO URCC HALs

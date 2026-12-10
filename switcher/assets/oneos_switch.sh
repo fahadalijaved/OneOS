@@ -48,11 +48,13 @@ LC_PATH=$(command -v logcat 2>/dev/null)
 # (/data/local/tmp/ksud-s25u-kdp, f2fs). Android's logcat is still under it: a wrapper runs it in a mount
 # namespace of its own (a slave of One UI's, so the unmount stays in it) with that mount taken off. It execs
 # "logcat" by name, so the capture's command line still starts with "logcat " (pgrep '^logcat ...').
+# 0.5.65: every mount on it comes off, not only the top one (S24 FE R2560, 0.5.64: the preflight saw Android's logcat
+# but the capture, started later, still ran the root tool: "unexpected argument '-b' ... Usage: logcat <COMMAND>").
 LCW=/data/local/tmp/oneos_logcat_bin
 if [ -z "$LOGCAT_BIN" ] && grep -q -F ' /system/bin/logcat ' /proc/self/mountinfo 2>/dev/null; then
     mkdir -p "$LCW" && rm -f "$LCW/logcat" &&
         printf '%s\n' '#!/system/bin/sh' \
-            "exec /system/bin/unshare -m /system/bin/sh -c 'mount -o rslave none / || exit 1; umount -l /system/bin/logcat 2>/dev/null; PATH=/system/bin:/system/xbin; export PATH; exec logcat \"\$@\"' logcat \"\$@\"" \
+            "exec /system/bin/unshare -m /system/bin/sh -c 'mount -o rslave none / || exit 1; for i in 1 2 3 4 5 6 7 8; do umount -l /system/bin/logcat 2>/dev/null || break; done; PATH=/system/bin:/system/xbin; export PATH; exec logcat \"\$@\"' logcat \"\$@\"" \
             > "$LCW/logcat.new" && chmod 755 "$LCW/logcat.new" &&
         if timeout 5 "$LCW/logcat.new" -d -t 1 >/dev/null 2>&1; then
             mv -f "$LCW/logcat.new" "$LCW/logcat" && LOGCAT_BIN="$LCW/logcat"
@@ -235,6 +237,14 @@ if [ "$APP" = 1 ]; then
     case "$RMAX:$RBLACK" in *[!0-9:]*|:*|*:) refuse "ONEOS_RETURN_MAX/ONEOS_RETURN_BLACK not numbers" ;; esac
     [ "$RMAX" -ge 300 ] && [ "$RMAX" -le 900 ] || refuse "ONEOS_RETURN_MAX=$RMAX (300..900)"
     [ "$RBLACK" -ge 60 ] && [ "$RBLACK" -le "$RMAX" ] || refuse "ONEOS_RETURN_BLACK=$RBLACK (60..ONEOS_RETURN_MAX)"
+    # GTA9/gta9wifi: OneOSBootStatus (boot splash) crashes at ART startup on this Samsung kernel.
+    # The guest runs fine but the black-screen timer fires at 150 s. Force both limits to 600 s
+    # so the user gets the full session window to reach the home screen past the black splash.
+    case "${ONEOS_PROFILE:-}" in gta9|gta9wifi)
+        RBLACK=600; RMAX=600
+        export ONEOS_RETURN_BLACK=600 ONEOS_RETURN_MAX=600
+        echo "oneos_switch: GTA9 splash workaround: ONEOS_RETURN_BLACK=600 ONEOS_RETURN_MAX=600"
+    ;; esac
     [ "${ONEOS_RETURN_KEYS:-1}" = 1 ] || refuse "ONEOS_RETURN_KEYS=$ONEOS_RETURN_KEYS"
     # 0.4.7: the app's session.env asks for the in-place return (run 48); any
     # check that fails there still reboots (return_to_oneui.sh failsafe).
@@ -7132,7 +7142,7 @@ if [ "$RETURN_MAX" -gt 0 ]; then
                       timeout 15 $BB nsenter -t \$SFP -m /system/bin/sh /data/oneos_genv.sh /system/bin/dumpsys sensorservice 2>/dev/null | grep -iE 'tap|doze|pickup|pick_up|wake|gesture|hinge|lid|hall' | head -60
                     } > \$D/doze.txt 2>&1
                     { for p in /sys/devices/system/cpu/cpufreq/policy*; do echo \"\$p cur/max/hw \$(cat \$p/scaling_cur_freq \$p/scaling_max_freq \$p/cpuinfo_max_freq 2>/dev/null | tr '\n' ' ')\"; done
-                      echo \"gpu cur \$(cat /sys/class/kgsl/kgsl-3d0/devfreq/cur_freq 2>&1) max \$(cat /sys/class/kgsl/kgsl-3d0/max_gpuclk 2>&1)\"
+                      echo \"gpu cur \$(cat /sys/class/kgsl/kgsl-3d0/devfreq/cur_freq 2>&1) max \$(cat /sys/class/kgsl/kgsl-3d0/max_gpuclk 2>&1); ged_cur \$(cat /sys/kernel/ged/hal/current_freqency 2>/dev/null) ged_boost \$(cat /sys/kernel/ged/hal/custom_boost_gpu_freq 2>/dev/null)\"
                       timeout 10 logcat -d -s thermal_core 2>/dev/null | tail -n 3; } > \$D/throttle.txt 2>&1
                     # Galaxy S24 family kernel panics in free_pipe_info (10 reports, 0.4.84-0.5.01, ColorOS IN,
                     # OriginOS and Pixel 9 Pro XL): the exiting thread is almost always named libtimer.so (else
@@ -7314,6 +7324,9 @@ if [ "$RETURN_MAX" -gt 0 ]; then
                     # 0.5.59: the guest's last log lines for the report even with Full session logs off (S23 FE
                     # 1880ac66: the system died 110 s in and the report had nothing to show why).
                     timeout 15 logcat -b main,system,crash -d -t 6000 > $STAGE/guest_death_logcat.log 2>/dev/null
+                    # 0.5.65 (S24 ColorOS R2507, \"SELinux denied for service\"): the kernel's servicemanager and SELinux
+                    # lines at the death; the return's copy came minutes later and no longer named the service.
+                    { echo '== kernel at the death (servicemanager, SELinux)'; dmesg 2>/dev/null | grep -i -E 'servicemanager|service_manager|selinux' | tail -n 80; } >> $STAGE/guest_death_logcat.log 2>/dev/null
                     exec /system/bin/sh $STAGE/return_to_oneui.sh
                 fi
             fi

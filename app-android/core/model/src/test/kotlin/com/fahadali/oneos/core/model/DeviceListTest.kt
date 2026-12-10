@@ -9,7 +9,7 @@ class DeviceListTest {
     @Test
     fun checkedInListMatchesThePhoneList() {
         val doc = File("../../../docs/devices.json")
-        val now = DeviceList.json()
+        val now = DeviceList.json(profiles = Profiles.RELEASE)
         if (!doc.isFile || doc.readText() != now) {
             File("build/devices.json").apply { parentFile.mkdirs() }.writeText(now)
         }

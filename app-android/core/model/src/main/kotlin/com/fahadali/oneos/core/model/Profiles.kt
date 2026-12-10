@@ -127,6 +127,8 @@ object Profiles {
     const val ID_TAB_S10_FE_WIFI = "tab-s10-fe-wifi"
     const val ID_TAB_S10_FE_PLUS_WIFI = "tab-s10-fe-plus-wifi"
     const val ID_TAB_S12_ULTRA = "tab-s12-ultra"
+    const val ID_GTA9 = "gta9"
+    const val ID_GTA9_WIFI = "gta9wifi"
     const val ID_TAB_S9_FE_PLUS = "tab-s9-fe-plus"
     const val ID_TAB_S9_FE = "tab-s9-fe"
     const val ID_TAB_S9_FE_5G = "tab-s9-fe-5g"
@@ -1442,6 +1444,30 @@ object Profiles {
         form = FormFactor.BAR, choices = listOf(OXYGEN17_PAD_CHOICE, ONEUI95_CHOICE), notes = listOf(TABLET),
     )
 
+    /**
+     * Galaxy Tab A9 (SM-X115, gta9, MediaTek MT8781V/CA, One UI 8.0 / Android 16): the androidx S9's tablet system
+     * (OxygenOS 17 for tablets) and One UI 9.5. Self-patched port (0.5.64-x115): validated end-to-end including the
+     * installd-table, session-env (tablet form) and preload gates.
+     */
+    val GTA9 = TAB_S9.copy(
+        id = ID_GTA9,
+        label = "Galaxy Tab A9",
+        modelPrefix = "SM-X115",
+        codename = "gta9",
+        socModel = "MT8781V/CA",
+        notes = listOf(TABLET, MEDIATEK),
+    )
+
+    /** Galaxy Tab A9 Wi-Fi (SM-X110, gta9wifi, MediaTek MT8781V/NA, One UI 8.0/8.5 / Android 16). */
+    val GTA9_WIFI = GTA9.copy(
+        id = ID_GTA9_WIFI,
+        label = "Galaxy Tab A9 Wi-Fi",
+        modelPrefix = "SM-X110",
+        codename = "gta9wifi",
+        // X110 findings (2026-12-09): this board reports MT8781V/NA; X115 reports MT8781V/CA.
+        socModel = "MT8781V/NA",
+    )
+
     /** Galaxy Tab S10 FE 5G, from a probe report of 2026-11-18 (SM-X526B, gts10fe, Exynos 1580, One UI 9.0). */
     val TAB_S10_FE = PhoneProfile(
         id = ID_TAB_S10_FE, label = "Galaxy Tab S10 FE 5G", modelPrefix = "SM-X526", codename = "gts10fe", socModel = "s5e8855",
@@ -1515,7 +1541,7 @@ object Profiles {
      * The Galaxy Tab profiles: the tablet system and, since 0.5.48 (owner), One UI 9.5 on every Tab (its own model kept,
      * as on the Tab S9 FE); never the tester build's One UI 9.5 on One UI 8 set ([withOneUi95OnA16]).
      */
-    val TABLETS: List<PhoneProfile> = listOf(TAB_S9, TAB_S10_FE, TAB_S10_FE_WIFI, TAB_S10_FE_PLUS_WIFI, TAB_S12_ULTRA, TAB_S9_FE_PLUS, TAB_S9_FE, TAB_S9_FE_5G, TAB_S9_ULTRA, TAB_S11, TAB_S11_ULTRA, TAB_S11_ULTRA_5G, TAB_S11_ULTRA_5G)
+    val TABLETS: List<PhoneProfile> = listOf(TAB_S9, GTA9, GTA9_WIFI, TAB_S10_FE, TAB_S10_FE_WIFI, TAB_S10_FE_PLUS_WIFI, TAB_S12_ULTRA, TAB_S9_FE_PLUS, TAB_S9_FE, TAB_S9_FE_5G, TAB_S9_ULTRA, TAB_S11, TAB_S11_ULTRA, TAB_S11_ULTRA_5G, TAB_S11_ULTRA_5G)
 
     /** Every profile with the choices of a normal build ([BUILT_IN] unless this is a tester build). */
     val STABLE: List<PhoneProfile> = listOf(
@@ -1525,7 +1551,7 @@ object Profiles {
         S_ULTRA_8550, FLIP6, S_9945, S_EDGE_8750, S_FE_9945, A26, A17, A16, S_9965, A16_4G, A16_S166, A35, A54, A27, A17_5G, FLIP7_FE,
         A06, A07_5G, A15, A24, A25, A33, A34, A53, E55, S_FE_9925, S_FE_8450, S_PLUS_9925, S_ULTRA_9925, S_ULTRA_8450,
         A55, S25_FE, S_8450, M55S, S_ULTRA_8450_JP, S_PLUS_9945, S_ULTRA_8550_JP, S_9925, A16_MTK, S_8550_JP, M35, M36, A15_5G, S_PLUS_8650,
-        S26_FE, S_PLUS_8450, TAB_S9, TAB_S10_FE, TAB_S10_FE_WIFI, TAB_S10_FE_PLUS_WIFI, TAB_S12_ULTRA, TAB_S9_FE_PLUS, TAB_S9_FE, TAB_S9_FE_5G, TAB_S9_ULTRA, TAB_S11, TAB_S11_ULTRA, TAB_S11_ULTRA_5G,
+        S26_FE, S_PLUS_8450, TAB_S9, GTA9, GTA9_WIFI, TAB_S10_FE, TAB_S10_FE_WIFI, TAB_S10_FE_PLUS_WIFI, TAB_S12_ULTRA, TAB_S9_FE_PLUS, TAB_S9_FE, TAB_S9_FE_5G, TAB_S9_ULTRA, TAB_S11, TAB_S11_ULTRA, TAB_S11_ULTRA_5G,
         S_8750_JP, S_8450_JP, S_8450_DCM, S_ULTRA_8450_DCM,
     )
 
@@ -1564,7 +1590,7 @@ object Profiles {
      * devices too like S23FE and all") every other bar phone whose only own system is OxygenOS 16: S23 FE, A06, A07 5G, A25,
      * A33, A53 and F55/E55. The Z Fold4 (Android 12 vendor, no hinge handling in those systems) keeps OxygenOS 16 only.
      */
-    val COLOROS_A16_PROFILES: Set<String> = S22_A16_PROFILES + setOf(ID_S_FE_9925, ID_S_FE_8450, ID_A06, ID_A07_5G, ID_A25, ID_A33, ID_A53, ID_E55)
+    val COLOROS_A16_PROFILES: Set<String> = S22_A16_PROFILES + setOf(ID_S_FE_9925, ID_S_FE_8450, ID_A06, ID_A07_5G, ID_A25, ID_A33, ID_A53, ID_E55, ID_GTA9, ID_GTA9_WIFI)
 
     /**
      * 0.5.51 (owner: "Since S22 can boot One UI 9.5 now, lets try ColorOS 17 for them"): the S22s also offer ColorOS 17
@@ -1641,14 +1667,24 @@ object Profiles {
      * [withColorOsOnA16] as well in the ColorOS testing APK (Experimental.colorOsOnA16), and [withAospOnA16] in the 0.5.57 Evolution X
      * testing APK (Experimental.aospOnA16). Read once, at first use.
      */
-    val BUILT_IN: List<PhoneProfile> = when {
-        !Experimental.a17OnA16 -> STABLE
+    val BUILT_IN: List<PhoneProfile> = builtIn(Experimental.a17OnA16, Experimental.colorOsOnA16, Experimental.aospOnA16)
+
+    /**
+     * The phone list for the given build flags. [RELEASE] is what a published APK offers (app/build.gradle.kts: a17OnA16 and
+     * colorOsOnA16 default to true, aospOnA16 to false); docs/devices.json and docs/download-images.md are generated from it,
+     * not from [BUILT_IN], which unit tests read with the flags at their false defaults (12-09: devices.json missed every
+     * One UI 8 phone's ColorOS 17, Pixel 18 and One UI 9.5).
+     */
+    fun builtIn(a17OnA16: Boolean, colorOsOnA16: Boolean, aospOnA16: Boolean): List<PhoneProfile> = when {
+        !a17OnA16 -> STABLE
         else -> withOneUi95OnA16(STABLE)
-            .let { if (Experimental.colorOsOnA16) withColorOsOnA16(it) else it }
+            .let { if (colorOsOnA16) withColorOsOnA16(it) else it }
             .let { withPixel18OnA16(it) }
             .let { withNothingOnA16(it) }
-            .let { if (Experimental.aospOnA16) withAospOnA16(it) else it }
+            .let { if (aospOnA16) withAospOnA16(it) else it }
     }
+
+    val RELEASE: List<PhoneProfile> by lazy { builtIn(a17OnA16 = true, colorOsOnA16 = true, aospOnA16 = false) }
 
     /**
      * PixelOS 17 on every bar phone on One UI 9 (0.5.35, owner: "it would work for all devices on 9.0"): the A36's

@@ -19,7 +19,9 @@ rm -rf nt; mkdir -p nt/apex
 if [ -d "$IMG" ]; then
     # A folder pulled from a phone's staged image instead (fw/ with the jars named
     # like the dumps below, guest_libs.txt): an image that is not on the server.
+    # fw/.bcp.txt (optional): the boot class path in the names of fw/, as made from the image below.
     cp "$IMG"/fw/*.jar nt/; cp "$IMG/guest_libs.txt" guest_libs.txt
+    [ ! -f "$IMG/fw/.bcp.txt" ] || cp "$IMG/fw/.bcp.txt" nt/.bcp.txt
 else
 for d in /system/framework /system_ext/framework /product/framework /system/system_ext/framework /my_product/framework; do
     for j in $(debugfs -R "ls $d" "$IMG" 2>/dev/null | tr -s ' ' '\n' | grep '\.jar$'); do

@@ -1291,3 +1291,13 @@ and Pixel 18 on every phone still on One UI 8/8.5**, and Bluetooth in One UI 9.5
 - **Mobile data** follows One UI's data SIM on two-SIM phones.
 - **Back to One UI** no longer restarts the phone after an audio restart in the other system.
 
+New in 0.5.65: **the Galaxy Tab A9 and Tab A9 Wi-Fi** (shantanunautiyal's PR #482), Samsung Camera on the Galaxy
+Tabs, and voice wake-up off by default in every system.
+- **Galaxy Tab A9 (SM-X115) and Tab A9 Wi-Fi (SM-X110)** on One UI 8: Pixel 18, ColorOS 17 Pad and One UI 9.5, with
+  the tablet layout, Bluetooth audio and full-speed CPU/GPU. Pixel 18 tested by a tester; the others untested.
+- **Samsung Camera on the Galaxy Tabs** in ColorOS 17 Pad; Bluetooth no longer crashes on the Tab S11 Ultra 5G.
+- **"Hey Google" voice wake-up is off by default** in every system: on several phones (S22 Ultra, Pixel 18 and One UI
+  9.5) it crashed the audio chip and the sound was gone until a restart.
+- **ColorOS on the Galaxy S24 Ultra**: the control center, notification shade and PIN pad should no longer be see-through.
+- **Full session logs record again on the Galaxy S24 FE** (a root tool covered the system's log reader).
+- **Reports**: when the other system dies, the report keeps the line that names the cause.
