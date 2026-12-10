@@ -22,6 +22,7 @@ the contract between the two repositories.
 | **Offered (untested)** | Galaxy S26 / S26 Exynos / S26 Ultra (`SM-S942`/`SC-51G`/`SM-S948`, `m1q/m1s/m3q`, `SM8850`/`s5e9965`) | iOS 27.2.1 (`24B156`, recommended) / `24A446` | Shown with explicit not-this-phone warning, device note, and acknowledgement tick. |
 | **Offered (untested)** | Galaxy S23 (`SM-S911`, `dm1q`, `SM8550`) | iOS 27.2.1 (`24B156`, recommended) / `24A446` | Shown with explicit not-this-phone warning, device note, and acknowledgement tick. |
 | **Offered (untested)** | Galaxy A56 (`SM-A566`, `a56x`, `s5e8855`, profile `a56`) | iOS 16.5 (`20F66`, prelinked with `24A446` XNU) | Shown with explicit warning and acknowledgement tick; Make iOS image builds `20F66` only. |
+| **Experimental** | Galaxy A55 (SM-A556, a55x, s5e8845, profile a55) | iOS 16.5 (20F66, prelinked with 24A446 XNU) | Hosted only. Requires a OneiOS runtime with the galaxy-a55 row from [OneiOS #209](https://github.com/akshaynexus/OneiOS/pull/209). Contributor-reported boot and brightness on SM-A556E; this combined build has not been tested on hardware. |
 | **Not supported** | All other devices | — | **Completely hidden** (`OneiosSystem.offeredOn` / `offeredOnHost`); never shown in Systems. |
 
 ### Decentralized host device table
@@ -173,7 +174,7 @@ reuses OneOS's One UI layouts and components:
   independently of Android's `StageCheck`.
 - **Make iOS image (`OneiosToolActivity`, `OneiosMakeImage`):** Runs `oneios-tool serve make-image` directly on the
   phone with live step progress, byte rates, pause/resume/cancel, and build selection (`24B156` recommended or `24A446` on iOS 27
-  devices; `20F66` on Galaxy A56). Also supports importing a prebuilt `.tar.zst` image set.
+  devices; `20F66` on Galaxy A55 and A56). Also supports importing a prebuilt `.tar.zst` image set.
 - **Kernel updates (`OneiosKernelUpdate`):** Fetches and caches Apple's pinned kernelcache per build into `kb/` (or
   `kb-<BUILD>/`), prelinks `kernel.kc` using the staged runtime's `kernel/` and `lib/kb/<build>/`, and preserves the
   prior kernel in `kernel.prev/` for one-tap rollback (`restore kernel`).

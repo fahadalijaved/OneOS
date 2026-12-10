@@ -423,13 +423,16 @@ data class OneiosImageChoice(
         val IOS_27_BUILDS: List<OneiosImageChoice> = listOf(IOS_27_2, IOS_27)
 
         /**
-         * What Make iOS image offers on a phone, the recommended one first: the Galaxy A56 only iOS 16.5; every other
+         * What Make iOS image offers on a phone, the recommended one first: the Galaxy A55 and A56 only iOS 16.5; every other
          * phone (or none known) iOS 27.2.1 (24B156), recommended, then iOS 27.0.1 (24A446), older.
          */
         fun choicesOf(profile: PhoneProfile?): List<OneiosImageChoice> =
-            if (profile?.id == Profiles.ID_A56) listOf(IOS_16_5_A56) else IOS_27_BUILDS
+            when (profile?.id) {
+                Profiles.ID_A55, Profiles.ID_A56 -> listOf(IOS_16_5_A56)
+                else -> IOS_27_BUILDS
+            }
 
-        /** The phone's recommended choice ([choicesOf]'s first): iOS 16.5 on the A56, iOS 27.2.1 everywhere else. */
+        /** The phone's recommended choice ([choicesOf]'s first): iOS 16.5 on the A55 and A56, iOS 27.2.1 everywhere else. */
         fun of(profile: PhoneProfile?): OneiosImageChoice = choicesOf(profile).first()
 
         /** The phone's choice of [build] (the user's pick); the recommended one when it offers no such build. */

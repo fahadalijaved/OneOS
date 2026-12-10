@@ -287,7 +287,7 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
 
     /**
      * The image Make iOS image makes on this phone by default (the recommended one): iOS 16.5 (20F66) on the Galaxy
-     * A56, iOS 27.2.1 (24B156) everywhere else. The last [offered] read's when there is one; else from Android's own
+     * A55 and A56, iOS 27.2.1 (24B156) everywhere else. The last [offered] read's when there is one; else from Android's own
      * model, device and chip ids (cheap, for the confirm dialog on the main thread). Make iOS image's run resolves it
      * again ([phoneProfile]).
      */
@@ -295,7 +295,7 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
 
     /**
      * Every image Make iOS image offers on this phone, the recommended one first ([OneiosImageChoice.choicesOf]): iOS
-     * 27.2.1 (24B156), recommended, and iOS 27.0.1 (24A446), older, on every phone but the A56; iOS 16.5 there.
+     * 27.2.1 (24B156), recommended, and iOS 27.0.1 (24A446), older, on every phone but the A55 and A56; iOS 16.5 there.
      */
     fun imageChoices(): List<OneiosImageChoice> =
         OneiosImageChoice.choicesOf(choiceProfile ?: Profiles.resolve(android.os.Build.MODEL.orEmpty(), android.os.Build.DEVICE.orEmpty(), android.os.Build.SOC_MODEL.orEmpty()).profile)
@@ -734,6 +734,9 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
             val gate = OneiosSystem.gate(profile, ticked, notThisPhoneTicked, hostRow)
             if (gate.level != Level.OK) throw Failed(if (gate.level == Level.BLOCK) gate.detail else "Tick the box first: ${gate.title}.")
             if (takeover && !OneiosSystem.takeoverOfferedOn(profile, hostRow)) throw Failed("${OneiosSystem.TAKEOVER_TITLE} is not offered on this phone.")
+            if (profile?.id == Profiles.ID_A55) {
+                OneiosSystem.a55ImageProblem(profile, readStatus(app).image?.build)?.let { throw Failed(it) }
+            }
             // This build's session scripts and boot screen, before every switch: an app update reaches the stage
             // without a new import. A refusal here (no stage yet, an open session) is not the answer: root's
             // preflight below gives that, and a stage that keeps its earlier scripts switches as it did before.
