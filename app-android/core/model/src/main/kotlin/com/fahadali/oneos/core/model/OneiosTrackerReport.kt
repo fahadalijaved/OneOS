@@ -275,6 +275,71 @@ object OneiosTrackerReport {
         )
     }
 
+
+    // --- Opt-in session performance telemetry (`POST /api/telemetry`) ---------------------------------------
+
+    /** What the tracker stored for one session: its row id, and whether it already had these exact metrics. */
+    data class TelemetrySent(val sessionId: Int, val duplicate: Boolean)
+
+    /**
+     * True when `oneios-tool serve report-attest`'s metrics describe a session worth sending: it ran
+     * (`duration_s` > 0) and logged at least one frame-rate, temperature or battery sample. A phone that has
+     * never booted iOS, or whose session log is gone, gives an empty summary and sends nothing.
+     */
+    fun telemetryWorthSending(metricsJson: String?): Boolean {
+        val root = metricsJson?.takeIf { it.isNotBlank() }?.let { runCatching { JsonRead.parse(it) as? Map<*, *> }.getOrNull() }
+            ?: return false
+        val duration = (root["duration_s"] as? Number)?.toLong() ?: 0L
+        if (duration <= 0L) return false
+        fun has(section: String, vararg keys: String): Boolean {
+            val m = root[section] as? Map<*, *> ?: return false
+            return keys.any { m[it] is Number }
+        }
+        return has("fps", "avg") || has("temp", "soc_max_c", "battery_max_c") || has("battery", "discharge_avg_ma")
+    }
+
+    /**
+     * The `POST /api/telemetry` body: the versions and phone as a report carries them ([payloadFrom]), the switch
+     * lines, and the metrics and attestation as the exact strings `report-attest` produced (the attestation's
+     * proof covers the metrics' SHA-256, so they are sent unchanged, as JSON strings). No free text.
+     */
+    fun telemetryJsonBody(payload: Payload): ByteArray {
+        val metrics = requireNotNull(payload.metricsJson) { "telemetry needs metrics" }
+        val attestation = requireNotNull(payload.attestationJson) { "telemetry needs an attestation" }
+        val parts = mutableListOf<String>()
+        fun addStr(key: String, value: String) {
+            if (value.isNotEmpty()) parts.add("\"$key\":${jsonQuote(value)}")
+        }
+        addStr("app_version", payload.appVersion)
+        addStr("runtime_version", payload.runtimeVersion)
+        addStr("device_model", payload.deviceModel)
+        payload.deviceSlug?.let { addStr("device_slug", it) }
+        if (payload.settings.isNotEmpty()) parts.add("\"settings\":${jsonStringArray(payload.settings)}")
+        parts.add("\"metrics\":${jsonQuote(metrics)}")
+        parts.add("\"attestation\":${jsonQuote(attestation)}")
+        return "{${parts.joinToString(",")}}".toByteArray(Charsets.UTF_8)
+    }
+
+    /** Parses `POST /api/telemetry`'s answer: 201 stored, 200 `duplicate`, anything else `{error, hint}`. */
+    fun parseTelemetryResponse(statusCode: Int, body: String): Result<TelemetrySent> {
+        val root = runCatching { JsonRead.parse(body) as? Map<*, *> }.getOrNull()
+        if (statusCode != 200 && statusCode != 201) {
+            val err = root?.get("error") as? String
+            val hint = root?.get("hint") as? String
+            val msg = when {
+                !err.isNullOrBlank() && !hint.isNullOrBlank() -> "$err: $hint"
+                !err.isNullOrBlank() -> err
+                else -> "Tracker answered HTTP $statusCode"
+            }
+            return Result.failure(IllegalStateException(msg))
+        }
+        val session = root?.get("session") as? Map<*, *>
+            ?: return Result.failure(IllegalStateException("Tracker response did not include the session."))
+        val id = (session["id"] as? Number)?.toInt()
+            ?: return Result.failure(IllegalStateException("Tracker response did not include a session ID."))
+        return Result.success(TelemetrySent(id, root["duplicate"] == true))
+    }
+
     fun reportId(raw: String): Int? =
         raw.trim().removePrefix("#").takeIf { it.length <= 9 && it.all(Char::isDigit) }?.toIntOrNull()?.takeIf { it > 0 }
 

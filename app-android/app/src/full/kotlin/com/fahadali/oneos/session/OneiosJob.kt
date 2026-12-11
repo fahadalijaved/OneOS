@@ -400,6 +400,9 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
                 ),
             )
             if (why == null) onOk?.invoke()
+            // Opt-in performance telemetry of the last session: only after a check that found no session open (it
+            // returns at once when the user did not opt in; the send runs on its own thread, at most every 30 min).
+            if (why == null && kind == OneiosFlow.Job.CHECK) com.fahadali.oneos.ui.OneiosTelemetry.maybeSend(app, status)
         }
     }
 

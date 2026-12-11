@@ -45,13 +45,13 @@ object OneiosReporting {
     private const val WATCHED = "watchedIssues"
     private const val REPORTS = "submittedReports"
 
-    private val trackerUrl: String
+    internal val trackerUrl: String
         get() = BuildConfig.ONEIOS_TRACKER_URL.trimEnd('/')
 
-    private val trackerAvailable: Boolean
+    internal val trackerAvailable: Boolean
         get() = trackerUrl.startsWith("https://") && BuildConfig.ONEIOS_TRACKER_KEY.isNotEmpty()
 
-    private fun prefs(ctx: Context) = ctx.getSharedPreferences("oneios_reporting", Context.MODE_PRIVATE)
+    internal fun prefs(ctx: Context) = ctx.getSharedPreferences("oneios_reporting", Context.MODE_PRIVATE)
 
     fun offerAfterInstallOrUpgrade(a: EdgeToEdgeActivity) {
         val job = OneiosJob.state
@@ -59,40 +59,80 @@ object OneiosReporting {
         val p = prefs(a)
         if (p.getBoolean(OFFERED_ONCE, false) || p.getInt(OFFERED, -1) > 0 || a.isFinishing || a.isDestroyed) return
         p.edit().putBoolean(OFFERED_ONCE, true).putInt(OFFERED, BuildConfig.VERSION_CODE).apply()
-        AlertDialog.Builder(a)
+        // Both choices are opt-in and start unchecked; the dialog says exactly what each one sends.
+        val choices = booleanArrayOf(false, false)
+        val dialog = AlertDialog.Builder(a)
             .setTitle(R.string.oneios_reporting_opt_title)
-            .setMessage(R.string.oneios_reporting_opt_explain)
-            .setPositiveButton(R.string.oneios_reporting_opt_enable) { _, _ -> p.edit().putBoolean(ZIP, true).apply() }
+            .setMultiChoiceItems(
+                arrayOf(a.getString(R.string.oneios_reporting_opt_enable), a.getString(R.string.oneios_reporting_opt_telemetry)),
+                choices,
+            ) { _, which, checked -> choices[which] = checked }
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                p.edit().putBoolean(ZIP, choices[0]).apply()
+                OneiosTelemetry.setEnabled(a, choices[1])
+            }
             .setNegativeButton(R.string.oneios_reporting_opt_skip, null)
-            .show()
+        dialog.setView(explainView(a, a.getString(R.string.oneios_reporting_opt_explain) + "\n\n" + a.getString(R.string.oneios_reporting_telemetry_explain)))
+        dialog.show()
     }
 
     fun menu(a: EdgeToEdgeActivity) {
-        val items = intArrayOf(
-            R.string.oneios_reporting_write,
-            R.string.oneios_reporting_track,
-            R.string.oneios_reporting_settings,
-        )
+        val items = buildList {
+            add(R.string.oneios_reporting_write)
+            add(R.string.oneios_reporting_track)
+            add(R.string.oneios_reporting_settings)
+            if (trackerAvailable) add(R.string.oneios_reporting_send_telemetry)
+        }
         AlertDialog.Builder(a)
             .setTitle(R.string.oneios_reporting_title)
             .setItems(items.map { a.getString(it) }.toTypedArray()) { _, which ->
-                when (which) {
-                    0 -> edit(a)
-                    1 -> issues(a)
-                    2 -> settings(a)
+                when (items[which]) {
+                    R.string.oneios_reporting_write -> edit(a)
+                    R.string.oneios_reporting_track -> issues(a)
+                    R.string.oneios_reporting_settings -> settings(a)
+                    R.string.oneios_reporting_send_telemetry -> sendTelemetryNow(a)
                 }
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
     }
 
+    private fun sendTelemetryNow(a: EdgeToEdgeActivity) {
+        Toast.makeText(a, R.string.oneios_reporting_uploading, Toast.LENGTH_SHORT).show()
+        OneiosTelemetry.sendNow(a) { words ->
+            if (!a.isFinishing && !a.isDestroyed) Toast.makeText(a, words, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun explainView(a: EdgeToEdgeActivity, text: String): ScrollView {
+        val pad = (20 * a.resources.displayMetrics.density).toInt()
+        return ScrollView(a).apply {
+            addView(TextView(a).apply {
+                setPadding(pad, pad / 2, pad, 0)
+                this.text = text
+            })
+        }
+    }
+
     private fun settings(a: EdgeToEdgeActivity) {
         val p = prefs(a)
-        var enabled = p.getBoolean(ZIP, false)
+        val choices = booleanArrayOf(p.getBoolean(ZIP, false), OneiosTelemetry.enabled(a))
+        val explain = buildString {
+            append(a.getString(R.string.oneios_reporting_telemetry_explain))
+            OneiosTelemetry.lastResult(a)?.let { append("\n\n").append(a.getString(R.string.oneios_telemetry_last, it)) }
+            if (!trackerAvailable) append("\n\n").append(a.getString(R.string.oneios_reporting_no_tracker))
+        }
         AlertDialog.Builder(a)
             .setTitle(R.string.oneios_reporting_settings)
-            .setMultiChoiceItems(arrayOf(a.getString(R.string.oneios_reporting_opt_enable)), booleanArrayOf(enabled)) { _, _, checked -> enabled = checked }
-            .setPositiveButton(android.R.string.ok) { _, _ -> p.edit().putBoolean(ZIP, enabled).apply() }
+            .setMultiChoiceItems(
+                arrayOf(a.getString(R.string.oneios_reporting_opt_enable), a.getString(R.string.oneios_reporting_opt_telemetry)),
+                choices,
+            ) { _, which, checked -> choices[which] = checked }
+            .setView(explainView(a, explain))
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                p.edit().putBoolean(ZIP, choices[0]).apply()
+                OneiosTelemetry.setEnabled(a, choices[1])
+            }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
     }
@@ -140,7 +180,11 @@ object OneiosReporting {
 
         val dialog = AlertDialog.Builder(a)
             .setTitle(R.string.oneios_reporting_preview)
-            .setMessage(a.getString(R.string.oneios_reporting_preview_explain) + "\n\n" + text)
+            .setMessage(
+                a.getString(R.string.oneios_reporting_preview_explain) +
+                    (if (trackerAvailable) "" else "\n\n" + a.getString(R.string.oneios_reporting_no_tracker)) +
+                    "\n\n" + text,
+            )
             .setNegativeButton(R.string.oneios_reporting_back) { _, _ -> edit(a, notes) }
 
         if (trackerAvailable) {
@@ -300,7 +344,7 @@ object OneiosReporting {
         }, "oneos-oneios-report-send").start()
     }
 
-    private fun fetchTrackerChallenge(): Result<OneiosTrackerReport.Challenge> = runCatching {
+    internal fun fetchTrackerChallenge(): Result<OneiosTrackerReport.Challenge> = runCatching {
         val connection = URL("$trackerUrl/api/reports/challenge").openConnection() as HttpURLConnection
         try {
             connection.instanceFollowRedirects = false

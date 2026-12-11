@@ -102,4 +102,54 @@ class OneiosTrackerReportTest {
         assertNull(parsed["changed"])
         assertEquals(listOf("display=drm"), parsed["settings"])
     }
+
+    @Test
+    fun telemetryWorthSendingNeedsARunSessionWithSamples() {
+        assertFalse(OneiosTrackerReport.telemetryWorthSending(null))
+        assertFalse(OneiosTrackerReport.telemetryWorthSending(""))
+        assertFalse(OneiosTrackerReport.telemetryWorthSending("not json"))
+        // A phone without a session log: zero duration, no averages.
+        assertFalse(OneiosTrackerReport.telemetryWorthSending("""{"duration_s":0,"fps":{"avg":null},"temp":{"soc_max_c":null}}"""))
+        assertFalse(OneiosTrackerReport.telemetryWorthSending("""{"duration_s":120,"fps":{"avg":null},"temp":{},"battery":{}}"""))
+        assertTrue(OneiosTrackerReport.telemetryWorthSending("""{"duration_s":120,"fps":{"avg":58.4}}"""))
+        assertTrue(OneiosTrackerReport.telemetryWorthSending("""{"duration_s":120,"temp":{"soc_max_c":47.5}}"""))
+        assertTrue(OneiosTrackerReport.telemetryWorthSending("""{"duration_s":120,"battery":{"discharge_avg_ma":820}}"""))
+    }
+
+    @Test
+    fun telemetryBodyKeepsMetricsAndAttestationAsExactStringsAndNoFreeText() {
+        val metrics = """{"duration_s":120,"fps":{"avg":58.4}}"""
+        val att = """{"nonce":"abc","counter":7}"""
+        val payload = OneiosTrackerReport.Payload(
+            works = "should not be sent",
+            broken = "should not be sent",
+            changed = "",
+            appVersion = "0.5.140 (290)",
+            runtimeVersion = "v0.1.80 / iOS 27.2.1 (24B156)",
+            deviceModel = "SM-S928B (e3q)",
+            settings = listOf("display-hz=120"),
+            metricsJson = metrics,
+            attestationJson = att,
+        )
+        val body = String(OneiosTrackerReport.telemetryJsonBody(payload), Charsets.UTF_8)
+        val parsed = JsonRead.parse(body) as Map<*, *>
+        assertEquals(metrics, parsed["metrics"])
+        assertEquals(att, parsed["attestation"])
+        assertEquals("0.5.140 (290)", parsed["app_version"])
+        assertEquals(listOf("display-hz=120"), parsed["settings"])
+        assertFalse(body.contains("should not be sent"))
+        assertNull(parsed["works"])
+    }
+
+    @Test
+    fun telemetryResponseParsesStoredDuplicateAndErrors() {
+        val stored = OneiosTrackerReport.parseTelemetryResponse(201, """{"session":{"id":42}}""").getOrThrow()
+        assertEquals(42, stored.sessionId)
+        assertFalse(stored.duplicate)
+        val dup = OneiosTrackerReport.parseTelemetryResponse(200, """{"session":{"id":42},"duplicate":true}""").getOrThrow()
+        assertTrue(dup.duplicate)
+        val err = OneiosTrackerReport.parseTelemetryResponse(429, """{"error":"rate limited","hint":"later"}""")
+        assertEquals("rate limited: later", err.exceptionOrNull()?.message)
+        assertTrue(OneiosTrackerReport.parseTelemetryResponse(201, "{}").isFailure)
+    }
 }

@@ -191,7 +191,15 @@ reuses OneOS's One UI layouts and components:
   without logs) to `POST /api/reports` on `BuildConfig.ONEIOS_TRACKER_URL` (default `https://hackios.appaiproxy.com`)
   when a `report:write` key is provided at build time (`-Poneios.trackerKey`, `ONEIOS_TRACKER_KEY`, or
   `~/.oneios-tracker-key`), returning a copyable Report ID (`#N`) and linked GitHub issue, and tracking status via
-  `GET /api/reports/{id}`. Manual **Copy & open GitHub** and **Private ZIP** stay available as fallbacks. OneOS's
+  `GET /api/reports/{id}`. Manual **Copy & open GitHub** and **Private ZIP** stay available as fallbacks; a build
+  without the key says so in the report preview and the settings (OneiOS's `scripts/release/release.sh` refuses to
+  build a release APK without it). **Performance telemetry** (`OneiosTelemetry`, opt-in, off by default: the first-run
+  offer and the report settings): after a status check that finds no session open, at most every 30 minutes, the app
+  asks `oneios-tool serve report-attest` for the last session's summary (duration, FPS avg/min/max, temperatures,
+  battery discharge, fault counts, which parts worked or failed, from the redacted `xnuhost.log`) and its
+  proof-of-work, and posts it to `POST /api/telemetry` with the same key (no free text, no log file, no GitHub issue;
+  a summary already sent is skipped here and answered as a duplicate by the tracker). **Send performance telemetry
+  now** in the report menu sends it at once and shows the result. OneOS's
   redacted *Collect logs* (`assets/logs/collect.list`) also collects `oneios/` logs.
 - **Switches & config editor (`OneiosSwitchesActivity`, `OneiosConfEditActivity`):** Graphical toggle list driven by
   `runtime/lib/switches.json` plus a raw text editor for `$STAGE/config/xnuhost.conf`, validated through `oneios_root.sh

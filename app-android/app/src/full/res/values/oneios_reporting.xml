@@ -59,4 +59,16 @@
     <string name="oneios_reporting_report_status">%1$s\nFiled: %2$s · %3$s</string>
     <string name="oneios_reporting_report_loading">Checking tracker…</string>
     <string name="oneios_reporting_report_fetch_failed">Could not load Report #%1$d from the tracker.</string>
+    <string name="oneios_reporting_opt_telemetry">Share performance telemetry after each session</string>
+    <string name="oneios_reporting_telemetry_explain">Performance telemetry sends a summary of each finished OneiOS session to the iOSOnAnd tracker: how long it ran, frame rate, temperatures, battery drain, and crash or fault counts, with the app, runtime and phone model. It is worked out on this phone from the redacted session log. No log file, no text you typed, and no account or device identifiers are sent. It helps the developers make OneiOS faster on your phone.</string>
+    <string name="oneios_reporting_send_telemetry">Send performance telemetry now</string>
+    <string name="oneios_reporting_no_tracker">This build of the app cannot send to the iOSOnAnd tracker (it was built without the tracker key), so reports can only be copied to GitHub.</string>
+    <string name="oneios_telemetry_sent">Performance telemetry sent (session #%1$d). Thank you.</string>
+    <string name="oneios_telemetry_already">This session’s telemetry was already sent.</string>
+    <string name="oneios_telemetry_no_session">No finished OneiOS session with performance data was found yet.</string>
+    <string name="oneios_telemetry_no_tool">The phone’s oneios-tool could not summarize the session (another job may be running). Try again later.</string>
+    <string name="oneios_telemetry_no_tracker">This build cannot reach the iOSOnAnd tracker.</string>
+    <string name="oneios_telemetry_busy">Telemetry is already being sent.</string>
+    <string name="oneios_telemetry_failed">Could not send performance telemetry: %1$s</string>
+    <string name="oneios_telemetry_last">Last telemetry: %1$s</string>
 </resources>
