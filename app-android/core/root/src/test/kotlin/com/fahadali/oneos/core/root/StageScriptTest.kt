@@ -2501,9 +2501,12 @@ class StageScriptTest {
             for (r in stage(fr, s, installd)) s.ok(r)
             refused(s.launch(), "test root: every launch check passed")
         }
-        eachShell(testerScript) { fr ->
+        // 0.5.69 (owner 12-11): every One UI 8 build (ONEOS_A17_ON_A16=1 alone) routes it too.
+        for (installd in listOf(a85, a80)) eachShell(testerScript) { fr ->
             phone(fr, "SM-S908B", "b0q", "SM8450")
-            refused(Stager(fr, s22uEvox, Images.ID_EVOX_GARNET).begin(), "")
+            val s = Stager(fr, s22uEvox, Images.ID_EVOX_GARNET)
+            for (r in stage(fr, s, installd)) s.ok(r)
+            refused(s.launch(), "test root: every launch check passed")
         }
     }
 }

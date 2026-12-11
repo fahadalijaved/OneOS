@@ -52,6 +52,12 @@ EXTRA_PAYLOADS="conscrypt profiling os.statsd media media.swcodec resolv ipsec u
 for j in services_patched.jar framework_patched.jar telephony-common_patched.jar guards.txt; do
     [ -f "$SRC/$j" ] || { echo "$SRC has no $j: not a set this script knows" >&2; exit 2; }
 done
+# 0.5.69 (Infinity-X): guest_seh_touch_refresh.py extends OneOSSehTouch, which only the sets built with guest_seh_touch.py
+# carry (Evolution X, PixelOS, LineageOS); a set without it keeps its touch as it is.
+if ! grep -q 'guest_seh_touch' "$SRC/guards.txt"; then
+    SERVICES_CHAIN=$(echo "$SERVICES_CHAIN" | sed "s# $P/guest_seh_touch_refresh.py##")
+    echo "$SRC has no OneOSSehTouch (guards.txt names no guest_seh_touch): guest_seh_touch_refresh.py left out"
+fi
 if grep -q 'a16_connectivity_compat' "$SRC/guards.txt"; then
     echo "$SRC is already a One UI 8 set (guards.txt names a16_connectivity_compat): use patch-built-jar.sh on it" >&2; exit 2
 fi

@@ -2145,11 +2145,6 @@ if { [ -d /system_ext/apex ] && [ -d "$GUEST_SYSTEM_EXT" ]; } || [ $INJ = 1 ] ||
                 # Nothing OS 5 on One UI 8.
                 echo "Samsung IMS in the guest: overlay on $GUEST_SYSTEM_EXT refused (bound copies without overlayfs)"
                 sec_ims_farm_bind
-            elif [ $SEC_IMS = 1 ] && [ -d /system_ext/apex ]; then
-                # 0.5.68 (S23 FE ColorOS 17 R2707, Finy0, 0.5.67: calls still failed): the Find X9 Ultra IN image has
-                # no apex folder in system_ext, so the branch above never ran and IMS was turned off here. The copy
-                # of system_ext's top level below makes the apex mount point; IMS's bound copies follow it there.
-                echo "Samsung IMS in the guest: overlay on $GUEST_SYSTEM_EXT refused (bound copies after the top-level copy)"
             elif [ $SEC_IMS = 1 ]; then
                 SEC_IMS=0; rm -f "$STAGE/data/oneos_sec_ims"
                 echo "Samsung IMS in the guest: off (overlay on $GUEST_SYSTEM_EXT refused)"
@@ -2219,8 +2214,8 @@ if { [ -d /system_ext/apex ] && [ -d "$GUEST_SYSTEM_EXT" ]; } || [ $INJ = 1 ] ||
                 fi
                 # Nothing OS 5 on One UI 8 (pull request #416, ItsJustJoshDev, tested on the S22 S901E): Samsung IMS's
                 # mount points the same way, each in a bound copy of its folder (only names the image lacks), then
-                # sec_ims_bind. 0.5.68: every system the same (ColorOS 17 on the S23 FE, R2707); a failure turns IMS off.
-                if [ $SEC_IMS = 1 ] && [ $SECIMS_BOUND = 0 ]; then
+                # sec_ims_bind. Every other system keeps IMS off on these kernels, as before.
+                if [ $NT_A16 = 1 ] && [ $SEC_IMS = 1 ] && [ $SECIMS_BOUND = 0 ]; then
                     sec_ims_farm_bind
                 fi
                 # 0.5.51: Samsung Camera's system_ext entries (priv-app/SamsungCamera, its jars and permission
@@ -5539,6 +5534,20 @@ if [ -f "$STAGE/OneOSPixelDoze.apk" ] && { [ -f "$GUEST_SYSTEM_EXT/priv-app/Syst
     else
         echo "Pixel AOD overlay left out (ONEOS_GUEST_DOZE=0)"
     fi
+fi
+# 0.5.69 (owner 12-11, A36 Pixel 18: Settings > Battery showed no apps and "available once fully charged" after a
+# full charge): a Pixel names its power figures in its vendor framework overlay, and a Galaxy's (One UI's included)
+# are Android's 0.1 mA placeholders, so the guest's batterystats put next to nothing on apps and Pixel Settings
+# (shouldShowBatteryAttributionList: screen.full under 10 mA) hid the list. Estimates (switcher/overlays/power_profile),
+# static in the guest's /oem/overlay: Android reads them when the system starts (a fabricated overlay's XML failed to
+# open). Same guests as the doze overlay. ONEOS_GUEST_POWER_PROFILE=0 leaves it out.
+if [ -f "$STAGE/OneOSPowerProfile.apk" ] && [ ! -L "$STAGE/OneOSPowerProfile.apk" ] && [ "${ONEOS_GUEST_POWER_PROFILE:-1}" = 1 ] &&
+    { [ -f "$GUEST_SYSTEM_EXT/priv-app/SystemUIGoogle/SystemUIGoogle.apk" ] || [ -f "$GUEST_SYSTEM_EXT/priv-app/SystemUI/SystemUI.apk" ]; }; then
+    mkdir -p "$STAGE/oem/overlay" &&
+        cp "$STAGE/OneOSPowerProfile.apk" "$STAGE/oem/overlay/" &&
+        chmod 755 "$STAGE/oem" "$STAGE/oem/overlay" && chmod 644 "$STAGE/oem/overlay/OneOSPowerProfile.apk" &&
+        OEM_FILES="$OEM_FILES overlay/OneOSPowerProfile.apk" &&
+        echo "Battery usage: power estimates overlay (OneOSPowerProfile.apk)"
 fi
 # AOD brightness for a HyperOS guest (switcher/overlays/hyperos_doze): HyperOS's AOD sets its brightness from two
 # Xiaomi sensors a Galaxy does not have, so the AOD kept whatever brightness the screen had when it went off
@@ -12812,6 +12821,8 @@ if [ -s "$STAGE/debloat.list" ] && [ ! -L "$STAGE/debloat.list" ] && [ "${ONEOS_
             echo "Debloat: ${db_t#"$ROOTFS"} holds $db_apks APKs, not one app's: left alone"; continue
         fi
         if awk -v m="$db_t" '$5 == m { f = 1 } END { exit !f }' /proc/self/mountinfo; then
+            # Still one of the hidden apps (0.5.69: left out of DB_PKGS, it counted as shown again below).
+            case " $DB_PKGS " in *" $db_pkg "*) ;; *) DB_PKGS="$DB_PKGS $db_pkg" ;; esac
             echo "Debloat: ${db_t#"$ROOTFS"} is hidden already"; continue
         fi
         if $BB mount -t tmpfs -o ro,size=4k,mode=755 tmpfs "$db_t"; then
@@ -12823,6 +12834,29 @@ if [ -s "$STAGE/debloat.list" ] && [ ! -L "$STAGE/debloat.list" ] && [ "${ONEOS_
     done < "$STAGE/debloat.list"
     echo "Debloat: hid $DB_N app folders ($(echo $DB_PKGS | wc -w) apps) of $DB_LISTED listed; $DB_ABSENT not in this image"
     [ -z "$DB_PKGS" ] || echo "Debloat: hidden:$DB_PKGS"
+fi
+# 0.5.69 (Tab A9 Wi-Fi, One UI 9.5, report 2d8ae3a4): an app updated from a store keeps its newer copy in
+# data/app (~~<random>/<package>-<random>), which the system folder's hiding above leaves installed: Interpreter's
+# BixbyInterpreter folder was hidden and the app was still there, updated again in that session. Each hidden
+# app's data/app folder goes to data/oneos_debloat_updates/<package>/ and comes back when the app is shown again
+# (below). Only folders named for the package, two levels down; ONEOS_DEBLOAT=0 skips both.
+DB_UPD="$STAGE/data/oneos_debloat_updates"
+if [ -n "$DB_PKGS" ] && [ -d "$STAGE/data/app" ] && [ ! -L "$STAGE/data/app" ] && [ "${ONEOS_DEBLOAT:-1}" = 1 ]; then
+    DB_MOVED=''
+    for db_pkg in $DB_PKGS; do
+        for db_d in "$STAGE"/data/app/*/"$db_pkg"-* "$STAGE"/data/app/"$db_pkg"-*; do
+            [ -d "$db_d" ] && [ ! -L "$db_d" ] || continue
+            db_p=$(dirname "$db_d")
+            mkdir -p "$DB_UPD/$db_pkg" && chmod 0700 "$DB_UPD" || continue
+            if [ "$db_p" != "$STAGE/data/app" ] && [ "$(ls -A "$db_p" | wc -l)" = 1 ]; then
+                mv "$db_p" "$DB_UPD/$db_pkg/" || continue          # ~~<random>/ holds only this app
+            else
+                mkdir -p "$DB_UPD/$db_pkg/.top" && mv "$db_d" "$DB_UPD/$db_pkg/.top/" || continue
+            fi
+            case " $DB_MOVED " in *" $db_pkg "*) ;; *) DB_MOVED="$DB_MOVED $db_pkg" ;; esac
+        done
+    done
+    [ -z "$DB_MOVED" ] || echo "Debloat: store-updated copies set aside (data/oneos_debloat_updates):$DB_MOVED"
 fi
 # Apps shown again (A36 HyperOS, Restore all): HyperOS installs a data-app app once and lists it in
 # data/system/preinstall_packages.xml; one listed there but missing is never installed again ("package had beed
@@ -12837,6 +12871,18 @@ if [ -f "$DB_PREV" ] && [ ! -L "$DB_PREV" ]; then
         case " $DB_PKGS " in *" $db_pkg "*) ;; *) DB_BACK="$DB_BACK $db_pkg" ;; esac
     done
     if [ -n "$DB_BACK" ]; then
+        # Their store-updated copies back into data/app (set aside above while they were hidden).
+        DB_RET=''
+        for db_pkg in $DB_BACK; do
+            [ -d "$DB_UPD/$db_pkg" ] && [ ! -L "$DB_UPD/$db_pkg" ] || continue
+            for db_d in "$DB_UPD/$db_pkg"/* "$DB_UPD/$db_pkg"/.top/*; do
+                [ -d "$db_d" ] && [ ! -L "$db_d" ] || continue
+                [ "${db_d##*/}" = .top ] && continue
+                [ -e "$STAGE/data/app/${db_d##*/}" ] || mv "$db_d" "$STAGE/data/app/"
+            done
+            rmdir "$DB_UPD/$db_pkg/.top" 2>/dev/null; rmdir "$DB_UPD/$db_pkg" 2>/dev/null && DB_RET="$DB_RET $db_pkg"
+        done
+        [ -z "$DB_RET" ] || echo "Debloat: store-updated copies back in data/app:$DB_RET"
         DB_FIXED=''
         for db_x in preinstall_packages.xml preinstall_packages.xml.reservecopy preinstall_packages-backup.xml preinstall_packages.xml.fallback; do
             db_f="$STAGE/data/system/$db_x"

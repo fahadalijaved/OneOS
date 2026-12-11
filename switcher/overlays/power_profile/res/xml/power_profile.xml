@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- OneOS (0.5.69): power estimates for Pixel-family guests on a Galaxy. Galaxy phones ship only Android's 0.1 mA placeholders (One UI measures apps its own way), and Pixel Settings hides the battery app list when screen.full is under 10 mA. CPU layout kept as Android's default. -->
+<device name="Android">
+  <item name="ambient.on.display0">12</item>
+  <item name="screen.on.display0">70</item>
+  <item name="screen.full.display0">280</item>
+  <item name="bluetooth.active">10</item>
+  <item name="bluetooth.on">0.1</item>
+  <item name="wifi.on">0.5</item>
+  <item name="wifi.active">90</item>
+  <item name="wifi.scan">70</item>
+  <item name="audio">15</item>
+  <item name="video">35</item>
+  <item name="camera.flashlight">160</item>
+  <item name="camera.avg">550</item>
+  <item name="gps.on">30</item>
+  <item name="radio.active">150</item>
+  <item name="radio.scanning">20</item>
+  <array name="radio.on">
+    <value>3</value>
+    <value>1</value>
+  </array>
+  <item name="cpu.active">20</item>
+  <array name="cpu.clusters.cores">
+    <value>1</value>
+  </array>
+  <array name="cpu.speeds.cluster0">
+    <value>400000</value>
+  </array>
+  <array name="cpu.active.cluster0">
+    <value>20</value>
+  </array>
+  <item name="cpu.idle">4</item>
+  <array name="memory.bandwidths">
+    <value>22.7</value>
+  </array>
+  <item name="battery.capacity">5000</item>
+</device>

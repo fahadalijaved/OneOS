@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Battery usage app list for a Pixel-family guest. Android reads power_profile when the system starts, so a
+     fabricated overlay cannot carry it (frro XML failed to open, A36 Pixel 18 12-11); static, in the guest's
+     /oem/overlay (guest_prepare.sh). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="oneos.overlay.powerprofile">
+    <application android:hasCode="false"/>
+    <overlay android:targetPackage="android"
+        android:isStatic="true"
+        android:priority="3"/>
+</manifest>

@@ -1325,3 +1325,18 @@ device ID" (Xiaomi Cloud Backup's config job). ColorOS turns its fingerprint unl
 carried prints (S23 FE). For the AOSP systems: low-latency drawing threads on Qualcomm phones, system_server fully
 compiled, window blur on Galaxy A and M phones, and Pixel 18's 60 Hz brightness zone only on the always-on
 display (the awake screen at the lowest auto brightness was held at 60 Hz).
+
+New in 0.5.69: **Evolution X, PixelOS, Infinity-X and LineageOS on the phones held on One UI 8** (S22s, S23 FE, A06,
+A07 5G, A24, A25, A33, A53, E55/F55), each with a set made for One UI 8 (scripts/make-a16-set.sh); Evolution X booted
+on the S22s in tester builds, the others are untested. Debloat also sets aside the store-updated copies of the apps it
+hides (they stayed installed) and brings them back when shown again. LineageOS 24 shows Settings' Smooth display.
+**Notifications on time on Pixel 18 and the AOSP systems with Google's apps**: their Pixel config
+put the phone into deep Doze 15 seconds after the screen went off, so messages waited until the next maintenance
+window, up to hours apart (a Telegram message on the Galaxy A36 arrived 7.5 minutes late). OneOS now gives them
+Android's own timings (deep Doze after 30 minutes off), only where the system's are shorter. **Smoothness helper
+fixed**: 0.5.68's low-latency marking on Qualcomm phones also boosted OneOS's own background helpers and kept a
+growing list all session; it now marks only the system's apps, SystemUI and window animations. **ColorOS 17 starts again on the One UI 8
+phones** (S22s, S23 FE): 0.5.68's call setup for systems without their own system_ext apex folder left a black screen
+(S22 Ultra Exynos, S23 FE); back to 0.5.67's. **Battery usage on Pixel 18 and the AOSP systems**: Settings showed no
+apps (and 0 min screen time until used) after a full charge, because a Galaxy carries only Android's placeholder power
+figures; OneOS now gives these systems power estimates, so the app list shows.

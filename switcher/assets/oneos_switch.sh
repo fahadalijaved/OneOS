@@ -4346,6 +4346,19 @@ while true; do
                 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings put global enable_cache_quota_calculation 0 >/dev/null 2>&1 &&
                     echo \"[UI Activator] cache quotas: calculation off (was \${CQ:-unset}; installd.setAppQuota is blocked in the container)\"
             fi
+            # Doze timings (owner 12-11, A36 Pixel 18 off charge: notifications late): Google's Pixel config
+            # overlays (Pixel 18, and the GApps AOSP systems carrying them) set device_idle inactive, sensing,
+            # locating and idle-after-inactive to 15 s, so the guest was in deep Doze under a minute after the
+            # screen went off with its next window 1-6 h away; a Telegram message waited 7.5 min, then arrived
+            # at once with Android's own 30 min / 4 min / 30 s / 30 min (A36, live). Only when the system's
+            # value is under 30 min and nothing set device_idle_constants. Every boot, every guest.
+            DIN=\$($BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/cmd overlay lookup android android:integer/device_idle_inactive_to_ms 2>/dev/null)
+            DIC=\$($BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings get global device_idle_constants 2>/dev/null)
+            case \"\$DIN\" in *[!0-9]*|'') DIN='' ;; esac
+            if [ -n \"\$DIN\" ] && [ \"\$DIN\" -lt 1800000 ] && { [ -z \"\$DIC\" ] || [ \"\$DIC\" = null ]; }; then
+                $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings put global device_idle_constants inactive_to=1800000,sensing_to=240000,locating_to=30000,idle_after_inactive_to=1800000,motion_inactive_to=600000 >/dev/null 2>&1 &&
+                    echo \"[UI Activator] Doze: Android's timings (deep Doze 30 min after screen off; the system's own: \${DIN} ms)\"
+            fi
             # Knox's edmnativehelper, which One UI's cameraserver (shared with the
             # guest, left running) asks on every camera open. Only One UI's
             # system_server registers that name and the switch stops it, so the
@@ -5887,6 +5900,19 @@ while true; do
                 fi
                 mkdir $STAGE/data/oneos_doze_charge_default 2>/dev/null
             fi
+            # 0.5.69 (LineageOS 24 built for the OnePlus 15, S23 Ultra user, 12-11): its Settings has
+            # config_show_smooth_display false and the device overlay that would set it is not on a Galaxy, so both
+            # Display's Smooth display and Developer options' Force peak refresh rate were hidden (the screen still
+            # ran up to 120 Hz on its own). Settings' own flag through a fabricated overlay, like the doze ones; Settings
+            # still hides the switch on a 60 Hz panel. A36: the overlay changed Settings' lookup live.
+            if [ $GUEST_AOSP_SYSUI = 1 ]; then
+                SSD=\$(timeout 20 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/cmd overlay lookup com.android.settings com.android.settings:bool/config_show_smooth_display 2>/dev/null | tr -d '\r' | head -n 1)
+                if [ \"\$SSD\" = false ]; then
+                    gxo fabricate --target com.android.settings --name OneOSSmoothDisplay com.android.settings:bool/config_show_smooth_display 0x12 0xffffffff &&
+                        gxo enable --user 0 com.android.shell:OneOSSmoothDisplay &&
+                        echo \"[UI Activator] Settings: Smooth display (refresh rate) shown (config_show_smooth_display was false)\"
+                fi
+            fi
             # AOD (Pixel on the Z Fold8 Ultra, 0.4.59 test): a Pixel names its doze
             # service and \"AOD available\" in its vendor overlay, and a guest runs on
             # One UI's vendor, so the guest's dream manager had getDozeComponent()=null
@@ -6537,12 +6563,17 @@ while [ -s $STAGE/guest_mntns ] && [ ! -f $STAGE/data/oneos_rec_stop ]; do
     cur=$(cat /dev/cpuset/top-app/cgroup.procs 2>/dev/null | tr '\n' ' ')
     if [ "$cur" != "$last" ]; then
         last=$cur
+        NEW=' '
         for p in $cur; do
             read -r st < /proc/$p/stat 2>/dev/null || continue
             set -- ${st##*) }
             k="$p:${20}"
+            NEW="$NEW$k "
             case "$SEEN" in *" $k "*) continue ;; esac
-            SEEN="$SEEN$k "
+            # 0.5.69: the guest's own processes only. top-app also holds One UI's side, OneOS's helpers
+            # (logcat, sleep, getevent started from the app while it was in front): S24U EvoX 0.5.68 report
+            # marked 40 of them and logged no guest app.
+            [ -e /proc/$p/root/data/oneos_genv.sh ] || continue
             read -r c < /proc/$p/cmdline 2>/dev/null
             case "$c" in /*|'') continue ;; esac
             m=0
@@ -6558,6 +6589,9 @@ while [ -s $STAGE/guest_mntns ] && [ ! -f $STAGE/data/oneos_rec_stop ]; do
             done
             n=$((n + 1)); [ $n -le 40 ] && echo "$(date +%T) $c: $m thread(s)" >> $L
         done
+        # Only what is in top-app now: the list grew by every helper's sleep pid all session and was
+        # searched for each process every 3 s.
+        SEEN=$NEW
     fi
     sleep 3
 done

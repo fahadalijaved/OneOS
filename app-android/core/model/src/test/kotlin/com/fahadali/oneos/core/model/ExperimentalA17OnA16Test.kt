@@ -159,8 +159,12 @@ class ExperimentalA17OnA16Test {
         assertEquals(p.choices.indexOfFirst { it.packageSetId == PackageSets.ID_X9U_IN_1105_A16 } + 1, p.choices.indexOf(choice))
         // Without the flag's step the S22 has no Evolution X; other phones keep their choices.
         assertNull(cos.first { it.id == Profiles.S_ULTRA_8450.id }.choice(Images.ID_EVOX_GARNET))
-        assertEquals(cos.filter { it.id !in Profiles.S22_A16_PROFILES }, aosp.filter { it.id !in Profiles.S22_A16_PROFILES })
-        assertTrue(Profiles.S22_A16_PROFILES.all { id -> aosp.first { it.id == id }.let { !it.enabled || it.choice(Images.ID_EVOX_GARNET)?.packageSetId == PackageSets.ID_EVOX_A16 } })
+        // 0.5.69: every phone of AOSP_A16_PROFILES (the One UI 8 phones bar the Tab A9s), with PixelOS, Infinity-X and LineageOS too.
+        assertEquals(cos.filter { it.id !in Profiles.AOSP_A16_PROFILES }, aosp.filter { it.id !in Profiles.AOSP_A16_PROFILES })
+        assertEquals(PackageSets.ID_PIXELOS_A16, p.choice(Images.ID_PIXELOS_ONYX)?.packageSetId)
+        assertEquals(PackageSets.ID_INFINITYX_A16, p.choice(Images.ID_INFINITYX)?.packageSetId)
+        assertEquals(PackageSets.ID_LINEAGE_A16, p.choice(Images.ID_LINEAGE)?.packageSetId)
+        assertTrue(Profiles.AOSP_A16_PROFILES.all { id -> aosp.first { it.id == id }.let { !it.enabled || it.choice(Images.ID_EVOX_GARNET)?.packageSetId == PackageSets.ID_EVOX_A16 } })
         val image = Images.byId(Images.ID_EVOX_GARNET)
         assertTrue(Experimental.a17OnA16Pair(36, image, true, PackageSets.ID_EVOX_A16))
         assertFalse(Experimental.a17OnA16Pair(36, image, true, PackageSets.ID_EVOX))

@@ -188,6 +188,9 @@ object PackageSets {
     const val ID_PIXEL18 = "pixel18"
     const val ID_EVOX_A16 = "evox-a16"
     const val ID_PIXEL18_A16 = "pixel18-a16"
+    const val ID_LINEAGE_A16 = "lineage-a16"
+    const val ID_PIXELOS_A16 = "pixelos-a16"
+    const val ID_INFINITYX_A16 = "infinityx-a16"
 
     /** Never mounted (guest_prepare.sh only keeps the host module); left out of every set. */
     const val TETHERING = "tethering_payload.img"
@@ -1069,7 +1072,7 @@ object PackageSets {
      * too, against the One UI 9 rule (its BPF maps are One UI's loader's), as the experiment.
      */
     /** Sets only a tester build's profiles offer (no APK series packs them; a tester build packs every set). */
-    val TESTER_ONLY: Set<String> = setOf(ID_ONEUI95_A16, ID_X9U_IN_1105_A16, ID_EVOX_A16, ID_NOTHING_A_A16, ID_PIXEL18_A16)
+    val TESTER_ONLY: Set<String> = setOf(ID_ONEUI95_A16, ID_X9U_IN_1105_A16, ID_EVOX_A16, ID_NOTHING_A_A16, ID_PIXEL18_A16, ID_LINEAGE_A16, ID_PIXELOS_A16, ID_INFINITYX_A16)
 
     val ONEUI95_A16 = ONEUI95.copy(
         id = ID_ONEUI95_A16,
@@ -1209,6 +1212,28 @@ object PackageSets {
     )
 
     /**
+     * 0.5.69 (owner 12-11: "pixelOS, evoX and infinityX for OneUI 8 devices"): LineageOS 24, PixelOS 17 and Infinity-X 4.1 on the phones held
+     * on One UI 8 ([Profiles.AOSP_A16_PROFILES], [Profiles.withAospOnA16]), made as [EVOX_A16] (scripts/make-a16-set.sh on
+     * lineage r22 / pixelos_onyx r10 and their images): no One UI 9.5 camera files; the image's own [A16_EXTRA_PAYLOADS] and
+     * npumanager, webapp; [A17_CONNECTIVITY_NATIVE]; framework with One UI 8's and One UI 8.5's camera codes. Untested.
+     */
+    private fun aospA16(base: PackageSet, id: String, dir: String, bytes: Long): PackageSet = base.copy(
+        id = id,
+        sourceDir = dir,
+        files = (base.files - CAM95.toSet()) +
+            (A16_EXTRA_PAYLOADS + EVOX_A16_OWN_PAYLOADS).map { PackageFile("${it}_payload.img", FileRole.APEX_PAYLOAD) }
+                .filter { it !in base.files } +
+            PackageFile(A17_CONNECTIVITY_NATIVE, FileRole.GUEST_FIX) + PackageFile("framework_patched_oneui8.jar", FileRole.GUARD_JAR) +
+            PackageFile("framework_patched_oneui85.jar", FileRole.GUARD_JAR),
+        approxBytes = bytes,
+    )
+
+    val LINEAGE_A16 = aospA16(LINEAGE, ID_LINEAGE_A16, "out/overlays_lineage_a16_r1", 717_710_958L)
+    val PIXELOS_A16 = aospA16(PIXELOS, ID_PIXELOS_A16, "out/overlays_pixelos_a16_r1", 688_569_007L)
+    /** Infinity-X 4.1 as [LINEAGE_A16] (infinityx r26 and its image); no OneOSSehTouch in its set, so no touch refresh patch. Untested. */
+    val INFINITYX_A16 = aospA16(INFINITYX, ID_INFINITYX_A16, "out/overlays_infinityx_a16_r1", 854_142_983L)
+
+    /**
      * Nothing OS 5 (the Phone (3a) build, [NOTHING_A]) on the S22s held on One UI 8 (0.5.59, pull request #416 by
      * ItsJustJoshDev, tested on the S22 S901E; [Profiles.withNothingOnA16]), as [X9U_IN_1105_A16] does for ColorOS 17:
      * [NOTHING_A]'s r8 files with its telephony-common_patched.jar also leaving out Phone.updateAllowedNetworkTypes'
@@ -1316,7 +1341,7 @@ object PackageSets {
         approxBytes = 1_129_854_998L + 8_183_808L, // r6: SettingsGoogle_patched.apk with its classes3.dex appended (+8,183,808 B); r2: services_patched.jar with oneui_mmac_empty_signer.py (S22U: MMAC policy); r3: guards.txt comment no longer read as a guard line; r4: service-telecom_patched.jar; r5: tzdata_payload.img
     )
 
-    val ALL: List<PackageSet> = listOf(N6_GLOBAL_F8, N6_F8U, X9U_IN_1105_SULTRA, PIXEL_F8U, PIXEL_SULTRA, PIXEL_F8, PIXEL9_SULTRA, INFINITYX, HYPER_F8U, HYPER_HK, NOTHING_F8U, NOTHING_A, OXYGEN16, OXYGEN17_PAD, ORIGINOS, LINEAGE, ONEUI95, ONEUI95_F8, ONEUI95_A16, X9U_IN_1105_A16, NOTHING_A_A16, PIXELOS, EVOX, ANDROID18, PIXEL18, EVOX_A16, PIXEL18_A16)
+    val ALL: List<PackageSet> = listOf(N6_GLOBAL_F8, N6_F8U, X9U_IN_1105_SULTRA, PIXEL_F8U, PIXEL_SULTRA, PIXEL_F8, PIXEL9_SULTRA, INFINITYX, HYPER_F8U, HYPER_HK, NOTHING_F8U, NOTHING_A, OXYGEN16, OXYGEN17_PAD, ORIGINOS, LINEAGE, ONEUI95, ONEUI95_F8, ONEUI95_A16, X9U_IN_1105_A16, NOTHING_A_A16, PIXELOS, EVOX, ANDROID18, PIXEL18, EVOX_A16, PIXEL18_A16, LINEAGE_A16, PIXELOS_A16, INFINITYX_A16)
 
     fun byId(id: String, sets: List<PackageSet> = ALL): PackageSet? = sets.firstOrNull { it.id == id }
 }

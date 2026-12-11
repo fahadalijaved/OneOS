@@ -49,7 +49,8 @@ class PackageSetsTest {
         assertEquals("out/overlays_pixel_f8u_r21", pixel.sourceDir)
         assertEquals(
             listOf(PackageSets.N6_GLOBAL_F8, n6, PackageSets.X9U_IN_1105_SULTRA, pixel, PackageSets.PIXEL_SULTRA, PackageSets.PIXEL_F8, PackageSets.PIXEL9_SULTRA,
-                PackageSets.INFINITYX, PackageSets.HYPER_F8U, PackageSets.HYPER_HK, PackageSets.NOTHING_F8U, PackageSets.NOTHING_A, PackageSets.OXYGEN16, PackageSets.OXYGEN17_PAD, PackageSets.ORIGINOS, PackageSets.LINEAGE, PackageSets.ONEUI95, PackageSets.ONEUI95_F8, PackageSets.ONEUI95_A16, PackageSets.X9U_IN_1105_A16, PackageSets.NOTHING_A_A16, PackageSets.PIXELOS, PackageSets.EVOX, PackageSets.ANDROID18, PackageSets.PIXEL18, PackageSets.EVOX_A16, PackageSets.PIXEL18_A16),
+                PackageSets.INFINITYX, PackageSets.HYPER_F8U, PackageSets.HYPER_HK, PackageSets.NOTHING_F8U, PackageSets.NOTHING_A, PackageSets.OXYGEN16, PackageSets.OXYGEN17_PAD, PackageSets.ORIGINOS, PackageSets.LINEAGE, PackageSets.ONEUI95, PackageSets.ONEUI95_F8, PackageSets.ONEUI95_A16, PackageSets.X9U_IN_1105_A16, PackageSets.NOTHING_A_A16, PackageSets.PIXELOS, PackageSets.EVOX, PackageSets.ANDROID18, PackageSets.PIXEL18, PackageSets.EVOX_A16, PackageSets.PIXEL18_A16,
+                PackageSets.LINEAGE_A16, PackageSets.PIXELOS_A16, PackageSets.INFINITYX_A16),
             PackageSets.ALL,
         )
         // Nothing OS 5 on One UI 8 (0.5.59, pull request #416): the nothing-a files plus the image's Android 17 modules,
@@ -70,6 +71,23 @@ class PackageSetsTest {
         assertEquals(PackageSets.NOTHING_A.omitted, nt16.omitted)
         // Evolution X on One UI 8 (0.5.57, testers): the evox r5 files without the One UI 9.5 camera, plus One UI 8's
         // camera jars, the image's Android 17 modules and connectivity_native (scripts/make-a16-set.sh).
+        // 0.5.69 (owner 12-11): LineageOS, PixelOS and Infinity-X on One UI 8, made as evox-a16 from their own sets.
+        for ((set, base, dir) in listOf(
+            Triple(PackageSets.LINEAGE_A16, PackageSets.LINEAGE, "out/overlays_lineage_a16_r1"),
+            Triple(PackageSets.PIXELOS_A16, PackageSets.PIXELOS, "out/overlays_pixelos_a16_r1"),
+            Triple(PackageSets.INFINITYX_A16, PackageSets.INFINITYX, "out/overlays_infinityx_a16_r1"),
+        )) {
+            assertEquals(dir, set.sourceDir)
+            assertEquals(base.imageId, set.imageId)
+            assertTrue(set.id in PackageSets.TESTER_ONLY)
+            assertNull(set.file("framework_patched_oneui95.jar"))
+            assertNull(set.file("libcamera_client_patched_oneui95.so"))
+            assertEquals(FileRole.GUARD_JAR, set.file("framework_patched_oneui8.jar")?.role)
+            assertEquals(FileRole.GUARD_JAR, set.file("framework_patched_oneui85.jar")?.role)
+            assertEquals(FileRole.GUEST_FIX, set.file(PackageSets.A17_CONNECTIVITY_NATIVE)?.role)
+            assertTrue((PackageSets.A16_EXTRA_PAYLOADS + PackageSets.EVOX_A16_OWN_PAYLOADS).all { set.file("${it}_payload.img")?.role == FileRole.APEX_PAYLOAD })
+            assertEquals(set.names.size, set.names.toSet().size)
+        }
         val evox16 = PackageSets.EVOX_A16
         assertEquals("out/overlays_evox_a16_r6", evox16.sourceDir)
         assertEquals(Images.ID_EVOX_GARNET, evox16.imageId)

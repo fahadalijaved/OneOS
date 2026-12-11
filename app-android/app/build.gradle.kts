@@ -113,9 +113,14 @@ val packageSets: Map<String, Pair<File, List<String>>> = linkedMapOf(
     // 0.5.57 testing APK only (-Poneos.aospOnA16=true, below; owner 12-03: "add evox to s22 this build", "post a test apk
     // with EvoX in testing topic"): Evolution X on the S22s held on One UI 8, the evox r5 files for One UI 8
     // (scripts/make-a16-set.sh). Left out of every other build, so they neither list it nor need its files uploaded.
-    if (aospOnA16Requested) put("evox-a16", File(repoRoot, "out/overlays_evox_a16_r6") to listOf("tethering_payload.img", "cellbroadcast_payload.img"))
+    // 0.5.69 (owner 12-11: "pixelOS, evoX and infinityX for OneUI 8 devices"): every build, with PixelOS, Infinity-X and
+    // LineageOS for One UI 8 (Profiles.withAospOnA16, Profiles.AOSP_A16_PROFILES).
+    put("evox-a16", File(repoRoot, "out/overlays_evox_a16_r6") to listOf("tethering_payload.img", "cellbroadcast_payload.img"))
     // Pixel 18 with its One UI 8 set (0.5.62 tester APK on the S22s; every build from 0.5.64: Profiles.withPixel18OnA16).
     put("pixel18-a16", File(repoRoot, "out/overlays_pixel18_a16_r6") to listOf("tethering_payload.img", "cellbroadcast_payload.img"))
+    put("lineage-a16", File(repoRoot, "out/overlays_lineage_a16_r1") to listOf("tethering_payload.img", "cellbroadcast_payload.img"))
+    put("pixelos-a16", File(repoRoot, "out/overlays_pixelos_a16_r1") to listOf("tethering_payload.img", "cellbroadcast_payload.img"))
+    put("infinityx-a16", File(repoRoot, "out/overlays_infinityx_a16_r1") to listOf("tethering_payload.img", "cellbroadcast_payload.img"))
 }
 // The series downloads (0.4.25): -Poneos.series=<id> packs only the sets that
 // app-android/packages/series.txt lists for it (ApkSeries keeps the same lists,
@@ -203,6 +208,9 @@ val sessionScripts: Map<String, File> = linkedMapOf(
     "OneOSGsi18Corners.apk" to File(repoRoot, "switcher/assets/OneOSGsi18Corners.apk"),
     "OneOSPixel18Display.apk" to File(repoRoot, "switcher/assets/OneOSPixel18Display.apk"),
     "OneOSDefaultRefresh.apk" to File(repoRoot, "switcher/assets/OneOSDefaultRefresh.apk"),
+    // 0.5.69: power estimates for the Pixel-family guests (switcher/overlays/power_profile; RRO=power_profile
+    // scripts/build-pixel-doze-rro.sh); guest_prepare.sh puts it in the guest's /oem/overlay.
+    "OneOSPowerProfile.apk" to File(repoRoot, "switcher/assets/OneOSPowerProfile.apk"),
     // HyperOS guests: automatic brightness while dozing (switcher/overlays/hyperos_doze, scripts/build-hyperos-doze-rro.sh);
     // guest_prepare.sh puts it in the guest's /oem/overlay only for a HyperOS image.
     "OneOSHyperDoze.apk" to File(repoRoot, "switcher/assets/OneOSHyperDoze.apk"),
@@ -623,8 +631,8 @@ android {
         // 0.5.00 (129, published 11-13): every system on the S23 family (SM8550, HIDL audio HAL) plays A2DP through
         // the vendor's Bluetooth module with offload off, as One UI does; 0.4.99's bridge got the session but the
         // offload path failed with -38 (ColorOS 7eeafc87, 5528e31a; Pixel e353ca45). Not tried yet.
-        versionCode = 211
-        versionName = "0.5.68"
+        versionCode = 212
+        versionName = "0.5.69"
         // 0.4.56 (73), TEST CHANNEL ONLY: the Find N6 set's Theme Store logs every OkHttp request and reply (n6g_r7,
         // patches/theme_store_netlog.py) for the owner's "No Data" log; the next public build goes back to n6g_r6.
         // Send to the OneOS team (0.4.29, both editions): the report service's

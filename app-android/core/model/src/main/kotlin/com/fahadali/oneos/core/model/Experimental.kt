@@ -41,6 +41,10 @@ object Experimental {
         Images.ID_EVOX_GARNET to PackageSets.ID_EVOX_A16,
         // 0.5.62 tester APK (owner 12-06: "Follow oneui 8 as tester"): Pixel 18 with its One UI 8 set.
         Images.ID_PIXEL18_PANTHER to PackageSets.ID_PIXEL18_A16,
+        // 0.5.69 (owner 12-11: "pixelOS, evoX and infinityX for OneUI 8 devices"): every build, every One UI 8 phone.
+        Images.ID_PIXELOS_ONYX to PackageSets.ID_PIXELOS_A16,
+        Images.ID_INFINITYX to PackageSets.ID_INFINITYX_A16,
+        Images.ID_LINEAGE to PackageSets.ID_LINEAGE_A16,
     )
 
     /**

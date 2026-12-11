@@ -1,0 +1,25 @@
+# framework overlays built by scripts/make-overlays.sh with the storage, installd, power, sysrq, weaver, biometric, gatekeeper, pdb, apexd, appid15000, nousers, nativeservices, wipesecrets and ksuappid guards, and the secims carve-out (com.sec.imsservice kept in android.uid.system from /system_ext/priv-app/OneOSSecIms only)
+# installd and IOemNetd codes read on the phone at runtime (OneOSInstalldCodes, OneOSOemNetdCodes): One UI 9.0 and 9.5 phones
+# charger power from Samsung's charging_type in BatteryService (OneOSChargePower)
+# guest vold name: gvld (vold_patched, service.incremental_patched.so and services_patched.jar)
+# framework_patched.jar: the image's framework.jar with One UI's camera transaction codes (patches/pixel_camera_abi.py)
+# telephony-common_patched.jar: the SMS service centre as an international number (patches/guest_smsc_international.py); SEND_SMS error 66 (sent, no result payload) counted as sent (patches/guest_sms_invalid_response.py)
+# libcamera_client_patched.so, libcameracompatbilityinfo_patched.so: the native camera client with One UI's codes (patches/pixel_camera_native.py)
+53424d591211bb917cfe66247f4d0d89b886fb44f5a4cdc4fcac5034867862e4  vold_patched
+49c634585f6163c26bfad10155aa1e51b5fdf01df9f4de7de3e8cd8e72fc6b39  service.incremental_patched.so
+189db6959ff0ee762cf0d98c0ae89a18ec5e6093e252eefd89e96f9a54af16fc  libcamera_client_patched.so
+# biometric-remove guard: services_patched.jar never removes a fingerprint or face template (patches/guest_no_biometric_remove.py); PixelOS 17 reaches the phone's AIDL fingerprint HAL itself (no HIDL config_biometric_sensors), so no guest_force_aidl_fingerprint.py
+# in-display fingerprint place: FingerprintProvider.getWorkaroundSensorProps asks OneOSUdfps (/data/system/oneos_udfps, from the phone's sysfs) first (patches/guest_udfps_location.py)
+# optical sensor: FingerprintProvider.onPointerDown/onPointerUp light the panel's local HBM and send Samsung's touch request first (patches/guest_seh_touch.py, OneOSSehTouch; /data/system/oneos_fp_lhbm)
+# 0.5.37 (pixelos_onyx_r5): One UI 9.5 phones' camera codes (host_camera_oneui95.txt; guest_prepare.sh binds these when ro.build.version.oneui >= 90500): framework_patched_oneui95.jar libcamera_client_patched_oneui95.so
+# 0.5.49 (pixelos_onyx_r6): framework_patched_oneui95.jar writes One UI 9.5's sixth CameraCompatibilityInfo field (switcher/patches/cci_oneui95.py; HyperOS on the S26 Ultra died on the five-field one)
+# 0.5.51 (pixelos_onyx_r7): framework_patched_oneui95.jar also reads the sixth CameraCompatibilityInfo field (switcher/patches/cci_oneui95.py; S26 Ultra PixelOS 356d83de: six written, five read, no app started)
+# 0.5.55 (pixelos_onyx_r8): framework_patched_oneui95.jar + patches/cci_oneui95_read_fix.py (the sixth CameraCompatibilityInfo read on a kept copy of the Parcel: R8 had put the last readByte into the Parcel register, the verifier rejected the class and the guest zygote aborted on every One UI 9.5 phone; S26 Ultra Infinity-X 4611f1b8 on 0.5.54, broken since 0.5.51's read)
+# 0.5.56 r9: patches/guest_power_guards.py also rebootCustom, shutdownInner, beginShutdownSequence (the power menu's Restart via StatusBarManagerService.reboot -> rebootCustom ran the whole shutdown sequence on the phone: modem down, One UI failed after the return, kernel panic; A36 Evolution X 11-30); the ParanoidSense FaceRemovalClient (sensors/face/sense) unguarded: its faces are the guest's own (S24U c49b334d)
+# 0.5.57 pixelos r10: services_patched.jar + patches/guest_seh_arm.py, patches/guest_fp_own.py and patches/guest_fp_own_cleanup.py: the guest's own fingerprints under a throwaway secure user (uid 90, as Evolution X), One UI's never touched (owner 12-03: "bring fp in guest to pixelos n lineageos too")
+# 0.5.69 pixelos_a16_r1: PixelOS 17 on Android 16 / One UI 8 phones (owner 12-11), scripts/make-a16-set.sh on pixelos_onyx_r10 and its image
+d6165ac8c418d9acfe9da4605bf072a6bc59de6b648302517c4c08bef3e58eef  services_patched.jar
+08939e10f9fcf4576d41f55209e60a2d478699763b6239164ceda3df8e0d1d58  framework_patched.jar
+0bcd46d9fb1f25f48f48c0827bcb1ebbedf94e1f05883e884e8b511d95594542  telephony-common_patched.jar
+df9bd7e891efb861881ff909b9d282f60ba40081d0e051d6f9bc41258c539c47  framework_patched_oneui8.jar
+176c41ef0e65eb40273bbc13c9ee6a6e3771e0a640b6186c0915336ac2bc5762  framework_patched_oneui85.jar

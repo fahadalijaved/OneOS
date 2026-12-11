@@ -1605,6 +1605,14 @@ object Profiles {
     val COLOROS_A16_PROFILES: Set<String> = S22_A16_PROFILES + setOf(ID_S_FE_9925, ID_S_FE_8450, ID_A06, ID_A07_5G, ID_A25, ID_A33, ID_A53, ID_E55, ID_GTA9, ID_GTA9_WIFI)
 
     /**
+     * 0.5.69 (owner 12-11: "pixelOS, evoX and infinityX for OneUI 8 devices"): the AOSP-family systems with their One UI 8
+     * sets ([Experimental.AOSP_A16_SETS]: Evolution X, PixelOS, Infinity-X, LineageOS) on every phone of
+     * [COLOROS_A16_PROFILES] but the Tab A9s (phone builds), in every build, untested beyond Evolution X on the S22s.
+     * Root's AOSP_A16_PROFILES agrees.
+     */
+    val AOSP_A16_PROFILES: Set<String> = COLOROS_A16_PROFILES - setOf(ID_GTA9, ID_GTA9_WIFI)
+
+    /**
      * 0.5.51 (owner: "Since S22 can boot One UI 9.5 now, lets try ColorOS 17 for them"): the S22s also offer ColorOS 17
      * (Find X9 Ultra IN) with its One UI 8 set ([PackageSets.X9U_IN_1105_A16]), right after One UI 9.5; a phone
      * that already lists that image keeps its own choice.
@@ -1644,7 +1652,7 @@ object Profiles {
      * already lists the image keeps its own choice. Root's AOSP_A16 rows (oneos_root.sh a17_on_a16_set) agree.
      */
     fun withAospOnA16(profiles: List<PhoneProfile>): List<PhoneProfile> = profiles.map { p ->
-        if (!p.enabled || p.id !in S22_A16_PROFILES) p
+        if (!p.enabled || p.id !in AOSP_A16_PROFILES) p
         else {
             val add = Experimental.AOSP_A16_SETS.filter { (image, _) -> p.choices.none { it.imageId == image } }
                 .map { (image, set) -> ImageChoice(image, set, tested = false) }
@@ -1693,7 +1701,7 @@ object Profiles {
             .let { if (colorOsOnA16) withColorOsOnA16(it) else it }
             .let { withPixel18OnA16(it) }
             .let { withNothingOnA16(it) }
-            .let { if (aospOnA16) withAospOnA16(it) else it }
+            .let { withAospOnA16(it) } // 0.5.69: every build (aospOnA16 no longer needed)
     }
 
     val RELEASE: List<PhoneProfile> by lazy { builtIn(a17OnA16 = true, colorOsOnA16 = true, aospOnA16 = false) }
