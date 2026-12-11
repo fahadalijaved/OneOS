@@ -448,7 +448,10 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
 
     /** The runtime package of OneiOS's latest release, or of [tag]. */
     fun downloadRuntime(ctx: Context, tag: String?) = job(ctx, Phase.DOWNLOADING, OneiosFlow.Job.DOWNLOAD_RUNTIME, "Looking for the OneiOS runtime…") { app ->
-        stageRelease(app, tag, unless = null).second
+        val (_, line) = stageRelease(app, tag, unless = null)
+        if (line == null) return@job null
+        val merged = mergeAddonsAfterUpdate(app)
+        if (merged == null) line else "$line; $merged"
     }
 
     /**
@@ -542,7 +545,11 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
         }
         remember(app, m)
         when (kind) {
-            OneiosKind.RUNTIME -> runtimeLine(m)
+            OneiosKind.RUNTIME -> {
+                val line = runtimeLine(m)
+                val merged = mergeAddonsAfterUpdate(app)
+                if (merged == null) line else "$line; $merged"
+            }
             OneiosKind.IMAGE -> "iOS ${m.version}${m.build?.let { " ($it)" }.orEmpty()} image set is staged: ${m.files.size} files, ${Units.bytes(m.bytes)}."
         }
     }
@@ -749,15 +756,53 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
     /**
      * The staged runtime's add-on into the image set (root's `addon-merge`): `kernel.kc.gpuaddon`,
      * `overlay/userland/owner-trust.json` and the set's `manifest.json`, with image.sha256 and image.ids rewritten.
-     * A refusal leaves the set exactly as it was; the list is read again afterwards.
+     * A refusal leaves the set exactly as it was; the list is read again afterwards. When the set's sidecar holds
+     * stale members a runtime update replaced ([--replace]), the first attempt names them and the merge is tried
+     * once more with `--replace`, so a stale sidecar never blocks the update's features.
      */
     fun mergeAddon(ctx: Context) =
         job(ctx, Phase.STAGING, OneiosFlow.Job.ADDON_MERGE, "Merging the runtime's add-on into the image…") { app ->
-            val done = must(root(app, OneiosRoot.Verb.ADDON_MERGE))
-            val line = done.reply.results.lastOrNull { it.startsWith("addon ") } ?: "The add-on was placed."
-            patchesRead = readPatches(app)
-            line
+            mergeAddonRun(app, replace = false)
         }
+
+    /**
+     * One merge, retrying once with `replace` when the sidecar's stale members conflict with the runtime's.
+     * Shared by the tap and the after-update check, so both heal a stale sidecar the same way.
+     */
+    private fun mergeAddonRun(app: Context, replace: Boolean): String {
+        val done = try {
+            must(root(app, OneiosRoot.Verb.ADDON_MERGE, if (replace) listOf("replace") else emptyList()))
+        } catch (e: Failed) {
+            if (!replace && e.message?.contains("neither was chosen") == true) {
+                val retried = must(root(app, OneiosRoot.Verb.ADDON_MERGE, listOf("replace")))
+                val line =
+                    retried.reply.results.lastOrNull { it.startsWith("addon ") } ?: "The add-on was placed."
+                patchesRead = readPatches(app)
+                return "$line (the set's stale plug-ins were refreshed from the runtime)"
+            }
+            throw e
+        }
+        val line = done.reply.results.lastOrNull { it.startsWith("addon ") } ?: "The add-on was placed."
+        patchesRead = readPatches(app)
+        line
+    }
+
+    /**
+     * After a runtime was staged: merge its add-on into the image set when the patches list misses pieces the
+     * merge puts in (the shim items), so the update's features work out of the box. Nothing missing returns
+     * null; no image staged returns null. Never throws: a refusal is reported in the returned line, leaving
+     * the staging result intact.
+     */
+    private fun mergeAddonsAfterUpdate(app: Context): String? {
+        if (record(app, OneiosKind.IMAGE) == null) return null
+        val report = runCatching { readPatches(app) }.getOrElse {
+            return "add-on check unavailable: ${it.message ?: it.javaClass.simpleName}"
+        }
+        if (OneiosPatches.Action.ADDON_MERGE !in report.actions()) return null
+        return runCatching { mergeAddonRun(app, replace = false) }.getOrElse {
+            "add-on merge refused: ${it.message ?: it.javaClass.simpleName}"
+        }
+    }
 
     /**
      * The SAPD kit into a folder of the stage (root's `sapd-kit`, the staged runtime's `oneios-tool sapd

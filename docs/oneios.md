@@ -203,6 +203,8 @@ reuses OneOS's One UI layouts and components:
   **Update the kernel** (the kernel items), **Merge the add-on** (`addon-merge`, with the shims), **Put the kit in**
   (Apple Music's FairPlay kit, `corefp-place`) or **Fetch and place** (the SAPD kit, `sapd-kit` then `sapd-place`).
   The two that change the set ask first and state which files change; a refusal leaves the set as it was.
+  Staging a runtime also runs this check by itself and merges a missing add-on in (retrying once with
+  `addon-merge replace` when the set's sidecar holds stale plug-ins), so an update's features work out of the box.
 
 ## Tests and related documentation
 

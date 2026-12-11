@@ -94,6 +94,8 @@ fi
 
 # image addon-merge / image sapd-place: the same three files.
 if [ "$name" = addon ]; then
+    # `addon-merge [--replace]`: drop the flag word before matching the rest.
+    if [ "$3" = --replace ]; then set -- "$1" "$2" "$4" "$5" "$6" "$7"; fi
     [ "$1 $2 $3 $5" = "image addon-merge --stage --out" ] || { echo "patches-tool.sh: not a stand-in for: $*" >&2; exit 9; }
     tag=@@ADDON
 else

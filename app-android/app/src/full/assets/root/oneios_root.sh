@@ -155,11 +155,13 @@
 #                               `@@RESULT patch <id> <state> <detail>` line per
 #                               item and `@@RESULT patches <applied> <missing>
 #                               <unknown>`. Writes nothing.
-#   addon-merge                 the staged runtime's add-on into the image set
-#                               (`image addon-merge --stage STAGE --out DIR`):
+#   addon-merge [replace]         the staged runtime's add-on into the image set
+#                               (`image addon-merge --stage STAGE --out DIR [--replace]`):
 #                               kernel.kc.gpuaddon, overlay/userland/
 #                               owner-trust.json and the set's manifest.json,
 #                               checked and moved in as corefp-place does.
+#                               `replace` takes the runtime's members over the
+#                               sidecar's stale ones (a runtime update).
 #   sapd-place <kitdir>         the SAPD kit of <kitdir> into the image set
 #                               (`image sapd-place --stage STAGE --out DIR
 #                               --kit KITDIR`): the same three files.
@@ -1256,9 +1258,10 @@ EOF
 # Root's scratch folder of a placing verb goes before every refusal and at its end.
 trio_clean() { rm -rf "$X" "$W.tmp"; }
 
-# <verb> <tag> <word> <kit dir or -> <what a refusal calls it>: the tool's three files into the image set.
+# <verb> <tag> <word> <kit dir or -> <what a refusal calls it> [replace flag]: the tool's three files into the image set.
 trio_place() {
-    tp_verb=$1 tp_tag=$2 tp_word=$3 tp_kit=$4 tp_what=$5
+    tp_verb=$1 tp_tag=$2 tp_word=$3 tp_kit=$4 tp_what=$5 tp_replace=${6:-0}
+    case "$tp_replace" in 0 | replace) ;; *) die "trio_place: '$tp_replace' is not 0 or replace" ;; esac
     X="$STAGE/$tp_word"
     W="$X/out"
     [ ! -L "$X" ] || refuse "$X is a link"
@@ -1267,8 +1270,13 @@ trio_place() {
     [ -z "$(ls -A "$W")" ] || die "$W is not empty"
     if [ "$tp_kit" = - ]; then
         tp_cmd="image addon-merge"
-        TMPDIR="$W.tmp" nice -n 10 "$TOOL_BIN" image addon-merge --stage "$STAGE" --out "$W" \
-            </dev/null >"$X/tool.out" 2>"$X/tool.err"
+        if [ "$tp_replace" = replace ]; then
+            TMPDIR="$W.tmp" nice -n 10 "$TOOL_BIN" image addon-merge --replace --stage "$STAGE" --out "$W" \
+                </dev/null >"$X/tool.out" 2>"$X/tool.err"
+        else
+            TMPDIR="$W.tmp" nice -n 10 "$TOOL_BIN" image addon-merge --stage "$STAGE" --out "$W" \
+                </dev/null >"$X/tool.out" 2>"$X/tool.err"
+        fi
     else
         tp_cmd="image sapd-place"
         TMPDIR="$W.tmp" nice -n 10 "$TOOL_BIN" image sapd-place --stage "$STAGE" --out "$W" --kit "$tp_kit" \
@@ -1367,12 +1375,16 @@ EOF
 }
 
 do_addon_merge() {
-    [ $# -eq 0 ] || usage "addon-merge"
+    case $# in
+        0) tp_replace=0 ;;
+        1) [ "$1" = replace ] || usage "addon-merge [replace]"; tp_replace=$1 ;;
+        *) usage "addon-merge [replace]" ;;
+    esac
     stage_ok
     session_open && refuse "an iOS session is running: return to One UI first"
     tool_check
     image_check
-    trio_place addon-merge @@ADDON addon - "the runtime add-on"
+    trio_place addon-merge @@ADDON addon - "the runtime add-on" "$tp_replace"
 }
 
 # A kit folder of this stage: a plain path under $STAGE, root's, not a link, with files in it.

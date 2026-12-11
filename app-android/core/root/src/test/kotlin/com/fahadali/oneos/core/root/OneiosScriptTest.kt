@@ -808,6 +808,24 @@ class OneiosScriptTest {
     }
 
     /**
+     * Root's `addon-merge --replace`: the flag reaches the tool (`image addon-merge --replace --stage STAGE
+     * --out DIR`), for the app's retry when the set's sidecar holds stale members. Anything else is refused.
+     */
+    @Test
+    fun addonMergeReplaceReachesTheTool() = each { f ->
+        patchesStage(f)
+        patchesMode(f, "addon", "placed")
+        val o = f.verb(OneiosRoot.Verb.ADDON_MERGE, listOf("replace"))
+        assertOk(o)
+        assertEquals(
+            listOf("image addon-merge --replace --stage ${f.stage.path} --out ${f.stage.path}/addon/out"),
+            f.lines("addon/calls"),
+        )
+        assertEquals("addon-merge", o.reply.ok)
+        assertSetHolds(f)
+    }
+
+    /**
      * Root's `sapd-kit <dir>` and `sapd-place <kitdir>` (docs/oneios.md, "Patches"): the staged runtime's
      * `oneios-tool sapd kit-fetch --out DIR` writes the kit into a folder of the stage and root checks every
      * `@@KIT file:` line against what the tool wrote; `sapd-place` then puts the same three files into the
@@ -1822,7 +1840,9 @@ class OneiosScriptTest {
         good(OneiosRoot.Verb.PATCHES)
         bad(OneiosRoot.Verb.PATCHES, "x")
         good(OneiosRoot.Verb.ADDON_MERGE)
+        good(OneiosRoot.Verb.ADDON_MERGE, "replace")
         bad(OneiosRoot.Verb.ADDON_MERGE, "x")
+        bad(OneiosRoot.Verb.ADDON_MERGE, "--replace")
         good(OneiosRoot.Verb.SAPD_KIT, "/data/local/tmp/oneios/sapd-kit")
         good(OneiosRoot.Verb.SAPD_PLACE, "/data/local/tmp/oneios/sapd-kit")
         bad(OneiosRoot.Verb.SAPD_KIT)

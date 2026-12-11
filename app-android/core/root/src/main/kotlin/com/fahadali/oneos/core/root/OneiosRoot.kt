@@ -108,9 +108,10 @@ object OneiosRoot {
         PATCHES("patches", Stdin.NONE),
 
         /**
-         * The staged runtime's add-on into the image set (`oneios-tool image addon-merge --stage STAGE --out DIR`):
-         * `kernel.kc.gpuaddon`, `overlay/userland/owner-trust.json` and the set's `manifest.json`, checked and moved
-         * in as `corefp-place` does. Never during a session; a refusal leaves the set as it was.
+         * The staged runtime's add-on into the image set (`oneios-tool image addon-merge --stage STAGE --out DIR
+         * [--replace]`): `kernel.kc.gpuaddon`, `overlay/userland/owner-trust.json` and the set's `manifest.json`,
+         * checked and moved in as `corefp-place` does. `args` may carry `replace`, taking the runtime's members
+         * over the sidecar's stale ones. Never during a session; a refusal leaves the set as it was.
          */
         ADDON_MERGE("addon-merge", Stdin.NONE),
 
@@ -256,7 +257,10 @@ object OneiosRoot {
                 need(1)
                 args.getOrNull(0)?.let { if (!APK.matches(it)) p += "corefp-place: '${it.take(40)}' is not an APK path" }
             }
-            Verb.PATCHES, Verb.ADDON_MERGE -> need(0)
+            Verb.PATCHES -> need(0)
+            Verb.ADDON_MERGE -> {
+                if (args.size != 0 && args != listOf("replace")) p += "addon-merge takes no arguments or replace, got ${args.size}"
+            }
             Verb.SAPD_PLACE, Verb.SAPD_KIT -> {
                 // A folder of the stage (the app's /data/local/tmp/oneios/sapd-kit): a plain absolute path, never
                 // a `..`; root checks that it is inside the stage.
