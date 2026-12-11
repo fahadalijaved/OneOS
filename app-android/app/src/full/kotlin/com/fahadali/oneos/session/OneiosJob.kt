@@ -450,8 +450,8 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
     fun downloadRuntime(ctx: Context, tag: String?) = job(ctx, Phase.DOWNLOADING, OneiosFlow.Job.DOWNLOAD_RUNTIME, "Looking for the OneiOS runtime…") { app ->
         val (_, line) = stageRelease(app, tag, unless = null)
         if (line == null) return@job null
-        val merged = mergeAddonsAfterUpdate(app)
-        if (merged == null) line else "$line; $merged"
+        val healed = healAddonsAfterUpdate(app)
+        if (healed == null) line else "$line; $healed"
     }
 
     /**
@@ -547,8 +547,8 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
         when (kind) {
             OneiosKind.RUNTIME -> {
                 val line = runtimeLine(m)
-                val merged = mergeAddonsAfterUpdate(app)
-                if (merged == null) line else "$line; $merged"
+                val healed = healAddonsAfterUpdate(app)
+                if (healed == null) line else "$line; $healed"
             }
             OneiosKind.IMAGE -> "iOS ${m.version}${m.build?.let { " ($it)" }.orEmpty()} image set is staged: ${m.files.size} files, ${Units.bytes(m.bytes)}."
         }
@@ -718,18 +718,22 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
      */
     fun placeCorefp(ctx: Context) =
         job(ctx, Phase.STAGING, OneiosFlow.Job.COREFP_PLACE, "Putting Apple Music's FairPlay kit into the image…") { app ->
-            val installed = OneiosCorefp.installed(app.packageManager)
-            OneiosCorefp.problem(installed)?.let { throw Failed(it) }
-            val done = must(root(app, OneiosRoot.Verb.COREFP_PLACE, listOf(installed!!.base)))
-            when {
-                done.reply.results.any { it.startsWith("corefp placed ") } ->
-                    "The FairPlay kit is in the image set: " + done.reply.results.first { it.startsWith("corefp placed ") }
-                done.reply.results.any { it.startsWith("corefp none ") } ->
-                    "Apple Music's APK holds no libCoreFP.so for this phone: " +
-                        done.reply.results.first { it.startsWith("corefp none ") }.removePrefix("corefp none ")
-                else -> "The FairPlay kit was placed: the set passes its checks."
-            }
+            placeCorefpRun(app)
         }
+
+    private fun placeCorefpRun(app: Context): String {
+        val installed = OneiosCorefp.installed(app.packageManager)
+        OneiosCorefp.problem(installed)?.let { throw Failed(it) }
+        val done = must(root(app, OneiosRoot.Verb.COREFP_PLACE, listOf(installed!!.base)))
+        return when {
+            done.reply.results.any { it.startsWith("corefp placed ") } ->
+                "The FairPlay kit is in the image set: " + done.reply.results.first { it.startsWith("corefp placed ") }
+            done.reply.results.any { it.startsWith("corefp none ") } ->
+                "Apple Music's APK holds no libCoreFP.so for this phone: " +
+                    done.reply.results.first { it.startsWith("corefp none ") }.removePrefix("corefp none ")
+            else -> "The FairPlay kit was placed: the set passes its checks."
+        }
+    }
 
     // --- The FairPlay, Apple ID shim and SAPD pieces (docs/oneios.md, "Patches") -------------------
 
@@ -788,20 +792,39 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
     }
 
     /**
-     * After a runtime was staged: merge its add-on into the image set when the patches list misses pieces the
-     * merge puts in (the shim items), so the update's features work out of the box. Nothing missing returns
-     * null; no image staged returns null. Never throws: a refusal is reported in the returned line, leaving
-     * the staging result intact.
+     * After a runtime was staged: put in every FairPlay, Apple ID shim and SAPD piece the patches list misses,
+     * so the update's features work out of the box. The add-on first (retrying once with `--replace` on a stale
+     * sidecar), then Apple Music's FairPlay kit when it is installed, then the SAPD kit (fetched and placed).
+     * Nothing missing returns null. Never throws: a refusal is reported in the returned lines, leaving the
+     * staging result intact.
      */
-    private fun mergeAddonsAfterUpdate(app: Context): String? {
+    private fun healAddonsAfterUpdate(app: Context): String? {
         if (record(app, OneiosKind.IMAGE) == null) return null
-        val report = runCatching { readPatches(app) }.getOrElse {
+        val notes = mutableListOf<String>()
+        var report = runCatching { readPatches(app) }.getOrElse {
             return "add-on check unavailable: ${it.message ?: it.javaClass.simpleName}"
         }
-        if (OneiosPatches.Action.ADDON_MERGE !in report.actions()) return null
-        return runCatching { mergeAddonRun(app, replace = false) }.getOrElse {
-            "add-on merge refused: ${it.message ?: it.javaClass.simpleName}"
+        if (OneiosPatches.Action.ADDON_MERGE in report.actions()) {
+            runCatching { mergeAddonRun(app, replace = false) }.onSuccess { notes += it }.onFailure {
+                return "add-on merge refused: ${it.message ?: it.javaClass.simpleName}"
+            }
+            report = patchesRead ?: report
         }
+        if (OneiosPatches.Action.COREFP in report.actions()) {
+            val installed = OneiosCorefp.installed(app.packageManager)
+            if (OneiosCorefp.problem(installed) == null) {
+                runCatching { placeCorefpRun(app) }.onSuccess { notes += it }.onFailure {
+                    notes += "FairPlay kit refused: ${it.message ?: it.javaClass.simpleName}"
+                }
+                report = patchesRead ?: report
+            }
+        }
+        if (OneiosPatches.Action.SAPD in report.actions()) {
+            runCatching { placeSapdRun(app) }.onSuccess { notes += it }.onFailure {
+                notes += "SAPD kit refused: ${it.message ?: it.javaClass.simpleName}"
+            }
+        }
+        return notes.ifEmpty { null }?.joinToString("; ")
     }
 
     /**
@@ -821,17 +844,21 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
      */
     fun placeSapd(ctx: Context) =
         job(ctx, Phase.STAGING, OneiosFlow.Job.SAPD_PLACE, "Fetching the SAPD kit and putting it into the image…") { app ->
-            val kit = must(root(app, OneiosRoot.Verb.SAPD_KIT, listOf(OneiosRoot.SAPD_KIT_DIR)))
-            val fetched = kit.reply.results.lastOrNull { it.startsWith("kit ") }
-            if (fetched != null && !fetched.startsWith("kit placed ")) {
-                patchesRead = readPatches(app)
-                return@job fetched
-            }
-            val done = must(root(app, OneiosRoot.Verb.SAPD_PLACE, listOf(OneiosRoot.SAPD_KIT_DIR)))
-            val placed = done.reply.results.lastOrNull { it.startsWith("sapd ") } ?: "The SAPD kit was placed."
-            patchesRead = readPatches(app)
-            listOfNotNull(fetched, placed).joinToString("; ")
+            placeSapdRun(app)
         }
+
+    private fun placeSapdRun(app: Context): String {
+        val kit = must(root(app, OneiosRoot.Verb.SAPD_KIT, listOf(OneiosRoot.SAPD_KIT_DIR)))
+        val fetched = kit.reply.results.lastOrNull { it.startsWith("kit ") }
+        if (fetched != null && !fetched.startsWith("kit placed ")) {
+            patchesRead = readPatches(app)
+            return fetched
+        }
+        val done = must(root(app, OneiosRoot.Verb.SAPD_PLACE, listOf(OneiosRoot.SAPD_KIT_DIR)))
+        val placed = done.reply.results.lastOrNull { it.startsWith("sapd ") } ?: "The SAPD kit was placed."
+        patchesRead = readPatches(app)
+        return listOfNotNull(fetched, placed).joinToString("; ")
+    }
 
     /**
      * [takeover]: the Android takeover's toggle (docs/oneios.md, "Android takeover"), off by default; only on a phone
