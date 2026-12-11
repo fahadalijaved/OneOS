@@ -627,6 +627,30 @@ class OneiosScriptTest {
         assertEquals(before, f.file("data/local/tmp/oneios/image.sha256").readText())
         assertSetHolds(f)
 
+        // A fetched folder of the stage (from `corefetch`): `corefp-place` extracts from every .apk/.xapk inside
+        // and removes the fetched folder once placed (never leaving the ~80 MB APK behind).
+        val fetched = File(f.stage, "corefp-fetch").apply { mkdirs() }
+        val fetchedXapk = File(fetched, "com.apple.android.music.xapk").apply { writeBytes("fake xapk".toByteArray()) }
+        f.file("corefp/mode").writeText("placed\n")
+        val fromDir = f.verb(OneiosRoot.Verb.COREFP_PLACE, listOf(fetched.path))
+        assertOk(fromDir)
+        assertTrue(fromDir.text, fromDir.text.contains("@@RESULT corefp placed 2 files under overlay/userland/corefp"))
+        assertEquals(
+            "image corefp-place --stage ${f.stage.path} --out ${f.stage.path}/cp/out --apk ${fetchedXapk.path}",
+            f.lines("corefp/calls").last(),
+        )
+        assertFalse("fetched folder removed after placing", fetched.exists())
+        assertSetHolds(f)
+
+        // A fetched folder that yields `none` is also cleaned up.
+        fetched.mkdirs()
+        fetchedXapk.writeBytes("fake xapk".toByteArray())
+        f.file("corefp/mode").writeText("none\n")
+        val dirNone = f.verb(OneiosRoot.Verb.COREFP_PLACE, listOf(fetched.path))
+        assertOk(dirNone)
+        assertFalse("fetched folder removed after none", fetched.exists())
+        assertSetHolds(f)
+
         // A stray file, a wrong SHA-256, an older tool, a failing tool: refused, the set as it was.
         for (mode in listOf("stray", "wrongsum", "old", "error")) {
             f.file("corefp/mode").writeText("$mode\n")
@@ -910,7 +934,7 @@ class OneiosScriptTest {
         val dir = File(f.stage, "music-kit")
         patchesMode(f, "corefetch", "placed")
         // The fetch: every file line checked against the file.
-        val o = f.corefetch(dir.path)
+        val o = f.verb(OneiosRoot.Verb.COREFETCH, listOf(dir.path))
         assertOk(o)
         assertEquals(listOf("corefp fetch --out ${dir.path}"), f.lines("corefetch/calls"))
         assertEquals(listOf("corefetch fetched 2 files in music-kit"), o.reply.results)
@@ -921,12 +945,12 @@ class OneiosScriptTest {
         )
         assertFalse(File(f.stage, "corefetch").exists())
         // A folder that already holds a fetch is not fetched into again.
-        assertRefused(f.corefetch(dir.path), "is not empty")
+        assertRefused(f.verb(OneiosRoot.Verb.COREFETCH, listOf(dir.path)), "is not empty")
         // The fetch's own refusals leave no half-fetched folder behind.
         for (mode in listOf("stray", "wrongsum", "old", "error")) {
             dir.deleteRecursively()
             patchesMode(f, "corefetch", mode)
-            val r = f.corefetch(dir.path)
+            val r = f.verb(OneiosRoot.Verb.COREFETCH, listOf(dir.path))
             assertEquals(mode, 2, r.exit)
             assertTrue("$mode: ${r.reply.refused}", r.reply.refused!!.isNotEmpty())
             assertFalse(mode, dir.exists())
@@ -934,7 +958,7 @@ class OneiosScriptTest {
         }
         // Nothing to fetch: `none`, nothing written, no folder kept.
         patchesMode(f, "corefetch", "none")
-        val none = f.corefetch(dir.path)
+        val none = f.verb(OneiosRoot.Verb.COREFETCH, listOf(dir.path))
         assertOk(none)
         assertEquals(listOf("corefetch none no Apple Music package on this phone holds an APK to fetch"), none.reply.results)
         assertEquals("corefetch", none.reply.ok)
@@ -944,20 +968,35 @@ class OneiosScriptTest {
         f.control.mkdirs()
         File(f.control, "boot").writeText("boot-1\n")
         File(f.control, "state").writeText("running\n")
-        assertRefused(f.corefetch(dir.path), "session is running")
+        assertRefused(f.verb(OneiosRoot.Verb.COREFETCH, listOf(dir.path)), "session is running")
         assertFalse(dir.exists())
         assertFalse(File(f.stage, "corefetch").exists())
     }
 
-    /** `corefetch` through the staged script itself (no `OneiosRoot.Verb` carries it yet). */
-    private fun Fake.corefetch(dir: String): Fake.Out {
-        val script = File(stage, "bin/oneios_root.sh")
-        val pb = ProcessBuilder(sh, script.path, "corefetch", dir).redirectErrorStream(true)
-        pb.environment()["ONEIOS_TEST_ROOT"] = root.path
-        HostTools.into(pb.environment())
-        val p = pb.start()
-        val text = p.inputStream.readBytes().toString(Charsets.UTF_8)
-        return Out(p.waitFor(), text)
+    /**
+     * `corefp-place <dir>` on a fetched folder of the stage (carrying an .xapk or .apk from `corefetch`):
+     * passes `--apk` for every .apk/.xapk file inside, places the FairPlay kit into the set, and removes the
+     * fetched folder afterwards so no APK stays on disk.
+     */
+    @Test
+    fun corefpPlaceAcceptsFetchedFolderAndCleansItUp() = each { f ->
+        corefpStage(f)
+        val dir = File(f.stage, "corefp-fetch").apply { mkdirs() }
+        val xapk = File(dir, "com.apple.android.music.xapk").apply { writeBytes(ByteArray(32) { 1 }) }
+        f.file("corefp").mkdirs()
+        for (name in listOf("libCore-first.so", "libCore-second.so")) {
+            f.file("corefp/$name").writeBytes(ByteArray(200 + name.length) { (it * 7).toByte() })
+        }
+        f.file("corefp/mode").writeText("placed\n")
+        val o = f.verb(OneiosRoot.Verb.COREFP_PLACE, listOf(dir.path))
+        assertOk(o)
+        assertTrue(o.text, o.text.contains("@@RESULT corefp placed 2 files under overlay/userland/corefp"))
+        assertEquals(
+            listOf("image corefp-place --stage ${f.stage.path} --out ${f.stage.path}/cp/out --apk ${xapk.path}"),
+            f.lines("corefp/calls"),
+        )
+        assertFalse("fetched folder is removed after placing", dir.exists())
+        assertSetHolds(f)
     }
 
     /** All four verbs refuse while an iOS session is open, and change nothing. */
@@ -1907,6 +1946,9 @@ class OneiosScriptTest {
         bad(OneiosRoot.Verb.ADDON_MERGE, "--replace")
         good(OneiosRoot.Verb.SAPD_KIT, "/data/local/tmp/oneios/sapd-kit")
         good(OneiosRoot.Verb.SAPD_PLACE, "/data/local/tmp/oneios/sapd-kit")
+        good(OneiosRoot.Verb.COREFETCH, "/data/local/tmp/oneios/corefp-fetch")
+        good(OneiosRoot.Verb.COREFP_PLACE, "/data/app/com.apple.android.music/base.apk")
+        good(OneiosRoot.Verb.COREFP_PLACE, "/data/local/tmp/oneios/corefp-fetch")
         bad(OneiosRoot.Verb.SAPD_KIT)
         bad(OneiosRoot.Verb.SAPD_KIT, "sapd-kit")
         bad(OneiosRoot.Verb.SAPD_KIT, "/data/local/tmp/oneios/../x")
@@ -1914,6 +1956,13 @@ class OneiosScriptTest {
         bad(OneiosRoot.Verb.SAPD_KIT, "/data/local/tmp/oneios/sapd-kit", "x")
         bad(OneiosRoot.Verb.SAPD_PLACE, "sapd-kit")
         bad(OneiosRoot.Verb.SAPD_PLACE, "/data/local/tmp/oneios/sapd-kit;reboot")
+        bad(OneiosRoot.Verb.COREFETCH)
+        bad(OneiosRoot.Verb.COREFETCH, "corefp-fetch")
+        bad(OneiosRoot.Verb.COREFETCH, "/data/local/tmp/oneios/../x")
+        bad(OneiosRoot.Verb.COREFETCH, "/data/local/tmp/oneios/corefp-fetch;reboot")
+        bad(OneiosRoot.Verb.COREFP_PLACE)
+        bad(OneiosRoot.Verb.COREFP_PLACE, "base.apk")
+        bad(OneiosRoot.Verb.COREFP_PLACE, "/data/local/tmp/oneios/../x")
         assertTrue(runCatching { OneiosRoot.launcher(OneiosRoot.Verb.BEGIN, listOf("image; reboot"), h, 10) }.isFailure)
         val text = OneiosRoot.launcher(OneiosRoot.Verb.RECEIVE, listOf("image", "os.img", "12", h, "0644"), h, 10)
         assertTrue(text.contains("set -- receive image os.img 12 $h 0644\n"))

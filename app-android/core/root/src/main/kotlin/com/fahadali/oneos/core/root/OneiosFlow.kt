@@ -71,6 +71,12 @@ object OneiosFlow {
         COREFP_PLACE,
 
         /**
+         * Apple Music's APK fetched from APKPure (root's `corefetch`, never installed) and its `libCoreFP.so`
+         * set placed into the staged image set (root's `corefp-place`), behind explicit user consent.
+         */
+        COREFP_FETCH,
+
+        /**
          * Read only: what the staged set and its runtime carry of the FairPlay, Apple ID shim and SAPD pieces
          * (root's `patches`; the app's OneiosPatches).
          */

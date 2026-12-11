@@ -125,11 +125,22 @@ object OneiosRoot {
          * The SAPD kit into a folder of the stage (`oneios-tool sapd kit-fetch --out DIR`): root checks every
          * `@@KIT file:` line against what the tool wrote. Never during a session.
          */
-        SAPD_KIT("sapd-kit", Stdin.NONE);
+        SAPD_KIT("sapd-kit", Stdin.NONE),
+
+        /**
+         * Apple Music's APK/XAPK into a folder of the stage (`oneios-tool corefp fetch --out DIR`), when Apple
+         * Music is not installed on this phone: root checks every `@@APKFET file:` line against what the tool
+         * wrote. Never installed; [COREFP_PLACE] extracts only `libCoreFP.so` and removes the folder. Never
+         * during a session.
+         */
+        COREFETCH("corefetch", Stdin.NONE);
     }
 
     /** The folder of the stage the app fetches the SAPD kit into ([SAPD_KIT]) and places from ([SAPD_PLACE]). */
     const val SAPD_KIT_DIR = "$STAGE/sapd-kit"
+
+    /** The folder of the stage the app fetches Apple Music's APK into ([COREFETCH]) and places from ([COREFP_PLACE]). */
+    const val COREFP_FETCH_DIR = "$STAGE/corefp-fetch"
 
     /** What the launcher's checks look at: the phone, or a fake root in the tests. */
     data class Layout(val stage: String, val sh: String, val proc: String, val uid: String, val owner: String) {
@@ -253,17 +264,21 @@ object OneiosRoot {
                 args.getOrNull(2)?.let { if (it !in SESSION_MODES) p += "switch: the session mode is hosted or takeover" }
             }
             Verb.COREFP_PLACE -> {
-                // The installed package's APK path on the phone (/data/app/.../base.apk): a plain absolute path.
+                // Either the installed package's APK path (/data/app/.../base.apk) or the fetched folder of the
+                // stage ($STAGE/corefp-fetch): a plain absolute path without `..`; root checks stage ownership.
                 need(1)
-                args.getOrNull(0)?.let { if (!APK.matches(it)) p += "corefp-place: '${it.take(40)}' is not an APK path" }
+                args.getOrNull(0)?.let {
+                    val ok = (APK.matches(it) || STAGE_DIR.matches(it)) && ".." !in it
+                    if (!ok) p += "corefp-place: '${it.take(40)}' is not an APK or stage folder path"
+                }
             }
             Verb.PATCHES -> need(0)
             Verb.ADDON_MERGE -> {
                 if (args.size != 0 && args != listOf("replace")) p += "addon-merge takes no arguments or replace, got ${args.size}"
             }
-            Verb.SAPD_PLACE, Verb.SAPD_KIT -> {
-                // A folder of the stage (the app's /data/local/tmp/oneios/sapd-kit): a plain absolute path, never
-                // a `..`; root checks that it is inside the stage.
+            Verb.SAPD_PLACE, Verb.SAPD_KIT, Verb.COREFETCH -> {
+                // A folder of the stage (the app's /data/local/tmp/oneios/sapd-kit or corefp-fetch): a plain
+                // absolute path, never a `..`; root checks that it is inside the stage.
                 need(1)
                 args.getOrNull(0)?.let {
                     if (!STAGE_DIR.matches(it) || ".." in it) p += "${verb.word}: '${it.take(40)}' is not a plain folder path"

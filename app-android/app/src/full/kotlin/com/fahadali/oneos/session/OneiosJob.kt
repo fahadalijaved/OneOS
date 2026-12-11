@@ -721,10 +721,44 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
             placeCorefpRun(app)
         }
 
+    /**
+     * Fetch Apple Music's APK from APKPure into the stage (root's `corefetch`, `oneios-tool corefp fetch`),
+     * extract only `libCoreFP.so` into `overlay/userland/corefp/` of the staged image set (root's
+     * `corefp-place`), and remove the fetched APK (never installed). Always called after explicit one-tap
+     * user consent; never run silently during auto-heal.
+     */
+    fun fetchAndPlaceCorefp(ctx: Context) =
+        job(ctx, Phase.STAGING, OneiosFlow.Job.COREFP_FETCH, "Fetching Apple Music's APK and extracting the FairPlay kit…") { app ->
+            fetchAndPlaceCorefpRun(app)
+        }
+
     private fun placeCorefpRun(app: Context): String {
         val installed = OneiosCorefp.installed(app.packageManager)
         OneiosCorefp.problem(installed)?.let { throw Failed(it) }
-        val done = must(root(app, OneiosRoot.Verb.COREFP_PLACE, listOf(installed!!.base)))
+        return placeCorefpFrom(app, installed!!.base)
+    }
+
+    private fun fetchAndPlaceCorefpRun(app: Context): String {
+        val fetched = try {
+            val r = must(root(app, OneiosRoot.Verb.COREFETCH, listOf(OneiosRoot.COREFP_FETCH_DIR)))
+            val line = r.reply.results.lastOrNull { it.startsWith("corefetch ") }
+            if (line != null && !line.startsWith("corefetch fetched ")) {
+                runCatching { readPatches(app) }.getOrNull()?.let { patchesRead = it }
+                return line
+            }
+            line
+        } catch (e: Failed) {
+            if (e.message?.contains("is not empty") != true) throw e
+            // Left over from an earlier interrupted run: place from the fetched folder directly (which removes it).
+            null
+        }
+        val placed = placeCorefpFrom(app, OneiosRoot.COREFP_FETCH_DIR)
+        return listOfNotNull(fetched, placed).joinToString("; ")
+    }
+
+    private fun placeCorefpFrom(app: Context, target: String): String {
+        val done = must(root(app, OneiosRoot.Verb.COREFP_PLACE, listOf(target)))
+        runCatching { readPatches(app) }.getOrNull()?.let { patchesRead = it }
         return when {
             done.reply.results.any { it.startsWith("corefp placed ") } ->
                 "The FairPlay kit is in the image set: " + done.reply.results.first { it.startsWith("corefp placed ") }
@@ -817,6 +851,9 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
                     notes += "FairPlay kit refused: ${it.message ?: it.javaClass.simpleName}"
                 }
                 report = patchesRead ?: report
+            } else {
+                // Never download from a third-party mirror without explicit user consent.
+                notes += "FairPlay kit: open Patches to fetch Apple Music's libCoreFP.so"
             }
         }
         if (OneiosPatches.Action.SAPD in report.actions()) {

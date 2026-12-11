@@ -261,17 +261,19 @@ internal object OneiosActions {
     }
 
     /**
-     * Apple Music's FairPlay kit onto the staged image set ([OneiosCorefp]; docs/corefp.md): the app's own read
-     * of the phone's PackageManager says whether the app is installed and which APK root gets. A phone without
-     * it gets the why (and install it, open it once), not a run.
+     * Apple Music's FairPlay kit onto the staged image set ([OneiosCorefp]; docs/corefp.md): if Apple Music is
+     * installed on this phone, places directly from its APK (no network); otherwise asks for explicit one-tap
+     * consent to download the APK from APKPure (never installed), extract only `libCoreFP.so`, and delete the APK.
      */
     fun confirmCorefp(a: AppCompatActivity) {
         if (OneiosJob.state.busy || OneiosToolJob.state.busy) return
         val installed = OneiosCorefp.installed(a.applicationContext.packageManager)
         val problem = OneiosCorefp.problem(installed)
         if (problem != null) {
-            AlertDialog.Builder(a).setTitle(R.string.oneios_corefp_missing).setMessage(problem)
-                .setPositiveButton(android.R.string.ok, null).show()
+            AlertDialog.Builder(a).setTitle(R.string.oneios_corefp_fetch_title)
+                .setMessage(R.string.oneios_corefp_fetch_confirm)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.oneios_corefp_fetch_run) { _, _ -> OneiosJob.fetchAndPlaceCorefp(a) }.show()
             return
         }
         val who = buildString {
@@ -320,6 +322,7 @@ internal object OneiosActions {
             OneiosFlow.Job.FINISH_KERNEL -> R.string.oneios_running_finish_kernel
             OneiosFlow.Job.RESTORE_KERNEL -> R.string.oneios_running_restore_kernel
             OneiosFlow.Job.COREFP_PLACE -> R.string.oneios_running_corefp
+            OneiosFlow.Job.COREFP_FETCH -> R.string.oneios_running_corefp_fetch
             OneiosFlow.Job.PATCHES -> R.string.oneios_running_patches
             OneiosFlow.Job.ADDON_MERGE -> R.string.oneios_running_addon
             OneiosFlow.Job.SAPD_KIT -> R.string.oneios_running_sapd_kit

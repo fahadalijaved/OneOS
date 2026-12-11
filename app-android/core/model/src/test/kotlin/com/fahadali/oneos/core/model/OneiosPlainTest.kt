@@ -332,6 +332,7 @@ class OneiosPlainTest {
             "the runtime add-on needs a newer runtime (its oneios-tool has no image addon-merge)",
             "the SAPD placement needs a newer runtime (its oneios-tool has no image sapd-place)",
             "the SAPD kit needs a newer runtime (its oneios-tool has no sapd kit-fetch)",
+            "the Apple Music fetch needs a newer runtime (its oneios-tool has no corefp fetch)",
             "this runtime has no bin/oneios-tool: get a newer runtime",
         )) {
             val m = of(p)
@@ -356,5 +357,12 @@ class OneiosPlainTest {
             assertTrue(p, m.line.contains("image set is as it was"))
             assertPlain(m)
         }
+        val fetchErr = of("the Apple Music fetch: the fetch's server answered 404")
+        assertEquals("The FairPlay kit didn't go in", fetchErr.title)
+        assertEquals(OneiosPart.IMAGE, fetchErr.part)
+        assertPlain(fetchErr)
+        assertEquals(OneiosPart.IMAGE, of("the Apple Music fetch: network error").part)
+        assertEquals("The FairPlay kit didn't go in", of("the Apple Music fetch: network error").title)
+        assertPlain(of("the Apple Music fetch: network error"))
     }
 }

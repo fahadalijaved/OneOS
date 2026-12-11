@@ -137,18 +137,20 @@
 #                               load, show and check only read; the others
 #                               never during a session. A tool without conf:
 #                               the plain file, no checks
-#   corefp-place <apk>          the FairPlay kit onto the staged image set,
+#   corefp-place <apk|dir>      the FairPlay kit onto the staged image set,
 #                               from one of the installed Apple Music
 #                               package's APKs (the app lists them with
-#                               `pm path`): the staged runtime's oneios-tool
-#                               writes overlay/userland/corefp/... and a
+#                               `pm path`) or a fetched folder of the stage
+#                               (`corefetch`, removed once placed or `none`):
+#                               the staged runtime's oneios-tool writes
+#                               overlay/userland/corefp/... and a
 #                               manifest.json into root's scratch folder,
 #                               root checks every line (`@@COREFP file:`) and
 #                               moves the files into image/, rewriting
 #                               image.sha256, image.ids and manifest.json
 #                               atomically. Never during a session. The
-#                               package and the set's build are read only;
-#                               a package with no libCoreFP.so is `none`.
+#                               installed package and the set's build are read
+#                               only; a package with no libCoreFP.so is `none`.
 #   patches                     read only: what the staged set and its runtime
 #                               carry of the FairPlay, Apple ID shim and SAPD
 #                               pieces (`image patches --stage STAGE`), one
@@ -1034,7 +1036,7 @@ is_corefp_path() {
 }
 
 do_corefp_place() {
-    [ $# -eq 1 ] || usage "corefp-place <apk>"
+    [ $# -eq 1 ] || usage "corefp-place <apk|dir>"
     apk=$1
     stage_ok
     session_open && refuse "an iOS session is running: return to One UI first"
@@ -1048,14 +1050,28 @@ do_corefp_place() {
     [ -f "$STAGE/image/manifest.json" ] && mine "$STAGE/image/manifest.json" &&
         [ -f "$STAGE/image.sha256" ] && mine "$STAGE/image.sha256" && [ -f "$STAGE/image.ids" ] && mine "$STAGE/image.ids" ||
         refuse "no image set is staged: make or import one first"
-    [ -f "$apk" ] && mine "$apk" || refuse "no installed Apple Music package at $apk"
+    c_from_kit=0
+    if [ -d "$apk" ]; then
+        kit_ok "$apk" || refuse "the FairPlay kit: $apk is not a fetched folder of this stage"
+        c_from_kit=1
+        set --
+        for c_f in $(find "$apk" -type f \( -name '*.apk' -o -name '*.xapk' \) 2>/dev/null | LC_ALL=C sort); do
+            [ ! -L "$c_f" ] || refuse "the FairPlay kit: $c_f is a link"
+            is_path "${c_f#$STAGE/}" || refuse "the FairPlay kit: odd path in $apk: $c_f"
+            set -- "$@" --apk "$c_f"
+        done
+        [ $# -ge 2 ] || refuse "the FairPlay kit: $apk holds no APK or XAPK file"
+    else
+        [ -f "$apk" ] && mine "$apk" || refuse "no installed Apple Music package at $apk"
+        set -- --apk "$apk"
+    fi
     # Root's own scratch folder: --out (empty, 0700), its TMPDIR, and the tool's output and error.
     X="$STAGE/cp"
     W="$X/out"
     [ ! -L "$X" ] || refuse "$X is a link"
     rm -rf "$X" "$W.tmp" && mkdir "$X" "$W" "$W.tmp" && own "$X" 0700 && own "$W" 0700 && own "$W.tmp" 0700 ||
         die "could not make $X"
-    TMPDIR="$W.tmp" nice -n 10 "$TOOL_BIN" image corefp-place --stage "$STAGE" --out "$W" --apk "$apk" \
+    TMPDIR="$W.tmp" nice -n 10 "$TOOL_BIN" image corefp-place --stage "$STAGE" --out "$W" "$@" \
         </dev/null >"$X/tool.out" 2>"$X/tool.err"
     c_rc=$?
     # Every line of the run that is a file or the placed one, before the case reads its last line.
@@ -1067,6 +1083,7 @@ do_corefp_place() {
         "@@COREFP none: "*)
             [ $c_rc = 0 ] || refuse "the FairPlay kit: oneios-tool meant to place it and ended with status $c_rc"
             rm -rf "$X"
+            [ "$c_from_kit" = 1 ] && rm -rf "$apk"
             say "@@RESULT corefp none ${c_last#@@COREFP none: }"
             say "@@OK corefp-place"
             return 0 ;;
@@ -1150,6 +1167,7 @@ EOF2
     chmod 0600 "$STAGE/image.sha256" "$STAGE/image.ids"
     [ -n "$T" ] || sync
     rm -rf "$X"
+    [ "$c_from_kit" = 1 ] && rm -rf "$apk"
     say "@@RESULT corefp placed $c_files files under overlay/userland/corefp (CoreFP $c_corefp)"
     say "@@OK corefp-place"
 }

@@ -122,6 +122,7 @@
     <string name="oneios_running_finish_kernel">Activating the phone-built kernel</string>
     <string name="oneios_running_restore_kernel">Restoring the kept kernel set</string>
     <string name="oneios_running_corefp">Putting Apple Music\'s FairPlay kit into the image</string>
+    <string name="oneios_running_corefp_fetch">Fetching Apple Music\'s APK and extracting the FairPlay kit</string>
     <string name="oneios_running_patches">Reading what the staged set carries</string>
     <string name="oneios_running_addon">Merging the runtime\'s add-on into the image</string>
     <string name="oneios_running_sapd_kit">Fetching the SAPD kit</string>
@@ -193,11 +194,14 @@
     <string name="oneios_kernel_restore">Restore the kept kernel set</string>
     <string name="oneios_kernel_restore_line">The fallback becomes the image\'s again, with its own receipt</string>
     <string name="oneios_corefp">Put Apple Music\'s FairPlay kit into the image</string>
-    <string name="oneios_corefp_line">Takes libCoreFP.so from the Apple Music app installed on this phone and adds it to the staged image set. No PC, no network</string>
+    <string name="oneios_corefp_line">Takes libCoreFP.so from Apple Music on this phone, or downloads the APK (never installed) and extracts only the library</string>
     <string name="oneios_corefp_missing">Apple Music is not installed on this phone</string>
     <string name="oneios_corefp_missing_line">Install Apple Music (from the App Store or Google Play), open it once so Android unpacks its native libraries, then try again</string>
     <string name="oneios_corefp_confirm">%1$s\n\nThis adds Apple Music Android\'s libCoreFP.so set under overlay/userland/corefp/ of the staged image set, with its record, and updates the set\'s manifest. The kernel\'s FairPlayIOKit bridge and the fairplayd companion are already in the runtime. The list checks after this run.</string>
     <string name="oneios_corefp_run">Put the kit in</string>
+    <string name="oneios_corefp_fetch_title">Fetch Apple Music\'s FairPlay kit?</string>
+    <string name="oneios_corefp_fetch_confirm">Apple Music is not installed on this phone.\n\nOneOS can download Apple Music\'s APK from APKPure, extract only libCoreFP.so under overlay/userland/corefp/ of the staged image set, and delete the APK afterwards. The APK is never installed.\n\nAPKPure is an unofficial third-party mirror. If you prefer, cancel and install Apple Music from Google Play instead, then tap again.</string>
+    <string name="oneios_corefp_fetch_run">Fetch and place</string>
     <string name="oneios_back">Back to One UI</string>
     <string name="oneios_back_line">An iOS session is still open. This ends it, as Volume Up + Volume Down for 3 seconds does.</string>
     <string name="oneios_last_none_line">After your first switch, how the session came back shows here.</string>
@@ -430,7 +434,7 @@
     <string name="oneios_patches_id_sapd_assets">SAPD assets</string>
     <string name="oneios_patches_id_sapd_assets_about">The files the SAPD service reads. Fetched and placed with it.</string>
     <string name="oneios_patches_id_corefp_kit">FairPlay kit</string>
-    <string name="oneios_patches_id_corefp_kit_about">Apple Music\'s libCoreFP.so set, added to the image set from the Apple Music app on this phone.</string>
+    <string name="oneios_patches_id_corefp_kit_about">Apple Music\'s libCoreFP.so set, taken from Apple Music on this phone or fetched from APKPure without installing the APK.</string>
     <string name="oneios_patches_id_conf">xnuhost settings</string>
     <string name="oneios_patches_id_conf_about">The switches of the staged set. They are read from the set; change them in Switches.</string>
     <string name="oneios_patches_id_boot">Boot add-on</string>
