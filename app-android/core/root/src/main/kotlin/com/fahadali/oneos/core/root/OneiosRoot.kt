@@ -91,8 +91,9 @@ object OneiosRoot {
         CONF("conf", Stdin.DATA),
 
         /**
-         * The FairPlay kit onto the staged image set ([OneiosCorefp], docs/corefp.md): one of the installed Apple
-         * Music package's APKs (`pm path`, the app's own read of it). The staged runtime's
+         * The FairPlay kit onto the staged image set ([OneiosCorefp], docs/corefp.md): the installed Apple
+         * Music package's APKs (`sourceDir` plus any Play Store `splitSourceDirs`, the app's own read of it),
+         * or the stage's fetched folder (`$STAGE/corefp-fetch`). The staged runtime's
          * `oneios-tool image corefp-place` writes `overlay/userland/corefp/...` and a manifest into root's scratch
          * folder; root checks every file line and moves them in, rewriting image.sha256, image.ids and
          * manifest.json. Never during a session.
@@ -149,7 +150,7 @@ object OneiosRoot {
         }
     }
 
-    private val TOKEN = Regex("^[A-Za-z0-9/+][A-Za-z0-9._+,/-]{0,199}$")
+    private val TOKEN = Regex("^[A-Za-z0-9/+][A-Za-z0-9._+,/~=-]{0,310}$")
     private val DEC = Regex("^[0-9]{1,18}$")
 
     /** `conf`'s operations: read (load: the catalog and the file; show; check: stdin's text, nothing written) and write. */
@@ -264,12 +265,19 @@ object OneiosRoot {
                 args.getOrNull(2)?.let { if (it !in SESSION_MODES) p += "switch: the session mode is hosted or takeover" }
             }
             Verb.COREFP_PLACE -> {
-                // Either the installed package's APK path (/data/app/.../base.apk) or the fetched folder of the
-                // stage ($STAGE/corefp-fetch): a plain absolute path without `..`; root checks stage ownership.
-                need(1)
-                args.getOrNull(0)?.let {
-                    val ok = (APK.matches(it) || STAGE_DIR.matches(it)) && ".." !in it
-                    if (!ok) p += "corefp-place: '${it.take(40)}' is not an APK or stage folder path"
+                // Either the fetched folder of the stage ($STAGE/corefp-fetch) as a single argument, or 1..64
+                // installed package APK paths (/data/app/~~.../com.apple.android.music-.../base.apk plus any
+                // Play Store split APKs): plain absolute paths without `..`; root checks stage or package ownership.
+                if (args.isEmpty() || args.size > 64) {
+                    p += "corefp-place takes 1 stage folder or 1..64 APK paths, got ${args.size}"
+                } else if (args.size == 1 && STAGE_DIR.matches(args[0]) && ".." !in args[0]) {
+                    // Single stage folder (or plain APK path without `~`/`=`).
+                } else {
+                    args.forEach {
+                        if (!APK.matches(it) || ".." in it) {
+                            p += "corefp-place: '${it.take(40)}' is not an APK or stage folder path"
+                        }
+                    }
                 }
             }
             Verb.PATCHES -> need(0)
@@ -309,8 +317,8 @@ object OneiosRoot {
 
     private val PATH = Regex("^/[A-Za-z0-9._/-]+$")
 
-    /** The installed Apple Music package's APK: a plain absolute path ending `.apk` (the phone's /data/app path). */
-    private val APK = Regex("^/[A-Za-z0-9._/-]{1,300}\\.apk$")
+    /** An installed Apple Music package APK: a plain absolute path ending `.apk` (Android 11+ /data/app/~~...=... paths use `~` and `=`). */
+    private val APK = Regex("^/[A-Za-z0-9._/~=-]{1,300}\\.apk$")
 
     /** A folder of the stage: a plain absolute path without `..` (root checks that it is inside the stage). */
     private val STAGE_DIR = Regex("^/[A-Za-z0-9._/-]{1,200}$")

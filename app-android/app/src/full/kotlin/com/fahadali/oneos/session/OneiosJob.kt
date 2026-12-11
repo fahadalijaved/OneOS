@@ -739,7 +739,7 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
     private fun placeCorefpRun(app: Context): String {
         val installed = OneiosCorefp.installed(app.packageManager)
         OneiosCorefp.problem(installed)?.let { throw Failed(it) }
-        return placeCorefpFrom(app, installed!!.base)
+        return placeCorefpFrom(app, installed!!.apks)
     }
 
     private fun fetchAndPlaceCorefpRun(app: Context): String {
@@ -756,12 +756,12 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
             // Left over from an earlier interrupted run: place from the fetched folder directly (which removes it).
             null
         }
-        val placed = placeCorefpFrom(app, OneiosRoot.COREFP_FETCH_DIR)
+        val placed = placeCorefpFrom(app, listOf(OneiosRoot.COREFP_FETCH_DIR))
         return listOfNotNull(fetched, placed).joinToString("; ")
     }
 
-    private fun placeCorefpFrom(app: Context, target: String): String {
-        val done = must(root(app, OneiosRoot.Verb.COREFP_PLACE, listOf(target)))
+    private fun placeCorefpFrom(app: Context, targets: List<String>): String {
+        val done = must(root(app, OneiosRoot.Verb.COREFP_PLACE, targets))
         runCatching { readPatches(app) }.getOrNull()?.let { patchesRead = it }
         return when {
             done.reply.results.any { it.startsWith("corefp placed ") } ->

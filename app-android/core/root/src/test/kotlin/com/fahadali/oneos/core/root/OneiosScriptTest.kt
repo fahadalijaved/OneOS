@@ -627,6 +627,34 @@ class OneiosScriptTest {
         assertEquals(before, f.file("data/local/tmp/oneios/image.sha256").readText())
         assertSetHolds(f)
 
+        // Android 11+ Play Store split install under /data/app/~~<b64>=/com.apple.android.music-<b64>=/:
+        // path validation allows `~` and `=`, multiple APKs are forwarded as `--apk ...`, and symlinks /
+        // group- or world-writable APKs are refused.
+        val splitDir = File(f.root, "data/app/~~A1b2C3d4E5f6G7h8I9j0==/com.apple.android.music-kLmNoPqRsTuVwXyZ0123==").apply { mkdirs() }
+        val baseApk = File(splitDir, "base.apk").apply { writeBytes(ByteArray(64) { 4 }) }
+        val arm64Split = File(splitDir, "split_config.arm64_v8a.apk").apply { writeBytes(ByteArray(64) { 5 }) }
+        f.file("corefp/mode").writeText("placed\n")
+        val fromSplit = f.verb(OneiosRoot.Verb.COREFP_PLACE, listOf(arm64Split.path, baseApk.path))
+        assertOk(fromSplit)
+        assertTrue(fromSplit.text, fromSplit.text.contains("@@RESULT corefp placed 2 files under overlay/userland/corefp"))
+        assertEquals(
+            "image corefp-place --stage ${f.stage.path} --out ${f.stage.path}/cp/out --apk ${arm64Split.path} --apk ${baseApk.path}",
+            f.lines("corefp/calls").last(),
+        )
+        assertSetHolds(f)
+
+        val linkApk = File(splitDir, "link.apk")
+        Files.createSymbolicLink(linkApk.toPath(), arm64Split.toPath())
+        val symRefused = f.verb(OneiosRoot.Verb.COREFP_PLACE, listOf(linkApk.path))
+        assertEquals(2, symRefused.exit)
+        assertTrue(symRefused.text, symRefused.reply.refused!!.contains("no installed Apple Music package"))
+
+        val writableApk = File(splitDir, "writable.apk").apply { writeBytes(ByteArray(64) { 6 }) }
+        ProcessBuilder("chmod", "0666", writableApk.path).start().waitFor()
+        val writableRefused = f.verb(OneiosRoot.Verb.COREFP_PLACE, listOf(writableApk.path))
+        assertEquals(2, writableRefused.exit)
+        assertTrue(writableRefused.text, writableRefused.reply.refused!!.contains("no installed Apple Music package"))
+
         // A fetched folder of the stage (from `corefetch`): `corefp-place` extracts from every .apk/.xapk inside
         // and removes the fetched folder once placed (never leaving the ~80 MB APK behind).
         val fetched = File(f.stage, "corefp-fetch").apply { mkdirs() }
@@ -1958,6 +1986,11 @@ class OneiosScriptTest {
         good(OneiosRoot.Verb.SAPD_PLACE, "/data/local/tmp/oneios/sapd-kit")
         good(OneiosRoot.Verb.COREFETCH, "/data/local/tmp/oneios/corefp-fetch")
         good(OneiosRoot.Verb.COREFP_PLACE, "/data/app/com.apple.android.music/base.apk")
+        good(
+            OneiosRoot.Verb.COREFP_PLACE,
+            "/data/app/~~A1b2C3d4E5f6G7h8I9j0==/com.apple.android.music-kLmNoPqRsTuVwXyZ0123==/split_config.arm64_v8a.apk",
+            "/data/app/~~A1b2C3d4E5f6G7h8I9j0==/com.apple.android.music-kLmNoPqRsTuVwXyZ0123==/base.apk",
+        )
         good(OneiosRoot.Verb.COREFP_PLACE, "/data/local/tmp/oneios/corefp-fetch")
         bad(OneiosRoot.Verb.SAPD_KIT)
         bad(OneiosRoot.Verb.SAPD_KIT, "sapd-kit")
@@ -1972,7 +2005,29 @@ class OneiosScriptTest {
         bad(OneiosRoot.Verb.COREFETCH, "/data/local/tmp/oneios/corefp-fetch;reboot")
         bad(OneiosRoot.Verb.COREFP_PLACE)
         bad(OneiosRoot.Verb.COREFP_PLACE, "base.apk")
+        bad(OneiosRoot.Verb.COREFP_PLACE, "~/base.apk")
         bad(OneiosRoot.Verb.COREFP_PLACE, "/data/local/tmp/oneios/../x")
+        bad(OneiosRoot.Verb.COREFP_PLACE, "/data/local/tmp/oneios/corefp-fetch", "/data/app/com.apple.android.music/base.apk")
+        // OneiosCorefp split APK ordering puts arm64 splits ahead of base.apk and other splits.
+        val inst = OneiosCorefp.Installed(
+            packageName = "com.apple.android.music",
+            versionName = "4.9.0",
+            base = "/data/app/~~a==/com.apple.android.music-b==/base.apk",
+            splits = listOf(
+                "/data/app/~~a==/com.apple.android.music-b==/split_config.xxhdpi.apk",
+                "/data/app/~~a==/com.apple.android.music-b==/split_config.arm64_v8a.apk",
+            ),
+        )
+        assertEquals(
+            listOf(
+                "/data/app/~~a==/com.apple.android.music-b==/split_config.arm64_v8a.apk",
+                "/data/app/~~a==/com.apple.android.music-b==/base.apk",
+                "/data/app/~~a==/com.apple.android.music-b==/split_config.xxhdpi.apk",
+            ),
+            inst.apks,
+        )
+        assertEquals(null, OneiosCorefp.problem(inst))
+        assertTrue(rootScript.readText().contains("\"0 \"*|\"1000 \"*|\"\$OWNER \"*"))
         assertTrue(runCatching { OneiosRoot.launcher(OneiosRoot.Verb.BEGIN, listOf("image; reboot"), h, 10) }.isFailure)
         val text = OneiosRoot.launcher(OneiosRoot.Verb.RECEIVE, listOf("image", "os.img", "12", h, "0644"), h, 10)
         assertTrue(text.contains("set -- receive image os.img 12 $h 0644\n"))

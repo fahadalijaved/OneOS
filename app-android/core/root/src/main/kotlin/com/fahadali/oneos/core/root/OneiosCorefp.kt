@@ -20,26 +20,41 @@ object OneiosCorefp {
     /** The Apple Music package (Google Play's, and the Amazon Appstore build's). */
     val PACKAGES: List<String> = listOf("com.apple.android.music", "com.apple.android.music.india")
 
-    /** What the installed package is: its base APK, or null when it is not installed. */
-    data class Installed(val packageName: String, val versionName: String?, val base: String)
+    /** What the installed package is: its base APK and any Play Store split APKs, or null when not installed. */
+    data class Installed(
+        val packageName: String,
+        val versionName: String?,
+        val base: String,
+        val splits: List<String> = emptyList(),
+    ) {
+        /**
+         * Every APK of the installed package, ordered so any arm64 split (where Play Store puts
+         * `lib/arm64-v8a/libCoreFP.so`) is scanned alongside `base.apk` and any other splits.
+         */
+        val apks: List<String>
+            get() = (splits.filter { "arm64" in it } + listOf(base) + splits).distinct()
+    }
 
-    /** The installed Apple Music package (a split install keeps `libCoreFP.so` in the **base** APK). */
+    /** The installed Apple Music package (`sourceDir` plus any Play Store `splitSourceDirs`). */
     fun installed(pm: PackageManager): Installed? {
         for (name in PACKAGES) {
             val info = runCatching { pm.getPackageInfo(name, 0) }.getOrNull() ?: continue
-            val base = info.applicationInfo?.sourceDir.orEmpty()
-            if (base.isNotBlank()) return Installed(name, info.versionName, base)
+            val app = info.applicationInfo ?: continue
+            val base = app.sourceDir.orEmpty()
+            val splits = app.splitSourceDirs?.filter { it.isNotBlank() }.orEmpty()
+            if (base.isNotBlank()) return Installed(name, info.versionName, base, splits)
         }
         return null
     }
 
     /**
-     * Why the kit cannot be placed with [installed], or null when it can: the base APK must be a file
-     * root may read (an adopted/`/mnt/expand` install, or a missing app, answers a reason).
+     * Why the kit cannot be placed with [installed], or null when it can: every package APK must be a
+     * plain `.apk` file path root may read (an adopted/`/mnt/expand` install or a missing app answers a reason).
      */
     fun problem(installed: Installed?): String? = when {
         installed == null -> "Apple Music is not installed on this phone: install it, open it once, then try again"
-        !installed.base.endsWith(".apk") -> "the Apple Music package's base APK is not a plain file (${installed.base})"
+        installed.apks.any { !it.endsWith(".apk") } ->
+            "the Apple Music package's APK path is not a plain file (${installed.apks.first { !it.endsWith(".apk") }})"
         else -> null
     }
 
