@@ -183,12 +183,16 @@ reuses OneOS's One UI layouts and components:
   `gpuctl`, `displayctl`, `brightctl`, `camctl`) while One UI keeps running, classifying results via `oneios-tool checks
   classify` (with local fallback), enforcing per-check timeouts, and restoring backlight/ALS/display state on stop or
   timeout.
-- **Session logs & bug reports (`OneiosLogsActivity`, `OneiosLogActivity`, `OneiosBugReport`):** Views
+- **Session logs & bug reports (`OneiosLogsActivity`, `OneiosLogActivity`, `OneiosBugReport`, `OneiosReporting`, `OneiosTrackerReport`):** Views
   `session/xnuhost.log`, the five prior rotated logs, and switch/return/display/feeder logs with chunked loading, search,
   and level chips (`E`, `!!`, `panic`, `guest`). Summarizes boot progress, panics, and exit causes via `oneios-tool
-  serve log-summary` (with local fallback). One-tap **Share logs** exports a zip (including best-effort iOS unified log
-  via `ioslog-show`, `summary.txt`, and versions); **Copy GitHub issue text** copies a clean summary with no personal
-  data or Apple files. OneOS's redacted *Collect logs* (`assets/logs/collect.list`) also collects `oneios/` logs.
+  serve log-summary` (with local fallback). Guided **Reports and issue progress** (`OneiosReporting`) collects a
+  redacted ZIP via `oneios-tool serve log-bundle` (`OneiosLogsJob.collectRedactedBundle`) and submits reports (with or
+  without logs) to `POST /api/reports` on `BuildConfig.ONEIOS_TRACKER_URL` (default `https://hackios.appaiproxy.com`)
+  when a `report:write` key is provided at build time (`-Poneios.trackerKey`, `ONEIOS_TRACKER_KEY`, or
+  `~/.oneios-tracker-key`), returning a copyable Report ID (`#N`) and linked GitHub issue, and tracking status via
+  `GET /api/reports/{id}`. Manual **Copy & open GitHub** and **Private ZIP** stay available as fallbacks. OneOS's
+  redacted *Collect logs* (`assets/logs/collect.list`) also collects `oneios/` logs.
 - **Switches & config editor (`OneiosSwitchesActivity`, `OneiosConfEditActivity`):** Graphical toggle list driven by
   `runtime/lib/switches.json` plus a raw text editor for `$STAGE/config/xnuhost.conf`, validated through `oneios_root.sh
   conf` without touching `image/` or `manifest.json`.

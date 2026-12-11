@@ -27,8 +27,20 @@ object OneiosTool {
         const val LOG = "log"
         const val LOG_LIST = "log-list"
         const val LOG_SUMMARY = "log-summary"
+        const val LOG_BUNDLE = "log-bundle"
         const val IOSLOG_BOOTS = "ioslog-boots"
         const val IOSLOG_SHOW = "ioslog-show"
+    }
+
+    /** Request for `oneios-tool serve log-bundle`: redacted zip streamed as base64 `b64` rows. */
+    fun logBundleRequest(
+        report: String? = null,
+        redact: Boolean = true,
+        maxBytes: Long = 32L * 1024 * 1024,
+    ): Pair<String, Map<String, Any?>> = Cmd.LOG_BUNDLE to buildMap {
+        if (!report.isNullOrBlank()) put("report", report)
+        put("redact", redact)
+        put("max_bytes", maxBytes)
     }
 
     /**

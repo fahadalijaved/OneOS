@@ -667,6 +667,23 @@ android {
             ?.takeIf { Regex("[0-9a-f]{32,128}").matches(it) }.orEmpty()
         buildConfigField("String", "REPORT_URL", "\"$reportUrl\"")
         buildConfigField("String", "REPORT_KEY", "\"$reportKey\"")
+
+        // iOSOnAnd tracker app reports (POST /api/reports): default URL is the public tracker; the scoped
+        // report:write key comes from -Poneios.trackerKey, ONEIOS_TRACKER_KEY, or ~/.oneios-tracker-key (never in git).
+        val oneiosTrackerUrl = (findProperty("oneios.trackerUrl") as String?
+            ?: System.getenv("ONEIOS_TRACKER_URL")
+            ?: File(home, ".oneios-tracker-url").takeIf { it.isFile }?.readText())
+            ?.trim()?.trimEnd('/')
+            ?.takeIf { Regex("https://[a-z0-9.-]+(:[0-9]+)?").matches(it) }
+            ?: "https://hackios.appaiproxy.com"
+        val oneiosTrackerKey = (findProperty("oneios.trackerKey") as String?
+            ?: System.getenv("ONEIOS_TRACKER_KEY")
+            ?: File(home, ".oneios-tracker-key").takeIf { it.isFile }?.readText())
+            ?.trim()
+            ?.takeIf { Regex("[A-Za-z0-9_.-]{16,256}").matches(it) }
+            .orEmpty()
+        buildConfigField("String", "ONEIOS_TRACKER_URL", "\"$oneiosTrackerUrl\"")
+        buildConfigField("String", "ONEIOS_TRACKER_KEY", "\"$oneiosTrackerKey\"")
     }
 
     // One codebase, two apps (docs/app/DESIGN.md, 0.3.4): "full" is OneOS, the app

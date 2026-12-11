@@ -34,4 +34,26 @@
     <string name="oneios_reporting_labels">Labels: %1$s</string>
     <string name="oneios_reporting_last_comment">Latest public comment (excerpt)</string>
     <string name="oneios_reporting_github_details">Open on GitHub for the full discussion and any release or retest instructions.</string>
+    <string name="oneios_reporting_send_tracker">Send report</string>
+    <string name="oneios_reporting_send_title">Send to iOSOnAnd tracker</string>
+    <string name="oneios_reporting_send_explain">Sends your report to the iOSOnAnd tracker, creates a Report ID, and opens a GitHub issue on OneiOS. When logs are attached, oneios-tool redacts identifiers on this phone first and the tracker stores the ZIP privately for admins only.</string>
+    <string name="oneios_reporting_attach_logs">Attach redacted log bundle</string>
+    <string name="oneios_reporting_sending">Preparing and sending report…</string>
+    <string name="oneios_reporting_sending_logs">Collecting and redacting logs…</string>
+    <string name="oneios_reporting_uploading">Uploading report to tracker…</string>
+    <string name="oneios_reporting_sent_title">Report #%1$d sent</string>
+    <string name="oneios_reporting_sent_body">Report ID: #%1$d\nTracker: %2$s</string>
+    <string name="oneios_reporting_sent_issue">\nGitHub issue: #%1$d</string>
+    <string name="oneios_reporting_sent_bundle">\nLog bundle: attached (private, admin-only)</string>
+    <string name="oneios_reporting_sent_no_bundle">\nLog bundle: not attached</string>
+    <string name="oneios_reporting_sent_warning">\nNote: %1$s</string>
+    <string name="oneios_reporting_copy_id">Copy Report ID</string>
+    <string name="oneios_reporting_id_copied">Report ID copied. Paste it in any GitHub issue to link your logs.</string>
+    <string name="oneios_reporting_open_tracker">Open report</string>
+    <string name="oneios_reporting_send_failed">Could not send report: %1$s</string>
+    <string name="oneios_reporting_empty_report">Write what works, what is broken, or what changed before sending without logs.</string>
+    <string name="oneios_reporting_report_item">Report #%1$d</string>
+    <string name="oneios_reporting_report_status">%1$s\nFiled: %2$s · %3$s</string>
+    <string name="oneios_reporting_report_loading">Checking tracker…</string>
+    <string name="oneios_reporting_report_fetch_failed">Could not load Report #%1$d from the tracker.</string>
 </resources>

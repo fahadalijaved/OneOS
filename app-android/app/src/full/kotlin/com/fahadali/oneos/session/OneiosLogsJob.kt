@@ -13,6 +13,7 @@ import java.io.File
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.Base64
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -42,6 +43,81 @@ object OneiosLogsJob : BackgroundJob<OneiosLogsJob.State>(State(), "oneos-oneios
         val summary: OneiosLogs.Summary? = null,
     ) {
         val complete: Boolean get() = start == 0L
+    }
+
+    /** A redacted log bundle produced by `oneios-tool serve log-bundle`, ready for tracker upload. */
+    data class RedactedBundle(
+        val file: File,
+        val bytes: Long,
+        val sha256: String,
+        val redactions: Map<String, Int>,
+        val fileCount: Int,
+    )
+
+    /**
+     * Collects, redacts, and packs the stage's logs in one root call via `oneios-tool serve log-bundle`.
+     * Runs synchronously on the caller's background thread and writes a temporary ZIP under `shareDir`.
+     */
+    fun collectRedactedBundle(ctx: Context, reportDraft: String?): Result<RedactedBundle> = runCatching {
+        check(!OneiosToolJob.state.busy) { "Wait for the current OneiOS task to finish before collecting logs." }
+        val app = ctx.applicationContext
+        val dir = shareDir(app).apply { mkdirs() }
+        val stamp = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").format(java.time.LocalDateTime.now())
+        val out = File(dir, "oneios-report-bundle-$stamp.zip")
+        val session = OneiosRootRunner.openReadToolSession(silenceMs = 90_000, helloMs = 15_000, closeWaitMs = 5_000)
+        try {
+            val start = session.start()
+            val ready = start as? OneiosToolSession.Start.Ready
+                ?: throw IllegalStateException("Could not start oneios-tool on this phone.")
+            if (OneiosTool.Cmd.LOG_BUNDLE !in ready.hello.cmds) {
+                throw IllegalStateException("Update the OneiOS runtime to collect redacted log bundles.")
+            }
+            val (cmd, keys) = OneiosTool.logBundleRequest(report = reportDraft, redact = true)
+            var okEvent: OneiosTool.Event.Ok? = null
+            var errorText: String? = null
+            val decoder = Base64.getDecoder()
+            out.outputStream().buffered(64 * 1024).use { stream ->
+                session.call(cmd, keys) { e ->
+                    when (e) {
+                        is OneiosTool.Event.Row -> if (e.kind == "b64") {
+                            val b64 = e.raw["text"] as? String
+                            if (!b64.isNullOrEmpty()) stream.write(decoder.decode(b64))
+                        }
+                        is OneiosTool.Event.Ok -> okEvent = e
+                        is OneiosTool.Event.Refused -> errorText = e.plainLine ?: e.text
+                        is OneiosTool.Event.Failed -> errorText = e.plainLine ?: e.text
+                        else -> Unit
+                    }
+                }
+            }
+            if (errorText != null) {
+                out.delete()
+                throw IllegalStateException(errorText)
+            }
+            val ok = okEvent ?: run {
+                out.delete()
+                throw IllegalStateException("oneios-tool log-bundle ended without a result.")
+            }
+            val expectedBytes = (ok.raw["bytes"] as? Number)?.toLong() ?: out.length()
+            if (out.length() == 0L || out.length() != expectedBytes) {
+                out.delete()
+                throw IllegalStateException("Log bundle size mismatch (${out.length()} vs $expectedBytes bytes).")
+            }
+            val sha256 = (ok.raw["sha256"] as? String).orEmpty()
+            val redactions = (ok.raw["redactions"] as? Map<*, *>)?.entries
+                ?.mapNotNull { (k, v) ->
+                    val key = k as? String ?: return@mapNotNull null
+                    val count = (v as? Number)?.toInt() ?: return@mapNotNull null
+                    key to count
+                }?.toMap().orEmpty()
+            val fileCount = (ok.raw["files"] as? List<*>)?.size ?: 0
+            RedactedBundle(out, expectedBytes, sha256, redactions, fileCount)
+        } catch (t: Throwable) {
+            out.delete()
+            throw t
+        } finally {
+            runCatching { session.close() }
+        }
     }
 
     /** A file made for Share, to be handed to the chooser once. */
