@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="add_tile_title">新增「返回 One UI」圖塊</string>
+    <string name="guest_report">體驗如何？</string>
+    <string name="checklist_card_summary">勾選運作正常的項目，之後在 One UI 中傳送即可。</string>
+    <string name="return_splash_title">正在返回 One UI</string>
+    <string name="return_shortcut">返回 One UI</string>
+</resources>

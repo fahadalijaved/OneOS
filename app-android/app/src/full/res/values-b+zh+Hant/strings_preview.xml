@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setup_preview_menu">預覽設定</string>
+    <string name="setup_preview_title">設定預覽 · %1$s</string>
+    <string name="setup_preview_simulated">模擬設定流程。不會變更任何系統檔案，也不會啟動任何作業系統。</string>
+    <string name="setup_preview_cancel">取消預覽</string>
+    <string name="setup_preview_boot">預覽啟動</string>
+    <string name="setup_preview_boot_title">要預覽啟動 %1$s 嗎？</string>
+    <string name="setup_preview_boot_message">此操作僅預覽確認對話方塊。One UI 會繼續執行，且不會執行任何 Root 指令。</string>
+    <string name="setup_preview_finish">結束預覽</string>
+    <string name="setup_preview_complete">預覽完成</string>
+    <string name="setup_preview_busy">請等待目前的 OneOS 操作完成後，再進行設定預覽。</string>
+    <string name="setup_preview_cancelled">已取消預覽。未變更任何系統檔案。</string>
+    <string name="setup_preview_finished">設定預覽已完成。未變更任何系統檔案。</string>
+</resources>

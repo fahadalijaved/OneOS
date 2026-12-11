@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">OneOS Probe</string>
+
+    <!-- Before you start -->
+    <string name="before_link_summary">測試讀取的內容、Root 權限與分享範圍</string>
+    <string name="before_probe_reads_title">OneOS Probe 僅執行唯讀檢查</string>
+    <string name="before_probe_reads_summary">OneOS Probe 會以 Root 權限執行唯讀測試，並將結果打包成 ZIP 檔提供給 OneOS 團隊。手機上的任何項目都不會被變更：Root 不會寫入任何檔案、不會修改任何設定或屬性，也不會刷寫檔案或切換系統。</string>
+    <string name="before_probe_root_title">需要 Root 權限</string>
+    <string name="before_probe_root_summary">測試需要以 Root 權限（KernelSU、Magisk 或 APatch）執行。Root 管理程式跳出詢問時請允許 OneOS Probe；若使用 KernelSU 或 APatch，請先在超級使用者清單中允許 OneOS Probe。</string>
+    <string name="before_probe_privacy_title">會先移除個人資料</string>
+    <string name="before_probe_privacy_summary">在任何內容可供分享前，OneOS Probe 會先移除 IMEI 與 MEID、序號與裝置 ID、MAC 位址、SIM 卡與電話號碼、電子郵件、Wi-Fi 與帳號名稱以及位置資訊。分享前您可以逐一開啟每個檔案檢視。</string>
+    <string name="before_probe_share_title">由您決定是否分享</string>
+    <string name="before_probe_share_summary">檢測報告會保留在 OneOS Probe 內，直到您手動分享或儲存 ZIP 檔。OneOS Probe 沒有網際網路權限。</string>
+    <string name="before_probe_switch_title">切換系統請使用 OneOS 應用程式</string>
+    <string name="before_probe_switch_summary">本應用程式無法準備或切換至其他系統。檢測報告可供 OneOS 團隊判斷 OneOS 應用程式是否能在本機上執行。</string>
+    <string name="before_ack">我了解測試需要 Root 權限且僅會進行唯讀讀取</string>
+
+    <!-- Home -->
+    <string name="home_subtitle">提供給 OneOS 團隊的唯讀測試</string>
+    <string name="home_about_title">關於 OneOS Probe</string>
+
+    <!-- Device report -->
+    <string name="report_warning_next">OneOS 應用程式在準備或切換任何項目之前，會再次檢查所有條件。</string>
+    <string name="report_readonly_summary">這些資訊來自 Android API 與系統屬性。除非您輕觸了「檢查 Root」以執行 su -c id，否則 OneOS Probe 不會寫入任何內容，也不會以 Root 權限執行任何指令。</string>
+
+    <!-- Root prompts and storage texts naming OneOS Probe -->
+    <string name="check_root_running">正在等待 Root 回應… 若您的 Root 管理程式跳出詢問，請允許 OneOS Probe。</string>
+    <string name="check_root_dialog_message">OneOS Probe 將執行一次「su -c id」，僅輸出目前的執行身分，不會變更任何項目。\n\nMagisk 可能會詢問是否允許 OneOS Probe；若使用 KernelSU 或 APatch，請先在超級使用者清單中允許 OneOS Probe。</string>
+    <string name="tests_checking_root">正在檢查 Root… 若您的 Root 管理程式跳出詢問，請允許 OneOS Probe。</string>
+    <string name="tests_readonly_summary">所有指令皆僅供讀取。Root 不會寫入任何檔案、不會變更任何屬性或設定，也不會啟動或停止任何項目。結果會透過管線傳送至 OneOS Probe，並保存在 OneOS Probe 專屬儲存空間中，直到您手動分享。輕觸下方的測試項目即可查看完整指令。</string>
+    <string name="tests_privacy_summary">在任何內容可供分享前，OneOS Probe 會先移除 IMEI 與 MEID、序號與裝置 ID、MAC 位址、SIM 卡編號（ICCID、IMSI）、電話號碼、電子郵件、Wi-Fi 名稱、帳號名稱與位置資訊。不會讀取任何記錄檔、訊息、聯絡人、相片或檔案。分享前您可以逐一開啟每個檔案檢視。</string>
+    <string name="tests_dialog_message">OneOS Probe 將先執行「su -c id」，接著執行此畫面上列出的唯讀指令。手機上的任何項目都不會被變更。結果會保留在 OneOS Probe 內直到您分享，且在分享前會先移除個人資料。\n\nMagisk 可能會詢問是否允許 OneOS Probe；若使用 KernelSU 或 APatch，請先在超級使用者清單中允許 OneOS Probe。</string>
+
+    <!-- Findings -->
+    <string name="findings_delete_summary">從 OneOS Probe 的儲存空間中移除檢測報告 ZIP 檔與資料夾。</string>
+
+    <!-- About -->
+    <string name="about_title">關於 OneOS Probe</string>
+    <string name="about_version_scope_summary">OneOS Probe 是獨立出來的 OneOS 唯讀測試應用程式，專門用於分享檢測報告：它會檢測本機、以 Root 權限執行測試、移除個人資料，並建立可供分享的檢測報告 ZIP 檔。本應用程式無法準備或切換系統，相關功能需使用 OneOS 應用程式。它可與 OneOS 並存安裝，且須另行授予 Root 權限。</string>
+    <string name="about_safety_summary">所有 Root 指令皆列於「執行測試」清單中（輕觸測試項目即可檢視），且皆僅供讀取；每次執行前，OneOS Probe 都會依照唯讀規則檢查指令清單。Root 不會寫入任何檔案、不會變更任何設定，也不會啟動或停止任何項目。除非您主動分享，否則不會有任何資料離開手機。</string>
+</resources>

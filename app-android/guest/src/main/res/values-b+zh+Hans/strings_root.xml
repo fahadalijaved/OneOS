@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="root_filters">筛选应用</string>
+    <string name="root_permissions_title">Root 权限</string>
+    <string name="root_search_hint">搜索</string>
+    <string name="root_access_filter">Root 权限筛选</string>
+    <string name="root_kind_filter">应用类型筛选</string>
+    <string name="root_retry">重试</string>
+    <string name="root_loading">正在读取客体系统应用…</string>
+    <string name="root_no_matches">没有符合搜索或筛选条件的应用。</string>
+    <string name="root_none">没有可授予 Root 权限的应用。</string>
+    <string name="root_allowed">已允许 Root</string>
+    <string name="root_denied">已拒绝 Root</string>
+    <string name="root_saving">正在保存…</string>
+    <string name="root_toggle">%1$s 的 Root 权限</string>
+    <string name="root_counts">已显示 %1$d 个 · 当前客体系统已允许 %2$d 个</string>
+    <string name="root_shared">共享 UID · %1$d 个应用</string>
+    <string name="root_shared_details">这些应用共享 UID %1$d，Root 权限设置将同时作用于所有这些应用。</string>
+    <string-array name="root_access_options">
+        <item>全部权限</item>
+        <item>已允许</item>
+        <item>已拒绝</item>
+    </string-array>
+    <string-array name="root_kind_options">
+        <item>用户应用</item>
+        <item>全部应用</item>
+        <item>系统应用</item>
+    </string-array>
+    <string name="restart_splash_title">正在重启 %1$s</string>
+    <string name="restart_request_failed">无法请求重启客体系统（%1$s）。</string>
+</resources>

@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">OneOS</string>
+
+    <string name="title_in">您目前位於 %1$s</string>
+    <string name="title_in_other">您目前位於另一套系統</string>
+    <string name="body">透過 OneOS 啟動。One UI 維持不變，隨時等您返回。</string>
+
+    <string name="back">返回 One UI</string>
+    <string name="back_caption">約 1 分鐘即可回到 One UI，通常不需要重新啟動。目前在此系統開啟的應用程式將會關閉，請先儲存您的進度。</string>
+
+    <string name="confirm_title">返回 One UI</string>
+    <string name="confirm_message">要立即返回 One UI 嗎？應用程式中未儲存的進度將會遺失。</string>
+    <string name="confirm_return">返回</string>
+
+    <string name="status_returning">正在返回 One UI…</string>
+    <string name="status_taken">OneOS 正在關閉此系統。幾分鐘內就會返回 One UI，不需要按任何按鍵。</string>
+    <string name="status_no_answer">OneOS 尚未回應。若 1 分鐘內沒有任何動靜，請同時按住音量上鍵 + 音量下鍵 3 秒。</string>
+    <string name="status_failed">無法要求 OneOS 返回（%1$s）。請同時按住音量上鍵 + 音量下鍵 3 秒。</string>
+
+    <string name="ways_title">其他返回方式</string>
+    <string name="way_tile_title">快速設定圖塊</string>
+    <string name="way_tile_summary">從任何畫面返回 One UI</string>
+    <string name="add_tile">新增</string>
+    <string name="add_tile_description">將「返回 One UI」圖塊新增至快速設定</string>
+    <string name="tile_added">已新增</string>
+    <string name="tile_added_description">「返回 One UI」圖塊已位於快速設定中</string>
+    <string name="way_keys_title">音量上鍵 + 音量下鍵</string>
+    <string name="way_keys_summary">同時按住兩鍵 3 秒</string>
+
+    <string name="checklist_open">體驗如何？</string>
+    <string name="checklist_open_caption">試用時可勾選運作正常的項目。返回 One UI 後，OneOS 會將結果連同記錄檔一併傳送。</string>
+    <string name="checklist_title">體驗如何？</string>
+    <string name="checklist_intro">試用時請勾選正常運作與遇到問題的項目。此處不會直接傳送任何內容；返回 One UI 後，OneOS 會顯示「歡迎回來」畫面，請在該畫面輕觸「傳送報告給 OneOS 團隊」（或前往「設定 › 上次工作階段」），系統會自動帶入您的填寫結果。</string>
+    <string name="checklist_note">給團隊的備註</string>
+    <string name="checklist_note_hint">選填：簡短說明發生的狀況</string>
+    <string name="checklist_saved">填寫時會自動儲存。</string>
+    <string name="checklist_not_saved">無法儲存（%1$s）</string>
+    <string name="answer_works">正常</string>
+    <string name="answer_problem">有問題</string>
+    <string name="answer_not_tried">未試用</string>
+    <string name="item_screen">螢幕與觸控</string>
+    <string name="item_wifi">Wi-Fi</string>
+    <string name="item_data">行動數據</string>
+    <string name="item_calls">通話</string>
+    <string name="item_sms">簡訊</string>
+    <string name="item_bluetooth">藍牙</string>
+    <string name="item_sound">聲音</string>
+    <string name="item_camera">相機</string>
+    <string name="item_google">Google 登入與 Play Store</string>
+    <string name="item_location">定位</string>
+    <string name="item_heat">發熱與電池</string>
+    <string name="item_fold">雙螢幕、摺疊與展開</string>
+
+    <string name="bring_entry_title">從 One UI 移轉應用程式</string>
+    <string name="bring_entry_summary">複製您在 One UI 使用的應用程式，並保留登入狀態</string>
+    <string name="bring_title">從 One UI 移轉應用程式</string>
+    <string name="bring_intro">輕觸應用程式，即可將它連同登入狀態一起從 One UI 複製過來。這不會影響 One UI。</string>
+    <string name="bring_no_catalog">請從 One UI 中的 OneOS 應用程式啟動此系統，才能在這裡檢視您的應用程式。</string>
+    <string name="bring_none">OneOS 從 One UI 提供的所有應用程式都已安裝於此系統。</string>
+    <string name="bring_not_writable">此系統目前無法接收要求：無法寫入 /data/oneos_bring_requests。</string>
+    <string name="bring_reading">正在讀取應用程式清單…</string>
+    <string name="bring_sent">已要求 OneOS 進行複製…</string>
+    <string name="bring_copying">正在從 One UI 複製…</string>
+    <string name="bring_installing">正在安裝…</string>
+    <string name="bring_ready">已就緒</string>
+    <string name="bring_failed">失敗：%1$s</string>
+    <string name="bring_failed_tap">失敗：%1$s。輕觸即可重試。</string>
+    <string name="bring_open">開啟</string>
+
+    <string name="tile_label">返回 One UI</string>
+    <string name="tile_subtitle">OneOS</string>
+    <string name="logs_title">記錄檔</string>
+    <string name="anim_title">效能</string>
+    <string name="anim_light_title">輕量化動畫</string>
+    <string name="anim_light_off">關閉：完整呈現如 OPPO 旗艦機般的模糊與動畫效果。輕觸可改為較輕量的特效（更流暢，但無應用程式開啟與關閉動畫）</string>
+    <string name="anim_light_on">開啟：採用 OPPO 中階機的輕量化特效。畫面更流暢，但應用程式開啟與關閉時無動畫效果。輕觸可切換回完整特效</string>
+    <string name="anim_applying">正在套用… ColorOS 將短暫重新啟動</string>
+    <string name="anim_failed">無法變更動畫設定：%1$s</string>
+    <string name="full_logs_title">從現在起擷取完整記錄檔</string>
+    <string name="full_logs_off">遇到問題了嗎？開啟此選項並重現問題，再返回 One UI 傳送報告</string>
+    <string name="full_logs_starting">正在啟動…</string>
+    <string name="full_logs_on">正在擷取完整記錄檔。完成後請返回 One UI 並傳送報告</string>
+    <string name="full_logs_confirm">要從現在起擷取所有記錄，直到返回 One UI 為止嗎？完整記錄檔可能會消耗更多電力與儲存空間，並會包含在您的報告中。</string>
+    <string name="full_logs_start">開始擷取</string>
+    <string name="full_logs_failed">無法要求擷取完整記錄檔：%1$s</string>
+
+    <string name="sound_section_title">音效</string>
+    <string name="sound_title">Dolby Atmos &amp; 等化器</string>
+    <string name="sound_card_summary">Dolby Atmos：%1$s · %2$s</string>
+    <string name="sound_off">關閉</string>
+    <string name="sound_engine_title">音訊處理</string>
+    <string name="sound_engine_standby">由 OneOS Samsung 音訊處理管線管理</string>
+    <string name="sound_engine_inactive">已關閉音效</string>
+    <string name="sound_engine_dolby">Dolby Atmos</string>
+    <string name="sound_engine_soundalive">SoundAlive EQ</string>
+    <string name="sound_engine_soundbooster">SoundBoosterPlus</string>
+    <string name="sound_dolby_section">Dolby Atmos</string>
+    <string name="sound_dolby_title">Dolby Atmos</string>
+    <string name="sound_dolby_on">Samsung DAX3 處理運作中</string>
+    <string name="sound_dolby_off">已關閉 Dolby 音效處理</string>
+    <string name="sound_dolby_mode_auto">自動</string>
+    <string name="sound_dolby_mode_movie">電影</string>
+    <string name="sound_dolby_mode_music">音樂</string>
+    <string name="sound_dolby_mode_voice">語音</string>
+    <string name="sound_booster_section">揚聲器</string>
+    <string name="sound_booster_title">揚聲器平衡與清晰度</string>
+    <string name="sound_booster_on">Samsung SoundBoosterPlus 可平衡聽筒與主揚聲器的音量，並抑制失真</string>
+    <string name="sound_booster_off">已關閉揚聲器校準（原始揚聲器輸出）</string>
+    <string name="sound_eq_section">等化器</string>
+    <string name="sound_eq_preset_title">等化器預設模式</string>
+    <string name="sound_eq_preset_balanced">平衡</string>
+    <string name="sound_eq_preset_pop">流行</string>
+    <string name="sound_eq_preset_classic">古典</string>
+    <string name="sound_eq_preset_jazz">爵士</string>
+    <string name="sound_eq_preset_rock">搖滾</string>
+    <string name="sound_eq_preset_bass">低音加強</string>
+    <string name="sound_eq_preset_treble">高音加強</string>
+    <string name="sound_eq_preset_clear">清晰</string>
+    <string name="sound_eq_preset_custom">自訂</string>
+    <string name="sound_eq_reset">重設為平衡</string>
+    <string name="sound_db_pos">+%1$d dB</string>
+    <string name="sound_db_neg">-%1$d dB</string>
+    <string name="sound_db_zero">0 dB</string>
+    <string name="sound_save_failed">無法儲存音效設定：%1$s</string>
+    <string name="guest_hero_line">一支手機，兩套系統</string>
+    <string name="guest_hero_other">其他系統</string>
+</resources>

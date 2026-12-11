@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_appearance">外观</string>
+    <string name="settings_interface_style_title">界面风格</string>
+    <string name="settings_interface_style_dialog">界面风格</string>
+    <string name="settings_interface_style_summary">%1$s。界面将在下次打开时切换。</string>
+    <string-array name="settings_interface_style_entries">
+        <item>经典</item>
+        <item>全新外观</item>
+    </string-array>
+</resources>

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="root_filters">篩選應用程式</string>
+    <string name="root_permissions_title">Root 權限</string>
+    <string name="root_search_hint">搜尋</string>
+    <string name="root_access_filter">Root 權限篩選</string>
+    <string name="root_kind_filter">應用程式類型篩選</string>
+    <string name="root_retry">重試</string>
+    <string name="root_loading">正在讀取客體系統應用程式…</string>
+    <string name="root_no_matches">沒有符合搜尋或篩選條件的應用程式。</string>
+    <string name="root_none">沒有可授予 Root 權限的應用程式。</string>
+    <string name="root_allowed">已允許 Root</string>
+    <string name="root_denied">已拒絕 Root</string>
+    <string name="root_saving">正在儲存…</string>
+    <string name="root_toggle">%1$s 的 Root 權限</string>
+    <string name="root_counts">已顯示 %1$d 個 · 此客體系統已允許 %2$d 個</string>
+    <string name="root_shared">共用 UID · %1$d 個應用程式</string>
+    <string name="root_shared_details">這些應用程式共用 UID %1$d。Root 權限設定將同時套用於全部應用程式。</string>
+    <string-array name="root_access_options">
+        <item>全部權限</item>
+        <item>已允許</item>
+        <item>已拒絕</item>
+    </string-array>
+    <string-array name="root_kind_options">
+        <item>使用者應用程式</item>
+        <item>所有應用程式</item>
+        <item>系統應用程式</item>
+    </string-array>
+    <string name="restart_splash_title">正在重新啟動 %1$s</string>
+    <string name="restart_request_failed">無法要求重新啟動客體系統（%1$s）。</string>
+</resources>

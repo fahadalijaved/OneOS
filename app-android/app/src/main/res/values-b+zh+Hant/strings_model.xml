@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="image_desc_coloros17_findn6">源自 Find N6 的 OPPO 國際版系統，內建 Google Play、Live Alerts 與 Dynamic Island。</string>
+    <string name="image_desc_coloros17_findx9u_in_1105">源自 Find X9 Ultra 的較新 OPPO 國際版建置，包含 OPPO 最新修正。尚未測試：歡迎試用並傳送報告。</string>
+    <string name="image_desc_pixel11fold_yogi">源自 Pixel 11 Fold 的 Google 系統，內建 Google Play 與 Google 應用程式。</string>
+    <string name="image_desc_pixel11pro_kodiak">源自 Pixel 11 Pro 的 Google 系統，內建 Google Play 與 Google 應用程式。</string>
+    <string name="image_desc_pixel9proxl_komodo">源自 Pixel 9 Pro XL 的 Google 系統，內建 Google Play 與 Google 應用程式。</string>
+    <string name="image_desc_infinityx41_findx9u">專為 Find X9 Ultra 打造的客製化 Android 17 系統，內建 Google Play 與 Google 應用程式。</string>
+    <string name="image_desc_hyperos_lhasa">源自 Xiaomi 18 Fold 的 Xiaomi 系統，不含 Google 應用程式。</string>
+    <string name="image_desc_hyperos_hongkong">Xiaomi 的 HyperOS 4 國際版建置，內建 Google 應用程式。</string>
+    <string name="image_desc_nothingos5_metroid">源自 A024 (Metroid) 的 Nothing 系統，內建 Google 應用程式。</string>
+    <string name="image_desc_nothingos5_asteroids">源自 Phone (3a) 的 Nothing 系統，適用於 Galaxy A 系列，內建 Google 應用程式。</string>
+    <string name="image_desc_oxygenos16_cph2745">OnePlus 的 Android 16 系統，適用於執行 One UI 8 的手機。實驗版，內建 Google 應用程式。</string>
+    <string name="image_desc_oxygenos17_opd2514">OnePlus 的 Android 17 平板電腦系統，適用於執行 One UI 9 的 Galaxy Tab。測試中，內建 Google 應用程式。</string>
+    <string name="image_desc_originos7_pd2609ma">vivo 的 Android 17 系統，適用於 S23 至 S26 系列以及 Z Fold7 與 Fold8 手機。實驗版，內建 Google 應用程式。</string>
+    <string name="image_desc_lineage24_infiniti">源自 OnePlus 15 的 LineageOS 24（Android 17）。實驗版，Google 應用程式取自 One UI。</string>
+    <string name="image_desc_oneui95_s948b">源自 Galaxy S26 Ultra 的 Samsung One UI 9.5（Android 17），適用於執行 One UI 9 的手機，內建 Google 應用程式。</string>
+    <string name="image_desc_pixelos17_onyx">PixelOS（Android 17）：搭載 Google 應用程式的 Pixel 體驗，專為 Galaxy A 系列 CPU 建置。</string>
+    <string name="image_desc_evox17_garnet">Evolution X（Android 17）：結合深度自訂功能的 Pixel 風格系統，專為 Galaxy A 系列 CPU 建置。</string>
+    <string name="image_desc_android18_gsi">Android 18 開發人員預覽版：Google 原生建置，內建 Google 應用程式。此為預覽版本，可能存在尚未完善之處。</string>
+    <string name="image_desc_pixel18_panther">源自 Pixel 7 建置的 Android 18 開發人員預覽版，具備完整 Pixel 體驗。此為預覽版本，可能存在尚未完善之處。</string>
+    <string name="profile_note_profile_vendor_older_title">供應商軟體版本較舊</string>
+    <string name="profile_note_profile_vendor_older_detail">本機使用 Vendor API %1$s 與核心 %2$s；其他系統的顯示路徑目前僅在 Vendor API 202504（Snapdragon 8 Elite Gen 5）上成功執行過。</string>
+    <string name="profile_note_profile_expect_no_start_title">極有可能無法啟動</string>
+    <string name="profile_note_profile_expect_no_start_detail">本機使用 Vendor API 33（Android 13）與核心 5.15；其他系統目前僅在 Vendor API 202404 及更新版本上成功執行過。若螢幕持續黑畫面，OneOS 會自動返回 One UI；事後請分享工作階段記錄檔。</string>
+    <string name="profile_note_profile_exynos_title">Exynos 初期測試</string>
+    <string name="profile_note_profile_exynos_detail">目前僅有少數在 Exynos 手機上執行的測試工作階段。螢幕、通話、Wi-Fi 或音效可能無法正常運作；若螢幕持續黑畫面，OneOS 會自動返回 One UI。事後請分享工作階段記錄檔。</string>
+    <string name="profile_note_profile_mediatek_title">MediaTek 初期測試</string>
+    <string name="profile_note_profile_mediatek_detail">MediaTek 手機先前尚未執行過 OneOS。螢幕、亮度、通話、Wi-Fi 或音效可能無法正常運作；若螢幕持續黑畫面，OneOS 會自動返回 One UI。事後請分享工作階段記錄檔。</string>
+    <string name="profile_note_profile_fold4_issues_title">Fold4 已知問題</string>
+    <string name="profile_note_profile_fold4_issues_detail">OxygenOS 16 可在 Galaxy Z Fold4 上啟動，但有以下已知限制：相機無法運作、封面螢幕偏暗且亮度固定，以及手機較容易發熱。</string>
+    <string name="profile_note_profile_tablet_title">Galaxy Tab 初期測試</string>
+    <string name="profile_note_profile_tablet_detail">OneOS 剛開始支援 Galaxy Tab（測試中）：平板版 ColorOS 17 尚未在此裝置上執行過。螢幕、音效、S Pen 或鍵盤保護套可能無法正常運作；若螢幕持續黑畫面，OneOS 會自動返回 One UI。事後請分享工作階段記錄檔。</string>
+    <string name="profile_note_expect_no_start_ack">我了解 %1$s 在本機上極有可能無法啟動，且我會在結束後分享工作階段記錄檔</string>
+</resources>

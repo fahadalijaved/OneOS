@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="module_version">版本：%1$s</string>
+    <string name="module_author">作者：%1$s</string>
+    <string name="module_uninstall">解除安裝 %1$s</string>
+    <string name="module_cancel_uninstall">取消解除安裝</string>
+    <string name="module_uninstall_q">要解除安裝 %1$s 嗎？</string>
+    <string name="module_cancel_uninstall_q">要取消解除安裝嗎？</string>
+    <string name="module_check_updates">檢查更新</string>
+    <string name="module_zip_unreadable">無法讀取此 ZIP 檔案</string>
+    <string name="module_zip_too_big">模組 ZIP 檔案超過 512 MiB</string>
+    <string name="module_update_title">模組更新</string>
+    <string name="module_update_failed">更新失敗</string>
+    <string name="module_up_to_date">此模組已是最新版本。</string>
+    <string name="module_update_https_zip">模組更新必須使用 HTTPS 的 ZIP 網址</string>
+    <string name="module_update_bad_sha">更新檔的 SHA-256 無效</string>
+    <string name="module_update_q">要更新 %1$s 嗎？</string>
+    <string name="module_update_msg">%1$s\n\n更新將從 %2$s 下載並暫存，於下次重新啟動客體系統時套用。</string>
+    <string name="module_changelog">更新記錄</string>
+    <string name="module_details">詳細資訊</string>
+    <string name="module_no_browser">找不到可用於開啟更新記錄的瀏覽器</string>
+    <string name="module_download_update">下載更新</string>
+    <string name="module_update_sha_mismatch">更新檔的 SHA-256 不相符</string>
+    <string name="module_update_no_prop">缺少 module.prop</string>
+    <string name="module_update_bad_prop">更新檔中的 module.prop 無效</string>
+    <string name="module_update_other_module">此更新屬於其他模組</string>
+    <string name="module_update_version_mismatch">更新版本與中繼資料不相符</string>
+</resources>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="contributors_title">贡献者</string>
+    <string name="contributors_hint">拖动浏览 · 双指缩放 · 点击查看详情</string>
+    <string name="contributors_card_description">贡献者，共 %1$d 位。上下滑动可在人物之间切换，双击可打开居中人物的详情。</string>
+    <string name="contributors_open_github">打开 GitHub</string>
+    <string name="contributors_open_telegram">打开 Telegram</string>
+    <string name="contributors_close">关闭</string>
+    <string name="contributors_avatar_description">%1$s 的头像</string>
+    <string name="contributors_no_browser">未找到可打开此链接的浏览器</string>
+</resources>

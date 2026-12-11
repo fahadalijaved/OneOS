@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="guest_root_shared_kernel_title">客體 Root 具有整支手機的存取權限</string>
+    <string name="guest_root_shared_kernel_summary">在客體系統中授予的 Root 權限，即是此手機共用核心上的 Root 權限。獨立的應用程式權限、模組與 Xposed 狀態無法將特權程式碼與 One UI 完全隔離。</string>
+</resources>

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="system_page_checks">启动前检查</string>
+    <string name="system_page_ready">可立即启动</string>
+    <string name="system_page_ready_line">全部 %1$d / %2$d 项检查已通过</string>
+    <string name="system_page_checking">正在检测本机…</string>
+    <string name="system_page_checking_line">Root、空间、电量与屏幕锁定</string>
+    <string name="system_page_update">有可用更新</string>
+    <string name="system_page_blocked">暂无法启动</string>
+    <string name="system_page_attention">可启动（有警告）</string>
+    <string name="system_page_passed">%1$d/%2$d</string>
+    <string name="system_page_patches">补丁</string>
+    <string name="system_page_root">Root 与模块</string>
+    <string name="system_page_help">帮助</string>
+    <string name="system_page_report_line">向 OneOS 团队发送日志与问题说明</string>
+    <string name="system_page_patch_updates">补丁更新</string>
+    <string name="system_page_guest_root">客体 Root</string>
+    <string name="system_page_reading">读取中…</string>
+    <string name="system_page_needs_update">需更新</string>
+    <string name="system_page_on">已开启</string>
+    <string name="system_page_off">已关闭</string>
+    <string name="system_page_turn_on">开启</string>
+    <string name="system_page_modules">模块</string>
+    <string name="system_page_bring_line">含数据与登录</string>
+    <string name="system_page_report">反馈问题</string>
+    <string name="system_page_remove">移除</string>
+</resources>

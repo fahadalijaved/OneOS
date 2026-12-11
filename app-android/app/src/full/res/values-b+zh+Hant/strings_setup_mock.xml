@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setup_mock_title">設定 %1$s</string>
+    <string name="setup_installing">正在安裝</string>
+    <string name="setup_preview_badge">預覽 · 模擬設定</string>
+    <string name="setup_check_phone">正在檢查您的手機</string>
+    <string name="setup_check_files">正在檢查下載檔案</string>
+    <string name="setup_image">正在準備系統</string>
+    <string name="setup_files_patches">正在加入 OneOS 修正項目</string>
+    <string name="setup_download_files">正在下載 OneOS 修正項目</string>
+    <string name="setup_table">正在準備應用程式安裝環境</string>
+    <string name="setup_session">正在儲存切換設定</string>
+    <string name="setup_cleanup">正在整理收尾</string>
+    <string name="setup_download_question">您已經下載檔案了嗎？</string>
+    <string name="setup_preview_setting">預覽模式</string>
+    <string name="setup_preview_setting_summary">模擬設定與啟動畫面。在系統卡片上輕觸「設定」，接著選擇「是」即可略過檔案選取。此模式不會變更任何檔案，也不會啟動其他系統。</string>
+    <string name="setup_download_yes">是</string>
+    <string name="setup_download_no">否</string>
+    <string name="setup_preview_cancelled_title">已取消預覽</string>
+    <string name="setup_update_title">更新 %1$s</string>
+    <string name="setup_updating">正在更新</string>
+    <string name="setup_check_update">檢查手機是否符合更新條件</string>
+    <string name="setup_verify_existing_image">檢查此手機上現有的系統</string>
+    <!-- 0.4.41: the setup notification (PrepareService) while setup runs. -->
+    <string name="setup_notification_title">正在設定 %1$s</string>
+    <string name="setup_notification_channel">正在設定系統</string>
+    <!-- 0.4.43 (UX audit): Stop asks first. -->
+    <string name="setup_stop_setup">停止設定</string>
+    <string name="setup_stop_title">要停止設定 %1$s 嗎？</string>
+    <string name="setup_keep_going">繼續設定</string>
+    <!-- 0.4.49: Set up tapped before the phone check finished, or on a phone OneOS has no profile for. -->
+    <string name="setup_wait_check">正在優先檢查您的手機，請稍後再輕觸「設定」。</string>
+    <string name="setup_no_profile">OneOS 尚未提供適用於此手機的系統，因此無法進行設定。</string>
+</resources>

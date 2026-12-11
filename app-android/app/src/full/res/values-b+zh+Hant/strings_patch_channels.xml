@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="patch_channel_title">%1$s 修補程式通道</string>
+    <string name="patch_channel_stable">OneOS 修補程式（穩定版）</string>
+    <string name="patch_channel_experimental">That Josh Guy 的修補程式（實驗版）</string>
+    <string name="patch_channel_summary">選擇此系統使用的修補程式。啟動前請先透過「更新」套用變更。</string>
+    <string name="patch_channel_checking">正在檢查修補程式更新…</string>
+    <string name="patch_channel_refresh">檢查修補程式更新</string>
+    <string name="patch_channel_failed">無法載入修補程式</string>
+    <string name="patch_channel_stable_version">OneOS %1$s</string>
+    <string name="patch_channel_stable_current">穩定版修補程式已是 OneOS %1$s 的最新版本。</string>
+    <string name="patch_channel_stable_newer">已有新版 OneOS %1$s 可供使用。穩定版修補程式隨 OneOS 正式版發布，需先更新應用程式才能使用新版修補程式清單。</string>
+    <string name="patch_channel_checked">已檢查實驗版修補程式。啟動前請先透過「更新」套用任何變更。</string>
+</resources>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="verbose_boot_title">详细启动日志</string>
+    <string name="verbose_boot_summary">在进入客体系统及返回 One UI 时，实时显示进程与系统服务事件。</string>
+    <string name="splash_launching_into">正在启动进入 %1$s</string>
+</resources>

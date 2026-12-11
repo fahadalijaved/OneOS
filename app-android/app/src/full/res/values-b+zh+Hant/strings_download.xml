@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- In-app system image download (0.5.57). -->
+    <string name="setup_download_system">正在下載系統</string>
+    <string name="setup_space_needed">所需空間</string>
+    <string name="setup_space_value">%1$s · 可用 %2$s</string>
+    <string name="setup_steps_header">步驟</string>
+    <string name="setup_now_sub">正在設定 %1$s · 第 %2$d / %3$d 步 · %4$s</string>
+    <string name="setup_now_sub_update">正在更新 %1$s · 第 %2$d / %3$d 步 · %4$s</string>
+    <string name="systems_download_in_app">在 OneOS 中直接下載（建議）</string>
+    <string name="systems_open_in_browser">在瀏覽器中開啟：</string>
+    <string name="systems_browser_sourceforge">在瀏覽器開啟 SourceForge（支援續傳）</string>
+    <string name="systems_browser_drive">在瀏覽器開啟 Google Drive 資料夾</string>
+    <string name="systems_browser_gofile">在瀏覽器開啟 gofile 資料夾</string>
+
+    <string name="settings_download_source_title">下載來源</string>
+    <string name="settings_download_source_summary">下載系統映像檔與 OneOS 檔案的伺服器來源。若下載失敗，會自動改試其他來源。</string>
+    <string name="settings_download_source_dialog">下載來源</string>
+    <string-array name="settings_download_source_entries">
+        <item>自動（最快）</item>
+        <item>Hugging Face</item>
+        <item>SourceForge</item>
+        <item>GitHub（僅限 OneOS 檔案）</item>
+    </string-array>
+    <string-array name="settings_download_source_values">
+        <item>auto</item>
+        <item>hf</item>
+        <item>sf</item>
+        <item>gh</item>
+    </string-array>
+    <!-- 0.5.58: the refreshed setup screen. -->
+    <string name="setup_percent_caption">已完成</string>
+    <string name="setup_elapsed_total">已進行 %1$s</string>
+    <string name="setup_finished_in">完成耗時 %1$s</string>
+    <string name="setup_step_of">第 %1$d / %2$d 步</string>
+    <string name="setup_now_system">正在設定 %1$s</string>
+    <string name="setup_now_system_update">正在更新 %1$s</string>
+    <string name="setup_stat_elapsed">已經過 %1$s</string>
+    <string name="setup_row_took">耗時 %1$s</string>
+    <string name="setup_row_running">進行中</string>
+    <string name="setup_space_short">超過可用空間</string>
+    <plurals name="setup_deck_title">
+        <item quantity="other">已完成 %1$d 個步驟</item>
+    </plurals>
+    <string name="setup_deck_last">剛完成：%1$s</string>
+    <string name="setup_deck_show">輕觸以展開查看</string>
+    <string name="setup_deck_hide">輕觸以收合</string>
+</resources>

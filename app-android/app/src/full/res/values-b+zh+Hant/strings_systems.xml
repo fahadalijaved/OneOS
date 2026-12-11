@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Choose a system (SystemsActivity) and Setting up (SetupProgressActivity).
+         Fixed text never names a system: %1$s is ImageRef.name at runtime
+         (StringsNeutralSystemsTest). -->
+
+    <!-- Choose a system -->
+    <string name="systems_title">選擇系統</string>
+    <string name="systems_subtitle">專為您的 %1$s 打造。One UI 將維持原樣。</string>
+    <string name="systems_subtitle_unknown">One UI 將維持原樣。</string>
+    <string name="systems_reading">正在讀取本機資訊…</string>
+    <string name="systems_none_title">目前尚無適用於此手機的系統</string>
+    <string name="systems_none_line">此版本的 OneOS 尚未提供適用於此手機的系統。請前往「設定 › 提供給 OneOS 團隊」中的「手機詳細資訊」查看原因。</string>
+    <string name="systems_chip_android">Android %1$s</string>
+    <string name="systems_chip_tested">已於此機型測試</string>
+    <string name="systems_chip_untested">尚未於此機型測試</string>
+    <string name="systems_chip_google">Google 應用程式</string>
+    <string name="systems_chip_download">下載 %1$s</string>
+    <string name="systems_badge_set_up">已設定</string>
+    <string name="systems_badge_picked">已選取檔案</string>
+    <string name="systems_badge_setting_up">設定中</string>
+    <string name="systems_use">使用此系統</string>
+    <string name="systems_download">下載</string>
+    <string name="systems_have_file">我已有檔案</string>
+    <string name="systems_set_up">設定 %1$s</string>
+    <string name="systems_show_progress">顯示進度</string>
+    <string name="systems_pick_other">該檔案為 %1$s。</string>
+    <string name="systems_size_unknown_title">請先檢查此檔案</string>
+    <string name="systems_size_unknown_line">您的檔案應用程式未回報檔案大小。請前往「使用已下載的檔案」進行檢查，約需一至兩分鐘。</string>
+    <string name="systems_open_file_page">檢查檔案</string>
+    <string name="systems_more_title">使用已下載的檔案</string>
+    <string name="systems_more_summary">檢查檔案，或使用手機上已有的系統</string>
+    <string name="systems_close">關閉</string>
+
+    <!-- Setting up -->
+    <string name="setup_label">正在設定</string>
+    <string name="setup_title">正在設定 %1$s</string>
+    <string name="setup_subtitle">設定期間 One UI 仍可正常使用</string>
+    <string name="setup_percent">%1$d%%</string>
+    <string name="setup_ring_desc">已完成百分之 %1$d。%2$s</string>
+    <string name="setup_eta_minutes">剩餘約 %1$d 分鐘</string>
+    <string name="setup_eta_soon">剩餘不到 1 分鐘</string>
+    <string name="setup_eta_estimating">正在估算時間…</string>
+    <string name="setup_ring_done">完成</string>
+    <string name="setup_ring_stopped">已停止</string>
+    <string name="setup_ring_failed">未完成</string>
+
+    <string name="setup_step_check">檢查下載檔案</string>
+    <string name="setup_step_check_pending">確認檔案適用於此手機</string>
+    <string name="setup_step_check_done">檔案適用於此手機</string>
+    <string name="setup_step_check_phone">檢測本機</string>
+    <string name="setup_step_check_phone_pending">確認所有條件皆已就緒</string>
+    <string name="setup_step_check_phone_done">所有條件皆已就緒</string>
+    <string name="setup_step_install">安裝 %1$s</string>
+    <string name="setup_step_install_generic">安裝系統</string>
+    <string name="setup_step_install_pending">複製到本機</string>
+    <string name="setup_step_install_done">已安裝</string>
+    <string name="setup_step_finish">完成最後步驟</string>
+    <string name="setup_step_finish_pending">最後檢查完畢即可就緒</string>
+    <string name="setup_step_finish_done">已就緒</string>
+    <string name="setup_step_bytes">%1$s / %2$s</string>
+    <string name="setup_step_stopped">已停在此步驟</string>
+    <string name="setup_step_failed">此步驟未完成</string>
+    <!-- Read by TalkBack: "Check the download, done, It's the right file for this phone". -->
+    <string name="setup_step_desc">%1$s，%2$s，%3$s</string>
+    <string name="setup_state_done">已完成</string>
+    <string name="setup_state_current">進行中</string>
+    <string name="setup_state_pending">尚未開始</string>
+    <string name="setup_state_stopped">已停止</string>
+    <string name="setup_state_failed">未完成</string>
+
+    <string name="setup_keep_open">請保持 OneOS 開啟，並將手機接上電源。</string>
+    <string name="setup_stop">停止</string>
+    <string name="setup_stopping">正在停止…</string>
+    <string name="setup_done_title">%1$s 已就緒</string>
+    <string name="setup_done_subtitle">您可以從主畫面切換至此系統。</string>
+    <string name="setup_done_button">完成</string>
+    <string name="setup_failed_title">設定未完成</string>
+    <string name="setup_close">關閉</string>
+    <string name="setup_delete_old">刪除舊副本</string>
+    <string name="setup_delete_old_title">要刪除舊副本嗎？</string>
+    <string name="setup_delete_old_message">您先前設定的系統已連同其應用程式、帳號與設定一併保留為舊副本（%1$s）。要將其刪除以釋放空間嗎？此操作無法復原，但不會影響 One UI 與新系統。</string>
+    <string name="setup_old_size_unknown">尚未讀取大小</string>
+    <string name="setup_old_deleting">正在刪除舊副本…</string>
+    <string name="setup_old_deleted">已刪除舊副本 · 釋放 %1$s</string>
+    <string name="setup_old_not_deleted">未能刪除舊副本：請前往「釋放空間」查看</string>
+    <string name="setup_idle_title">目前沒有進行中的設定</string>
+    <string name="setup_idle_subtitle">請在主畫面選擇一個系統開始設定。</string>
+
+    <string name="setup_details">詳細資訊</string>
+    <string name="setup_details_summary">完整步驟記錄，提供給 OneOS 團隊</string>
+    <string name="setup_details_result">回傳結果</string>
+    <string name="setup_details_moved">已保留為舊副本</string>
+    <string name="setup_expanded">已展開</string>
+    <string name="setup_collapsed">已收合</string>
+    <string name="systems_mirror_title">選擇 %1$s 下載來源</string>
+    <string name="systems_pick_on_phone">已經下載了嗎？請選取本機上的檔案</string>
+    <string name="systems_mirror_sourceforge">SourceForge：距離最近的下載節點，支援續傳</string>
+    <string name="systems_mirror_drive">Google Drive：OneOS 資料夾（通常較快）</string>
+    <string name="systems_mirror_gofile">gofile：OneOS 資料夾</string>
+</resources>

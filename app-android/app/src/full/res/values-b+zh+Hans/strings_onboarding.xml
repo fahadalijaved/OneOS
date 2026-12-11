@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_welcome">欢迎使用 OneOS</string>
+    <string name="onboarding_start">开始使用</string>
+    <string name="onboarding_prerequisites">前提条件</string>
+    <string name="onboarding_root">Root 管理器</string>
+    <string name="onboarding_no_root">未检测到 Root，你仍可浏览可用系统。</string>
+    <string name="onboarding_nearby">附近设备</string>
+    <string name="onboarding_nearby_summary">本地切换不需要此权限</string>
+    <string name="onboarding_lock">屏幕锁定</string>
+    <string name="onboarding_lock_summary">切换系统前需要关闭屏幕锁定（PIN 码、图案、密码、指纹与人脸识别），以便在发生异常时保障 One UI 数据的安全。</string>
+    <string name="onboarding_lock_on">已开启 · 切换前请先关闭</string>
+    <string name="onboarding_lock_off">已关闭 · 已就绪</string>
+    <string name="onboarding_root_found">已检测到 %1$s · 配置时 OneOS 将请求授权</string>
+    <string name="onboarding_experimental">OneOS 仍处于实验阶段</string>
+    <string name="onboarding_experimental_summary">本应用可在不刷写分区的情况下将设备从 One UI 切换至另一套系统，使用过程中可能出现异常或故障。</string>
+    <string name="onboarding_backup">备份你的数据</string>
+    <string name="onboarding_backup_summary">请先备份你的账号和重要数据。</string>
+    <string name="onboarding_data">数据与应用</string>
+    <string name="onboarding_data_summary">另一套系统中的应用与 One UI 享有同等的 Root 权限。两套系统的数据相互隔离，但任何修改底层系统的操作都拥有完整权限，请谨慎操作。</string>
+</resources>

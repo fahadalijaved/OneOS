@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Hero -->
+    <string name="home_overline">OneOS</string>
+    <string name="home_line_ready">可立即切換 · Android %1$s</string>
+    <string name="home_line_kept">已保留其中的應用程式與資料</string>
+    <string name="home_line_setup_time">設定約需 15 分鐘</string>
+    <string name="home_line_picked">已下載 · 可開始設定</string>
+    <string name="home_line_setting_up">設定中 · %1$d%%</string>
+    <string name="home_line_setting_up_start">設定中…</string>
+    <string name="home_line_switching">正在準備切換…</string>
+    <string name="home_line_moment">請稍候片刻…</string>
+
+    <!-- Under the main button -->
+    <string name="home_caption_switch">約 1 分鐘 · One UI 維持原樣</string>
+    <string name="home_caption_setup">約 15 分鐘 · One UI 可繼續使用</string>
+
+    <!-- The check tiles -->
+    <string name="home_checks_ready">手機已就緒</string>
+    <string name="home_checks_fix">切換前必備條件</string>
+    <string name="home_checks_count">已完成 %1$d / %2$d 項檢查</string>
+    <string name="home_checks_checking">檢查中…</string>
+    <string name="home_tile_root">Root</string>
+    <string name="home_tile_space">空間</string>
+    <string name="home_tile_battery">電池</string>
+    <string name="home_tile_lock">螢幕鎖定</string>
+    <string name="home_value_root_app">%1$s 已允許</string>
+    <string name="home_value_root_ok">已允許</string>
+    <string name="home_value_root_denied">未允許</string>
+    <string name="home_value_root_missing">找不到</string>
+    <string name="home_value_space_free">可用 %1$s</string>
+    <string name="home_value_space_short">需釋放 %1$s</string>
+    <string name="home_value_space_setup">可用 %1$s · 需 %2$s</string>
+    <string name="home_value_space_old">可用 %1$s · %2$s</string>
+    <plurals name="home_space_old_copies">
+        <item quantity="other">%d 個舊副本</item>
+    </plurals>
+    <string name="home_value_battery">%1$d%% · %2$d °C</string>
+    <string name="home_value_battery_no_temp">%1$d%%</string>
+    <string name="home_value_lock_off">已關閉</string>
+    <string name="home_value_lock_on">已開啟</string>
+    <string name="home_value_unknown">未讀取</string>
+
+    <!-- Rows -->
+    <string name="home_row_last">上次工作階段</string>
+    <string name="home_row_last_time">在 %2$s 中使用 %1$s</string>
+    <string name="home_row_last_reading">正在讀取執行結果…</string>
+    <string name="home_row_last_unread">%1$s · 輕觸查看執行結果</string>
+    <string name="home_row_systems">系統</string>
+    <string name="home_row_systems_summary">設定另一套系統，或使用已下載的檔案</string>
+    <string name="home_row_advanced_summary">儲存空間、修復、上次工作階段與說明</string>
+    <string name="home_row_session">上次工作階段</string>
+    <string name="home_row_session_summary">執行情況與可供分享的記錄檔</string>
+
+    <!-- Setting up -->
+    <string name="home_progress_label">設定進度</string>
+
+    <!-- Welcome back -->
+    <string name="home_welcome_good">One UI 與您離開時相同</string>
+    <string name="home_welcome_card">您在 %1$s 的使用記錄</string>
+    <string name="home_welcome_card_test">您的測試執行</string>
+    <string name="home_welcome_in">在 %1$s 中</string>
+    <string name="home_welcome_how">返回方式</string>
+    <string name="home_welcome_logs">已收集記錄檔，並移除號碼、Wi-Fi 名稱與帳號等個人資料。</string>
+    <string name="home_how_keys">音量鍵</string>
+    <string name="home_how_app">返回 One UI</string>
+    <string name="home_how_auto">由 OneOS 自動返回</string>
+    <string name="home_how_restart">強制重新啟動</string>
+    <string name="home_how_off">手機已關機</string>
+    <string name="home_how_none">未離開 One UI</string>
+    <string name="home_how_test">測試執行</string>
+    <string name="home_how_other">未知</string>
+    <string name="home_switch_again">再次切換</string>
+    <string name="home_done">完成</string>
+
+    <!-- The Switch sheet -->
+    <string name="home_sheet_ways_three">三種返回 One UI 的方式</string>
+    <string name="home_sheet_ways_two">兩種返回 One UI 的方式</string>
+    <string name="home_sheet_back_app">輕觸「返回 One UI」</string>
+    <string name="home_sheet_back_app_line">透過 %1$s 內的 OneOS 應用程式或其快速設定圖塊</string>
+    <string name="home_sheet_back_keys">同時按住音量上鍵 + 音量下鍵</string>
+    <string name="home_sheet_back_keys_line">同時按住 3 秒</string>
+    <string name="home_sheet_back_stuck">卡在開機標誌畫面嗎？</string>
+    <string name="home_sheet_back_stuck_line">長按電源鍵 + 音量下鍵重新啟動回 One UI</string>
+
+    <!-- Quick switch -->
+    <string name="home_other_switch">切換至 %1$s</string>
+    <string name="home_other_since">自 %1$s 起保留</string>
+    <string name="home_other_kept">包含應用程式與資料</string>
+    <string name="home_other_getting_ready">正在準備 %1$s…</string>
+    <string name="home_other_getting_ready_line">正在還原系統。若其 OneOS 檔案版本較舊，接下來會一併更新。</string>
+    <string name="home_other_confirm_title">要切換至 %1$s 嗎？</string>
+    <string name="home_other_confirm_message">將還原 %1$s 與其中的應用程式及資料，同時也會以相同方式保留 %2$s，方便您日後從這裡切換回去。若其 OneOS 檔案版本比目前的應用程式舊，OneOS 會先進行更新（約需 2 分鐘），之後就會照常開啟切換畫面。</string>
+    <string name="home_other_current_unknown">目前已設定的系統</string>
+    <string name="home_other_confirm_go">開始準備</string>
+    <string name="home_other_failed">無法還原</string>
+
+    <!-- App update -->
+    <string name="home_update_title">將 OneOS 更新至 %1$s</string>
+    <string name="home_update_downloading">正在下載… %1$d%%</string>
+    <string name="home_update_confirm">目前的 OneOS %1$s 將下載 %3$d MB，並透過 Root 安裝 %2$s；若未啟用 Root，則改由 Android 安裝程式安裝（須在安裝程式中確認）。安裝期間應用程式會關閉並重新開啟。更新完成後請重新設定您的系統，僅會下載有變更的檔案。</string>
+    <string name="home_update_run">更新</string>
+    <string name="home_app_update_title">已有 OneOS %1$s 更新</string>
+    <string name="home_app_update_for_system">%1$s 有可用更新</string>
+    <string name="home_app_update_your_phone">（適用於您的 %1$s）</string>
+    <string name="home_app_update_line_system">OneOS %1$s 更新了 %2$s%3$s 的相關支援。請先更新應用程式，再重新設定系統，僅會下載有變更的檔案。</string>
+    <string name="home_app_update_line_notes">OneOS %1$s：%2$s</string>
+    <string name="home_app_update_line">推出新版 OneOS，您現有的系統與設定皆會原樣保留。</string>
+    <string name="home_app_update_installing">正在安裝…</string>
+
+    <!-- Update banner -->
+    <string name="systems_update_banner_title">已有 OneOS %1$s 更新</string>
+    <string name="systems_update_banner_for">修正了 %1$s 的問題。輕觸「更新」，僅會下載有變更的檔案。</string>
+    <string name="systems_update_banner_default">輕觸「更新」即可安裝，您現有的系統與設定皆會原樣保留。</string>
+    <string name="systems_update_banner_failed">更新未能安裝，輕觸查看原因。</string>
+    <string name="systems_update_banner_confirm">Root 未啟用：請在 Android 安裝程式中確認更新。</string>
+    <string name="systems_update_action">更新</string>
+    <string name="systems_update_action_retry">重試</string>
+    <string name="systems_update_action_confirm">確認</string>
+    <string name="home_app_update_confirm">確認</string>
+    <string name="systems_phone_status">手機狀態</string>
+</resources>

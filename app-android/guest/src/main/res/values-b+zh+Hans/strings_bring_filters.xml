@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bring_search">按应用名称或包名搜索</string>
+    <string name="bring_filter">应用类型</string>
+    <string name="bring_no_matches">没有符合搜索或筛选条件的应用。</string>
+    <string name="bring_system_summary">兼容的系统应用将作为普通应用安装，仅复制其 APK 文件。</string>
+    <string name="bring_system_row">系统应用 · %1$s</string>
+    <string-array name="bring_filters">
+        <item>用户应用</item>
+        <item>系统应用</item>
+        <item>全部应用</item>
+    </string-array>
+</resources>

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setup_mock_title">配置 %1$s</string>
+    <string name="setup_installing">正在安装</string>
+    <string name="setup_preview_badge">预览 · 模拟配置</string>
+    <string name="setup_check_phone">正在检测本机</string>
+    <string name="setup_check_files">正在校验下载文件</string>
+    <string name="setup_image">正在准备系统</string>
+    <string name="setup_files_patches">正在添加 OneOS 修复补丁</string>
+    <string name="setup_download_files">正在下载 OneOS 修复补丁</string>
+    <string name="setup_table">正在准备应用安装环境</string>
+    <string name="setup_session">正在保存切换设置</string>
+    <string name="setup_cleanup">正在收尾清理</string>
+    <string name="setup_download_question">你是否已下载该文件？</string>
+    <string name="setup_preview_setting">预览模式</string>
+    <string name="setup_preview_setting_summary">模拟配置与启动界面。在系统卡片上点击“配置”，再点击“是”即可跳过文件选择。不会修改任何文件，也不会启动任何系统。</string>
+    <string name="setup_download_yes">是</string>
+    <string name="setup_download_no">否</string>
+    <string name="setup_preview_cancelled_title">已取消预览</string>
+    <string name="setup_update_title">更新 %1$s</string>
+    <string name="setup_updating">正在更新</string>
+    <string name="setup_check_update">检测本机更新条件</string>
+    <string name="setup_verify_existing_image">校验本机已有系统</string>
+    <string name="setup_notification_title">正在配置 %1$s</string>
+    <string name="setup_notification_channel">系统配置进度</string>
+    <string name="setup_stop_setup">停止配置</string>
+    <string name="setup_stop_title">确定停止配置 %1$s？</string>
+    <string name="setup_keep_going">继续配置</string>
+    <string name="setup_wait_check">正在检测本机，请稍后再点击“配置”。</string>
+    <string name="setup_no_profile">OneOS 暂未提供适配本机的系统，因此无法配置。</string>
+</resources>

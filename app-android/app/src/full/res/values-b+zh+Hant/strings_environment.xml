@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="environment_boot">啟動 %1$s</string>
+    <string name="environment_root">Root</string>
+    <string name="environment_storage">儲存空間</string>
+    <string name="environment_battery">電池</string>
+    <string name="environment_lock">螢幕鎖定</string>
+    <string name="environment_guest_root">客體 Root 權限</string>
+    <string name="environment_guest_root_status">已由 OneOS 現有的客體 Root 橋接機制啟用</string>
+    <string name="environment_no_root">未偵測到 Root</string>
+    <string name="environment_lock_off">關閉</string>
+    <string name="environment_lock_on">開啟</string>
+    <string name="environment_unknown">尚未檢查</string>
+    <string name="environment_free">可用 %1$s</string>
+    <string name="environment_active">%1$s 運作中</string>
+    <string name="environment_apps">應用程式</string>
+    <string name="environment_bring_summary">將 One UI 的應用程式連同資料與登入狀態一併移轉過去</string>
+    <string name="environment_report">向 OneOS 團隊回報問題</string>
+    <string name="environment_checking">正在檢查手機與已準備好的系統…</string>
+    <string name="environment_busy_logs">正在儲存上次工作階段的記錄檔（已移除個人資料）。完成後即可啟動或更新，通常只需幾分鐘。</string>
+    <string name="environment_busy_other">OneOS 正在完成另一項工作。完成後即可啟動或更新。</string>
+    <string name="environment_preview">預覽模式 · 模擬環境與啟動流程</string>
+    <string name="switch_blocked_now">自上次檢查以來有所變動。請前往該系統頁面查看無法切換的原因。</string>
+    <string name="boot_cannot_cancel">目前無法取消</string>
+    <string name="boot_cannot_cancel_line">切換流程已超過可中止的階段，片刻後即會完成。</string>
+    <string name="environment_boot_cancelled">已取消啟動</string>
+    <string name="environment_boot_cancelling">正在取消…</string>
+    <string name="environment_update">更新 %1$s</string>
+    <string name="environment_restage_title">需要重新設定 %1$s</string>
+    <string name="environment_restage_summary">先前的設定尚未完成。請先更新其設定再啟動。</string>
+    <string name="logs_skip">略過儲存記錄檔</string>
+    <string name="logs_skip_summary">停止儲存上次工作階段的記錄檔，讓您能立即切換或更新，且不會傳送任何資料。在下次切換前，您仍可在「上次工作階段」中儲存這些記錄檔。</string>
+    <string name="logs_keep">繼續儲存</string>
+    <string name="logs_stopping">正在停止儲存記錄檔…</string>
+    <string name="environment_busy_logs_stopping">正在停止儲存記錄檔。片刻後即可啟動或更新。</string>
+</resources>

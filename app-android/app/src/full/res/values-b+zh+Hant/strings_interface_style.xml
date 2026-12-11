@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 介面風格（設定）：經典，或由 wr3cckl3ss 設計的全新外觀。 -->
+<resources>
+    <string name="settings_appearance">外觀</string>
+    <string name="settings_interface_style_title">介面風格</string>
+    <string name="settings_interface_style_dialog">介面風格</string>
+    <string name="settings_interface_style_summary">%1$s。畫面會在下次開啟時套用變更。</string>
+    <string-array name="settings_interface_style_entries">
+        <item>經典</item>
+        <item>全新外觀</item>
+    </string-array>
+</resources>
