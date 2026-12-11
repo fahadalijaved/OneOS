@@ -86,6 +86,8 @@ object OneiosTrackerReport {
                 append(" / iOS ").append(versions.imageVersion)
                 if (versions.imageBuild != null) append(" (").append(versions.imageBuild).append(')')
             }
+            val k = versions.imageKernel?.takeIf { it.isNotBlank() } ?: versions.runtimeKernel?.takeIf { it.isNotBlank() }
+            if (k != null) append(" / k:").append(k.take(16))
         }.take(MAX_FIELD)
         val model = buildString {
             append(versions.phoneModel.trim())
@@ -93,6 +95,14 @@ object OneiosTrackerReport {
             if (dev.isNotEmpty() && dev != versions.phoneModel.trim()) {
                 if (isNotEmpty()) append(' ')
                 append('(').append(dev).append(')')
+            }
+            val rel = versions.androidRelease.trim()
+            val bld = versions.androidBuild.trim()
+            if (rel.isNotEmpty() || bld.isNotEmpty()) {
+                if (isNotEmpty()) append(" · ")
+                append("Android")
+                if (rel.isNotEmpty()) append(' ').append(rel)
+                if (bld.isNotEmpty()) append(" (").append(bld.take(36)).append(')')
             }
         }.take(MAX_FIELD)
         return Payload(

@@ -40,6 +40,7 @@ object OneiosReporting {
     private const val REPO = "akshaynexus/OneiOS"
     private const val ISSUE_PAGE = "https://github.com/$REPO/issues"
     private const val OFFERED = "offeredAppVersion"
+    private const val OFFERED_ONCE = "offeredOnce"
     private const val ZIP = "offerPrivateZip"
     private const val WATCHED = "watchedIssues"
     private const val REPORTS = "submittedReports"
@@ -56,8 +57,8 @@ object OneiosReporting {
         val job = OneiosJob.state
         if (job.busy || job.status?.sessionOpen == true || job.status?.sessionReturning == true) return
         val p = prefs(a)
-        if (p.getInt(OFFERED, -1) == BuildConfig.VERSION_CODE || a.isFinishing || a.isDestroyed) return
-        p.edit().putInt(OFFERED, BuildConfig.VERSION_CODE).apply()
+        if (p.getBoolean(OFFERED_ONCE, false) || p.getInt(OFFERED, -1) > 0 || a.isFinishing || a.isDestroyed) return
+        p.edit().putBoolean(OFFERED_ONCE, true).putInt(OFFERED, BuildConfig.VERSION_CODE).apply()
         AlertDialog.Builder(a)
             .setTitle(R.string.oneios_reporting_opt_title)
             .setMessage(R.string.oneios_reporting_opt_explain)
@@ -175,6 +176,29 @@ object OneiosReporting {
         draftMarkdown: String,
         staged: Boolean,
     ) {
+        val p = prefs(a)
+        val logsEnabled = p.getBoolean(ZIP, false)
+        if (staged && !logsEnabled) {
+            AlertDialog.Builder(a)
+                .setTitle(R.string.oneios_reporting_send_title)
+                .setMessage(R.string.oneios_reporting_enable_logs_nudge)
+                .setPositiveButton(R.string.oneios_reporting_enable_and_send) { _, _ ->
+                    p.edit().putBoolean(ZIP, true).apply()
+                    sendToTracker(a, notes, versions, settings, draftMarkdown, attachLogs = true)
+                }
+                .setNeutralButton(R.string.oneios_reporting_send_without_logs) { _, _ ->
+                    if (notes.works.isBlank() && notes.broken.isBlank() && notes.changed.isBlank()) {
+                        Toast.makeText(a, R.string.oneios_reporting_empty_report, Toast.LENGTH_LONG).show()
+                        edit(a, notes)
+                    } else {
+                        sendToTracker(a, notes, versions, settings, draftMarkdown, attachLogs = false)
+                    }
+                }
+                .setNegativeButton(R.string.oneios_reporting_back) { _, _ -> preview(a, notes) }
+                .show()
+            return
+        }
+
         val pad = (20 * a.resources.displayMetrics.density).toInt()
         val box = LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL
@@ -184,7 +208,7 @@ object OneiosReporting {
         val attachLogs = CheckBox(a).apply {
             setText(R.string.oneios_reporting_attach_logs)
             isEnabled = staged
-            isChecked = staged && prefs(a).getBoolean(ZIP, true)
+            isChecked = staged && logsEnabled
         }
         box.addView(attachLogs)
 

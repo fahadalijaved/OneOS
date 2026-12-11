@@ -36,7 +36,10 @@
     <string name="oneios_reporting_github_details">Open on GitHub for the full discussion and any release or retest instructions.</string>
     <string name="oneios_reporting_send_tracker">Send report</string>
     <string name="oneios_reporting_send_title">Send to iOSOnAnd tracker</string>
-    <string name="oneios_reporting_send_explain">Sends your report to the iOSOnAnd tracker, creates a Report ID, and opens a GitHub issue on OneiOS. When logs are attached, oneios-tool redacts identifiers on this phone first and the tracker stores the ZIP privately for admins only.</string>
+    <string name="oneios_reporting_send_explain">Sends your report to the iOSOnAnd tracker, creates a Report ID, and opens a GitHub issue on OneiOS. When logs are attached, oneios-tool strips personally identifying information (IMEI, serial, MAC, emails, accounts, public IPs) on this phone before upload, and the tracker stores the ZIP privately for admins only.</string>
+    <string name="oneios_reporting_enable_logs_nudge">Log sharing is currently off. Attaching redacted logs makes your issue much easier to debug and fix. Personal and device identifiers are stripped on this phone before anything is submitted.</string>
+    <string name="oneios_reporting_enable_and_send">Enable &amp; attach logs</string>
+    <string name="oneios_reporting_send_without_logs">Send without logs</string>
     <string name="oneios_reporting_attach_logs">Attach redacted log bundle</string>
     <string name="oneios_reporting_sending">Preparing and sending report…</string>
     <string name="oneios_reporting_sending_logs">Collecting and redacting logs…</string>
