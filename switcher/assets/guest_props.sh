@@ -2334,6 +2334,9 @@ ro.miui.backdrop_sampling_enabled=true"
     # Phones with a 120 Hz mode only (60/90 Hz panels skipped).
     # 0.5.62 (owner, A36 ColorOS): Qualcomm phones too; the 0.5.37 QTI skip kept the A36 on its 60 Hz-sized
     # 13.7/10.5 ms durations and OPPO's per-frame display trace.
+    # ColorOS only: tried on every guest (b8d90ff8), Pixel 18 on the A36 then missed 11,296 frames in 45 min (HWC
+    # 11,292, GPU 8,798), its blurred shade not composed within the 6 ms SF duration: quick settings at a 34 ms
+    # median (owner 12-10: "unsmooth swiping qs tiles"). The image's own durations for the others.
     if [ "${ONEOS_GUEST_SF_LOW_LATENCY:-1}" = 1 ] &&
        grep -qE 'fps=1(19|20)\.' "$STAGE/display_host.txt" 2>/dev/null &&
        { [ -e "$ROOTFS/system/framework/oplus-services.jar" ] || [ -L "$ROOTFS/system/framework/oplus-services.jar" ]; }; then
@@ -2402,8 +2405,10 @@ ro.miui.backdrop_sampling_enabled=true"
     # 31 MB vdex, services.jar 3.7 MB, ColorOS's whole system_server half interpreted or JIT. With speed:
     # 66 MB and 85 MB (A36 12-07, odrefresh --compile at the next start, once per framework).
     # ONEOS_GUEST_SYSTEMSERVER_SPEED=0 keeps the image's filter.
-    if [ "${ONEOS_GUEST_SYSTEMSERVER_SPEED:-1}" = 1 ] &&
-       { [ -e "$ROOTFS/system/framework/oplus-services.jar" ] || [ -L "$ROOTFS/system/framework/oplus-services.jar" ]; }; then
+    # 0.5.66 (owner: ColorOS's smoothness for Pixel 18 and the other AOSP systems): every guest. OneOS patches
+    # services.jar in the others too, and PixelOS 17 on the A36 ran the image's filter (shade and quick settings at
+    # a 14-15 ms median frame with blur, 12-10).
+    if [ "${ONEOS_GUEST_SYSTEMSERVER_SPEED:-1}" = 1 ]; then
         key=dalvik.vm.systemservercompilerfilter
         h=$(getprop "$key")
         if [ "$h" != speed ]; then

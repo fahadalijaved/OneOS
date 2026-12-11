@@ -53,6 +53,8 @@ enum class ApkSeries(val id: String, val label: String, val profileIds: List<Str
             Profiles.ID_S_8750_JP,
             // 0.4.95: the Galaxy M35 5G (One UI 9) and the Galaxy A15 5G with MediaTek (One UI 8.5).
             Profiles.ID_M35, Profiles.ID_M36, Profiles.ID_A15_5G,
+            // 0.5.62: the Galaxy A37 5G (One UI 9, the A55's Exynos 1480).
+            Profiles.ID_A37,
             // 0.5.42: the Galaxy S22+ with Snapdragon (One UI 8).
             Profiles.ID_S_PLUS_8450,
             // 0.5.57: the au S22 (SCG13), the docomo S22 (SC-51C) and S22 Ultra (SC-52C).

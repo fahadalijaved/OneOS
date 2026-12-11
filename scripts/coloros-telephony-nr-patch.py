@@ -558,8 +558,44 @@ def main() -> None:
         metavar="PATH",
         help="Input [and optional output] path for oplus-telephony-common_patched.jar",
     )
+    parser.add_argument(
+        "--telephony-common-pins",
+        nargs="+",
+        metavar="PATH",
+        help="Several telephony-common jars (AOSP-based guest sets): with --shell prints ONE "
+        "coloros_telephony_nr_expected/_patch pair with a case arm per jar; without it, a pin list",
+    )
     parser.add_argument("--shell", action="store_true", help="Print guest_prepare.sh dd functions")
     args = parser.parse_args()
+
+    if args.telephony_common_pins:
+        if args.telephony_common or args.oplus_telephony:
+            parser.error("--telephony-common-pins stands alone")
+        pins = {}
+        for spec in args.telephony_common_pins:
+            source = Path(spec).read_bytes()
+            patched, edits = patch_jar(source, "telephony-common")
+            pins[sha256(source)] = (sha256(patched), edits)
+        if not args.shell:
+            for src_sha, (dst_sha, edits) in sorted(pins.items()):
+                print(f"telephony-common: {src_sha} -> {dst_sha} ({len(edits)} spans)")
+            return
+        print("coloros_telephony_nr_expected() (")
+        print('    case "$1" in')
+        for src_sha, (dst_sha, _) in sorted(pins.items()):
+            print(f"        {src_sha}) echo {dst_sha} ;;")
+        print("        *) return 1 ;;")
+        print("    esac")
+        print(")")
+        print("coloros_telephony_nr_patch() ( # <pinned jar> <temporary JAR>")
+        print('    case "$($BB sha256sum "$1" | cut -d\' \' -f1)" in')
+        for src_sha, (dst_sha, edits) in sorted(pins.items()):
+            print(format_shell_case(src_sha, dst_sha, edits))
+        print("        *) return 1 ;;")
+        print("    esac")
+        print('    [ "$($BB sha256sum "$2" | cut -d\' \' -f1)" = "$expected" ]')
+        print(")")
+        return
 
     if not args.telephony_common and not args.oplus_telephony:
         parser.error("Specify --telephony-common and/or --oplus-telephony")

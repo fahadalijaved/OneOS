@@ -153,6 +153,7 @@ object Profiles {
     const val ID_FLIP7_FE = "flip7-fe"
     const val ID_A16 = "a16"
     const val ID_A55 = "a55"
+    const val ID_A37 = "a37"
     const val ID_S25_FE = "s25-fe"
     const val ID_S_8450 = "s-8450"
     const val ID_S_PLUS_8450 = "s-plus-8450"
@@ -1296,6 +1297,17 @@ object Profiles {
     ))
 
     /**
+     * Galaxy A37 5G, from 0.5.62: findings of 2026-12-10 (SM-A376B, a37x, s5e8845 Exynos 1480 like the
+     * [A55], One UI 9.0, Android 17 build CP2A.260605.016, vendor API 34 and kernel 6.1, one 1080 x 2340
+     * panel at density 450 (120 and 60 Hz), backlight panel (max 8670), sec_touchscreen 1080 x 2340,
+     * composer3, Cortex-A55/A78 with no SVE, SME, BF16 or I8MM, KernelSU, installd 85 methods): the
+     * [A55]'s chip and vendor, so its choices and notes. Untested, with [EXYNOS]. Display, touch and
+     * backlight values are read by the scripts from the phone, not pinned here. TODO: the in-display
+     * fingerprint position is not in the probe (fod_pos exists in the tsp sysfs but was not read).
+     */
+    val A37 = withPixelOs(A55.copy(id = ID_A37, label = "Galaxy A37 5G", modelPrefix = "SM-A376", codename = "a37x"))
+
+    /**
      * Galaxy S25 FE, from 0.4.68: findings of 2026-11-08 (SM-S731B, r13s, s5e9945 Exynos 2400 like the
      * Galaxy S24 FE, One UI 9.0, Android 17 build CP2A.260605.016, vendor API 34 and kernel 6.1, one
      * 1080 x 2340 panel at density 450, backlight panel (max 9180), sec_touchscreen, composer3,
@@ -1550,7 +1562,7 @@ object Profiles {
         S_PLUS_9965, FLIP7, A56, A57, FLIP5, FOLD6, A07, FLIP8, A36, FOLD5, FOLD4,
         S_ULTRA_8550, FLIP6, S_9945, S_EDGE_8750, S_FE_9945, A26, A17, A16, S_9965, A16_4G, A16_S166, A35, A54, A27, A17_5G, FLIP7_FE,
         A06, A07_5G, A15, A24, A25, A33, A34, A53, E55, S_FE_9925, S_FE_8450, S_PLUS_9925, S_ULTRA_9925, S_ULTRA_8450,
-        A55, S25_FE, S_8450, M55S, S_ULTRA_8450_JP, S_PLUS_9945, S_ULTRA_8550_JP, S_9925, A16_MTK, S_8550_JP, M35, M36, A15_5G, S_PLUS_8650,
+        A55, A37, S25_FE, S_8450, M55S, S_ULTRA_8450_JP, S_PLUS_9945, S_ULTRA_8550_JP, S_9925, A16_MTK, S_8550_JP, M35, M36, A15_5G, S_PLUS_8650,
         S26_FE, S_PLUS_8450, TAB_S9, GTA9, GTA9_WIFI, TAB_S10_FE, TAB_S10_FE_WIFI, TAB_S10_FE_PLUS_WIFI, TAB_S12_ULTRA, TAB_S9_FE_PLUS, TAB_S9_FE, TAB_S9_FE_5G, TAB_S9_ULTRA, TAB_S11, TAB_S11_ULTRA, TAB_S11_ULTRA_5G,
         S_8750_JP, S_8450_JP, S_8450_DCM, S_ULTRA_8450_DCM,
     )

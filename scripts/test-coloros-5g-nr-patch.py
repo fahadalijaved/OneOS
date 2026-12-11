@@ -476,6 +476,42 @@ class Coloros5gNrPatchTests(unittest.TestCase):
             self.assertEqual(p_tc_out.read_bytes(), sh_tc.read_bytes())
             self.assertEqual(p_otc_out.read_bytes(), sh_otc.read_bytes())
 
+    def test_telephony_common_pins_for_aosp_sets(self):
+        sh_exe = find_posix_sh()
+        if not sh_exe:
+            self.skipTest("No POSIX sh available")
+        jar_tc, _ = build_synthetic_telephony_common_jar()
+        with tempfile.TemporaryDirectory() as td:
+            tdp = Path(td)
+            p_tc = tdp / "tc.jar"
+            p_tc.write_bytes(jar_tc)
+            res = subprocess.run(
+                [sys.executable, str(PATCHER_PATH), "--telephony-common-pins", str(p_tc), "--shell"],
+                capture_output=True, text=True, check=True,
+            )
+            self.assertEqual(res.stdout.count("coloros_telephony_nr_expected()"), 1)
+            self.assertEqual(res.stdout.count("coloros_telephony_nr_patch()"), 1)
+            out = tdp / "out.jar"
+            script = "BB=''\n" + res.stdout + f'coloros_telephony_nr_patch "{p_tc.as_posix()}" "{out.as_posix()}"\n'
+            subprocess.run([sh_exe, "-e", "-s"], input=script, text=True, check=True, capture_output=True)
+            ref = tdp / "ref.jar"
+            subprocess.run(
+                [sys.executable, str(PATCHER_PATH), "--telephony-common", str(p_tc), str(ref)],
+                capture_output=True, text=True, check=True,
+            )
+            self.assertEqual(ref.read_bytes(), out.read_bytes())
+
+    def test_guest_prepare_nr_patch_logs_and_aosp_pins(self):
+        gp = PREPARE_SH.read_text(encoding="utf-8")
+        for needle in (
+            "Telephony NR patch: on",
+            "Telephony NR patch: off",
+            "is not pinned, left as shipped",
+            "48f1c98d6bdd26249419047cc58aaa6683d270c65c30de83dd4e01dbbeed5bd1) echo 4bae1b1adab4f748b3efbd6cf8ccdad44a0c17886d871b2ba2d5a8525cd4fe5b",
+            "c5b50fd7fefe21988c8f920aa68dcd81e7b826cd0abe5b7509c999d6d8f0cdf2) echo 34c975a3128e4b3792dcf630b6bbf46e560e26e43c12c497030ad66ca6a90f98",
+        ):
+            self.assertIn(needle, gp)
+
     def test_guest_radio_cap_nr_smali_patcher(self):
         with tempfile.TemporaryDirectory() as td:
             smali_dir = Path(td) / "smali_classes2" / "com" / "android" / "internal" / "telephony"

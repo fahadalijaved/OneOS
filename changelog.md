@@ -1313,3 +1313,15 @@ New in 0.5.67: **a hotfix for 0.5.66: systems stuck on the boot logo.** A note a
 0.5.66 had an apostrophe in it, inside the keeper's own quoted script, which ended that script early: the
 keeper's loop then ran in the guest's start script and the guest never started its framework (S23 FE and A34
 ColorOS reports). Every guest with the audio keeper was affected; nothing else changes.
+
+New in 0.5.68: **calls on ColorOS and Pixel 18 on the Galaxy S23 FE, S22s, A25, A33 and A53 (One UI 8)**: 0.5.66's
+Samsung IMS fix only ran for images with their own apex folder in system_ext, so on the Find X9 Ultra IN ColorOS
+build and Pixel 18 IMS stayed off, VoLTE never registered and calls failed where there is no 3G (S23 FE R2707).
+IMS now follows the copy of system_ext's top level on these kernels, for every system. **5G for the AOSP-based
+systems** (Pixel, Evolution X, Infinity-X, LineageOS, PixelOS, Nothing OS, HyperOS, OxygenOS Pad): Samsung's
+radio reported no NR to them; telephony now adds it where One UI has 5G (confirmed on the Galaxy A26). **The Galaxy
+A37 5G** (SM-A376, Exynos 1480) with the A55's systems, untested. HyperOS no longer shows "Can't get a valid
+device ID" (Xiaomi Cloud Backup's config job). ColorOS turns its fingerprint unlock switch on for every phone with
+carried prints (S23 FE). For the AOSP systems: low-latency drawing threads on Qualcomm phones, system_server fully
+compiled, window blur on Galaxy A and M phones, and Pixel 18's 60 Hz brightness zone only on the always-on
+display (the awake screen at the lowest auto brightness was held at 60 Hz).
