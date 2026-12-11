@@ -52,13 +52,31 @@ object OneiosLogsJob : BackgroundJob<OneiosLogsJob.State>(State(), "oneos-oneios
         val sha256: String,
         val redactions: Map<String, Int>,
         val fileCount: Int,
+        val metricsJson: String? = null,
+        val attestationJson: String? = null,
     )
 
+    /** Result of `oneios-tool serve report-attest` for text-only reports without a bundle. */
+    data class ReportAttest(
+        val metricsJson: String? = null,
+        val attestationJson: String? = null,
+    )
+
+    private fun toJsonText(v: Any?): String? = when (v) {
+        is String -> v.takeIf { it.isNotBlank() }
+        is Map<*, *> -> org.json.JSONObject(v).toString()
+        else -> null
+    }
+
     /**
-     * Collects, redacts, and packs the stage's logs in one root call via `oneios-tool serve log-bundle`.
-     * Runs synchronously on the caller's background thread and writes a temporary ZIP under `shareDir`.
+     * Collects, redacts, and packs the stage's logs in one root call via `oneios-tool serve log-bundle`,
+     * extracting FPS/temperature/battery/fault telemetry and solving the tracker's PoW challenge on device.
      */
-    fun collectRedactedBundle(ctx: Context, reportDraft: String?): Result<RedactedBundle> = runCatching {
+    fun collectRedactedBundle(
+        ctx: Context,
+        reportDraft: String?,
+        challenge: com.fahadali.oneos.core.model.OneiosTrackerReport.Challenge? = null,
+    ): Result<RedactedBundle> = runCatching {
         check(!OneiosToolJob.state.busy) { "Wait for the current OneiOS task to finish before collecting logs." }
         val app = ctx.applicationContext
         val dir = shareDir(app).apply { mkdirs() }
@@ -72,7 +90,7 @@ object OneiosLogsJob : BackgroundJob<OneiosLogsJob.State>(State(), "oneos-oneios
             if (OneiosTool.Cmd.LOG_BUNDLE !in ready.hello.cmds) {
                 throw IllegalStateException("Update the OneiOS runtime to collect redacted log bundles.")
             }
-            val (cmd, keys) = OneiosTool.logBundleRequest(report = reportDraft, redact = true)
+            val (cmd, keys) = OneiosTool.logBundleRequest(report = reportDraft, redact = true, challenge = challenge)
             var okEvent: OneiosTool.Event.Ok? = null
             var errorText: String? = null
             val decoder = Base64.getDecoder()
@@ -111,10 +129,33 @@ object OneiosLogsJob : BackgroundJob<OneiosLogsJob.State>(State(), "oneos-oneios
                     key to count
                 }?.toMap().orEmpty()
             val fileCount = (ok.raw["files"] as? List<*>)?.size ?: 0
-            RedactedBundle(out, expectedBytes, sha256, redactions, fileCount)
+            val metricsJson = (ok.raw["metrics_json"] as? String)?.takeIf { it.isNotBlank() } ?: toJsonText(ok.raw["metrics"])
+            val attestationJson = toJsonText(ok.raw["attestation"])
+            RedactedBundle(out, expectedBytes, sha256, redactions, fileCount, metricsJson, attestationJson)
         } catch (t: Throwable) {
             out.delete()
             throw t
+        } finally {
+            runCatching { session.close() }
+        }
+    }
+
+    /** Best-effort PoW attestation + latest session telemetry via `oneios-tool serve report-attest` for text-only reports. */
+    fun attestTextReport(challenge: com.fahadali.oneos.core.model.OneiosTrackerReport.Challenge): ReportAttest? {
+        if (OneiosToolJob.state.busy) return null
+        val session = OneiosRootRunner.openReadToolSession(silenceMs = 30_000, helloMs = 10_000, closeWaitMs = 3_000)
+        return try {
+            val ready = session.start() as? OneiosToolSession.Start.Ready ?: return null
+            if (OneiosTool.Cmd.REPORT_ATTEST !in ready.hello.cmds) return null
+            val (cmd, keys) = OneiosTool.reportAttestRequest(challenge)
+            var ok: OneiosTool.Event.Ok? = null
+            session.call(cmd, keys) { e -> if (e is OneiosTool.Event.Ok) ok = e }
+            val raw = ok?.raw ?: return null
+            val metricsJson = (raw["metrics_json"] as? String)?.takeIf { it.isNotBlank() } ?: toJsonText(raw["metrics"])
+            val attestationJson = toJsonText(raw["attestation"])
+            ReportAttest(metricsJson, attestationJson)
+        } catch (_: Throwable) {
+            null
         } finally {
             runCatching { session.close() }
         }

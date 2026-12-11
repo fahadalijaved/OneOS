@@ -224,13 +224,22 @@ object OneiosReporting {
         Thread({
             var bundle: OneiosLogsJob.RedactedBundle? = null
             val outcome = try {
+                val challenge = fetchTrackerChallenge().getOrNull()
+                var metricsJson: String? = null
+                var attestationJson: String? = null
                 if (attachLogs) {
-                    bundle = OneiosLogsJob.collectRedactedBundle(app, draftMarkdown).getOrThrow()
+                    bundle = OneiosLogsJob.collectRedactedBundle(app, draftMarkdown, challenge).getOrThrow()
+                    metricsJson = bundle.metricsJson
+                    attestationJson = bundle.attestationJson
                     a.runOnUiThread {
                         if (!a.isFinishing && !a.isDestroyed && progress.isShowing) {
                             progress.setMessage(a.getString(R.string.oneios_reporting_uploading))
                         }
                     }
+                } else if (challenge != null) {
+                    val att = OneiosLogsJob.attestTextReport(challenge)
+                    metricsJson = att?.metricsJson
+                    attestationJson = att?.attestationJson
                 }
                 val payload = OneiosTrackerReport.payloadFrom(
                     versions = versions,
@@ -239,6 +248,8 @@ object OneiosReporting {
                     broken = notes.broken,
                     changed = notes.changed,
                     redactions = bundle?.redactions.orEmpty(),
+                    metricsJson = metricsJson,
+                    attestationJson = attestationJson,
                 )
                 postTrackerReport(payload, bundle?.file)
             } catch (t: Throwable) {
@@ -263,6 +274,23 @@ object OneiosReporting {
                 }
             }
         }, "oneos-oneios-report-send").start()
+    }
+
+    private fun fetchTrackerChallenge(): Result<OneiosTrackerReport.Challenge> = runCatching {
+        val connection = URL("$trackerUrl/api/reports/challenge").openConnection() as HttpURLConnection
+        try {
+            connection.instanceFollowRedirects = false
+            connection.connectTimeout = 7000
+            connection.readTimeout = 7000
+            connection.setRequestProperty("Authorization", "Bearer ${BuildConfig.ONEIOS_TRACKER_KEY}")
+            connection.setRequestProperty("Accept", "application/json")
+            connection.setRequestProperty("User-Agent", "OneOS-OneiOS/${BuildConfig.VERSION_NAME}")
+            check(connection.responseCode == HttpURLConnection.HTTP_OK)
+            val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            OneiosTrackerReport.parseChallenge(body).getOrThrow()
+        } finally {
+            connection.disconnect()
+        }
     }
 
     private fun postTrackerReport(

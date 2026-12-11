@@ -28,20 +28,37 @@ object OneiosTool {
         const val LOG_LIST = "log-list"
         const val LOG_SUMMARY = "log-summary"
         const val LOG_BUNDLE = "log-bundle"
+        const val REPORT_ATTEST = "report-attest"
         const val IOSLOG_BOOTS = "ioslog-boots"
         const val IOSLOG_SHOW = "ioslog-show"
     }
 
-    /** Request for `oneios-tool serve log-bundle`: redacted zip streamed as base64 `b64` rows. */
+    /** Request for `oneios-tool serve log-bundle`: redacted zip streamed as base64 `b64` rows, with optional PoW challenge. */
     fun logBundleRequest(
         report: String? = null,
         redact: Boolean = true,
         maxBytes: Long = 32L * 1024 * 1024,
+        challenge: OneiosTrackerReport.Challenge? = null,
     ): Pair<String, Map<String, Any?>> = Cmd.LOG_BUNDLE to buildMap {
         if (!report.isNullOrBlank()) put("report", report)
         put("redact", redact)
         put("max_bytes", maxBytes)
+        if (challenge != null) {
+            put("challenge_nonce", challenge.nonce)
+            put("challenge_sig", challenge.sig)
+            put("challenge_expires", challenge.expiresAt)
+            put("challenge_difficulty", challenge.difficulty)
+        }
     }
+
+    /** Request for `oneios-tool serve report-attest`: PoW attestation + session telemetry for text-only reports. */
+    fun reportAttestRequest(challenge: OneiosTrackerReport.Challenge): Pair<String, Map<String, Any?>> =
+        Cmd.REPORT_ATTEST to mapOf(
+            "challenge_nonce" to challenge.nonce,
+            "challenge_sig" to challenge.sig,
+            "challenge_expires" to challenge.expiresAt,
+            "challenge_difficulty" to challenge.difficulty,
+        )
 
     /**
      * The IPSW profile the staged runtime carries (OneiOS's `profiles/ios-27.0.1-iPhone18,2.toml`, packed as

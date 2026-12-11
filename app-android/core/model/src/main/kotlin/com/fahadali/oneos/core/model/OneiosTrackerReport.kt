@@ -13,6 +13,13 @@ object OneiosTrackerReport {
     const val MAX_BUNDLE_BYTES = 32L * 1024 * 1024
     const val MAX_SAVED_REPORTS = 12
 
+    data class Challenge(
+        val nonce: String,
+        val sig: String,
+        val expiresAt: String,
+        val difficulty: Int,
+    )
+
     data class Payload(
         val works: String,
         val broken: String,
@@ -23,7 +30,22 @@ object OneiosTrackerReport {
         val deviceSlug: String? = null,
         val settings: List<String> = emptyList(),
         val redactions: Map<String, Int> = emptyMap(),
+        val metricsJson: String? = null,
+        val attestationJson: String? = null,
     )
+
+    fun parseChallenge(body: String): Result<Challenge> {
+        val root = runCatching { JsonRead.parse(body) as? Map<*, *> }.getOrNull()
+            ?: return Result.failure(IllegalStateException("Could not parse tracker challenge."))
+        val nonce = (root["nonce"] as? String)?.takeIf { it.isNotBlank() }
+            ?: return Result.failure(IllegalStateException("Tracker challenge missing nonce."))
+        val sig = (root["sig"] as? String)?.takeIf { it.isNotBlank() }
+            ?: return Result.failure(IllegalStateException("Tracker challenge missing sig."))
+        val expiresAt = (root["expires_at"] as? String)?.takeIf { it.isNotBlank() }
+            ?: return Result.failure(IllegalStateException("Tracker challenge missing expires_at."))
+        val difficulty = (root["difficulty"] as? Number)?.toInt() ?: 16
+        return Result.success(Challenge(nonce, sig, expiresAt, difficulty))
+    }
 
     data class Submitted(
         val reportId: Int,
@@ -54,6 +76,8 @@ object OneiosTrackerReport {
         changed: String,
         redactions: Map<String, Int> = emptyMap(),
         deviceSlug: String? = null,
+        metricsJson: String? = null,
+        attestationJson: String? = null,
     ): Payload {
         val appVer = "${versions.appName} (${versions.appCode})".trim().take(MAX_FIELD)
         val rt = buildString {
@@ -81,6 +105,8 @@ object OneiosTrackerReport {
             deviceSlug = deviceSlug?.trim()?.takeIf { it.isNotEmpty() }?.take(64),
             settings = settings.take(64).map { it.take(120) },
             redactions = redactions.filter { (k, v) -> k.isNotEmpty() && k.length <= 40 && v >= 0 },
+            metricsJson = metricsJson?.takeIf { it.isNotBlank() },
+            attestationJson = attestationJson?.takeIf { it.isNotBlank() },
         )
     }
 
@@ -117,6 +143,8 @@ object OneiosTrackerReport {
         payload.deviceSlug?.let { addField("device_slug", it) }
         if (payload.settings.isNotEmpty()) addField("settings", jsonStringArray(payload.settings))
         if (payload.redactions.isNotEmpty()) addField("redactions", jsonIntMap(payload.redactions))
+        payload.metricsJson?.let { addField("metrics", it) }
+        payload.attestationJson?.let { addField("attestation", it) }
 
         val fileHeaderBytes: ByteArray
         val fileLen: Long
@@ -173,6 +201,8 @@ object OneiosTrackerReport {
         payload.deviceSlug?.let { addStr("device_slug", it) }
         if (payload.settings.isNotEmpty()) parts.add("\"settings\":${jsonStringArray(payload.settings)}")
         if (payload.redactions.isNotEmpty()) parts.add("\"redactions\":${jsonIntMap(payload.redactions)}")
+        payload.metricsJson?.let { parts.add("\"metrics\":${jsonQuote(it)}") }
+        payload.attestationJson?.let { parts.add("\"attestation\":${jsonQuote(it)}") }
         return "{${parts.joinToString(",")}}".toByteArray(Charsets.UTF_8)
     }
 
