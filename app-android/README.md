@@ -479,9 +479,9 @@ git; 0.3.3-0.3.6 also needed `../out/overlays_x9u_in`) and `dash` or
 ```sh
 cd app-android
 # Both apps, release (what testers get) and debug, all tests, lint of both:
-./gradlew --max-workers=3 assembleFullRelease assembleProbeRelease assembleFullDebug assembleProbeDebug test lintFullDebug lintProbeDebug
+./gradlew assembleFullRelease assembleProbeRelease assembleFullDebug assembleProbeDebug test lintFullDebug lintProbeDebug
 # Only OneOS Probe (needs no ../out overlay sets):
-./gradlew --max-workers=3 assembleProbeRelease
+./gradlew assembleProbeRelease
 ```
 
 - OneOS: `app/build/outputs/apk/full/{debug,release}/app-full-{debug,release}.apk`:

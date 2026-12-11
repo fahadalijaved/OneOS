@@ -6,3 +6,10 @@ plugins {
     alias(libs.plugins.android.library) apply false
     alias(libs.plugins.kotlin.jvm) apply false
 }
+
+// Run JUnit test classes in parallel across all available CPU cores by default.
+subprojects {
+    tasks.withType<Test>().configureEach {
+        maxParallelForks = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
+    }
+}
