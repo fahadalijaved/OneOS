@@ -170,6 +170,11 @@
 #                               `@@KIT file:` line and what the tool wrote.
 #                               All four refuse during a session, and a refusal
 #                               leaves the staged set exactly as it was.
+#   corefetch <dir>             the Apple Music packages into a folder of the
+#                               stage (`corefp fetch --out DIR`): root checks
+#                               every `@@APKFET file:` line against what the
+#                               tool wrote. Never during a session; a refusal
+#                               leaves no half-fetched folder behind.
 #
 # Writes: only under $STAGE (/data/local/tmp/oneios), which is root's, mode
 # 0700, and separate from OneOS's Android stage. Nothing of One UI's data, no
@@ -1488,6 +1493,89 @@ EOF
     say "@@OK sapd-kit"
 }
 
+do_corefetch() {
+    [ $# -eq 1 ] || usage "corefetch <dir>"
+    f_dir=$1
+    case "$f_dir" in "$STAGE"/*) ;; *) usage "corefetch: '$f_dir' is not a folder of the stage" ;; esac
+    is_path "${f_dir#$STAGE/}" || usage "corefetch: '$f_dir' is not a plain path"
+    [ "$f_dir" != "$STAGE/corefetch" ] || usage "corefetch: '$f_dir' is root's own work folder"
+    stage_ok
+    session_open && refuse "an iOS session is running: return to One UI first"
+    tool_check
+    [ ! -L "$f_dir" ] || refuse "the Apple Music fetch: $f_dir is a link"
+    if [ -e "$f_dir" ]; then
+        [ -d "$f_dir" ] && mine "$f_dir" || refuse "the Apple Music fetch: $f_dir is not root's folder"
+        [ -z "$(ls -A "$f_dir")" ] || refuse "the Apple Music fetch: $f_dir is not empty"
+    else
+        mkdir -p "$f_dir" && own "$f_dir" 0700 || die "could not make $f_dir"
+    fi
+    # Root's own folder for the tool's output and its TMPDIR; the fetched APKs stay in the kit folder.
+    X="$STAGE/corefetch"
+    rm -rf "$X" && mkdir "$X" "$X/tmp" && own "$X" 0700 && own "$X/tmp" 0700 || die "could not make $X"
+    fetch_clean() { rm -rf "$X" "$f_dir"; }
+    TMPDIR="$X/tmp" nice -n 10 "$TOOL_BIN" corefp fetch --out "$f_dir" </dev/null >"$X/tool.out" 2>"$X/tool.err"
+    f_rc=$?
+    f_placed=$(grep -F '@@APKFET fetched: ' "$X/tool.out" 2>/dev/null | tail -n 1)
+    f_last=$(tail -n 1 "$X/tool.out" 2>/dev/null)
+    case "$f_placed" in "@@APKFET fetched: "*) f_last=$f_placed ;; esac
+    f_err=$(grep -v '^ *$' "$X/tool.err" 2>/dev/null | tail -n 1 | cut -c1-200)
+    case "$f_last" in
+        "@@APKFET none: "*)
+            [ $f_rc = 0 ] || { fetch_clean; refuse "the Apple Music fetch: oneios-tool meant to fetch nothing and ended with status $f_rc"; }
+            [ -z "$(ls -A "$f_dir")" ] || { fetch_clean; refuse "the Apple Music fetch: oneios-tool said none and wrote files anyway"; }
+            fetch_clean
+            say "@@RESULT corefetch none $(clean_text "${f_last#@@APKFET none: }")"
+            say "@@OK corefetch"
+            return 0 ;;
+        "@@APKFET error: "*)
+            fetch_clean
+            refuse "the Apple Music fetch: ${f_last#@@APKFET error: }" ;;
+        "@@APKFET fetched: "*) ;;
+        *)
+            if [ $f_rc = 1 ] && ! grep -q "^@@APKFET" "$X/tool.out" && ! grep -q "corefp fetch" "$X/tool.err"; then
+                fetch_clean
+                refuse "the Apple Music fetch needs a newer runtime (its oneios-tool has no corefp fetch)"
+            fi
+            fetch_clean
+            refuse "the Apple Music fetch: oneios-tool corefp fetch ended with status $f_rc${f_err:+: $f_err}" ;;
+    esac
+    [ $f_rc = 0 ] || { fetch_clean; refuse "the Apple Music fetch: oneios-tool said fetched and ended with status $f_rc${f_err:+: $f_err}"; }
+    # Every file line: PATH SHA256 BYTES, a plain relative APK path, the file as it says (1 GiB at most, as the kit).
+    f_list="$X/files.list"
+    true > "$f_list"
+    f_n=0
+    [ -z "$(find "$f_dir" -type l 2>/dev/null | head -n 1)" ] || { fetch_clean; refuse "the Apple Music fetch: the tool left a link in the kit"; }
+    while read -r f_path f_sha f_bytes; do
+        [ -n "$f_path" ] && [ -n "$f_sha" ] && [ -n "$f_bytes" ] || continue
+        is_path "$f_path" || { fetch_clean; refuse "the Apple Music fetch: an odd path from the tool: $f_path"; }
+        is_hex64 "$f_sha" && is_dec "$f_bytes" && [ "$f_bytes" -le $KIT_MAX ] ||
+            { fetch_clean; refuse "the Apple Music fetch: $f_path has an odd SHA-256 or size"; }
+        [ -f "$f_dir/$f_path" ] && [ ! -L "$f_dir/$f_path" ] ||
+            { fetch_clean; refuse "the Apple Music fetch: the tool named $f_path but wrote no such file"; }
+        [ "$(stat -c %s "$f_dir/$f_path" 2>/dev/null)" = "$f_bytes" ] && [ "$(sha "$f_dir/$f_path")" = "$f_sha" ] ||
+            { fetch_clean; refuse "the Apple Music fetch: $f_path is not the file the tool named"; }
+        echo "$f_path" >> "$f_list"
+        f_n=$((f_n + 1))
+    done <<EOF
+$(sed -n 's/^@@APKFET file: //p' "$X/tool.out")
+EOF
+    read -r f_pn f_pw f_more <<EOF
+${f_last#@@APKFET fetched: }
+EOF
+    [ "$f_pw" = files ] && [ -z "$f_more" ] && is_dec "$f_pn" ||
+        { fetch_clean; refuse "the Apple Music fetch: oneios-tool's fetched line is not as expected: $(echo "$f_last" | cut -c1-200)"; }
+    [ "$f_n" -ge 1 ] && [ "$f_n" = "$f_pn" ] ||
+        { fetch_clean; refuse "the Apple Music fetch: the tool named $f_n files, its fetched line $f_pn"; }
+    # Nothing else: exactly the named files.
+    f_extra=$(cd "$f_dir" && find . ! -type d | sed 's|^\./||' |
+        awk -v s="$f_list" 'BEGIN { while ((getline l < s) > 0) listed[l] = 1 } !($0 in listed)')
+    [ -z "$f_extra" ] || { fetch_clean; refuse "the Apple Music fetch: the tool left other files: $(echo $f_extra | cut -c1-200)"; }
+    rm -rf "$X"
+    [ -n "$T" ] || sync
+    say "@@RESULT corefetch fetched $f_n files in ${f_dir#$STAGE/}"
+    say "@@OK corefetch"
+}
+
 do_finish_kernel() {
     [ $# -eq 2 ] || [ $# -eq 4 ] || usage "finish kernel <kc-sha256> <build-id> [kb-<BUILD> <xnu path>]"
     kc=$1 bid=$2
@@ -2385,5 +2473,6 @@ case "$verb" in
     addon-merge) do_addon_merge "$@" ;;
     sapd-place) do_sapd_place "$@" ;;
     sapd-kit) do_sapd_kit "$@" ;;
-    *) usage "oneios_root.sh status|begin|receive|script|kbinput|kbcache|kbclean|finish|restore|switch|return|remove|check|uncheck|checkfile|logs|logfile|tool|untool|conf|corefp-place|patches|addon-merge|sapd-place|sapd-kit" ;;
+    corefetch) do_corefetch "$@" ;;
+    *) usage "oneios_root.sh status|begin|receive|script|kbinput|kbcache|kbclean|finish|restore|switch|return|remove|check|uncheck|checkfile|logs|logfile|tool|untool|conf|corefp-place|patches|addon-merge|sapd-place|sapd-kit|corefetch" ;;
 esac

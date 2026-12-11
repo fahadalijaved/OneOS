@@ -1,14 +1,15 @@
 #!/bin/sh
-# A stand-in for the staged runtime's bin/oneios-tool, as the four commands of the FairPlay, Apple ID shim and
-# SAPD pieces answer (OneiOS tools/oneios-tool README "image patches", "image addon-merge", "image sapd-place",
-# "sapd kit-fetch"), for OneiosScriptTest. Every call is appended to $ONEIOS_TEST_ROOT/<name>/calls, where
-# <name> is patches, addon, sapd or kit; what each command does is the file $ONEIOS_TEST_ROOT/<name>/mode:
+# A stand-in for the staged runtime's bin/oneios-tool, as the commands of the FairPlay, Apple ID shim,
+# SAPD and Apple Music pieces answer (OneiOS tools/oneios-tool README "image patches", "image addon-merge",
+# "image sapd-place", "sapd kit-fetch", "corefp fetch"), for OneiosScriptTest. Every call is appended to
+# $ONEIOS_TEST_ROOT/<name>/calls, where <name> is patches, addon, sapd, kit or corefetch; what each command
+# does is the file $ONEIOS_TEST_ROOT/<name>/mode:
 #   patches: placed (the default mix of states), old (a tool from before the command: image's usage on stderr,
 #            exit 1), error, wrongorder (two ids swapped), badstate (a state that is not one of the three),
 #            badcounts (a done line that does not count the lines)
 #   addon, sapd: placed (the default), none, error, old, stray (one file more), wrongsum (a SHA-256 that is not
 #            the file's)
-#   kit: placed (the default), none, error, old, stray (one file more), wrongsum
+#   kit, corefetch: placed (the default), none, error, old, stray (one file more), wrongsum
 R="$ONEIOS_TEST_ROOT"
 name=
 case "$1 $2" in
@@ -16,6 +17,7 @@ case "$1 $2" in
     "image addon-merge") name=addon ;;
     "image sapd-place") name=sapd ;;
     "sapd kit-fetch") name=kit ;;
+    "corefp fetch") name=corefetch ;;
     *) echo "patches-tool.sh: not a stand-in for: $*" >&2; exit 9 ;;
 esac
 D="$R/$name"
@@ -89,6 +91,31 @@ if [ "$name" = kit ]; then
     [ "$mode" != stray ] || echo leftover > "$out/sapd/extra.txt"
     echo "kit-fetch: $n files"
     echo "@@KIT placed: $n files"
+    exit 0
+fi
+
+if [ "$name" = corefetch ]; then
+    [ "$1 $2 $3" = "corefp fetch --out" ] || { echo "patches-tool.sh: not a stand-in for: $*" >&2; exit 9; }
+    [ "$mode" = old ] && usage
+    [ "$mode" = error ] && { echo "@@APKFET error: the fetch's server answered 404"; exit 1; }
+    if [ "$mode" = none ]; then
+        echo "@@APKFET none: no Apple Music package on this phone holds an APK to fetch"
+        exit 0
+    fi
+    [ -z "$(ls -A "$out")" ] || { echo "@@APKFET error: $out is not empty"; exit 1; }
+    mkdir -p "$out/apks" || exit 1
+    n=0
+    for f in apks/apple-music.apk apks/apple-music-config.apk; do
+        printf 'fetch file %s\n' "$f" > "$out/$f" || exit 1
+        s=$(sha256sum "$out/$f" | cut -d' ' -f1)
+        [ "$mode" = wrongsum ] && [ "$f" = apks/apple-music-config.apk ] && s=$zero
+        b=$(wc -c < "$out/$f" | tr -d ' ')
+        printf '@@APKFET file: %s %s %s\n' "$f" "$s" "$b"
+        n=$((n + 1))
+    done
+    [ "$mode" != stray ] || echo leftover > "$out/apks/extra.txt"
+    echo "fetch: $n files"
+    echo "@@APKFET fetched: $n files"
     exit 0
 fi
 

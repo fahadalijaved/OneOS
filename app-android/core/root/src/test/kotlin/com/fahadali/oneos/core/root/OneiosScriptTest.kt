@@ -700,7 +700,7 @@ class OneiosScriptTest {
         assertOk(f.verb(OneiosRoot.Verb.FINISH, listOf("image", "4", "1", "27.0.1", "24A446")))
         f.scripts()
         assertSetHolds(f)
-        for (name in listOf("patches", "addon", "sapd", "kit")) f.file(name).mkdirs()
+        for (name in listOf("patches", "addon", "sapd", "kit", "corefetch")) f.file(name).mkdirs()
     }
 
     /** The stand-in tool's mode for one of the four commands. */
@@ -896,6 +896,68 @@ class OneiosScriptTest {
             assertSetHolds(f)
         }
         assertTrue(before != placed)
+    }
+
+    /**
+     * Root's `corefetch <dir>` (the Apple Music fetch): the staged runtime's `oneios-tool corefp fetch
+     * --out DIR` writes the APKs into a folder of the stage and root checks every `@@APKFET file:` line
+     * against what the tool wrote. `none` says so and leaves no folder; a stray file, a wrong sum, an older
+     * tool and a failing tool are refused and leave no half-fetched folder behind. Never during a session.
+     */
+    @Test
+    fun corefetchIsFetchedCheckedIntoItsFolder() = each { f ->
+        patchesStage(f)
+        val dir = File(f.stage, "music-kit")
+        patchesMode(f, "corefetch", "placed")
+        // The fetch: every file line checked against the file.
+        val o = f.corefetch(dir.path)
+        assertOk(o)
+        assertEquals(listOf("corefp fetch --out ${dir.path}"), f.lines("corefetch/calls"))
+        assertEquals(listOf("corefetch fetched 2 files in music-kit"), o.reply.results)
+        assertEquals("corefetch", o.reply.ok)
+        assertEquals(
+            setOf("apks/apple-music.apk", "apks/apple-music-config.apk"),
+            dir.walkTopDown().filter { it.isFile }.map { it.relativeTo(dir).path }.toSet(),
+        )
+        assertFalse(File(f.stage, "corefetch").exists())
+        // A folder that already holds a fetch is not fetched into again.
+        assertRefused(f.corefetch(dir.path), "is not empty")
+        // The fetch's own refusals leave no half-fetched folder behind.
+        for (mode in listOf("stray", "wrongsum", "old", "error")) {
+            dir.deleteRecursively()
+            patchesMode(f, "corefetch", mode)
+            val r = f.corefetch(dir.path)
+            assertEquals(mode, 2, r.exit)
+            assertTrue("$mode: ${r.reply.refused}", r.reply.refused!!.isNotEmpty())
+            assertFalse(mode, dir.exists())
+            assertFalse(mode, File(f.stage, "corefetch").exists())
+        }
+        // Nothing to fetch: `none`, nothing written, no folder kept.
+        patchesMode(f, "corefetch", "none")
+        val none = f.corefetch(dir.path)
+        assertOk(none)
+        assertEquals(listOf("corefetch none no Apple Music package on this phone holds an APK to fetch"), none.reply.results)
+        assertEquals("corefetch", none.reply.ok)
+        assertFalse(dir.exists())
+        assertFalse(File(f.stage, "corefetch").exists())
+        // Refused while an iOS session is open, and nothing is made.
+        f.control.mkdirs()
+        File(f.control, "boot").writeText("boot-1\n")
+        File(f.control, "state").writeText("running\n")
+        assertRefused(f.corefetch(dir.path), "session is running")
+        assertFalse(dir.exists())
+        assertFalse(File(f.stage, "corefetch").exists())
+    }
+
+    /** `corefetch` through the staged script itself (no `OneiosRoot.Verb` carries it yet). */
+    private fun Fake.corefetch(dir: String): Fake.Out {
+        val script = File(stage, "bin/oneios_root.sh")
+        val pb = ProcessBuilder(sh, script.path, "corefetch", dir).redirectErrorStream(true)
+        pb.environment()["ONEIOS_TEST_ROOT"] = root.path
+        HostTools.into(pb.environment())
+        val p = pb.start()
+        val text = p.inputStream.readBytes().toString(Charsets.UTF_8)
+        return Out(p.waitFor(), text)
     }
 
     /** All four verbs refuse while an iOS session is open, and change nothing. */
