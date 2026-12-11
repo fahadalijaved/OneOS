@@ -784,7 +784,7 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
         }
         val line = done.reply.results.lastOrNull { it.startsWith("addon ") } ?: "The add-on was placed."
         patchesRead = readPatches(app)
-        line
+        return line
     }
 
     /**
