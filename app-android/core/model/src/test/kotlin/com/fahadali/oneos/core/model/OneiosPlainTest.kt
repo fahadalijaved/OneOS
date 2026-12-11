@@ -214,6 +214,13 @@ class OneiosPlainTest {
         assertEquals("runtime 0.1.25 - 40 99 5 kernel/xnu.macho $bid 24A446:kernel/xnu.macho:$bid,24B156:kernel/24B156/xnu.macho:$bid2", both.encode())
         assertEquals(both, OneiosStaged.decode(both.encode()))
         assertEquals(OneiosStaged.Kernel("24B156", "kernel/24B156/xnu.macho", bid2), both.kernelFor("24B156"))
+        // 24B156-default runtime record: 24B156 lives at kernel/xnu.macho and 24A446 at kernel/24A446/xnu.macho.
+        val bDefault = OneiosStaged(
+            OneiosKind.RUNTIME, "0.1.76", null, 95, 99L, 5L, "kernel/xnu.macho", bid2,
+            kernels = listOf(OneiosStaged.Kernel("24B156", "kernel/xnu.macho", bid2), OneiosStaged.Kernel("24A446", "kernel/24A446/xnu.macho", bid)),
+        )
+        assertEquals(OneiosStaged.Kernel("24B156", "kernel/xnu.macho", bid2), bDefault.kernelFor("24B156"))
+        assertEquals(OneiosStaged.Kernel("24A446", "kernel/24A446/xnu.macho", bid), bDefault.kernelFor("24A446"))
         for (bad in listOf("runtime 0.1.25 - 40 99 5 kernel/xnu.macho $bid 24B156:kernel/24B156/xnu.macho", "runtime 0.1.25 - 40 99 5 kernel/xnu.macho $bid x:a:b", "runtime 0.1.25 - 40 99 5 kernel/xnu.macho $bid 24B156:../x:$bid2")) {
             assertNull(bad, OneiosStaged.decode(bad))
         }

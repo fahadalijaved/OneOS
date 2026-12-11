@@ -307,8 +307,14 @@ data class OneiosManifest(
      * 24A446, exactly as before (a runtime without `kernels` too); the `kernels[]` entry of that build for another
      * one, null when it has none (a runtime too old for that build: "get the latest OneiOS runtime").
      */
-    fun kernelFor(kernelBuild: String): OneiosKernel? =
-        if (kernelBuild == OneiosImageChoice.IOS_27.build) kernel else kernels.firstOrNull { it.build == kernelBuild }
+    fun kernelFor(kernelBuild: String): OneiosKernel? {
+        val listed = kernels.firstOrNull { it.build == kernelBuild }
+        if (listed != null && (kernel == null || listed.path != kernel.path)) return listed
+        if (kernelBuild == OneiosImageChoice.IOS_27.build && kernel != null &&
+            (kernels.isEmpty() || kernels.any { it.build == kernelBuild && it.path == kernel.path })
+        ) return kernel
+        return listed ?: kernel?.takeIf { it.build == kernelBuild }
+    }
 }
 
 /** What was really there for one path: what the app read, or what root wrote. */

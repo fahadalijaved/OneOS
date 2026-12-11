@@ -1162,6 +1162,14 @@ class OneiosScriptTest {
         val text = File(f.stage, "logs/$receipt").readText()
         assertTrue(text, text.contains("xnu: ${Hashes.sha256(xnu2)} (the staged runtime's kernel/24B156/xnu.macho)"))
         assertTrue(text, text.contains("kernelcache: $kcInSha (the staged Apple kernelcache, kb-24B156)"))
+        // When 24B156 is the runtime's default kernel at `kernel/xnu.macho` (OneiOS v0.1.75+), `finish kernel`
+        // accepts `kb-24B156 kernel/xnu.macho` too.
+        val kc3 = ByteArray(6016) { (it % 233).toByte() }
+        val kc3Sha = Hashes.sha256(kc3)
+        val defaultXnuSha = Hashes.sha256(File(f.stage, "runtime/kernel/xnu.macho").readBytes())
+        makeKernelOut(f, kc3, defaultXnuSha, kcInSha)
+        assertOk(f.verb(OneiosRoot.Verb.FINISH, listOf("kernel", kc3Sha, bid2, "kb-24B156", "kernel/xnu.macho")))
+        assertEquals(kc3Sha, Hashes.sha256(File(f.stage, "image/kernel.kc").readBytes()))
         // The 24A446 inputs are untouched by all of it.
         assertEquals(OneiosStatus.Kb(null, 0), f.verb(OneiosRoot.Verb.STATUS).status.kb)
     }
@@ -1911,10 +1919,12 @@ class OneiosScriptTest {
         good(OneiosRoot.Verb.KBCACHE, "78135296", h, "kb-24B156")
         bad(OneiosRoot.Verb.KBCACHE, "78135296", h, "kb-../x")
         good(OneiosRoot.Verb.FINISH, "kernel", h, "xnu-1-2-3", "kb-24B156", "kernel/24B156/xnu.macho")
+        good(OneiosRoot.Verb.FINISH, "kernel", h, "xnu-1-2-3", "kb-24B156", "kernel/xnu.macho")
+        good(OneiosRoot.Verb.FINISH, "kernel", h, "xnu-1-2-3", "kb", "kernel/24A446/xnu.macho")
         bad(OneiosRoot.Verb.FINISH, "kernel", h, "xnu-1-2-3", "kb-24B156")
-        bad(OneiosRoot.Verb.FINISH, "kernel", h, "xnu-1-2-3", "kb-24B156", "kernel/xnu.macho")
+        bad(OneiosRoot.Verb.FINISH, "kernel", h, "xnu-1-2-3", "kb-24B156", "other/xnu.macho")
         bad(OneiosRoot.Verb.FINISH, "kernel", h, "xnu-1-2-3", "kb-24B156", "kernel/../xnu.macho")
-        bad(OneiosRoot.Verb.FINISH, "kernel", h, "xnu-1-2-3", "kb", "kernel/24B156/xnu.macho")
+        bad(OneiosRoot.Verb.FINISH, "kernel", h, "xnu-1-2-3", "bad", "kernel/24B156/xnu.macho")
         good(OneiosRoot.Verb.KBCLEAN)
         bad(OneiosRoot.Verb.KBCLEAN, "make-kernel")
         good(OneiosRoot.Verb.FINISH, "image", "3", "1", "27.0.1", "24A446")

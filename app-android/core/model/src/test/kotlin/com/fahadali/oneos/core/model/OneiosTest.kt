@@ -905,6 +905,13 @@ class OneiosTest {
         assertEquals("ios-27.2.1-24B156", b.profile)
         assertEquals("24B156", b.build)
         assertEquals(listOf("24A446", "24B156"), m.kernels.map { it.build })
+        // 24B156-default runtime (v0.1.75+): default kernel at kernel/xnu.macho, 24A446 at kernel/24A446/xnu.macho.
+        val kbDefault = """"kernel": {"path": "kernel/xnu.macho", "build_id": "xnu-12377.121.6-ios-27.2.1-24B156-2df0ba7348bb", "sha256": "${"c".repeat(64)}", "xnu": "xnu-12377.121.6", "profile": "ios-27.2.1-24B156", "record": "kernel/xnu.macho.build.json"}, """
+        val kbEntry = """{"build": "24B156", "path": "kernel/xnu.macho", "build_id": "xnu-12377.121.6-ios-27.2.1-24B156-2df0ba7348bb", "sha256": "${"c".repeat(64)}", "xnu": "xnu-12377.121.6", "profile": "ios-27.2.1-24B156", "record": "kernel/xnu.macho.build.json"}"""
+        val kaEntry = """{"build": "24A446", "path": "kernel/24A446/xnu.macho", "build_id": "xnu-12377.121.6-ios-27.0.1-24A446-b60344d42270", "sha256": "${"d".repeat(64)}", "xnu": "xnu-12377.121.6", "profile": "ios-27.0.1-24A446", "record": "kernel/24A446/xnu.macho.build.json"}"""
+        val m24b = OneiosManifests.parse(OneiosKind.RUNTIME, runtimeJson().replace("\"files\":", kbDefault + "\"kernels\": [$kbEntry, $kaEntry], \"files\":")).getOrThrow()
+        assertEquals("kernel/xnu.macho", m24b.kernelFor("24B156")!!.path)
+        assertEquals("kernel/24A446/xnu.macho", m24b.kernelFor("24A446")!!.path)
         // Today's released runtimes: no kernels.
         val old = OneiosManifests.parse(OneiosKind.RUNTIME, runtimeJson().replace("\"files\":", kernelJson() + "\"files\":")).getOrThrow()
         assertEquals(emptyList<OneiosKernel>(), old.kernels)

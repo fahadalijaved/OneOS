@@ -1600,13 +1600,16 @@ do_finish_kernel() {
     is_hex64 "$kc" || usage "finish: kernel SHA-256"
     is_bid "$bid" || usage "finish: kernel build id"
     if [ $# -eq 4 ]; then
-        # Another Apple build's kernel (iOS 27.2.1, 24B156): its inputs folder
-        # and the runtime's xnu for it; only for an image set of that build.
-        case "$3" in kb-*) ;; *) usage "finish: '$3' is not kb-<BUILD>" ;; esac
-        kbd_ok "$3" >/dev/null || usage "finish: '$3' is not kb-<BUILD>"
-        case "$4" in kernel/*/xnu.macho) ;; *) usage "finish: '$4' is not a kernel/<dir>/xnu.macho path" ;; esac
+        # Explicit pairing folder and xnu path: e.g. 24B156 default at kernel/xnu.macho with kb-24B156,
+        # secondary 24A446 at kernel/24A446/xnu.macho with kb, or legacy 24B156 at kernel/24B156/xnu.macho.
+        case "$3" in
+            kb) KB_DIR= ;;
+            kb-*) kbd_ok "$3" >/dev/null || usage "finish: '$3' is not kb or kb-<BUILD>"; KB_DIR=$3 ;;
+            *) usage "finish: '$3' is not kb or kb-<BUILD>" ;;
+        esac
+        case "$4" in kernel/xnu.macho|kernel/*/xnu.macho) ;; *) usage "finish: '$4' is not a kernel/xnu.macho or kernel/<dir>/xnu.macho path" ;; esac
         is_path "$4" || usage "finish: xnu path '$4'"
-        KB_DIR=$3 KB_XNU=$4
+        KB_XNU=$4
     fi
     stage_ok
     session_open && refuse "an iOS session is running: return to One UI first"

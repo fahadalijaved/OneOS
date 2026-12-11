@@ -454,8 +454,10 @@ data class OneiosStaged(
         version == this.version && (kind == OneiosKind.RUNTIME || build == null || build == "unknown" || build == this.build)
 
     fun kernelFor(kernelBuild: String): Kernel? =
-        if (kernelBuild == OneiosImageChoice.IOS_27.build) kernelPath?.let { p -> kernelBuildId?.let { Kernel(kernelBuild, p, it) } }
-        else kernels.firstOrNull { it.build == kernelBuild }
+        kernels.firstOrNull { it.build == kernelBuild }
+            ?: if (kernelBuild == OneiosImageChoice.IOS_27.build && kernels.isEmpty()) {
+                kernelPath?.let { p -> kernelBuildId?.let { Kernel(kernelBuild, p, it) } }
+            } else null
 
     companion object {
         private val WORD = Regex("^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$")

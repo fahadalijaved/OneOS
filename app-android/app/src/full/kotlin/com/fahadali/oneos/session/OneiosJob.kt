@@ -348,9 +348,13 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
     fun stagedKernel(ctx: Context, st: OneiosStatus, kernelBuild: String): OneiosStaged.Kernel? {
         val runtimeKernel = st.runtimeKernel ?: return null
         val rec = OneiosStaged.decode(ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(OneiosKind.RUNTIME.word, null))
-        if (kernelBuild == OneiosImageChoice.IOS_27.build) return OneiosStaged.Kernel(kernelBuild, rec?.kernelPath ?: "kernel/xnu.macho", runtimeKernel.buildId)
-        if (rec == null || !rec.matches(st.runtime?.version) || rec.kernelBuildId != runtimeKernel.buildId) return null
-        return rec.kernelFor(kernelBuild)
+        if (rec != null && rec.matches(st.runtime?.version) && rec.kernelBuildId == runtimeKernel.buildId) {
+            rec.kernelFor(kernelBuild)?.let { return it }
+        }
+        if (kernelBuild in runtimeKernel.buildId || (kernelBuild == OneiosImageChoice.IOS_27.build && rec?.kernels.isNullOrEmpty())) {
+            return OneiosStaged.Kernel(kernelBuild, rec?.kernelPath ?: "kernel/xnu.macho", runtimeKernel.buildId)
+        }
+        return null
     }
 
     private fun remember(app: Context, m: OneiosManifest) =
@@ -615,7 +619,7 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
             // The staged set's kernel build: 24A446 as before (and with no set), 24B156 for an iOS 27.2.1 set.
             val build = OneiosImageChoice.kernelBuildOf(staged.image?.build ?: OneiosImageChoice.IOS_27.build)
             val latest = manifest.kernelFor(build)
-            val have = if (build == OneiosImageChoice.IOS_27.build) staged.runtimeKernel?.buildId else stagedKernel(app, staged, build)?.buildId
+            val have = stagedKernel(app, staged, build)?.buildId
             if (latest == null && build != OneiosImageChoice.IOS_27.build) {
                 "The release's runtime carries no kernel for ${OneiosImageChoice.ofBuild(build)?.title ?: build} (release ${release.tag})."
             } else {
@@ -693,7 +697,7 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
             val kernel = stagedKernel(app, st, build)
             OneiosManifests.kernelProblem(st.image?.build, kb, st.kbOf(build).kernelcacheSha256, kernel != null)?.let { throw Failed(it) }
             val bid = kernel?.buildId ?: throw Failed("the staged runtime carries no kernel")
-            val more = if (build == OneiosImageChoice.IOS_27.build) emptyList() else listOf(OneiosImageChoice.kbDirOf(build), kernel.path)
+            val more = if (build == OneiosImageChoice.IOS_27.build && kernel.path == "kernel/xnu.macho") emptyList() else listOf(OneiosImageChoice.kbDirOf(build), kernel.path)
             val done = must(root(app, OneiosRoot.Verb.FINISH, listOf("kernel", kcSha256.lowercase(java.util.Locale.ROOT), bid) + more))
             // An iOS 16.5 set: what root did with the A56's GPU addon too (its a56-gpu line).
             OneiosKernelUpdate.activatedText(bid, done.reply.results)

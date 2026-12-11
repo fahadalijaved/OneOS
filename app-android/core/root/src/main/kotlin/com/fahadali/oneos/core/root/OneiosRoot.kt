@@ -164,7 +164,7 @@ object OneiosRoot {
 
     /** The pairing files of another Apple build than 24A446 (`kb-24B156`): `kbinput`'s, `kbcache`'s and `finish kernel`'s last word. */
     private val KBDIR = Regex("^kb-[0-9A-Z]{3,20}$")
-    private val XNU = Regex("^kernel/[A-Za-z0-9._-]{1,40}/xnu\\.macho$")
+    private val XNU = Regex("^kernel/(?:[A-Za-z0-9._-]{1,40}/)?xnu\\.macho$")
     private val KINDS = OneiosKind.entries.map { it.word }.toSet()
 
     /** Problems with these arguments for [verb]; empty = the launcher may carry them. */
@@ -227,11 +227,11 @@ object OneiosRoot {
                     need(5); arg(1, DEC, "a file count"); arg(2, DEC, "a format"); arg(3, WORD, "a version"); arg(4, WORD, "a build")
                 }
                 "kernel" -> {
-                    // Another Apple build's kernel (iOS 27.2.1): its kb-<BUILD> and the runtime's xnu path for it.
+                    // Explicit pairing folder (`kb` or `kb-<BUILD>`) and runtime xnu path (`kernel/xnu.macho` or `kernel/<dir>/xnu.macho`).
                     if (args.size != 3 && args.size != 5) p += "finish kernel takes 3 or 5 arguments, got ${args.size}"
                     arg(1, HEX64, "a kernel SHA-256"); arg(2, BID, "a build id")
-                    arg(3, KBDIR, "kb-<BUILD>")
-                    args.getOrNull(4)?.let { if (!OneiosManifests.validPath(it) || !XNU.matches(it)) p += "finish: '${it.take(40)}' is not a kernel/<dir>/xnu.macho path" }
+                    args.getOrNull(3)?.let { if (it != "kb" && !KBDIR.matches(it)) p += "finish: '${it.take(40)}' is not kb or kb-<BUILD>" }
+                    args.getOrNull(4)?.let { if (!OneiosManifests.validPath(it) || !XNU.matches(it)) p += "finish: '${it.take(40)}' is not a kernel/xnu.macho or kernel/<dir>/xnu.macho path" }
                 }
                 else -> p += "finish: runtime, image or kernel"
             }
