@@ -29,8 +29,20 @@ object OneiosTool {
         const val LOG_SUMMARY = "log-summary"
         const val LOG_BUNDLE = "log-bundle"
         const val REPORT_ATTEST = "report-attest"
+        const val TELEMETRY_SESSIONS = "telemetry-sessions"
         const val IOSLOG_BOOTS = "ioslog-boots"
         const val IOSLOG_SHOW = "ioslog-show"
+    }
+
+    /** Scope is chosen for this submission only. Exact older sessions never pull in current logs. */
+    sealed interface LogSelection {
+        data object Latest : LogSelection
+        data object All : LogSelection
+        data class Earlier(val id: String) : LogSelection {
+            init {
+                require(id.startsWith("xnuhost-") && OneiosLogs.validId(id))
+            }
+        }
     }
 
     /** Request for `oneios-tool serve log-bundle`: redacted zip streamed as base64 `b64` rows, with optional PoW challenge. */
@@ -39,10 +51,25 @@ object OneiosTool {
         redact: Boolean = true,
         maxBytes: Long = 32L * 1024 * 1024,
         challenge: OneiosTrackerReport.Challenge? = null,
+        selection: LogSelection? = null,
     ): Pair<String, Map<String, Any?>> = Cmd.LOG_BUNDLE to buildMap {
         if (!report.isNullOrBlank()) put("report", report)
         put("redact", redact)
         put("max_bytes", maxBytes)
+        if (selection != null) put("include_metrics", false)
+        when (selection) {
+            LogSelection.Latest -> if (challenge != null) {
+                put("history_scope", "latest")
+            } else {
+                put("include", listOf("xnuhost"))
+            }
+            LogSelection.All -> {
+                require(challenge != null) { "All-session tracker bundles require a challenge." }
+                put("history_scope", "all")
+            }
+            is LogSelection.Earlier -> put("include", listOf(OneiosLogs.path(selection.id)))
+            null -> Unit
+        }
         if (challenge != null) {
             put("challenge_nonce", challenge.nonce)
             put("challenge_sig", challenge.sig)
@@ -52,13 +79,38 @@ object OneiosTool {
     }
 
     /** Request for `oneios-tool serve report-attest`: PoW attestation + session telemetry for text-only reports. */
-    fun reportAttestRequest(challenge: OneiosTrackerReport.Challenge): Pair<String, Map<String, Any?>> =
-        Cmd.REPORT_ATTEST to mapOf(
-            "challenge_nonce" to challenge.nonce,
-            "challenge_sig" to challenge.sig,
-            "challenge_expires" to challenge.expiresAt,
-            "challenge_difficulty" to challenge.difficulty,
-        )
+    fun reportAttestRequest(
+        challenge: OneiosTrackerReport.Challenge,
+        performanceSession: String? = null,
+        fingerprint: String? = null,
+        includeMetrics: Boolean? = null,
+    ): Pair<String, Map<String, Any?>> = Cmd.REPORT_ATTEST to buildMap {
+        put("challenge_nonce", challenge.nonce)
+        put("challenge_sig", challenge.sig)
+        put("challenge_expires", challenge.expiresAt)
+        put("challenge_difficulty", challenge.difficulty)
+        if (includeMetrics != null) put("include_metrics", includeMetrics)
+        if (performanceSession != null) {
+            put("session_id", performanceSession)
+            put("performance_only", true)
+            if (fingerprint != null) put("session_fingerprint", fingerprint)
+        }
+    }
+
+    data class TelemetrySession(val id: String, val runtimeVersion: String?, val fingerprint: String?)
+
+    /** Accept only the runtime's own assigned slot names, never arbitrary paths. */
+    fun telemetrySessions(raw: Map<String, Any?>): List<TelemetrySession>? {
+        val sessions = raw["sessions"] as? List<*> ?: return null
+        return sessions.take(32).mapNotNull { entry ->
+            val row = entry as? Map<*, *> ?: return@mapNotNull null
+            val id = (row["id"] as? String)?.takeIf { it == "session" || it.matches(Regex("""logs/xnuhost-[0-9]{1,20}\.log""")) }
+                ?: return@mapNotNull null
+            val version = OneiosTelemetryCharts.validVersion(row["runtime_version"])
+            val fingerprint = (row["fingerprint"] as? String)?.takeIf { it.matches(Regex("[a-f0-9]{64}")) }
+            TelemetrySession(id, version, fingerprint)
+        }.distinctBy { it.id }
+    }
 
     /**
      * The IPSW profile the staged runtime carries (OneiOS's `profiles/ios-27.0.1-iPhone18,2.toml`, packed as

@@ -191,7 +191,12 @@ reuses OneOS's One UI layouts and components:
   without logs) to `POST /api/reports` on `BuildConfig.ONEIOS_TRACKER_URL` (default `https://hackios.appaiproxy.com`)
   when a `report:write` key is provided at build time (`-Poneios.trackerKey`, `ONEIOS_TRACKER_KEY`, or
   `~/.oneios-tracker-key`), returning a copyable Report ID (`#N`) and linked GitHub issue, and tracking status via
-  `GET /api/reports/{id}`. Manual **Copy & open GitHub** and **Private ZIP** stay available as fallbacks; a build
+  `GET /api/reports/{id}`. Each report can be sent without logs, with the last session, with one picked session, or
+  with all retained sessions. Attaching logs is a choice for the current report only. For the tracker, the runtime
+  can shorten or omit logs to fit its limit and lists these changes in the ZIP and the receipt. **Share session logs**
+  lists the last and earlier retained sessions, then offers a redacted runtime-log ZIP via the Android share sheet
+  or an issue report for the selected session. Earlier session reports omit current runtime, image, and switch details.
+  Manual **Copy & open GitHub** and the separately labelled, unredacted **Private ZIP** stay available as fallbacks; a build
   without the key says so in the report preview and the settings (OneiOS's `scripts/release/release.sh` refuses to
   build a release APK without it). **Performance telemetry** (`OneiosTelemetry`, opt-in, off by default: the first-run
   offer and the report settings): after a status check that finds no session open, at most every 30 minutes, the app

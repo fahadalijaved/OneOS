@@ -7,7 +7,6 @@ import android.content.Intent
 import android.net.Uri
 import android.text.InputFilter
 import android.text.InputType
-import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -17,6 +16,8 @@ import androidx.appcompat.app.AlertDialog
 import com.fahadali.oneos.BuildConfig
 import com.fahadali.oneos.R
 import com.fahadali.oneos.core.model.OneiosBugReport
+import com.fahadali.oneos.core.model.OneiosLogs
+import com.fahadali.oneos.core.model.OneiosTool.LogSelection
 import com.fahadali.oneos.core.model.OneiosReportDraft
 import com.fahadali.oneos.core.model.OneiosTrackerReport
 import com.fahadali.oneos.session.OneiosConfJob
@@ -27,6 +28,9 @@ import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.UUID
 
 /**
@@ -79,8 +83,10 @@ object OneiosReporting {
     fun menu(a: EdgeToEdgeActivity) {
         val items = buildList {
             add(R.string.oneios_reporting_write)
+            add(R.string.oneios_reporting_session_picker)
             add(R.string.oneios_reporting_track)
             add(R.string.oneios_reporting_settings)
+            if (OneiosTelemetry.enabled(a)) add(R.string.oneios_telemetry_charts)
             if (trackerAvailable) add(R.string.oneios_reporting_send_telemetry)
         }
         AlertDialog.Builder(a)
@@ -88,8 +94,10 @@ object OneiosReporting {
             .setItems(items.map { a.getString(it) }.toTypedArray()) { _, which ->
                 when (items[which]) {
                     R.string.oneios_reporting_write -> edit(a)
+                    R.string.oneios_reporting_session_picker -> sessionPicker(a) { session -> sessionActions(a, session) }
                     R.string.oneios_reporting_track -> issues(a)
                     R.string.oneios_reporting_settings -> settings(a)
+                    R.string.oneios_telemetry_charts -> OneiosTelemetryChartDialog.show(a)
                     R.string.oneios_reporting_send_telemetry -> sendTelemetryNow(a)
                 }
             }
@@ -98,8 +106,18 @@ object OneiosReporting {
     }
 
     private fun sendTelemetryNow(a: EdgeToEdgeActivity) {
+        AlertDialog.Builder(a)
+            .setTitle(R.string.oneios_reporting_send_telemetry)
+            .setMessage(R.string.oneios_telemetry_scope_explain)
+            .setPositiveButton(R.string.oneios_telemetry_scope_latest) { _, _ -> startTelemetry(a, all = false) }
+            .setNeutralButton(R.string.oneios_telemetry_scope_all) { _, _ -> startTelemetry(a, all = true) }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun startTelemetry(a: EdgeToEdgeActivity, all: Boolean) {
         Toast.makeText(a, R.string.oneios_reporting_uploading, Toast.LENGTH_SHORT).show()
-        OneiosTelemetry.sendNow(a) { words ->
+        OneiosTelemetry.sendNow(a, all) { words ->
             if (!a.isFinishing && !a.isDestroyed) Toast.makeText(a, words, Toast.LENGTH_LONG).show()
         }
     }
@@ -139,7 +157,7 @@ object OneiosReporting {
 
     private data class Notes(val works: String = "", val broken: String = "", val changed: String = "")
 
-    private fun edit(a: EdgeToEdgeActivity, notes: Notes = Notes()) {
+    private fun edit(a: EdgeToEdgeActivity, notes: Notes = Notes(), selection: LogSelection? = null) {
         if (OneiosJob.state.status?.staged == true) OneiosConfJob.load(a)
         val content = LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL
@@ -165,16 +183,16 @@ object OneiosReporting {
         AlertDialog.Builder(a).setTitle(R.string.oneios_reporting_write)
             .setView(ScrollView(a).apply { addView(content) })
             .setPositiveButton(R.string.oneios_reporting_preview) { _, _ ->
-                preview(a, Notes(works.text.toString(), broken.text.toString(), changed.text.toString()))
+                preview(a, Notes(works.text.toString(), broken.text.toString(), changed.text.toString()), selection)
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
     }
 
-    private fun preview(a: EdgeToEdgeActivity, notes: Notes) {
-        val versions = OneiosLogsActivity.versions(a)
+    private fun preview(a: EdgeToEdgeActivity, notes: Notes, selection: LogSelection? = null) {
+        val versions = OneiosLogsActivity.versions(a).let { if (selection is LogSelection.Earlier) historicalVersions(it) else it }
         val conf = OneiosConfJob.state.takeUnless { it.loading || it.problem != null }?.show
-        val settings = OneiosReportDraft.settings(conf)
+        val settings = if (selection is LogSelection.Earlier) emptyList() else OneiosReportDraft.settings(conf)
         val text = OneiosReportDraft.markdown(versions, settings, notes.works, notes.broken, notes.changed)
         val staged = OneiosJob.state.status?.staged == true
 
@@ -185,11 +203,11 @@ object OneiosReporting {
                     (if (trackerAvailable) "" else "\n\n" + a.getString(R.string.oneios_reporting_no_tracker)) +
                     "\n\n" + text,
             )
-            .setNegativeButton(R.string.oneios_reporting_back) { _, _ -> edit(a, notes) }
+            .setNegativeButton(R.string.oneios_reporting_back) { _, _ -> edit(a, notes, selection) }
 
         if (trackerAvailable) {
             dialog.setPositiveButton(R.string.oneios_reporting_send_tracker) { _, _ ->
-                confirmSendTracker(a, notes, versions, settings, text, staged)
+                confirmSendTracker(a, notes, versions, settings, text, staged, selection)
             }
             dialog.setNeutralButton(R.string.oneios_reporting_open_issue) { _, _ ->
                 copyAndOpenGithub(a, text)
@@ -212,6 +230,78 @@ object OneiosReporting {
         open(a, "$ISSUE_PAGE/new")
     }
 
+    private fun historicalVersions(v: OneiosBugReport.Versions) = v.copy(
+        androidRelease = "", androidBuild = "", runtimeVersion = "Archived session (see log)",
+        imageVersion = null, imageBuild = null, imageKernel = null, runtimeKernel = null,
+    )
+
+    private fun sessionPicker(a: EdgeToEdgeActivity, choose: (LogSelection) -> Unit) {
+        val loading = AlertDialog.Builder(a).setTitle(R.string.oneios_reporting_session_picker)
+            .setMessage(R.string.oneios_reporting_session_loading)
+            .setNegativeButton(android.R.string.cancel, null).show()
+        Thread({
+            val result = OneiosLogsJob.retainedSessions()
+            a.runOnUiThread {
+                if (a.isFinishing || a.isDestroyed || !loading.isShowing) return@runOnUiThread
+                loading.dismiss()
+                result.onSuccess { files ->
+                    val formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.systemDefault())
+                    if (files.isEmpty()) {
+                        Toast.makeText(a, R.string.oneios_reporting_session_none, Toast.LENGTH_LONG).show()
+                    } else {
+                        val names = files.map {
+                            val whenSaved = formatter.format(Instant.ofEpochSecond(it.modified))
+                            if (it.id == OneiosLogs.SESSION) a.getString(R.string.oneios_reporting_session_latest_at, whenSaved)
+                            else a.getString(R.string.oneios_reporting_session_earlier_at, whenSaved)
+                        }
+                        AlertDialog.Builder(a).setTitle(R.string.oneios_reporting_session_picker)
+                            .setItems(names.toTypedArray()) { _, index ->
+                                val id = files[index].id
+                                choose(if (id == OneiosLogs.SESSION) LogSelection.Latest else LogSelection.Earlier(id))
+                            }
+                            .setNegativeButton(android.R.string.cancel, null).show()
+                    }
+                }.onFailure {
+                    Toast.makeText(a, it.message ?: a.getString(R.string.oneios_reporting_session_none), Toast.LENGTH_LONG).show()
+                }
+            }
+        }, "oneos-oneios-session-picker").start()
+    }
+
+    private fun sessionActions(a: EdgeToEdgeActivity, selection: LogSelection) {
+        val actions = AlertDialog.Builder(a).setTitle(R.string.oneios_reporting_session_picker)
+            .setMessage(R.string.oneios_reporting_session_share_explain)
+            .setPositiveButton(R.string.oneios_reporting_session_share_zip) { _, _ -> shareRedactedSession(a, selection) }
+            .setNegativeButton(android.R.string.cancel, null)
+        if (trackerAvailable) {
+            actions.setNeutralButton(R.string.oneios_reporting_send_tracker) { _, _ -> edit(a, selection = selection) }
+        }
+        actions.show()
+    }
+
+    private fun shareRedactedSession(a: EdgeToEdgeActivity, selection: LogSelection) {
+        val progress = AlertDialog.Builder(a).setTitle(R.string.oneios_reporting_session_share_zip)
+            .setMessage(R.string.oneios_reporting_sending_logs).setCancelable(false).show()
+        val app = a.applicationContext
+        Thread({
+            val result = OneiosLogsJob.collectRedactedBundle(app, null, selection = selection)
+            a.runOnUiThread {
+                if (progress.isShowing) progress.dismiss()
+                if (a.isFinishing || a.isDestroyed) {
+                    result.getOrNull()?.file?.delete()
+                    return@runOnUiThread
+                }
+                result.onSuccess { bundle ->
+                    OneiosLogsActivity.share(a, OneiosLogsJob.Shared(
+                        bundle.file, "application/zip", a.getString(R.string.oneios_reporting_session_share_zip), "",
+                    ))
+                }.onFailure { error ->
+                    Toast.makeText(a, error.message ?: a.getString(R.string.oneios_reporting_session_none), Toast.LENGTH_LONG).show()
+                }
+            }
+        }, "oneos-oneios-session-share").start()
+    }
+
     private fun confirmSendTracker(
         a: EdgeToEdgeActivity,
         notes: Notes,
@@ -219,60 +309,59 @@ object OneiosReporting {
         settings: List<String>,
         draftMarkdown: String,
         staged: Boolean,
+        selection: LogSelection?,
     ) {
-        val p = prefs(a)
-        val logsEnabled = p.getBoolean(ZIP, false)
-        if (staged && !logsEnabled) {
-            AlertDialog.Builder(a)
-                .setTitle(R.string.oneios_reporting_send_title)
-                .setMessage(R.string.oneios_reporting_enable_logs_nudge)
-                .setPositiveButton(R.string.oneios_reporting_enable_and_send) { _, _ ->
-                    p.edit().putBoolean(ZIP, true).apply()
-                    sendToTracker(a, notes, versions, settings, draftMarkdown, attachLogs = true)
-                }
-                .setNeutralButton(R.string.oneios_reporting_send_without_logs) { _, _ ->
-                    if (notes.works.isBlank() && notes.broken.isBlank() && notes.changed.isBlank()) {
-                        Toast.makeText(a, R.string.oneios_reporting_empty_report, Toast.LENGTH_LONG).show()
-                        edit(a, notes)
-                    } else {
-                        sendToTracker(a, notes, versions, settings, draftMarkdown, attachLogs = false)
+        fun submit(scope: LogSelection?) {
+            if (scope == null && notes.works.isBlank() && notes.broken.isBlank() && notes.changed.isBlank()) {
+                Toast.makeText(a, R.string.oneios_reporting_empty_report, Toast.LENGTH_LONG).show()
+                edit(a, notes)
+                return
+            }
+            val historical = scope is LogSelection.Earlier
+            sendToTracker(
+                a, notes, if (historical) historicalVersions(versions) else versions,
+                if (historical) emptyList() else settings,
+                if (historical) OneiosReportDraft.markdown(historicalVersions(versions), emptyList(), notes.works, notes.broken, notes.changed)
+                else draftMarkdown,
+                scope,
+            )
+        }
+
+        if (selection != null) {
+            AlertDialog.Builder(a).setTitle(R.string.oneios_reporting_send_title)
+                .setMessage(R.string.oneios_reporting_selected_confirm)
+                .setPositiveButton(R.string.oneios_reporting_send_tracker) { _, _ -> submit(selection) }
+                .setNegativeButton(R.string.oneios_reporting_back) { _, _ -> preview(a, notes, selection) }
+                .show()
+        } else if (staged) {
+            val options = intArrayOf(
+                R.string.oneios_reporting_send_without_logs, R.string.oneios_reporting_scope_latest,
+                R.string.oneios_reporting_scope_all, R.string.oneios_reporting_scope_pick,
+            )
+            val dialog = AlertDialog.Builder(a).setTitle(R.string.oneios_reporting_send_title)
+                .setItems(options.map { a.getString(it) }.toTypedArray()) { _, which ->
+                    when (which) {
+                        0 -> submit(null)
+                        1 -> confirmSendTracker(a, notes, versions, settings, draftMarkdown, staged, LogSelection.Latest)
+                        2 -> AlertDialog.Builder(a).setTitle(R.string.oneios_reporting_scope_all)
+                            .setMessage(R.string.oneios_reporting_scope_all_explain)
+                            .setPositiveButton(R.string.oneios_reporting_send_tracker) { _, _ -> submit(LogSelection.All) }
+                            .setNegativeButton(android.R.string.cancel, null).show()
+                        3 -> sessionPicker(a) { confirmSendTracker(a, notes, versions, settings, draftMarkdown, staged, it) }
                     }
                 }
                 .setNegativeButton(R.string.oneios_reporting_back) { _, _ -> preview(a, notes) }
-                .show()
-            return
-        }
-
-        val pad = (20 * a.resources.displayMetrics.density).toInt()
-        val box = LinearLayout(a).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(pad, pad / 2, pad, pad / 2)
-        }
-        box.addView(TextView(a).apply { setText(R.string.oneios_reporting_send_explain) })
-        val attachLogs = CheckBox(a).apply {
-            setText(R.string.oneios_reporting_attach_logs)
-            isEnabled = staged
-            isChecked = staged && logsEnabled
-        }
-        box.addView(attachLogs)
-
-        val dialog = AlertDialog.Builder(a)
-            .setTitle(R.string.oneios_reporting_send_title)
-            .setView(box)
-            .setPositiveButton(R.string.oneios_reporting_send_tracker) { _, _ ->
-                val withLogs = attachLogs.isChecked && staged
-                if (!withLogs && notes.works.isBlank() && notes.broken.isBlank() && notes.changed.isBlank()) {
-                    Toast.makeText(a, R.string.oneios_reporting_empty_report, Toast.LENGTH_LONG).show()
-                    edit(a, notes)
-                } else {
-                    sendToTracker(a, notes, versions, settings, draftMarkdown, withLogs)
-                }
+            if (prefs(a).getBoolean(ZIP, false)) {
+                dialog.setNeutralButton(R.string.oneios_reporting_private_zip) { _, _ -> privateZip(a, notes, draftMarkdown) }
             }
-            .setNegativeButton(R.string.oneios_reporting_back) { _, _ -> preview(a, notes) }
-        if (prefs(a).getBoolean(ZIP, false) && staged) {
-            dialog.setNeutralButton(R.string.oneios_reporting_private_zip) { _, _ -> privateZip(a, notes, draftMarkdown) }
+            dialog.show()
+        } else {
+            AlertDialog.Builder(a).setTitle(R.string.oneios_reporting_send_title)
+                .setMessage(R.string.oneios_reporting_send_explain)
+                .setPositiveButton(R.string.oneios_reporting_send_without_logs) { _, _ -> submit(null) }
+                .setNegativeButton(R.string.oneios_reporting_back) { _, _ -> preview(a, notes) }
+                .show()
         }
-        dialog.show()
     }
 
     private fun sendToTracker(
@@ -281,34 +370,35 @@ object OneiosReporting {
         versions: OneiosBugReport.Versions,
         settings: List<String>,
         draftMarkdown: String,
-        attachLogs: Boolean,
+        selection: LogSelection?,
     ) {
         val progress = AlertDialog.Builder(a)
             .setTitle(R.string.oneios_reporting_send_title)
-            .setMessage(if (attachLogs) R.string.oneios_reporting_sending_logs else R.string.oneios_reporting_uploading)
+            .setMessage(if (selection != null) R.string.oneios_reporting_sending_logs else R.string.oneios_reporting_uploading)
             .setCancelable(false)
             .show()
         val app = a.applicationContext
         Thread({
             var bundle: OneiosLogsJob.RedactedBundle? = null
             val outcome = try {
-                val challenge = fetchTrackerChallenge().getOrNull()
-                var metricsJson: String? = null
-                var attestationJson: String? = null
-                if (attachLogs) {
-                    bundle = OneiosLogsJob.collectRedactedBundle(app, draftMarkdown, challenge).getOrThrow()
-                    metricsJson = bundle.metricsJson
-                    attestationJson = bundle.attestationJson
+                val challenge = fetchTrackerChallenge().getOrThrow()
+                val attestationJson = if (selection != null) {
+                    bundle = OneiosLogsJob.collectRedactedBundle(app, draftMarkdown, challenge, selection).getOrThrow()
+                    check(bundle.metricsJson == null) { "Update OneiOS before sending a diagnostic-only report." }
                     a.runOnUiThread {
                         if (!a.isFinishing && !a.isDestroyed && progress.isShowing) {
                             progress.setMessage(a.getString(R.string.oneios_reporting_uploading))
                         }
                     }
-                } else if (challenge != null) {
-                    val att = OneiosLogsJob.attestTextReport(challenge)
-                    metricsJson = att?.metricsJson
-                    attestationJson = att?.attestationJson
+                    bundle.attestationJson
+                } else {
+                    val att = checkNotNull(OneiosLogsJob.attestTextReport(challenge, includeMetrics = false)) {
+                        "Could not prepare a diagnostic-only report. Update OneiOS and try again."
+                    }
+                    check(att.metricsJson == null) { "Update OneiOS before sending a diagnostic-only report." }
+                    att.attestationJson
                 }
+                check(!attestationJson.isNullOrBlank()) { "The report could not be verified on this phone." }
                 val payload = OneiosTrackerReport.payloadFrom(
                     versions = versions,
                     settings = settings,
@@ -316,7 +406,6 @@ object OneiosReporting {
                     broken = notes.broken,
                     changed = notes.changed,
                     redactions = bundle?.redactions.orEmpty(),
-                    metricsJson = metricsJson,
                     attestationJson = attestationJson,
                 )
                 postTrackerReport(payload, bundle?.file)
@@ -330,7 +419,7 @@ object OneiosReporting {
                 if (a.isFinishing || a.isDestroyed) return@runOnUiThread
                 outcome.onSuccess { sent ->
                     rememberSubmitted(a, sent)
-                    showSubmitted(a, sent)
+                    showSubmitted(a, sent, bundle?.reductions.orEmpty())
                 }.onFailure { err ->
                     val msg = err.message ?: err.javaClass.simpleName
                     AlertDialog.Builder(a)
@@ -419,12 +508,16 @@ object OneiosReporting {
         edit.apply()
     }
 
-    private fun showSubmitted(a: EdgeToEdgeActivity, sent: OneiosTrackerReport.Submitted) {
+    private fun showSubmitted(a: EdgeToEdgeActivity, sent: OneiosTrackerReport.Submitted, reductions: List<String> = emptyList()) {
         val ref = OneiosTrackerReport.referenceLine(sent.reportId, trackerUrl, sent.issueNumber)
         val body = buildString {
             append(a.getString(R.string.oneios_reporting_sent_body, sent.reportId, sent.reportUrl))
             sent.issueNumber?.let { append(a.getString(R.string.oneios_reporting_sent_issue, it)) }
             append(a.getString(if (sent.hasBundle) R.string.oneios_reporting_sent_bundle else R.string.oneios_reporting_sent_no_bundle))
+            if (reductions.isNotEmpty()) {
+                append("\n\n").append(a.getString(R.string.oneios_reporting_sent_reductions))
+                reductions.forEach { append("\n").append(it) }
+            }
             sent.warning?.let { append(a.getString(R.string.oneios_reporting_sent_warning, it)) }
         }
         val dialog = AlertDialog.Builder(a)
