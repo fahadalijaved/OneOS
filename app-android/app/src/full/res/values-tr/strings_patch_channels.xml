@@ -1,0 +1,13 @@
+<resources>
+    <string name="patch_channel_title">%1$s yama kanalı</string>
+    <string name="patch_channel_stable">OneOS yamaları (Kararlı)</string>
+    <string name="patch_channel_experimental">That Josh Guy yamaları (Deneysel)</string>
+    <string name="patch_channel_summary">Bu sistem için kullanılacak yamaları seçin. Değişiklikleri önyükleme yapmadan önce Güncelle seçeneğiyle uygulayın.</string>
+    <string name="patch_channel_checking">Yama güncellemeleri kontrol ediliyor…</string>
+    <string name="patch_channel_refresh">Yama güncellemelerini kontrol et</string>
+    <string name="patch_channel_failed">Yamalar yüklenemedi</string>
+    <string name="patch_channel_stable_version">OneOS %1$s</string>
+    <string name="patch_channel_stable_current">OneOS %1$s için kararlı yamalar güncel.</string>
+    <string name="patch_channel_stable_newer">OneOS %1$s sürümü kullanıma sunuldu. Kararlı yamalar resmî OneOS sürümüyle birlikte dağıtılır. Yeni yama listesini kullanabilmek için uygulamayı güncellemeniz gerekir.</string>
+    <string name="patch_channel_checked">Deneysel yamalar kontrol edildi. Değişiklikleri önyükleme yapmadan önce Güncelle seçeneğiyle uygulayın.</string>
+</resources>

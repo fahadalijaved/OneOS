@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Used by shared-guest-ui code (compiled into the app and the guest manager): keep both copies identical. -->
+    <string name="module_version">Sürüm: %1$s</string>
+    <string name="module_author">Geliştirici: %1$s</string>
+    <string name="module_uninstall">%1$s modülünü kaldır</string>
+    <string name="module_cancel_uninstall">Kaldırmayı iptal et</string>
+    <string name="module_uninstall_q">%1$s kaldırılsın mı?</string>
+    <string name="module_cancel_uninstall_q">Kaldırma işlemi iptal edilsin mi?</string>
+    <string name="module_check_updates">Güncellemeleri denetle</string>
+    <string name="module_zip_unreadable">Bu ZIP dosyası okunamıyor</string>
+    <string name="module_zip_too_big">Modül ZIP dosyası 512 MiB sınırını aşıyor</string>
+    <string name="module_update_title">Modül güncellemesi</string>
+    <string name="module_update_failed">Güncelleme başarısız oldu</string>
+    <string name="module_up_to_date">Bu modül güncel.</string>
+    <string name="module_update_https_zip">Modül güncellemeleri için HTTPS ZIP URL\'si gerekir</string>
+    <string name="module_update_bad_sha">Geçersiz güncelleme SHA-256 değeri</string>
+    <string name="module_update_q">%1$s güncellensin mi?</string>
+    <string name="module_update_msg">%1$s\n\nGüncelleme %2$s adresinden indirilecek ve bir sonraki misafir sistem yeniden başlatması için hazırlanacaktır.</string>
+    <string name="module_changelog">Değişiklik günlüğü</string>
+    <string name="module_details">Ayrıntılar</string>
+    <string name="module_no_browser">Değişiklik günlüğünü açabilecek tarayıcı yok</string>
+    <string name="module_download_update">Güncellemeyi indir</string>
+    <string name="module_update_sha_mismatch">Güncelleme SHA-256 değeri eşleşmiyor</string>
+    <string name="module_update_no_prop">module.prop eksik</string>
+    <string name="module_update_bad_prop">Geçersiz güncelleme module.prop dosyası</string>
+    <string name="module_update_other_module">Güncelleme farklı bir modüle ait</string>
+    <string name="module_update_version_mismatch">Güncelleme sürümü üst verilerle eşleşmiyor</string>
+</resources>

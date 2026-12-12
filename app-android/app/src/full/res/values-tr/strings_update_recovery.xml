@@ -1,0 +1,5 @@
+<resources>
+    <string name="retry_update">Güncellemeyi yeniden dene</string>
+    <string name="update_interrupted_title">%1$s güncellemesini tamamlayın</string>
+    <string name="update_interrupted_summary">Güncelleme tamamlanamadı. Uygulamalarınız ve verileriniz korundu. Mevcut sistem imajını doğrulamak ve OneOS dosyalarının güncellemesini tamamlamak için yeniden deneyin.</string>
+</resources>

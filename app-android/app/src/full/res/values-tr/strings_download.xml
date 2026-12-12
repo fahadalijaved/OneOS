@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- In-app system image download (0.5.57). -->
+    <string name="setup_download_system">Sistem indiriliyor</string>
+    <string name="setup_space_needed">Gerekli alan</string>
+    <string name="setup_space_value">%1$s · %2$s boş alan</string>
+    <string name="setup_steps_header">Adımlar</string>
+    <string name="setup_now_sub">%1$s kuruluyor · %2$d / %3$d. adım · %4$s</string>
+    <string name="setup_now_sub_update">%1$s güncelleniyor · %2$d / %3$d. adım · %4$s</string>
+    <string name="systems_download_in_app">OneOS üzerinden indir (önerilen)</string>
+    <string name="systems_open_in_browser">Tarayıcıda aç:</string>
+    <string name="systems_browser_sourceforge">Tarayıcıda SourceForge (kaldığı yerden devam edilebilir)</string>
+    <string name="systems_browser_drive">Tarayıcıda Google Drive klasörü</string>
+    <string name="systems_browser_gofile">Tarayıcıda gofile klasörü</string>
+
+    <string name="settings_download_source_title">İndirme kaynağı</string>
+    <string name="settings_download_source_summary">Sistem imajlarının ve OneOS dosyalarının indirileceği kaynak. İndirme başarısız olursa diğer kaynaklar denenir.</string>
+    <string name="settings_download_source_dialog">İndirme kaynağı</string>
+    <string-array name="settings_download_source_entries">
+        <item>Otomatik (en hızlı)</item>
+        <item>Hugging Face</item>
+        <item>SourceForge</item>
+        <item>GitHub (yalnızca OneOS dosyaları)</item>
+    </string-array>
+    <string-array name="settings_download_source_values">
+        <item>auto</item>
+        <item>hf</item>
+        <item>sf</item>
+        <item>gh</item>
+    </string-array>
+    <!-- 0.5.58: the refreshed setup screen. -->
+    <string name="setup_percent_caption">tamamlandı</string>
+    <string name="setup_elapsed_total">%1$s geçti</string>
+    <string name="setup_finished_in">%1$s içinde tamamlandı</string>
+    <string name="setup_step_of">%1$d / %2$d. adım</string>
+    <string name="setup_now_system">%1$s kuruluyor</string>
+    <string name="setup_now_system_update">%1$s güncelleniyor</string>
+    <string name="setup_stat_elapsed">%1$s geçti</string>
+    <string name="setup_row_took">%1$s sürdü</string>
+    <string name="setup_row_running">Devam ediyor</string>
+    <string name="setup_space_short">Boş alandan daha fazla alan gerekiyor</string>
+    <plurals name="setup_deck_title">
+        <item quantity="one">%1$d adım tamamlandı</item>
+        <item quantity="other">%1$d adım tamamlandı</item>
+    </plurals>
+    <string name="setup_deck_last">Son: %1$s</string>
+    <string name="setup_deck_show">Göstermek için dokun</string>
+    <string name="setup_deck_hide">Daraltmak için dokun</string>
+</resources>

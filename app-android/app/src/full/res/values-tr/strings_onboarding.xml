@@ -1,0 +1,20 @@
+<resources>
+    <string name="onboarding_welcome">OneOS'a hoş geldiniz</string>
+    <string name="onboarding_start">Başlayın</string>
+    <string name="onboarding_prerequisites">Gereksinimler</string>
+    <string name="onboarding_root">Root sağlayıcısı</string>
+    <string name="onboarding_no_root">Root algılanmadı. Mevcut sistemlere göz atabilirsiniz.</string>
+    <string name="onboarding_nearby">Yakındaki cihazlar</string>
+    <string name="onboarding_nearby_summary">Yerel sistem geçişi için gerekli değildir</string>
+    <string name="onboarding_lock">Ekran kilidi</string>
+    <string name="onboarding_lock_summary">Sistem geçişi için ekran kilidinin (PIN, desen, parola, parmak izi ve yüz tanıma) kapalı olması gerekir. Bir sorun yaşanması durumunda One UI verilerinizin güvende kalmasını sağlar.</string>
+    <string name="onboarding_lock_on">Açık · Geçiş yapmadan önce kapatın</string>
+    <string name="onboarding_lock_off">Kapalı · Hazır</string>
+    <string name="onboarding_root_found">%1$s bulundu · OneOS, kurulum sırasında erişim izni isteyecektir</string>
+    <string name="onboarding_experimental">OneOS deneysel bir yazılımdır</string>
+    <string name="onboarding_experimental_summary">Uygulama, cihazınızı herhangi bir imaj yüklemesi yapmadan One UI'dan başka bir sisteme geçirir. Çeşitli sorunlar yaşanabilir.</string>
+    <string name="onboarding_backup">Verilerinizi yedekleyin</string>
+    <string name="onboarding_backup_summary">Öncelikle hesaplarınızı ve önemli verilerinizi yedekleyin.</string>
+    <string name="onboarding_data">Veriler ve uygulamalar</string>
+    <string name="onboarding_data_summary">Diğer sistemdeki uygulamalar, One UI ile aynı Root ayrıcalıklarına sahip olur. Veriler paylaşılmaz ancak sisteme erişen her şey tam yetkiye sahip olur. Dikkatli olun.</string>
+</resources>

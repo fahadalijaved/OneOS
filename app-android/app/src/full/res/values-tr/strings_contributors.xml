@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 0.5.57: the Contributors bubble card on About. -->
+    <string name="contributors_title">Katkıda bulunanlar</string>
+    <string name="contributors_hint">Keşfetmek için sürükleyin · Yakınlaştırmak için sıkıştırın · Ayrıntılar için dokunun</string>
+    <string name="contributors_card_description">Katkıda bulunanlar, %1$d kişi. Aralarında gezinmek için yukarı veya aşağı kaydırın, ortadakini açmak için çift dokunun.</string>
+    <string name="contributors_open_github">GitHub'ı aç</string>
+    <string name="contributors_open_telegram">Telegram'ı aç</string>
+    <string name="contributors_close">Kapat</string>
+    <string name="contributors_avatar_description">%1$s profil fotoğrafı</string>
+    <string name="contributors_no_browser">Bağlantıyı açacak tarayıcı bulunamadı</string>
+</resources>

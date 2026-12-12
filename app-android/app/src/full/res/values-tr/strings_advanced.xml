@@ -1,0 +1,481 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Advanced and the screens it opens (the redesign's card look). Every
+         row is named like the screen it opens. Plain words, short summaries;
+         the technical words stay under Details and For the OneOS team. Fixed
+         text never names a system: %1$s is ImageRef.name at runtime
+         (StringsNeutralTest reads every string here). -->
+
+    <!-- Shared -->
+    <string name="advanced_details">Ayrıntılar</string>
+
+    <!-- Advanced -->
+    <string name="advanced_title">Ayarlar</string>
+    <string name="advanced_card_system">Kurulum ve alan</string>
+    <string name="advanced_setup_summary">Uygulamalarını ve verilerini koruyarak veya sıfırdan başlayarak yeniden kurun</string>
+    <string name="advanced_file_summary">İndirdiğiniz dosyayı seçin ve kontrol edin</string>
+    <string name="advanced_space_summary">Daha önce kurduğunuz sistemlerin eski kopyaları</string>
+    <string name="advanced_space_free">%1$s boş</string>
+    <string name="advanced_space_none">%1$s boş · eski kopya yok</string>
+    <string name="advanced_space_old">%1$s boş · %2$s silmek %3$s alan açar</string>
+    <string name="advanced_space_count">%1$s boş · silebileceğiniz %2$s</string>
+    <plurals name="advanced_space_copies">
+        <item quantity="one">%d eski kopya</item>
+        <item quantity="other">%d eski kopya</item>
+    </plurals>
+    <string name="advanced_card_sessions">Oturumlar</string>
+    <string name="advanced_last_none">Henüz oturum yok</string>
+    <string name="advanced_last_outcome">%1$s · %2$s</string>
+    <string name="advanced_last_test">%1$s · test çalıştırması</string>
+    <string name="advanced_logs_summary">OneOS ekibiyle paylaşın. Kişisel bilgiler önce kaldırılır.</string>
+    <string name="advanced_restore_summary">Yalnızca bir oturum sırasında yeniden başlatmaya zorladıktan sonra gerekir</string>
+    <string name="advanced_heat_cap_title">Isındığında soğut</string>
+    <string name="advanced_heat_cap_summary">One UI\'nin ısı kontrolü diğer sistemde çalışmaz. 45 °C\'den itibaren OneOS, telefon soğuyana kadar oradaki işlemciyi yavaşlatır.</string>
+    <string name="advanced_full_logs_title">Tam oturum günlükleri</string>
+    <string name="advanced_full_logs_summary">Hata raporları için sistemlerin yaptığı her şeyi kaydeder. Varsayılan olarak kapalıdır: ısınmayı artırır ve depolama alanı kullanır. Bir sorun çıktığında açın ve ardından rapor gönderin.</string>
+    <string name="advanced_share_files_title">Dosyalarımı diğer sistemlerle paylaş</string>
+    <string name="advanced_share_files_summary">One UI\'nin DCIM, Pictures, Download, Documents, Movies ve Music klasörlerini diğer sistemin içinde gösterir. Oradaki uygulamalar da tıpkı One UI\'deki gibi bu dosyaları değiştirebilir ve silebilir. Kapalıyken: her sistem kendi boş depolama alanını kullanır.</string>
+    <string name="advanced_card_help">Yardım</string>
+    <string name="advanced_before_summary">Neler bozulabilir, yedekler ve ekran kilidi</string>
+    <string name="advanced_about_summary">Sürüm, güvenlik ve emeği geçenler</string>
+    <string name="advanced_team_summary">OneOS ekibi istediğinde kullanılacak teknik ekranlar</string>
+    <string name="remove_title">OneOS verilerini kaldır</string>
+    <string name="remove_summary">OneOS\'un bu telefona koyduğu her sistemi, eski kopyayı ve günlüğü kaldırın. Yalnızca tek bir sistemi kaldırmak için onun kartını kullanın.</string>
+    <string name="remove_running">OneOS verileri kaldırılıyor…</string>
+    <string name="remove_busy">OneOS şu anda telefonunuzla meşgul. Birazdan tekrar deneyin.</string>
+    <string name="remove_confirm_title">Tüm OneOS verileri kaldırılsın mı?</string>
+    <string name="remove_confirm_message">Bu işlem OneOS\'un bu telefona koyduğu her şeyi siler: kurduğunuz sistemi (içindeki uygulamalar ve hesaplarla birlikte), tüm eski kopyaları ve oturum günlüklerini. One UI ile onun uygulama ve verilerine dokunulmaz. OneOS yüklü kalır ve indirilen sistem dosyaları kaydettiğiniz yerde durur. Bu işlem geri alınamaz.</string>
+    <string name="remove_confirm_run">Kaldır</string>
+    <string name="manage_start_fresh">Sıfırdan başla</string>
+    <string name="manage_start_fresh_summary">Uygulamalarını ve verilerini sil; sistem kurulu kalır</string>
+    <string name="manage_start_fresh_title">%1$s sıfırdan başlatılsın mı?</string>
+    <string name="manage_start_fresh_message">Bu işlem %1$s içindeki uygulamaları, hesapları ve ayarları siler. %1$s kurulu kalır ve bir sonraki sefer yeni gibi başlar. One UI ile onun uygulama ve verilerine dokunulmaz.</string>
+    <string name="manage_start_fresh_run">Sil</string>
+    <string name="manage_remove">%1$s sistemini kaldır</string>
+    <string name="manage_remove_summary">Bu telefondan silin ve kapladığı alanı açın</string>
+    <string name="manage_remove_title">%1$s kaldırılsın mı?</string>
+    <string name="manage_remove_message">Bu işlem %1$s sistemini uygulamaları, hesapları ve ayarlarıyla birlikte bu telefondan siler ve alan açar. Diğer sistemlerin kayıtlı kopyaları kalır. One UI\'ye dokunulmaz. Daha sonra yeniden kurabilirsiniz.</string>
+    <string name="manage_delete_saved">Kayıtlı %1$s kopyasını sil</string>
+    <string name="manage_delete_saved_message">Bu işlem %1$s sisteminin kayıtlı kopyasını uygulamaları, hesapları ve ayarlarıyla birlikte siler. Geri alınamaz. One UI\'ye ve şu anda kurulu olan sisteme dokunulmaz.</string>
+    <string name="environment_manage_failed">Hiçbir şey kaldırılmadı</string>
+    <string name="manage_section">%1$s yönetimi</string>
+    <string name="manage_progress_removing">%1$s kaldırılıyor</string>
+    <string name="manage_progress_erasing">%1$s uygulamaları ve verileri siliniyor</string>
+    <string name="manage_progress_deleting_saved">Kayıtlı %1$s siliniyor</string>
+    <string name="manage_progress_starting">Başlatılıyor…</string>
+    <string name="manage_progress_time">%1$s · OneOS\'u açık tutun veya istediğiniz zaman geri dönün</string>
+    <string name="manage_progress_took">%1$s sürdü</string>
+    <string name="manage_progress_done">Bitti</string>
+    <string name="manage_card_removing">Kaldırılıyor…</string>
+    <string name="manage_card_erasing">Siliniyor…</string>
+    <string name="manage_card_deleting">Siliniyor…</string>
+    <string name="manage_progress_deleting_copy">%1$s siliniyor</string>
+    <string name="manage_progress_deleting_all">Tüm eski kopyalar siliniyor</string>
+    <string name="manage_progress_hide">Gizle</string>
+    <string name="tool_app_unknown">OneOS bunun hangi uygulama olduğunu belirleyemedi. Sistemin sayfasından bir rapor gönderin.</string>
+    <string name="tool_app_off_title">%1$s kapatılsın mı?</string>
+    <string name="tool_app_off_message">%1$s, telefonun kernelinde OneOS oturumları sırasında Galaxy S24 telefonların çökmesine neden olan bir araç çalıştırıyor. OneOS uygulamayı kapatır (verileriyle birlikte yüklü kalır) ve istediğiniz zaman buradan yeniden açabilirsiniz. Aracını durdurmak telefonu bir kez yeniden başlatabilir.</string>
+    <string name="tool_app_off_run">Kapat</string>
+    <string name="tool_app_off_running">%1$s kapatılıyor. Telefon yeniden başlarsa OneOS\'u açıp tekrar geçiş yapın.</string>
+    <string name="tool_app_section">OneOS için kapatıldı</string>
+    <string name="tool_app_on_title">%1$s uygulamasını tekrar aç</string>
+    <string name="tool_app_on_summary">Aracı yeniden başlar; bir sonraki geçişte kapatılması istenir ve telefon o zaman yeniden başlayabilir</string>
+    <string name="tool_app_on_confirm">%1$s tekrar açılsın mı? Bir sonraki geçişte yeniden kapatılması istenecek ve aracını durdurmak telefonu bir kez yeniden başlatabilecektir.</string>
+    <string name="tool_app_on_run">Aç</string>
+    <string name="manage_busy">OneOS şu anda telefonunuzla meşgul. Birazdan tekrar deneyin.</string>
+
+    <!-- For the OneOS team -->
+    <string name="team_title">OneOS ekibi için</string>
+    <string name="team_note">Teknik ekranlar. OneOS ekibi sizden istediğinde açın.</string>
+    <string name="team_card_checks">Kontroller ve testler</string>
+    <string name="team_switch_summary">Her kontrol ayrıntılı olarak, ardından bir test çalıştırması veya geçiş</string>
+    <string name="team_phone_summary">Model, çip, yazılım ve root</string>
+    <string name="team_tests_summary">Salt okunurdur. OneOS ekibinin telefonunuz için destek eklemesine yardımcı olur.</string>
+    <!-- Run tests' screen, in this edition: "Phone tests", so it is not read as the Test run (the probe keeps "Run tests"). -->
+    <string name="tests_title">Telefon testleri</string>
+    <string name="team_card_setup">Kurulum ve dosyalar</string>
+    <string name="team_setup_summary">Tüm kontroller, klasör ve her adımla birlikte kurulum sayfası</string>
+    <string name="team_file_summary">Dosya adları ve boyutları, dosya kontrolü ve bu telefondaki sistem</string>
+
+    <!-- Free up space (OldStagesActivity) -->
+    <string name="space_title">Alan aç</string>
+    <string name="space_card_storage">Depolama</string>
+    <string name="space_free_line">%2$s içinden %1$s boş</string>
+    <string name="space_bar_desc">Depolamanın %%%1$d kadarı kullanılıyor</string>
+    <string name="space_system_label">Şu anda kurulu: %1$s</string>
+    <string name="space_old_label">eski kopyalar</string>
+    <string name="space_value_unknown">Okunamadı</string>
+    <string name="space_value_none">Yok</string>
+    <string name="space_frees">Tüm eski kopyaları silmek %1$s alan açar.</string>
+    <string name="space_card_old">Eski kopyalar</string>
+    <string name="space_old_line">Kurulum bir sistemi sıfırdan başlattığında öncekini eski kopya olarak saklar. Alan açmak için birini silin.</string>
+    <string name="space_listing">Eski kopyalar aranıyor…</string>
+    <string name="space_not_read">Eski kopyalar okunamadı</string>
+    <string name="space_not_read_line">Tekrar kontrol et seçeneğini deneyin. Nedeni Ayrıntılar altındadır.</string>
+    <string name="space_none">Eski kopya yok</string>
+    <string name="space_none_summary">Silinecek bir şey yok. One UI ve şu anda kurulu olan sistem buradan asla silinmez.</string>
+    <string name="space_old_of">%1$s eski kopyası</string>
+    <string name="space_old_unknown">Eski kopya</string>
+    <string name="space_old_trash">Tamamlanmamış bir silme işleminden kalanlar</string>
+    <string name="space_old_kept_since">%1$s tarihinden beri saklanıyor</string>
+    <string name="space_old_stopped_since">%1$s tarihinde kaldı</string>
+    <string name="space_old_has_data">uygulamaları ve verileriyle birlikte</string>
+    <string name="space_old_in_use">kullanımda: önce telefonu yeniden başlatın</string>
+    <string name="space_deleting">Siliniyor…</string>
+    <string name="space_deleted">Silindi · %1$s alan açıldı</string>
+    <string name="space_not_deleted">Silinemedi</string>
+    <string name="space_not_deleted_line">Hâlâ kullanımda olabilir. Telefonu yeniden başlatıp tekrar deneyin.</string>
+    <string name="space_check_again">Tekrar kontrol et</string>
+    <string name="space_delete_title">Bu eski kopya silinsin mi?</string>
+    <string name="space_delete_what_of">%1$s eski kopyasını</string>
+    <string name="space_delete_what">bu eski kopyayı</string>
+    <string name="space_delete_message">Bu işlem %1$s uygulamaları, hesapları ve ayarlarıyla birlikte (%2$s) siler. Geri alınamaz. One UI\'ye ve şu anda kurulu olan sisteme dokunulmaz.</string>
+    <string name="space_delete_run">Sil</string>
+    <string name="space_delete_all">Tüm eski kopyaları sil</string>
+    <string name="space_delete_all_summary">%1$s alan açar</string>
+    <string name="space_delete_all_title">Tüm eski kopyalar silinsin mi?</string>
+    <string name="space_delete_all_message">Bu işlem %1$s kopyasını uygulamaları, hesapları ve ayarlarıyla birlikte (%2$s) siler. Geri alınamaz. One UI\'ye ve şu anda kurulu olan sisteme dokunulmaz.</string>
+    <plurals name="space_delete_all_count">
+        <item quantity="one">%d eski kopya</item>
+        <item quantity="other">%d eski kopya</item>
+    </plurals>
+    <string name="space_deleting_n">%1$d / %2$d siliniyor…</string>
+    <plurals name="space_deleted_n">
+        <item quantity="one">%1$d eski kopya silindi · %2$s alan açıldı</item>
+        <item quantity="other">%1$d eski kopya silindi · %2$s alan açıldı</item>
+    </plurals>
+    <string name="space_restore_title">Bu kopya tekrar kullanılsın mı?</string>
+    <string name="space_restore_message">%1$s (%2$s) uygulamaları ve ayarlarıyla birlikte şu anda kurulu sistem hâline gelir. Şu anda kurulu olan sistem ise eski kopya olarak saklanır; böylece aynı şekilde geri dönebilirsiniz.</string>
+    <string name="space_restore_run">Tekrar kullan</string>
+    <string name="space_restoring">Geri yükleniyor…</string>
+    <string name="space_restored">Geri yüklendi. Ana ekranı açın: Şimdi güncelle yazıyorsa geçiş yapmadan önce ona dokunun.</string>
+    <string name="space_not_restored">Geri yüklenemedi</string>
+    <string name="space_not_restored_line">Bir şey hâlâ kullanımda. Nedeni Ayrıntılar altındadır.</string>
+    <string name="space_choose_title">%1$s</string>
+    <string name="space_choose_use">Bu sistemi tekrar kullan</string>
+    <string name="space_choose_delete">Sil</string>
+    <string name="space_details_summary">Klasör adları ve OneOS\'un önce neleri kontrol ettiği</string>
+    <string name="space_details_rules">Root yalnızca OneOS\'un sakladığı bir eski kopyayı (oneos.old-&lt;time&gt; adlı klasör) siler ve kullanımdaysa silmez: içinde hâlâ açık bir şey varsa, içindeki bir oturum hâlâ çalışıyorsa veya hiç geri dönmediyse ya da One UI\'nin klasörlerine hâlâ bağlıysa. Yeniden başlatma bunu sonlandırır.</string>
+    <string name="space_details_folder">%1$s · imaj %2$s</string>
+
+    <!-- Last session -->
+    <string name="last_none">Henüz oturum yok</string>
+    <string name="last_none_line">Geçiş yaptığınızda nasıl gittiği burada görünür.</string>
+    <string name="last_dry">Test çalıştırması</string>
+    <string name="last_time_in">%1$s içinde geçirdiğiniz süre</string>
+    <string name="last_switched_to">%1$s sistemine geçildi</string>
+    <string name="last_test_line">Bu bir testti: %1$s kuruldu ve kontrol edildi ancak başlatılmadı.</string>
+    <string name="last_rebooted_summary">Oturum sona erdi. Nasıl gittiğini görmek için aşağıdaki günlükleri toplayın; bir sonraki geçişiniz bunların yerini alır.</string>
+    <string name="last_not_rebooted_summary">Bu oturum henüz sona ermedi veya geçiş başlamadı; günlükler nedenini söyler.</string>
+    <string name="last_collect_title">Günlükleri topla</string>
+    <string name="last_collect_again">Tekrar topla</string>
+    <string name="last_collect_summary">Bir iki dakika sürer. Telefonda hiçbir şey değişmez.</string>
+    <string name="last_collecting">Günlükler toplanıyor…</string>
+    <string name="last_collecting_summary">Okunurken kişisel bilgiler kaldırılır.</string>
+    <string name="last_collect_failed">Günlükler toplanamadı</string>
+    <string name="last_collect_failed_line">Tekrar deneyin; root uygulamanız sorarsa OneOS\'a izin verin. Nedeni Ayrıntılar altındadır.</string>
+    <string name="last_collected">Günlükler toplandı</string>
+    <string name="last_collected_summary">Numaralar, Wi-Fi adları ve hesaplar kaldırıldı.</string>
+    <string name="last_view_summary">İnceleyin veya OneOS ekibine gönderin</string>
+    <string name="last_privacy_summary">Geçiş ve dönüş günlükleri, diğer sistemin başlangıç günlükleri ve telefonun durumuyla ilgili metin raporları. Mesajlar, kişiler, Wi-Fi ve yerlerle ilgili satırlar atılır; numaralar, kimlikler, e-postalar, Wi-Fi adları, hesaplar ve dosya adları okunurken kaldırılır. Asla ekran görüntüsü veya kayıt alınmaz.</string>
+    <string name="last_collect_dialog_message">OneOS yalnızca okuma yapar. Kayıtlı Wi-Fi adları yalnızca günlüklerden kaldırılmak amacıyla okunur; asla kaydedilmez veya paylaşılmaz. Herhangi bir şey yazılmadan önce kişisel bilgiler kaldırılır.</string>
+    <string name="last_collect_run">Topla</string>
+    <string name="last_restore_summary">Son oturum normal şekilde geri dönmedi. Bu işlem One UI\'nin oturumdan önceki ayarlarını geri yükler.</string>
+    <string name="last_restore_maybe">Yalnızca oturum sırasında yeniden başlatmaya zorladıktan sonra gerekir. Normal şekilde döndüyse hiçbir şey değişmez.</string>
+    <string name="last_restore_dialog_message">OneOS, oturum başladığında One UI\'nin sahip olduğu dil gibi ayarları o sırada kaydettiği kopyadan geri yükler. Yalnızca o oturumun kendi kopyası kullanılır.</string>
+    <string name="last_restored">One UI ayarları geri yüklendi</string>
+    <string name="last_restore_failed">One UI ayarları geri yüklenemedi</string>
+    <string name="last_restore_failed_line">Tekrar deneyin veya günlükleri OneOS ekibine gönderin. Nedeni Ayrıntılar altındadır.</string>
+    <string name="last_forget_summary">Bir sonraki geçişinize kadar bu özeti buradan ve Ana ekrandan temizler. Günlükler telefonda kalır.</string>
+    <string name="last_details_summary">Oturum kimliği, ayrıntılı olarak nasıl sona erdiği, günlüklerin söyledikleri</string>
+    <string name="last_details_image">İmaj %1$s</string>
+
+    <!-- Use a downloaded file (ImageActivity); "File details and checks" from the OneOS team's entry -->
+    <string name="image_title">İndirilen bir dosyayı kullan</string>
+    <string name="image_title_team">Dosya ayrıntıları ve kontroller</string>
+    <string name="image_no_profile_title">Bu telefon için henüz sistem yok</string>
+    <string name="image_no_profile_summary">OneOS\'un bu sürümünde bu telefon için sistem yok. Ayarlar › OneOS ekibi için altındaki Telefon ayrıntıları nedenini gösterir.</string>
+    <string name="image_cat_file">Dosyanız</string>
+    <string name="image_pick_summary">Dosyalarınızı açar. OneOS yalnızca seçtiğiniz dosyayı okur.</string>
+    <string name="image_not_used">%1$s · kullanılmıyor: kurulum bu telefonda zaten bulunan sistemi yeniden kullanır</string>
+    <string name="image_file_ok">Bu telefon için %1$s</string>
+    <string name="image_check_title">Dosyayı kontrol et</string>
+    <string name="image_check_summary">Hasarlı olmadığından emin olmak için tüm dosyayı okur. Bir iki dakika sürer.</string>
+    <string name="image_checking">Dosya kontrol ediliyor… %%%1$d</string>
+    <string name="image_checking_bytes">%1$s / %2$s</string>
+    <string name="image_use_gz_title">Bunun yerine bu dosyayı kullan</string>
+    <string name="image_use_gz_summary">Kurulum bu telefonda zaten bulunan sistemi değil, bu dosyayı kullanır</string>
+    <string name="image_forget_summary">OneOS bunu kullanmayı bırakır. Dosya dosyalarınızda kalır.</string>
+    <string name="image_cat_on_phone">Bu telefonda zaten var</string>
+    <string name="image_look_summary">Bu telefonda zaten bir sistem varsa kurulum onu yeniden kullanabilir ve indirmeyi atlayabilir. Telefonda hiçbir şey değişmez.</string>
+    <string name="image_look_failed">İşlem tamamlanamadı. Tekrar deneyin; nedeni Ayrıntılar altındadır.</string>
+    <string name="image_look_dialog_title">Root olarak bakılsın mı?</string>
+    <string name="image_look_dialog_message">OneOS yalnızca kendi klasöründekileri okur. Telefonda hiçbir şey değişmez.</string>
+    <string name="image_look_run">Bak</string>
+    <string name="image_on_phone_ok">Bu telefonda %1$s var</string>
+    <string name="image_on_phone_none">Bu telefonda henüz sistem yok</string>
+    <string name="image_use_on_phone_title">Yeniden kullan</string>
+    <string name="image_use_on_phone_summary">İndirmeyi atlar. Kurulum uygulamalarını ve verilerini korur.</string>
+    <string name="image_on_phone_chosen">Kurulum bunu yeniden kullanır</string>
+    <string name="image_on_phone_replaced">Kurulum bunu seçtiğiniz dosyayla değiştirir.</string>
+    <string name="image_on_phone_aside">Yeniden kullanılamaz</string>
+    <string name="image_on_phone_aside_summary">Uygulamaları ve verileri başka bir sistemden veya daha eski bir sürümden; bu yüzden kurulum bunları eski kopya olarak saklar ve indirme gerektirir. Yukarıdan dosyayı seçin.</string>
+    <string name="image_takes_title">%1$s cihazınız için sistemler</string>
+    <string name="image_takes_summary">Bir sistem seçin (İndir) bölümünden birini edinin, ardından yukarıdan dosyayı seçin.</string>
+    <string name="image_choice_sizes">%1$s indirme · kurulduktan sonra %2$s</string>
+    <string name="image_details_summary">Dosya adları, boyutları ve kontrollerin buldukları</string>
+    <string name="image_details_file">%1$s\n%2$s, açıldığında %3$s olur. %4$s.</string>
+    <string name="image_details_check">Dosyayı kontrol et, tüm dosyanın SHA-256 değerini OneOS içindeki değerle karşılaştırır. Bu telefonda bir sistem ara, OneOS klasörünü root olarak salt okunur biçimde okur.</string>
+    <string name="image_details_sha">Seçilen dosyanın SHA-256 değeri</string>
+    <string name="image_details_look">Son aramanın sonucu</string>
+
+    <!-- Repair or start fresh (PrepareActivity); "Setup details" from the OneOS team's entry -->
+    <string name="prepare_title">Onar veya sıfırdan başla</string>
+    <string name="prepare_title_team">Kurulum ayrıntıları</string>
+    <string name="prepare_intro">Sistemi OneOS\'un kendi klasöründe yeniden kurar. Yaklaşık 15 dakika sürer; bu sırada One UI çalışmaya devam eder.</string>
+    <string name="prepare_intro_safe">Bu klasörün dışında hiçbir şey değişmez. Şu anda kurulu olanlar korunur veya eski kopya olarak saklanır: asla silinmez.</string>
+    <string name="prepare_check_summary">Root, boş alan, ekran kilidi ve şu anda kurulu olanlar. Telefonda hiçbir şey değişmez.</string>
+    <string name="prepare_check_failed">Kontrol tamamlanamadı. Tekrar deneyin; nedeni Ayrıntılar altındadır.</string>
+    <string name="prepare_checks_ok">Her şey hazır</string>
+    <string name="prepare_check_dialog_message">OneOS yalnızca okuma yapar; telefonda hiçbir şey değişmez.\n\nRoot uygulamanız sormazsa önce uygulama içinden OneOS\'a izin verin.</string>
+    <string name="prepare_check_run">Kontrol et</string>
+    <string name="prepare_need_full">Kurulumdan önce Tekrar kontrol et\'e dokunun</string>
+    <string name="prepare_on_phone_needs_keep">Bu telefondaki sistemi yeniden kullanmak için Uygulamalarını ve verilerini koru seçeneğini seçin</string>
+    <string name="prepare_cat_stage">Şu anda kurulu olan</string>
+    <string name="prepare_stage_none">Henüz hiçbir şey kurulmadı</string>
+    <string name="prepare_stage_empty">OneOS klasörü boş</string>
+    <string name="prepare_stage_ours">%1$s kurulu</string>
+    <string name="prepare_stage_partial">Tamamlanmamış bir kurulum</string>
+    <string name="prepare_stage_foreign">OneOS\'un koymadığı dosyalar</string>
+    <string name="prepare_stage_odd">OneOS klasörünün olması gereken yerde başka bir şey var</string>
+    <string name="prepare_stage_not_folder">Önce kaldırılması gerekiyor. Nasıl yapılacağını OneOS ekibine sorun.</string>
+    <string name="prepare_mode_new">Sıfırdan başla</string>
+    <string name="prepare_mode_new_summary">%1$s yeni uygulamalar ve verilerle başlar.</string>
+    <string name="prepare_mode_keep_summary">Sistemi onarır ve uygulamalarını, hesaplarını ve ayarlarını korur.</string>
+    <string name="prepare_mode_aside">Eski kopya olarak sakla, sıfırdan başla</string>
+    <string name="prepare_mode_aside_summary">Hiçbir şey silinmez. %1$s yeni uygulamalar ve verilerle başlar; eski kopyayı daha sonra Alan aç bölümünden silebilirsiniz.</string>
+    <string name="prepare_mode_aside_other_image">Uygulamaları ve verileri %1$s sisteminden ve başka bir sistemde bozulabilir; bu yüzden eski kopya olarak saklanır. %2$s sıfırdan başlar.</string>
+    <string name="prepare_mode_aside_other_system">Başka bir sistemin uygulamalarını ve verilerini içeriyor, %1$s bunları kullanamaz. Eski kopya olarak saklanır ve %1$s sıfırdan başlar.</string>
+    <string name="prepare_mode_aside_older">Daha eski bir sistemin uygulamalarını ve verilerini içeriyor, %1$s bunları kullanamaz. Eski kopya olarak saklanır ve %1$s sıfırdan başlar.</string>
+    <string name="prepare_cat_run">Başlat</string>
+    <string name="prepare_run_title">Kurulumu başlat</string>
+    <string name="prepare_run_title_system">%1$s kur</string>
+    <string name="prepare_other_system_title">Bu işlem %2$s yerine %1$s kurar</string>
+    <string name="prepare_other_system_summary">İndirdiğiniz dosya %1$s. %2$s sistemini güncellemek veya onarmak için bunun yerine kendi sayfasındaki düğmeyi kullanın.</string>
+    <string name="prepare_dialog_other_system">Şu anda %2$s kurulu. Bu işlem, indirdiğiniz dosyadan onun yerine %1$s kurar.</string>
+    <string name="prepare_run_summary">Yaklaşık %1$s boş alan gerekir. Önce siz onaylarsınız.</string>
+    <string name="prepare_needs_unknown">yaklaşık 22 GB</string>
+    <string name="prepare_running">Kuruluyor… OneOS\'u açık tutun</string>
+    <string name="prepare_running_title">Kuruluyor · %%%1$d</string>
+    <string name="prepare_stop_summary">Geçerli dosyadan sonra durur. Sistem kurulmamış olur ve yeniden kurana kadar geçiş kapalı kalır.</string>
+    <string name="prepare_done">Tamamlandı</string>
+    <string name="prepare_first_session_title">İlk oturum: uygulamalar optimize edilir</string>
+    <string name="prepare_first_session_summary">Bu güncellemeden sonraki ilk oturum, yeni sistem için her uygulamayı yaklaşık 10–20 dakika boyunca derler. “Uygulamalar optimize edildi” bildirimi görünene kadar telefon ısınabilir ve yavaşlayabilir.</string>
+    <string name="prepare_not_done">Tamamlanamadı</string>
+    <string name="prepare_moved_title">Eski kopya olarak saklananlar</string>
+    <string name="prepare_delete_gz_summary">%1$s artık gerekli değil. Daha sonra yeniden kurarsanız bir kez daha indirmeniz gerekir.</string>
+    <string name="prepare_delete_gz_message">%1$s silinsin mi? Ondan kurulan sistem kalır.</string>
+    <string name="prepare_dialog_title">Kurulum başlatılsın mı?</string>
+    <string name="prepare_dialog_message">Yaklaşık 15 dakika sürer; OneOS\'u açık ve telefonu şarja takılı tutun. OneOS yalnızca kendi klasörüne yazar ve kullanmadan önce her dosyayı kontrol eder.</string>
+    <string name="prepare_dialog_gz">%1$s için indirdiğiniz dosyayı kullanır.</string>
+    <string name="prepare_dialog_on_phone">Bu telefonda zaten bulunan %1$s sistemini yeniden kullanır; önce kontrol edilir (yaklaşık bir dakika).</string>
+    <string name="prepare_dialog_team">Root olarak, kendi root betiği aracılığıyla yalnızca /data/local/tmp/oneos içinde: sistem imajı, OneOS dosyaları, installd tablosu ve oturum ayarları. Root, kullanmadan önce her dosyanın boyutunu ve SHA-256 değerini kontrol eder. OneOS 0.3.6 veya daha eski bir sürümün eski adıyla oluşturduğu bir klasör varsa önce yeniden adlandırılır; içindeki hiçbir şey değişmez.</string>
+    <string name="prepare_details_summary">Her kontrol, root tarafından okunan klasör, her adım</string>
+    <string name="prepare_what_summary">OneOS, root olarak imajı /data/local/tmp/oneos içine açar (5 ila 11 GB) ve yanına OneOS dosyaları ile oturum betiklerini koyar, her birinin SHA-256 değerini kontrol eder. Yaklaşık 15 dakika sürer.</string>
+    <string name="prepare_safe_summary">Kurulum yalnızca OneOS klasörüne yazar ve dışındaki hiçbir şeyi silmez. Daha önce kurulu olanlar eski kopya olarak saklanır ve kalan dosyalar OneOS klasörü içindeki bir klasöre taşınır. One UI çalışmaya devam eder.</string>
+
+    <!-- All checks and Test run (SwitchActivity, For the OneOS team and Home's Details) -->
+    <string name="switch_title">Tüm kontroller ve Test çalıştırması</string>
+    <string name="switch_cat_back">One UI\'ye dönüş yolları</string>
+    <string name="switch_back_keys_title">Ses Açma + Ses Kısma tuşlarına 3 saniye basılı tutun</string>
+    <string name="switch_back_keys_summary">%1$s başlatıldıktan sonra çalışır: One UI genellikle yeniden başlatmaya gerek kalmadan geri gelir. Hâlâ OneOS logosu görünüyorsa Yeniden başlatmaya zorla yöntemini kullanın.</string>
+    <string name="switch_back_auto_title">OneOS sizi kendiliğinden geri getirir</string>
+    <string name="switch_back_auto_summary">%1$s başlamayı tamamlamazsa, durursa veya ekran siyah kalırsa birkaç dakika sonra One UI kendiliğinden geri gelir.</string>
+    <string name="switch_back_force_summary">One UI\'ye yeniden başlayana kadar Güç + Ses Kısma tuşlarına basılı tutun. Sonrasında Ayarlar › Son oturum bölümünden One UI ayarlarını geri yükle\'ye dokunun.</string>
+    <string name="switch_back_root_summary">Yeniden başlattıktan sonra root\'un tekrar açılması gerekiyorsa bunu yapın, ardından OneOS\'u açın. Son oturum nasıl gittiğini gösterir.</string>
+    <string name="switch_check_summary">Her kontrol yeniden: root, kurulu sistem, ekran kilidi, pil ve boş alan. Telefonda hiçbir şey değişmez.</string>
+    <string name="switch_need_full">Önce Tekrar kontrol et\'e dokunun</string>
+    <string name="switch_cat_go">Test çalıştırması ve geçiş</string>
+    <string name="switch_dry_title">Test çalıştırması</string>
+    <string name="switch_dry_summary">%1$s kurulup kontrol edilirken One UI kapanır, ardından One UI geri gelir. %1$s başlamaz.</string>
+    <string name="switch_go_summary">Her kontrol yeniden çalıştırılır, ardından One UI kapanır ve %1$s başlar</string>
+    <string name="advanced_card_calls">Aramalar</string>
+    <string name="advanced_sec_ims_title">One UI\'nin arama servisini (VoLTE) kullan</string>
+    <string name="advanced_sec_ims_summary">Varsayılan olarak açıktır. 2G veya 3G olmayan ağlarda aramaların ve mesajların VoLTE kullanabilmesi için bu telefonun kendi Samsung arama servisini (IMS) diğer sisteme aktarır. Kimseye hiçbir şey gönderilmez; One UI dosyaları yalnızca okunur. Aramalar bu özellik olmadan daha iyi çalışıyorsa kapatın.</string>
+    <string name="advanced_edm_stub_title">Knox beklemesi olmadan kamera</string>
+    <string name="advanced_edm_stub_summary">Varsayılan olarak açıktır. One UI\'nin kamera servisi her kamera açılışında Knox\'a sorar ve diğer sistemde bulunmayan bir servis için 5 saniye bekler; bu yüzden çoğu kamera uygulaması önce zaman aşımına uğrar. Bu özellik onun yerine yanıt verir. Bu açıkken kamera çalışmayı durdurursa kapatın.</string>
+    <string name="advanced_card_risky">Riskli</string>
+    <string name="advanced_card_risky_tag">Telefonu silebilir</string>
+    <string name="advanced_allow_lock_title">Ekran kilidi ayarlıyken geçiş yap</string>
+    <string name="advanced_allow_lock_summary">Normalde OneOS; PIN, desen, şifre, parmak izi veya yüz kilidi açıkken geçiş yapmaz. One UI uygulamalarınız ve fotoğraflarınız bu kilidin arkasında şifrelenir: bir oturum telefonun kilidi kabul edememesine yol açarsa geri dönmenin tek yolu fabrika ayarlarına sıfırlamaktır ve bu her şeyi siler. Bu durum bir test kullanıcısının başına gelmiştir. Yalnızca bu riski kabul ediyorsanız açın.</string>
+    <string name="switch_hide_gms_title">Google uygulamalarını bu sefer gizle</string>
+    <string name="switch_hide_gms_summary">Yalnızca bu seferlik Play Hizmetleri\'ni ve Play Store\'u %1$s dışında bırakır. Başka hiçbir şey değişmez.</string>
+    <string name="switch_dialog_gms_hidden">Google uygulamaları bu sefer gizlendi.</string>
+    <string name="switch_dry_dialog_title">Test çalıştırması yapılsın mı?</string>
+    <string name="switch_go_dialog_message">One UI kapanır ve %1$s yaklaşık bir dakika içinde başlar. %2$s\n\n%1$s içine yüklediğiniz uygulamalar root alırlarsa One UI verilerine erişebilir: yalnızca güvendiklerinizi yükleyin.\n\nOneOS, One UI ile birlikte kapanır.</string>
+    <string name="switch_go_dialog_back_keys">Geri dönmek için sistem başladıktan sonra Ses Açma + Ses Kısma tuşlarına 3 saniye basılı tutun. OneOS logosunda mı takıldı? Güç + Ses Kısma tuşlarına basılı tutun.</string>
+    <string name="switch_go_dialog_back_app">Geri dönmek için %1$s içinde One UI\'ye dön\'e dokunun veya Ses Açma + Ses Kısma tuşlarına 3 saniye basılı tutun. OneOS logosunda mı takıldı? Güç + Ses Kısma tuşlarına basılı tutun.</string>
+
+    <!-- Before you start (read again from Advanced › Help) -->
+    <string name="before_experimental_summary">Telefonu flashlama yapmadan başka bir sisteme geçirir. Bazı şeyler bozulabilir.</string>
+    <string name="before_lock_summary">Geçiş yapmadan önce PIN, desen, şifre, parmak izi ve yüz tanıma kilidini kaldırın. Telefon yeniden başlatılırken takılırsa kilitli bir telefonu kurtarmanız mümkün olmayabilir.</string>
+    <string name="before_apps_summary">Diğer sistemdeki uygulamalar One UI ile aynı root erişimini alabilir. Alan bir uygulama One UI verilerine ulaşabilir: yalnızca güvendiğiniz uygulamaları yükleyin ve tanımadıklarınıza asla root izni vermeyin.</string>
+
+    <!-- About OneOS and Phone details (main's texts, in plain words and naming no system, for this edition) -->
+    <string name="tested_scope">Z Fold (F8U), S26 Ultra, S25 Ultra ve S25 cihazlarında test edildi.</string>
+    <string name="about_what_summary">Root edilmiş bir telefonda One UI yanında başka bir Android sistemini çalıştırır ve genellikle yeniden başlatmaya gerek kalmadan One UI\'ye geri döner. Hiçbir şey flashlanmaz.</string>
+    <string name="about_version_scope_summary">İndirdiğiniz bir sistemi kendi klasöründe kurar ve ona geçiş yapar. One UI\'ye dön veya Ses Açma + Kısma sizi geri getirir. OneOS kendisi hiçbir şey indirmez ve sormadan klasörü dışındaki hiçbir şeyi silmez.</string>
+    <string name="about_tested_summary">Z Fold (F8U), S26 Ultra, S25 Ultra ve S25 cihazlarında test edildi. Diğer telefonlarda test edilmemiştir.</string>
+    <string name="about_safety_summary">OneOS\'un root olarak yaptığı her değişiklik önce hem uygulama hem de root tarafından kontrol edilir. OneOS klasörü dışındaki hiçbir şey asla silinmez ve diğer sistem One UI verilerinden uzak tutulur.</string>
+    <string name="report_title">Telefon ayrıntıları</string>
+    <string name="report_warning_next">Kurulum ve geçiş kendi kontrollerini çalıştırır ve bu telefonun çalıştıramayacağı her şeyi durdurur.</string>
+
+    <!-- Session logs and the credits (main's texts, in plain words, for this edition) -->
+    <string name="logs_delete_summary">Bu günlükleri OneOS\'tan kaldırır. Telefon bir sonraki geçişinize kadar kendi kopyasını OneOS klasöründe saklar.</string>
+    <string name="about_credit_oneos_summary">Uygulama ve OneOS\'un her sistemde yaptığı değişiklikler. Oturum betikleri aşağıda adı geçen projeden yola çıkılarak oluşturuldu.</string>
+    <!-- The team's test channel for the app's own update (0.4.41, AppUpdater). -->
+    <string name="team_update_test">Test güncellemeleri</string>
+    <string name="team_update_test_summary">Kapalı. OneOS güncellemelerini yayınlanmadan önce almak için ekibin test kanalı kodunu girin</string>
+    <string name="team_update_test_on">Açık: OneOS güncellemeleri ekibin test kanalından gelir</string>
+    <string name="team_update_test_dialog">OneOS ekibinden alınan test kanalı kodu. Yayınlanan güncellemelere geri dönmek için boş bırakın.</string>
+    <string name="team_update_test_invalid">Bu geçerli bir test kanalı kodu değil</string>
+
+    <!-- Bring apps (0.4.75): take user apps, with their data and logins, from One UI into the system set up now. -->
+    <string name="bring_title">Uygulamaları aktar</string>
+    <string name="bring_card_about">Nasıl çalışır</string>
+    <string name="bring_about_body">Yanınızda götürmek istediğiniz uygulamaları işaretleyin. %1$s sistemini başlattığınızda veya Şimdi aktar ile hemen, verileri ve oturum bilgileriyle birlikte One UI\'den %1$s içine kopyalanırlar. %1$s ana ekranı göründükten yaklaşık bir dakika sonra onları yükler ve orada zaten oturum açılmış olarak açılırlar.</string>
+    <string name="bring_about_one_way">Tek yönlüdür: One UI\'deki kopya yalnızca okunur ve %1$s içinden hiçbir şey geri gelmez.</string>
+    <string name="bring_card_apps">One UI üzerindeki uygulamalar</string>
+    <plurals name="bring_ticked_n">
+        <item quantity="one">%d işaretlendi</item>
+        <item quantity="other">%d işaretlendi</item>
+    </plurals>
+    <string name="bring_loading">Uygulamalarınız aranıyor…</string>
+    <string name="bring_not_read">Uygulamalarınız okunamadı</string>
+    <string name="bring_look_again">Tekrar ara</string>
+    <string name="bring_none">Aktarılacak uygulama yok</string>
+    <string name="bring_none_summary">Yalnızca kendinizin yüklediği uygulamalar aktarılabilir. One UI\'nin kendi uygulamaları One UI\'de kalır; %1$s kendi uygulamalarına sahiptir.</string>
+    <string name="bring_app_summary">%1$s · %2$s</string>
+    <string name="bring_stage_checking">Şu anda kurulu olan sistem kontrol ediliyor…</string>
+    <string name="bring_stage_not_read">Şu anda kurulu olan sistem kontrol edilemedi</string>
+    <string name="bring_stage_not_read_summary">Aktarımın hangi sistemin kurulu olduğunu bilmesi gerekir. Tekrar kontrol et\'i deneyin.</string>
+    <string name="bring_stage_check_again">Tekrar kontrol et</string>
+    <string name="bring_no_stage">Önce bir sistem kurun</string>
+    <string name="bring_no_stage_summary">Aktarım, uygulamaları şu anda kurulu olan sisteme koyar ve henüz kurulu bir sistem yok. Ana ekrandan bir sistem kurun, ardından geri dönün.</string>
+    <string name="bring_other_system">%1$s şu anda kurulu olan sistem değil</string>
+    <string name="bring_other_system_summary">Şu anda kurulu olan: %1$s. Uygulamaları %2$s içine aktarmak için önce Ana ekrandan ona geçin, ardından geri dönün.</string>
+    <string name="bring_do_none">Uygulamaları aktar</string>
+    <string name="bring_do_none_summary">Yukarıdan uygulamaları işaretleyin. %1$s başlatıldığında kopyalanırlar.</string>
+    <plurals name="bring_do_n">
+        <item quantity="one">%d uygulamayı şimdi aktar</item>
+        <item quantity="other">%d uygulamayı şimdi aktar</item>
+    </plurals>
+    <string name="bring_do_summary">Veya yalnızca %1$s sistemini başlatın: işaretlenen uygulamalar geçiş sırasında kopyalanır. Büyük uygulamalar biraz zaman alır.</string>
+    <plurals name="bring_working_n">
+        <item quantity="one">%d uygulama aktarılıyor…</item>
+        <item quantity="other">%d uygulama aktarılıyor…</item>
+    </plurals>
+    <string name="bring_working_summary">%1$s içine kopyalanıyor. Büyük uygulamalar birkaç dakika sürebilir; telefonun kilidini açık tutun. Bu ekrandan çıkabilirsiniz.</string>
+    <string name="bring_remove">Aktarılan uygulamaları kaldır</string>
+    <string name="bring_remove_summary">Kopyaları %1$s içinden siler. Orada zaten yüklenmiş olan uygulamalar kalır ve One UI\'de hiçbir şey değişmez.</string>
+    <string name="bring_removing">Aktarılan uygulamalar kaldırılıyor…</string>
+    <string name="bring_done_summary">%1$s ana ekranı göründükten yaklaşık bir dakika sonra bunları yükler.</string>
+    <string name="bring_done_skipped">İşaretlenen bazı uygulamalar aktarılmadı. Ayrıntılar hangileri olduğunu gösterir.</string>
+    <string name="bring_confirm_title">Bu uygulamalar %1$s içine aktarılsın mı?</string>
+    <plurals name="bring_confirm_body">
+        <item quantity="one">%1$d uygulamayı, verileri ve oturum bilgileriyle birlikte One UI\'den %2$s içine kopyalar. Büyük bir uygulama birkaç dakika sürebilir ve kendi boyutu kadar ek alan kullanır. One UI değiştirilmez. %2$s ana ekranı göründükten yaklaşık bir dakika sonra yükler.</item>
+        <item quantity="other">%1$d uygulamayı, verileri ve oturum bilgileriyle birlikte One UI\'den %2$s içine kopyalar. Büyük uygulamalar birkaç dakika sürebilir ve kendi boyutları kadar ek alan kullanır. One UI değiştirilmez. %2$s ana ekranı göründükten yaklaşık bir dakika sonra yükler.</item>
+    </plurals>
+    <string name="bring_confirm_do">Aktar</string>
+    <string name="bring_remove_title">Aktarılan uygulamalar kaldırılsın mı?</string>
+    <string name="bring_remove_confirm">Kopyaları %1$s içinden siler. Orada zaten yüklenmiş olan uygulamalar kalır ve One UI\'de hiçbir şey değişmez.</string>
+    <string name="bring_remove_do">Kaldır</string>
+    <string name="bring_card_brought">Aktarılan bir uygulamayı kaldır</string>
+    <string name="bring_forget_row">%1$s uygulamasını kaldır</string>
+    <string name="bring_forget_row_summary">Kopyasını siler ve bir sonraki başlangıçta %1$s içinden kaldırır. One UI bunu korur.</string>
+    <string name="bring_forget_title">%1$s kaldırılsın mı?</string>
+    <string name="bring_forget_confirm">%1$s, %2$s içinden kaldırılsın mı? Bir sonraki başlangıçta oradan kaldırılır; One UI bunu korur.</string>
+    <string name="bring_details_summary">Hangi uygulamaların aktarıldığı ve %1$s içinde ne olduğu</string>
+    <string name="bring_details_how">Ana ekranı göründükten yaklaşık bir dakika sonra %1$s aktarılan her uygulamayı yükler ve kopyalanan verileri altına yerleştirir; böylece oturum açılmış şekilde açılır. Tekrar aktardığınız bir uygulama orada güncellenir ve %1$s içindeki verileri One UI\'nin daha yeni kopyasıyla değiştirilir; %1$s sisteminin zaten yüklediği bir uygulama ise yalnızca tekrar işaretleyip Şimdi aktar içinde onayladığınızda değiştirilir (%1$s başlatılırken asla tekrar kopyalanmaz). Kopyalar şu anda kurulu sistemin içinde yaşar: bir sistemi sıfırdan kurmak onlar olmadan başlar ve Aktarılan uygulamaları kaldır bunları siler.</string>
+    <string name="bring_details_brought">Aktarılanlar</string>
+    <string name="bring_details_none">Henüz hiçbir şey aktarılmadı.</string>
+    <string name="bring_details_skipped">İşaretlendi ancak aktarılmadı (kullanıcı uygulaması olarak yüklü değil, yeterli boş alan yok veya verileri okunamadı: telefonun kilidini açıp tekrar deneyin)</string>
+    <!-- Build 104: Select all, what became of each copy, and what is newer on One UI. -->
+    <string name="bring_select_all">Tümünü seç</string>
+    <plurals name="bring_select_all_n">
+        <item quantity="one">%d uygulama</item>
+        <item quantity="other">%d uygulama</item>
+    </plurals>
+    <plurals name="bring_newer_n">
+        <item quantity="one">Aktarılan %d uygulama One UI\'de değişti</item>
+        <item quantity="other">Aktarılan %d uygulama One UI\'de değişti</item>
+    </plurals>
+    <string name="bring_newer_summary">Yalnızca %1$s içinde One UI\'nin daha yeni kopyasını istiyorsanız: işaretlemek için dokunun. Şimdi aktar herhangi bir şeyi değiştirmeden önce sorar.</string>
+    <string name="bring_row_again">İşaretlendi · Şimdi aktar %1$s içinde değiştirmeden önce sorar</string>
+    <string name="bring_row_ticked">İşaretlendi · %1$s başladığında tekrar kopyalanır</string>
+    <string name="bring_row_waiting">Kopyalandı · %1$s bir sonraki kez başladığında yüklenir</string>
+    <string name="bring_row_failed">%1$s içinde yüklenmedi · Ayrıntılar nedenini gösterir</string>
+    <string name="bring_row_newer_app">%1$s içinde · o zamandan beri One UI\'de güncellendi: tekrar aktarmak için işaretleyin</string>
+    <string name="bring_row_newer_data">%1$s içinde · One UI\'de daha yeni veri var: tekrar aktarmak için işaretleyin</string>
+    <string name="bring_row_installed_on">%1$s içinde · aktarım: %2$s</string>
+    <string name="bring_row_installed">%1$s içinde</string>
+    <string name="bring_update_first">Önce %1$s sistemini güncelleyin</string>
+    <string name="bring_update_first_summary">OneOS\'un bu sürümü uygulamaları yeni bir yöntemle aktarır. %1$s sayfasında Güncelle\'ye dokunun, ardından geri dönün.</string>
+    <string name="bring_working_at">%1$s kopyalanıyor. Büyük uygulamalar birkaç dakika sürebilir; bu ekrandan çıkabilirsiniz.</string>
+    <string name="bring_count_installed">%2$s içinde %1$d</string>
+    <string name="bring_count_waiting">%1$d bekliyor</string>
+    <string name="bring_count_failed">%1$d yüklenmedi</string>
+    <string name="bring_count_failed_summary">Ayrıntılar %1$s sisteminin ne bildirdiğini gösterir.</string>
+    <string name="bring_count_waiting_summary">%1$s ana ekranı göründükten yaklaşık bir dakika sonra bunları yükler.</string>
+    <plurals name="bring_brought_n">
+        <item quantity="one">%d uygulama aktarıldı</item>
+        <item quantity="other">%d uygulama aktarıldı</item>
+    </plurals>
+    <!-- Build 109: an app the system has already is brought again only when the owner says so. -->
+    <plurals name="bring_again_n">
+        <item quantity="one">%d uygulamayı tekrar aktar</item>
+        <item quantity="other">%d uygulamayı tekrar aktar</item>
+    </plurals>
+    <string name="bring_again_summary">%1$s içinde zaten var: başladığında tekrar kopyalanmaz, yalnızca burada sorulduktan sonra aktarılır.</string>
+    <plurals name="bring_do_there_summary">
+        <item quantity="one">İşaretlenen diğer uygulama %2$s içinde zaten var: tekrar aktarılmadan önce size sorulur.</item>
+        <item quantity="other">İşaretlenen diğer %1$d uygulama %2$s içinde zaten var: tekrar aktarılmadan önce size sorulur.</item>
+    </plurals>
+    <plurals name="bring_confirm_there">
+        <item quantity="one">%2$s zaten işaretlenen diğer uygulamaya sahip. O da tekrar aktarılsın mı? One UI\'nin kopyası %2$s içindeki verilerinin yerini alır. Yalnızca yeniler seçilirse orada olduğu gibi kalır ve işareti kaldırılır.</item>
+        <item quantity="other">%2$s zaten işaretlenen diğer %1$d uygulamaya sahip. Onlar da tekrar aktarılsın mı? One UI\'nin kopyaları %2$s içindeki verilerinin yerini alır. Yalnızca yeniler seçilirse orada oldukları gibi kalırlar ve işaretleri kaldırılır.</item>
+    </plurals>
+    <string name="bring_confirm_new">Yalnızca yeniler</string>
+    <string name="bring_confirm_all">Tümü (%1$d)</string>
+    <plurals name="bring_again_title">
+        <item quantity="one">Bu uygulama tekrar aktarılsın mı?</item>
+        <item quantity="other">Bu uygulamalar tekrar aktarılsın mı?</item>
+    </plurals>
+    <plurals name="bring_again_body">
+        <item quantity="one">%2$s buna zaten sahip. Tekrar aktarmak, %2$s içindeki verilerini One UI\'nin kopyasıyla değiştirir: o zamandan beri orada yaptıklarınız kaybolur. One UI değiştirilmez.</item>
+        <item quantity="other">%2$s bu %1$d uygulamanın tümüne zaten sahip. Tekrar aktarmak, %2$s içindeki verilerini One UI\'nin kopyalarıyla değiştirir: o zamandan beri orada yaptıklarınız kaybolur. One UI değiştirilmez.</item>
+    </plurals>
+    <string name="bring_again_do">Tekrar aktar</string>
+    <string name="bring_details_said">Kopyalamadan notlar</string>
+    <string name="bring_details_log">%1$s yükleme günlüğü</string>
+    <string name="bring_state_waiting_on">%1$s kopyalandı · yüklenmeyi bekliyor</string>
+    <string name="bring_state_waiting">Kopyalandı · yüklenmeyi bekliyor</string>
+    <string name="bring_state_installed_on">%1$s içinde yüklendi · kopya: %2$s</string>
+    <string name="bring_state_installed">%1$s içinde yüklendi</string>
+    <string name="bring_state_failed">%1$s içinde yüklenmedi: %2$s</string>
+    <string name="bring_state_no_reason">neden belirtilmedi</string>
+    <string name="bring_change_data">One UI\'de daha yeni veri var</string>
+    <string name="bring_change_app">O zamandan beri One UI\'de güncellendi</string>
+    <string name="bring_change_gone">Artık One UI\'de yüklü değil</string>
+    <!-- 0.5.17 (owner): the warning before "Switch with a screen lock set" (LockRiskDialog). -->
+    <string name="lock_risk_title">Ekran kilidiyle geçiş: riski siz üstlenirsiniz</string>
+    <string name="lock_risk_message">Güncel Samsung yazılımları, bir PIN, desen, şifre, parmak izi veya yüz kilidi ayarlıyken Download Mode\'u engeller. Kilidiniz açıkken bir geçiş ters giderse telefonunuz açılmayabilir ve Download Mode\'a da ulaşamayabilir: bu durumda geri dönmenin tek yolu fabrika ayarlarına sıfırlamaktır ve bu telefondaki her şeyi siler. Bu durum bir test kullanıcısının başına gelmiştir.\n\nBir Download Mode modülü (örneğin backdownload) bu riski azaltır ancak ortadan kaldırmaz. Önce yedek alın. Telefonunuza ve verilerine ne olacağından yalnızca siz sorumlusunuz.</string>
+    <string name="lock_risk_accept_wait">Riski anlıyorum (%1$d)</string>
+    <string name="lock_risk_accept">Riski anlıyorum</string>
+    <string name="guest_fp_clear_title">Diğer sistemlerde eklenen parmak izlerini kaldır</string>
+    <string name="guest_fp_clear_summary">OneOS sistemlerinin içinde eklediğiniz parmak izleri, bir sistem kaldırıldıktan sonra bile telefonda kalır. One UI\'nin kendi parmak izleri etkilenmez.</string>
+    <string name="guest_fp_clear_confirm">Bu işlem, OneOS ile başlattığınız sistemlerin içinde eklediğiniz tüm parmak izlerini (hepsini birden) kaldırır. One UI parmak izleriniz olduğu gibi kalır.\n\nBir sistemin içinde istediğiniz zaman yeniden parmak izi ekleyebilirsiniz.</string>
+    <string name="guest_fp_clear_action">Kaldır</string>
+    <string name="guest_fp_clear_done">Diğer sistemlerde eklenen parmak izleri kaldırıldı. One UI parmak izleriniz kalır.</string>
+    <string name="guest_fp_clear_failed">Kaldırılamadı: %1$s</string>
+</resources>

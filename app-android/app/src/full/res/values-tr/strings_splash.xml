@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The gap splash (GapSplashActivity, Splash.dc.html). %1$s is the system's
+     name from the image table (Images.systemName), never fixed text. -->
+<resources>
+    <string name="splash_starting">%1$s başlatılıyor</string>
+    <!-- A test run stops One UI too, sets the system up, checks it and restarts into One UI. -->
+    <string name="splash_test_run">Test çalıştırması: %1$s kontrol ediliyor</string>
+    <string name="splash_shutdown">One UI kapatılıyor</string>
+    <string name="splash_test_status">Test çalıştırması: sistem kontrol ediliyor</string>
+</resources>

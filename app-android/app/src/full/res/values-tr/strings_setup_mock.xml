@@ -1,0 +1,33 @@
+<resources>
+    <string name="setup_mock_title">%1$s sistemini kurun</string>
+    <string name="setup_installing">Yükleniyor</string>
+    <string name="setup_preview_badge">Önizleme · simüle edilmiş kurulum</string>
+    <string name="setup_check_phone">Telefonunuz kontrol ediliyor</string>
+    <string name="setup_check_files">İndirilen dosya kontrol ediliyor</string>
+    <string name="setup_image">Sistem hazırlanıyor</string>
+    <string name="setup_files_patches">OneOS düzeltmeleri ekleniyor</string>
+    <string name="setup_download_files">OneOS düzeltmeleri indiriliyor</string>
+    <string name="setup_table">Uygulama kurulumları hazırlanıyor</string>
+    <string name="setup_session">Sistem geçişi ayarları kaydediliyor</string>
+    <string name="setup_cleanup">Son düzenlemeler yapılıyor</string>
+    <string name="setup_download_question">Dosyayı indirdiniz mi?</string>
+    <string name="setup_preview_setting">Önizleme modu</string>
+    <string name="setup_preview_setting_summary">Kurulum ve önyükleme ekranlarını simüle edin. Bir sistem kartında Kur'a, ardından dosya seçimini atlamak için Evet'e dokunun. Hiçbir dosya değiştirilmez ve hiçbir işletim sistemi başlatılmaz.</string>
+    <string name="setup_download_yes">Evet</string>
+    <string name="setup_download_no">Hayır</string>
+    <string name="setup_preview_cancelled_title">Önizleme iptal edildi</string>
+    <string name="setup_update_title">%1$s sistemini güncelleyin</string>
+    <string name="setup_updating">Güncelleniyor</string>
+    <string name="setup_check_update">Telefonunuz güncelleme için kontrol ediliyor</string>
+    <string name="setup_verify_existing_image">Bu telefonda zaten bulunan sistemi kontrol edin</string>
+    <!-- 0.4.41: the setup notification (PrepareService) while setup runs. -->
+    <string name="setup_notification_title">%1$s kuruluyor</string>
+    <string name="setup_notification_channel">Sistem kurulumu</string>
+    <!-- 0.4.43 (UX audit): Stop asks first. -->
+    <string name="setup_stop_setup">Kurulumu durdur</string>
+    <string name="setup_stop_title">%1$s sisteminin kurulumu durdurulsun mu?</string>
+    <string name="setup_keep_going">Devam et</string>
+    <!-- 0.4.49: Set up tapped before the phone check finished, or on a phone OneOS has no profile for. -->
+    <string name="setup_wait_check">Önce telefonunuz kontrol ediliyor. Birazdan Kur seçeneğine tekrar dokunun.</string>
+    <string name="setup_no_profile">OneOS bu telefon için bir sistem sunmadığından kurulum gerçekleştirilemiyor.</string>
+</resources>

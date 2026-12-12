@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 0.5.59: the restore after a reboot mid-session runs and the screen carries on by itself. -->
+    <string name="restore_running">One UI ayarları geri yükleniyor…</string>
+    <string name="restore_failed">One UI ayarları geri yüklenemedi. Yeniden denemek için Son oturum bölümünü açın.</string>
+</resources>
