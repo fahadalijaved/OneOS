@@ -31,7 +31,6 @@ import java.net.URL
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.util.UUID
 
 /**
  * Guided OneiOS issue reporting:
@@ -459,20 +458,13 @@ object OneiosReporting {
             if (bundleFile != null) {
                 val bytes = bundleFile.length()
                 require(bytes in 1..OneiosTrackerReport.MAX_BUNDLE_BYTES) { "The compressed log ZIP must be at most 100 MB." }
-                if (bytes > OneiosTrackerReport.LEGACY_MULTIPART_LIMIT) {
-                    // Avoid multipart overhead at the edge request-size limit. The ZIP stays on disk.
-                    connection.setRequestProperty("Content-Type", "application/zip")
-                    connection.setRequestProperty(
-                        OneiosTrackerReport.RAW_METADATA_HEADER, OneiosTrackerReport.rawMetadataHeader(payload),
-                    )
-                    connection.setFixedLengthStreamingMode(bytes)
-                    connection.outputStream.use { output -> bundleFile.inputStream().use { it.copyTo(output, 64 * 1024) } }
-                } else {
-                    val boundary = "----OneiOSReport${UUID.randomUUID().toString().replace("-", "")}"
-                    val (len, writeBody) = OneiosTrackerReport.multipartBody(boundary, payload, bundleFile, bundleFile.name)
-                    connection.setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
-                    connection.setFixedLengthStreamingMode(len)
-                    connection.outputStream.use(writeBody)
+                connection.setRequestProperty("Content-Type", "application/zip")
+                connection.setRequestProperty(
+                    OneiosTrackerReport.RAW_METADATA_HEADER, OneiosTrackerReport.rawMetadataHeader(payload),
+                )
+                connection.setFixedLengthStreamingMode(bytes)
+                connection.outputStream.use { output ->
+                    bundleFile.inputStream().use { it.copyTo(output, 64 * 1024) }
                 }
             } else {
                 val body = OneiosTrackerReport.jsonBody(payload)

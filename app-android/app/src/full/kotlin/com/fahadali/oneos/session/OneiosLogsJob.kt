@@ -6,10 +6,12 @@ import com.fahadali.oneos.core.model.OneiosLogFile
 import com.fahadali.oneos.core.model.OneiosLogs
 import com.fahadali.oneos.core.model.OneiosSystem
 import com.fahadali.oneos.core.model.OneiosTool
+import com.fahadali.oneos.core.model.OneiosTrackerReport
 import com.fahadali.oneos.core.root.OneiosRoot
 import com.fahadali.oneos.core.root.OneiosToolSession
 import com.fahadali.oneos.core.root.RootShell
 import java.io.File
+import java.security.MessageDigest
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -100,12 +102,26 @@ object OneiosLogsJob : BackgroundJob<OneiosLogsJob.State>(State(), "oneos-oneios
             var okEvent: OneiosTool.Event.Ok? = null
             var errorText: String? = null
             val decoder = Base64.getDecoder()
+            val digest = MessageDigest.getInstance("SHA-256")
+            var streamFailure: Exception? = null
+            var received = 0L
             out.outputStream().buffered(64 * 1024).use { stream ->
                 session.call(cmd, keys) { e ->
                     when (e) {
                         is OneiosTool.Event.Row -> if (e.kind == "b64") {
                             val b64 = e.raw["text"] as? String
-                            if (!b64.isNullOrEmpty()) stream.write(decoder.decode(b64))
+                            if (streamFailure == null) try {
+                                val bytes = decoder.decode(requireNotNull(b64))
+                                received += bytes.size
+                                check(challenge == null || received <= OneiosTrackerReport.MAX_BUNDLE_BYTES) {
+                                    "The compressed log ZIP must be at most 100 MB."
+                                }
+                                stream.write(bytes)
+                                digest.update(bytes)
+                            } catch (ex: Exception) {
+                                streamFailure = ex
+                                e.id?.let(session::cancel)
+                            }
                         }
                         is OneiosTool.Event.Ok -> okEvent = e
                         is OneiosTool.Event.Refused -> errorText = e.plainLine ?: e.text
@@ -115,6 +131,7 @@ object OneiosLogsJob : BackgroundJob<OneiosLogsJob.State>(State(), "oneos-oneios
                     }
                 }
             }
+            streamFailure?.let { throw it }
             if (errorText != null) {
                 out.delete()
                 val detail = errorText.orEmpty()
@@ -134,7 +151,8 @@ object OneiosLogsJob : BackgroundJob<OneiosLogsJob.State>(State(), "oneos-oneios
                 out.delete()
                 throw IllegalStateException("Log bundle size mismatch (${out.length()} vs $expectedBytes bytes).")
             }
-            val sha256 = (ok.raw["sha256"] as? String).orEmpty()
+            val sha256 = digest.digest().joinToString("") { "%02x".format(it) }
+            check(sha256 == ok.raw["sha256"]) { "The log ZIP checksum did not match." }
             val redactions = (ok.raw["redactions"] as? Map<*, *>)?.entries
                 ?.mapNotNull { (k, v) ->
                     val key = k as? String ?: return@mapNotNull null
@@ -280,8 +298,16 @@ object OneiosLogsJob : BackgroundJob<OneiosLogsJob.State>(State(), "oneos-oneios
             maxLines = MAX_LINES, maxLine = MAX_LINE, trackShell = { shell = it },
         )
 
-    private fun chunk(app: Context, id: String, end: Long, bytes: Int): Pair<OneiosLogs.Chunk?, String?> = try {
-        val a = logVerb(app, OneiosRoot.Verb.LOGFILE, listOf(id, end.toString(), bytes.toString()))
+    private fun chunk(app: Context, id: String, end: Long, bytes: Int, export: Boolean = false): Pair<OneiosLogs.Chunk?, String?> = try {
+        val args = listOf(id, end.toString(), bytes.toString())
+        val a = if (export) {
+            OneiosRootRunner.runWithStageRefresh(
+                app = app, verb = OneiosRoot.Verb.LOGFILE, args = args, limitMs = READ_LIMIT_MS,
+                maxLines = bytes + 1, maxLine = bytes + 2, trackShell = { shell = it },
+            )
+        } else {
+            logVerb(app, OneiosRoot.Verb.LOGFILE, args)
+        }
         when {
             a == null -> null to "OneiOS is not set up on this phone."
             !a.ok -> null to a.problem
@@ -407,10 +433,10 @@ object OneiosLogsJob : BackgroundJob<OneiosLogsJob.State>(State(), "oneos-oneios
                 val dir = shareDir(app).apply { deleteRecursively(); mkdirs() }
                 val name = if (id == OneiosLogs.SESSION) "xnuhost-session.log" else OneiosLogs.fileName(id)
                 val f = File(dir, name)
-                val note = whole(app, id, f)
+                whole(app, id, f)
                 val text = buildList {
                     addAll(header)
-                    add("${OneiosLogs.path(id)}, ${f.length()} bytes" + (note?.let { " ($it)" } ?: ""))
+                    add("${OneiosLogs.path(id)}, ${f.length()} bytes")
                     if (id == OneiosLogs.SESSION || id.startsWith("xnuhost-")) {
                         add("")
                         addAll(OneiosLogs.summaryLines(summaryOf(app, id, f)))
@@ -453,10 +479,9 @@ object OneiosLogsJob : BackgroundJob<OneiosLogsJob.State>(State(), "oneos-oneios
                 val path = OneiosLogs.path(file.id)
                 update(state.copy(exporting = "Reading ${i + 1} of ${files.size}: $path"))
                 val f = File(work, "log")
-                val note = whole(app, file.id, f)
+                whole(app, file.id, f)
                 summary.append("\n== $path: ${f.length()} bytes, last written ")
                     .append(time.format(Instant.ofEpochSecond(file.modified).atZone(ZoneId.systemDefault())))
-                note?.let { summary.append(" (").append(it).append(')') }
                 summary.append('\n')
                 if (file.session) {
                     val s = summaryOf(app, file.id, f)
@@ -560,37 +585,36 @@ object OneiosLogsJob : BackgroundJob<OneiosLogsJob.State>(State(), "oneos-oneios
 
     /**
      * Best-effort read of iOS's last-boot unified log through `oneios-tool serve` (`ioslog-show`, read-only mode),
-     * capped at [IOSLOG_MAX_LINES] lines and [IOSLOG_MAX_BYTES] bytes. Returns lines written (0 on any skip/failure).
+     * streamed to disk. Returns lines written (0 on any skip/failure).
      */
-    private fun pullIosLastBootLog(out: File): Int {
+    private fun pullIosLastBootLog(out: File): Long {
         val session = OneiosRootRunner.openReadToolSession(silenceMs = 45_000, helloMs = 15_000, closeWaitMs = 5_000)
         return try {
             val start = session.start() as? OneiosToolSession.Start.Ready ?: return 0
             if (OneiosTool.Cmd.IOSLOG_SHOW !in start.hello.cmds) return 0
-            var count = 0
-            var bytes = 0L
-            var truncated = false
+            var count = 0L
+            var writeFailure: Exception? = null
+            var cancelSent = false
             out.bufferedWriter(Charsets.UTF_8).use { w ->
-                session.call(
+                val result = session.call(
                     OneiosTool.Cmd.IOSLOG_SHOW,
                     mapOf("source" to "${OneiosSystem.STAGE}/data/data.img", "boot" to "last", "format" to "text"),
                 ) { e ->
                     if (stopExport) {
-                        session.close()
+                        if (!cancelSent) cancelSent = e.id?.let(session::cancel) == true
                         return@call
                     }
-                    if (e is OneiosTool.Event.Line && e.stream != "err" && !truncated) {
-                        if (count < IOSLOG_MAX_LINES && bytes < IOSLOG_MAX_BYTES) {
-                            w.write(e.text)
-                            w.write("\n")
-                            count += 1
-                            bytes += e.text.length + 1
-                        } else {
-                            truncated = true
-                            w.write("... (truncated at $count lines / ${bytes shr 20} MiB)\n")
-                        }
+                    if (e is OneiosTool.Event.Line && e.stream != "err" && writeFailure == null) try {
+                        val line = e.raw["text"] as? String ?: e.text
+                        w.write(line)
+                        w.newLine()
+                        count++
+                    } catch (ex: Exception) {
+                        writeFailure = ex
+                        e.id?.let(session::cancel)
                     }
                 }
+                if (result !is OneiosTool.Event.Ok || writeFailure != null || stopExport) return 0
             }
             count
         } catch (_: Exception) {
@@ -656,35 +680,27 @@ object OneiosLogsJob : BackgroundJob<OneiosLogsJob.State>(State(), "oneos-oneios
 
     /**
      * Reads the whole of [id] into [out]: chunks from the end, each to a part
-     * file, then put together in order. A log past 32 MiB keeps its last
-     * 32 MiB; the return value then says so.
+     * file, then put together in order.
      */
-    private fun whole(app: Context, id: String, out: File): String? {
+    private fun whole(app: Context, id: String, out: File) {
         val parts = ArrayList<File>()
         var end = 0L
-        var read = 0L
-        var cut: String? = null
         try {
             while (true) {
                 check(!stopExport) { "Stopped." }
-                val (c, problem) = chunk(app, id, end, OneiosLogs.CHUNK_MAX)
+                val (c, problem) = chunk(app, id, end, OneiosLogs.CHUNK_MAX, export = true)
                 checkNotNull(c) { "${OneiosLogs.path(id)}: $problem" }
                 val part = File(out.parentFile, "${out.name}.part${parts.size}")
-                part.bufferedWriter().use { w -> c.lines.forEach { w.write(it); w.write("\n") } }
                 parts += part
-                read += c.end - c.start
-                if (c.first || c.end == c.start) break
-                if (read >= SHARE_BYTES) {
-                    cut = "the last ${read shr 20} MiB of ${c.size shr 20} MiB"
-                    break
-                }
+                part.bufferedWriter().use { w -> c.lines.forEach { w.write(it); w.write("\n") } }
+                if (c.first) break
+                check(c.start < c.end) { "Could not read the rest of ${OneiosLogs.path(id)}." }
                 end = c.start
             }
             out.outputStream().buffered(1 shl 16).use { o -> parts.asReversed().forEach { p -> p.inputStream().use { it.copyTo(o, 1 shl 16) } } }
         } finally {
             parts.forEach { it.delete() }
         }
-        return cut
     }
 
     private const val READ_LIMIT_MS = 45_000L
@@ -694,11 +710,8 @@ object OneiosLogsJob : BackgroundJob<OneiosLogsJob.State>(State(), "oneos-oneios
 
     /** The viewer holds this many lines at most; the whole log is in Share. */
     const val MAX_SHOWN_LINES = 250_000
-    private const val SHARE_BYTES = 32L * 1024 * 1024
 
     // 1 MiB of short lines.
     private const val MAX_LINES = 600_000
     private const val MAX_LINE = 4000
-    private const val IOSLOG_MAX_LINES = 100_000
-    private const val IOSLOG_MAX_BYTES = 16L * 1024 * 1024
 }

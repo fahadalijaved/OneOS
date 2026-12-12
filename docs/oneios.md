@@ -194,7 +194,10 @@ reuses OneOS's One UI layouts and components:
   `GET /api/reports/{id}`. Each report can be sent without logs, with the last session, with one picked session, or
   with all retained sessions. Attaching logs is a choice for the current report only. For the tracker, the runtime
   packs the full selected logs after redaction and compression, with no excerpts.
-  The source logs and ZIP limits are 100 MB. The tracker must support larger ZIPs before this app update ships. **Share session logs**
+  The app verifies the ZIP's size and checksum and streams it from private storage to the tracker as
+  `application/zip` with exact `Content-Length` and an `X-OneiOS-Report` metadata header. The tracker accepts up to
+  100 MB of compressed data and restricts ZIP downloads to admins. Runtimes that return excerpts require an update
+  before sending the full selection. Local exports have no app-imposed total log size cap. **Share session logs**
   lists the last and earlier retained sessions, then offers a redacted runtime-log ZIP via the Android share sheet
   or an issue report for the selected session. Earlier session reports omit current runtime, image, and switch details.
   Manual **Copy & open GitHub** and the separately labelled, unredacted **Private ZIP** stay available as fallbacks; a build
@@ -202,7 +205,7 @@ reuses OneOS's One UI layouts and components:
   build a release APK without it). **Performance telemetry** (`OneiosTelemetry`, opt-in, off by default: the first-run
   offer and the report settings): after a status check that finds no session open, at most every 30 minutes, the app
   asks `oneios-tool serve report-attest` for the last session's summary (duration, FPS avg/min/max, temperatures,
-  battery discharge, fault counts, which parts worked or failed, from the redacted `xnuhost.log`) and its
+  battery discharge, numeric fault counts including host call and thread faults, and up to 300 samples per series) and its
   proof-of-work, and posts it to `POST /api/telemetry` with the same key (no free text, no log file, no GitHub issue;
   a summary already sent is skipped here and answered as a duplicate by the tracker). **Send performance telemetry
   now** in the report menu sends it at once and shows the result. OneOS's

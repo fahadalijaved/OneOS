@@ -54,9 +54,15 @@ class OneiosTelemetryChartsTest {
             scoped.filterKeys { !it.startsWith("challenge_") })
     }
 
-    @Test fun capsSeriesAtTheRuntimeSampleLimit() {
-        val samples = (0..75).joinToString(",") { """{"t":$it,"v":120}""" }
-        val metrics = """{"duration_s":100,"fps":{"samples":[$samples]}}"""
-        assertEquals(60, requireNotNull(OneiosTelemetryCharts.fromMetrics(metrics)).fps.size)
+    @Test fun acceptsFullAttestedSeriesAndNumericFaultDetails() {
+        val fps = (0 until 300).joinToString(",") { """{"t":$it,"v":120}""" }
+        val temp = (0 until 300).joinToString(",") { """{"t":$it,"soc":70,"case":40,"bat":35}""" }
+        val metrics = """{"runtime_version":"0.1.82","duration_s":300,"fps":{"samples":[$fps]},"temp":{"samples":[$temp]},"faults":{"host_call_faults":2,"host_thread_faults":1}}"""
+        assertEquals("0.1.82", OneiosTelemetryCharts.performanceRuntime(metrics))
+        val charts = requireNotNull(OneiosTelemetryCharts.fromMetrics(metrics))
+        assertEquals(listOf(300, 300, 300, 300), listOf(charts.fps, charts.soc, charts.case, charts.battery).map { it.size })
+        assertEquals(charts, OneiosTelemetryCharts.fromCache(charts.encode()))
+        assertNull(OneiosTelemetryCharts.performanceRuntime(metrics.replace(fps, """$fps,{"t":300,"v":120}""")))
+        assertNull(OneiosTelemetryCharts.performanceRuntime(metrics.replace("\"host_thread_faults\":1", "\"first_panic\":\"private log\"")))
     }
 }

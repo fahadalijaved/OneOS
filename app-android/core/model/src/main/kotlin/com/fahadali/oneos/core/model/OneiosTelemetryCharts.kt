@@ -26,7 +26,7 @@ data class OneiosTelemetryCharts(
     }
 
     companion object {
-        private const val MAX_SAMPLES = 60
+        private const val MAX_SAMPLES = 300
         private const val MAX_JSON_CHARS = 64 * 1024
         private val versionPattern = Regex("""v?[0-9]{1,8}\.[0-9]{1,8}\.[0-9]{1,8}(?:[-+][A-Za-z0-9.+_-]{1,32})?""")
 
@@ -59,7 +59,7 @@ data class OneiosTelemetryCharts(
                 section("fps", setOf("avg", "min", "max"), setOf("t", "v")) &&
                     section("temp", setOf("soc_avg_c", "soc_max_c", "case_max_c", "battery_max_c"), setOf("t", "soc", "case", "bat")) &&
                     section("battery", setOf("discharge_avg_ma", "discharge_peak_ma"), setOf("t", "ma")) &&
-                    section("faults", setOf("panics", "kernel_faults", "host_faults", "jetsam", "crashes"))
+                    section("faults", setOf("panics", "kernel_faults", "host_faults", "host_call_faults", "host_thread_faults", "jetsam", "crashes"))
             }
         }
 

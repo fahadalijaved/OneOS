@@ -1,7 +1,5 @@
 package com.fahadali.oneos.core.model
 
-import java.io.File
-import java.io.OutputStream
 import java.util.Base64
 
 /**
@@ -12,7 +10,6 @@ object OneiosTrackerReport {
     const val MAX_TEXT = 2000
     const val MAX_FIELD = 120
     const val MAX_BUNDLE_BYTES = 100_000_000L
-    const val LEGACY_MULTIPART_LIMIT = 32L * 1024 * 1024
     const val RAW_METADATA_HEADER = "X-OneiOS-Report"
     const val MAX_SAVED_REPORTS = 12
 
@@ -130,76 +127,6 @@ object OneiosTrackerReport {
         return "Report #$reportId$suffix: $base/reports/$reportId"
     }
 
-    /**
-     * Builds a `multipart/form-data` payload with all text fields BEFORE the optional `file` part,
-     * returning the exact `Content-Length` and a streaming writer so large ZIP bundles never buffer in RAM.
-     */
-    fun multipartBody(
-        boundary: String,
-        payload: Payload,
-        bundleFile: File?,
-        bundleName: String = "oneios-log-bundle.zip",
-    ): Pair<Long, (OutputStream) -> Unit> {
-        val prefix = StringBuilder()
-        fun addField(name: String, value: String) {
-            if (value.isEmpty()) return
-            prefix.append("--").append(boundary).append("\r\n")
-            prefix.append("Content-Disposition: form-data; name=\"").append(name).append("\"\r\n\r\n")
-            prefix.append(value).append("\r\n")
-        }
-        addField("works", payload.works)
-        addField("broken", payload.broken)
-        addField("changed", payload.changed)
-        addField("app_version", payload.appVersion)
-        addField("runtime_version", payload.runtimeVersion)
-        addField("device_model", payload.deviceModel)
-        payload.deviceSlug?.let { addField("device_slug", it) }
-        if (payload.settings.isNotEmpty()) addField("settings", jsonStringArray(payload.settings))
-        if (payload.redactions.isNotEmpty()) addField("redactions", jsonIntMap(payload.redactions))
-        payload.metricsJson?.let { addField("metrics", it) }
-        payload.attestationJson?.let { addField("attestation", it) }
-
-        val fileHeaderBytes: ByteArray
-        val fileLen: Long
-        val closingBytes: ByteArray
-        if (bundleFile != null) {
-            val safeName = bundleName.replace(Regex("[^A-Za-z0-9._-]"), "_")
-            val fh = buildString {
-                append("--").append(boundary).append("\r\n")
-                append("Content-Disposition: form-data; name=\"file\"; filename=\"").append(safeName).append("\"\r\n")
-                append("Content-Type: application/zip\r\n\r\n")
-            }
-            fileHeaderBytes = fh.toByteArray(Charsets.UTF_8)
-            fileLen = bundleFile.length()
-            closingBytes = "\r\n--$boundary--\r\n".toByteArray(Charsets.UTF_8)
-        } else {
-            fileHeaderBytes = ByteArray(0)
-            fileLen = 0L
-            closingBytes = "--$boundary--\r\n".toByteArray(Charsets.UTF_8)
-        }
-
-        val prefixBytes = prefix.toString().toByteArray(Charsets.UTF_8)
-        val totalLen = prefixBytes.size.toLong() + fileHeaderBytes.size.toLong() + fileLen + closingBytes.size.toLong()
-        val writer: (OutputStream) -> Unit = { out ->
-            out.write(prefixBytes)
-            if (bundleFile != null) {
-                out.write(fileHeaderBytes)
-                bundleFile.inputStream().use { input ->
-                    val buf = ByteArray(64 * 1024)
-                    while (true) {
-                        val n = input.read(buf)
-                        if (n < 0) break
-                        out.write(buf, 0, n)
-                    }
-                }
-            }
-            out.write(closingBytes)
-            out.flush()
-        }
-        return totalLen to writer
-    }
-
-    /** Encodes a text-only report (no log bundle) as `application/json`. */
     /** Raw ZIP submissions keep metadata out of the 100 MB request-body budget. */
     fun rawMetadataHeader(payload: Payload): String {
         val encoded = Base64.getEncoder().encodeToString(jsonBody(payload))
@@ -305,7 +232,9 @@ object OneiosTrackerReport {
             val m = root[section] as? Map<*, *> ?: return false
             return keys.any { m[it] is Number }
         }
-        return has("fps", "avg") || has("temp", "soc_max_c", "battery_max_c") || has("battery", "discharge_avg_ma")
+        val faults = root["faults"] as? Map<*, *>
+        return has("fps", "avg") || has("temp", "soc_max_c", "case_max_c", "battery_max_c") || has("battery", "discharge_avg_ma") ||
+            faults?.values?.any { (it as? Number)?.toDouble()?.let { count -> count > 0 } == true } == true
     }
 
     /**
