@@ -64,6 +64,7 @@
     <string name="oneios_reporting_id_copied">Report ID copied. Paste it in any GitHub issue to link your logs.</string>
     <string name="oneios_reporting_open_tracker">Open report</string>
     <string name="oneios_reporting_send_failed">Could not send report: %1$s</string>
+    <string name="oneios_reporting_logs_need_update">The OneiOS runtime on this phone could not redact this session\'s log, so nothing was uploaded. Update the OneiOS runtime, then send again. You can also send the report without logs.</string>
     <string name="oneios_reporting_empty_report">Write what works, what is broken, or what changed before sending without logs.</string>
     <string name="oneios_reporting_report_item">Report #%1$d</string>
     <string name="oneios_reporting_report_status">%1$s\nFiled: %2$s · %3$s</string>

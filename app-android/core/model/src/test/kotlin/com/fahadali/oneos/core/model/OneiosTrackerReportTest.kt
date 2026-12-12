@@ -126,4 +126,35 @@ class OneiosTrackerReportTest {
         assertEquals("rate limited: later", err.exceptionOrNull()?.message)
         assertTrue(OneiosTrackerReport.parseTelemetryResponse(201, "{}").isFailure)
     }
+
+    @Test
+    fun longNotesAreCutWithoutSplittingAnEmoji() {
+        val note = "a".repeat(OneiosTrackerReport.MAX_TEXT - 1) + "\uD83D\uDE00tail"
+        val p = OneiosTrackerReport.payloadFrom(
+            OneiosBugReport.Versions("OneOS", 1, "SM-S928B", "e3q", "16", "BUILD"), emptyList(), note, "", "",
+        )
+        assertEquals(OneiosTrackerReport.MAX_TEXT - 1, p.works.length)
+        assertFalse(Character.isHighSurrogate(p.works.last()))
+        assertEquals("ab", OneiosTrackerReport.clip("ab", 5))
+        assertEquals("a\uD83D\uDE00", OneiosTrackerReport.clip("a\uD83D\uDE00b", 3))
+        assertEquals("a", OneiosTrackerReport.clip("a\uD83D\uDE00b", 2))
+    }
+
+    @Test
+    fun anOldRuntimesUnredactableLogRefusalIsRecognised() {
+        assertTrue(
+            OneiosTrackerReport.logsNeedRuntimeUpdate(
+                "xnuhost-session.log cannot be safely redacted as a distinct UTF-8 log; nothing uploaded",
+            ),
+        )
+        assertFalse(OneiosTrackerReport.logsNeedRuntimeUpdate("Tracker answered HTTP 500"))
+        assertFalse(OneiosTrackerReport.logsNeedRuntimeUpdate(null))
+    }
+
+    @Test
+    fun httpErrorsSayWhatTheTrackerAnswered() {
+        assertEquals("expired: ask again", OneiosTrackerReport.httpError(403, """{"error":"expired","hint":"ask again"}"""))
+        assertEquals("Tracker answered HTTP 502", OneiosTrackerReport.httpError(502, "<html>bad gateway</html>"))
+        assertEquals("Tracker answered HTTP 404", OneiosTrackerReport.httpError(404, null))
+    }
 }

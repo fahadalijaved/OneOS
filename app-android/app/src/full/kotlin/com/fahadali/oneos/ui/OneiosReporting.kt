@@ -412,12 +412,23 @@ object OneiosReporting {
                     showSubmitted(a, sent)
                 }.onFailure { err ->
                     val msg = err.message ?: err.javaClass.simpleName
-                    AlertDialog.Builder(a)
+                    // An older runtime refuses the logs it cannot redact as text; its raw message left no way forward.
+                    val oldRuntime = selection != null && OneiosTrackerReport.logsNeedRuntimeUpdate(msg)
+                    val hasNotes = notes.works.isNotBlank() || notes.broken.isNotBlank() || notes.changed.isNotBlank()
+                    val dialog = AlertDialog.Builder(a)
                         .setTitle(R.string.oneios_reporting_send_title)
-                        .setMessage(a.getString(R.string.oneios_reporting_send_failed, msg))
+                        .setMessage(
+                            if (oldRuntime) a.getString(R.string.oneios_reporting_logs_need_update)
+                            else a.getString(R.string.oneios_reporting_send_failed, msg),
+                        )
                         .setPositiveButton(R.string.oneios_reporting_open_issue) { _, _ -> copyAndOpenGithub(a, draftMarkdown) }
                         .setNegativeButton(android.R.string.cancel, null)
-                        .show()
+                    if (oldRuntime && hasNotes) {
+                        dialog.setNeutralButton(R.string.oneios_reporting_send_without_logs) { _, _ ->
+                            sendToTracker(a, notes, versions, settings, draftMarkdown, null)
+                        }
+                    }
+                    dialog.show()
                 }
             }
         }, "oneos-oneios-report-send").start()
@@ -432,7 +443,12 @@ object OneiosReporting {
             connection.setRequestProperty("Authorization", "Bearer ${BuildConfig.ONEIOS_TRACKER_KEY}")
             connection.setRequestProperty("Accept", "application/json")
             connection.setRequestProperty("User-Agent", "OneOS-OneiOS/${BuildConfig.VERSION_NAME}")
-            check(connection.responseCode == HttpURLConnection.HTTP_OK)
+            val code = connection.responseCode
+            if (code != HttpURLConnection.HTTP_OK) {
+                // "Check failed." told the user nothing: say what the tracker answered.
+                val err = connection.errorStream?.bufferedReader(Charsets.UTF_8)?.use { readCapped(it) }
+                error("Could not get a report challenge: ${OneiosTrackerReport.httpError(code, err)}")
+            }
             val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
             OneiosTrackerReport.parseChallenge(body).getOrThrow()
         } finally {
@@ -450,7 +466,8 @@ object OneiosReporting {
             connection.doOutput = true
             connection.instanceFollowRedirects = false
             connection.connectTimeout = 15_000
-            connection.readTimeout = 60_000
+            // A ZIP up to 100 MB is stored and checked before the tracker answers: 60 s ended good uploads.
+            connection.readTimeout = if (bundleFile != null) 180_000 else 60_000
             connection.setRequestProperty("Authorization", "Bearer ${BuildConfig.ONEIOS_TRACKER_KEY}")
             connection.setRequestProperty("User-Agent", "OneOS-OneiOS/${BuildConfig.VERSION_NAME}")
             connection.setRequestProperty("Accept", "application/json")
@@ -474,22 +491,25 @@ object OneiosReporting {
             }
 
             val code = connection.responseCode
-            val stream = if (code in 200..299) connection.inputStream else (connection.errorStream ?: connection.inputStream)
-            val text = stream.bufferedReader(Charsets.UTF_8).use { reader ->
-                val out = StringBuilder()
-                val buf = CharArray(4096)
-                while (true) {
-                    val n = reader.read(buf)
-                    if (n < 0) break
-                    if (out.length + n > 256 * 1024) break
-                    out.append(buf, 0, n)
-                }
-                out.toString()
-            }
+            // An error without a body has no errorStream, and inputStream then throws FileNotFoundException with the
+            // URL as its only message: read nothing and let the status code speak.
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val text = stream?.bufferedReader(Charsets.UTF_8)?.use { readCapped(it) }.orEmpty()
             OneiosTrackerReport.parseSubmitResponse(trackerUrl, code, text)
         } finally {
             connection.disconnect()
         }
+    }
+
+    private fun readCapped(reader: java.io.Reader, max: Int = 256 * 1024): String {
+        val out = StringBuilder()
+        val buf = CharArray(4096)
+        while (out.length < max) {
+            val n = reader.read(buf, 0, minOf(buf.size, max - out.length))
+            if (n < 0) break
+            out.append(buf, 0, n)
+        }
+        return out.toString()
     }
 
     private fun rememberSubmitted(ctx: Context, sent: OneiosTrackerReport.Submitted) {

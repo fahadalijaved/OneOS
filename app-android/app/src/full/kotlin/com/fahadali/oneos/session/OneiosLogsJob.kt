@@ -160,7 +160,13 @@ object OneiosLogsJob : BackgroundJob<OneiosLogsJob.State>(State(), "oneos-oneios
                     key to count
                 }?.toMap().orEmpty()
             val fileCount = (ok.raw["files"] as? List<*>)?.size ?: 0
+            val reductions = (ok.raw["reductions"] as? List<*>)?.filterIsInstance<String>().orEmpty()
             if (selection != null) {
+                // An older runtime omits a log it takes for binary (the NUL-padded sensor names in every S24 Ultra session
+                // log) and then had nothing to share: say why, not that there is no log.
+                check(fileCount > 0 || reductions.none { it.contains("omitted") }) {
+                    "The OneiOS runtime on this phone could not redact this session's log. Update the OneiOS runtime and try again."
+                }
                 check(fileCount > 0) { "There are no redacted logs to share for that selection." }
                 // Earlier runtime versions can copy a binary member unchanged even with redact=true.
                 // Refuse such a ZIP before the chooser or tracker can receive it.
@@ -173,7 +179,6 @@ object OneiosLogsJob : BackgroundJob<OneiosLogsJob.State>(State(), "oneos-oneios
             }
             val metricsJson = (ok.raw["metrics_json"] as? String)?.takeIf { it.isNotBlank() } ?: toJsonText(ok.raw["metrics"])
             val attestationJson = toJsonText(ok.raw["attestation"])
-            val reductions = (ok.raw["reductions"] as? List<*>)?.filterIsInstance<String>().orEmpty()
             if (challenge != null && reductions.isNotEmpty()) {
                 error("Update the OneiOS runtime to upload complete logs. No excerpts were sent.")
             }
