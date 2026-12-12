@@ -1365,3 +1365,13 @@ service keeps everyone's fingerprints in one list); these phones now always use 
 systems, which can never remove them. **Fingerprint on the Galaxy A34**: where OneOS drives the backlight itself, the screen
 now goes to full brightness under the finger (it stayed dark and every scan was too poor). New, untested: **Galaxy M17
 5G** (SM-M176B), with the Galaxy A17 5G's systems.
+
+New in 0.5.72 (small fixes, **testing required** on the phones named): **the brightness slider works again where OneOS
+drives the backlight itself** (Galaxy A34 and the other Galaxy A phones with that panel, in ColorOS and OxygenOS):
+Android 17 reports the screen state twice and OneOS read the second, empty one, so it never
+passed the slider on to the panel; fixed and checked in ColorOS on the A36, **testing required on the A34**. **Galaxy A34
+fingerprint**: full brightness under the finger now in the One UI 9 systems too (0.5.71 had it only in the One UI 8
+ones), **testing required**. **Phones with Samsung's older fingerprint service** (S23 FE, S22s, F55/E55, M55s, A52s,
+S26+): each system enrols its own fingerprints again, in a separate list next to One UI's (as Secure Folder does),
+so One UI's can never be touched; fingerprints added in a system before 0.5.72 have to be added again there once,
+**testing required on the S23 FE**.

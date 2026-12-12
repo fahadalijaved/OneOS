@@ -47,11 +47,25 @@ public final class OneOSGuestFp {
      */
     static final String FACE_FLAG = "oneos_guest_face_own";
 
+    /**
+     * 0.5.72: guest_prepare.sh writes this beside {@link #FLAG} on a phone whose fingerprint HAL is Samsung's HIDL
+     * one (Galaxy S23 FE, S22s, F55/M55s, A52s, S26+), reached through Android's HidlToAidlSessionAdapter. That path
+     * picks its HAL group in setActiveGroup and from the adapter's mUserId, not in FingerprintStartUserClient, so the
+     * 0.5.56 remap never reached it: the guest's session was One UI's group 0 and its cleanup deleted One UI's print
+     * (R2988). patches/guest_fp_own_hidl.py remaps those to {@link #GUEST_UID} and its own folder (as One UI does for
+     * Secure Folder, group 150). Until that is proven on a phone, {@link #on()} stays false here, so the removal and
+     * cleanup guards stay on and nothing can be deleted from the sensor; enrolment and matching use {@link #own()}.
+     */
+    static final String HIDL_FLAG = "oneos_guest_fp_hidl";
+    /** The HIDL HAL's folder for {@link #GUEST_UID}, Samsung's own layout (One UI: User_0, Secure Folder: User_150). */
+    static final String HIDL_DIR = "/data/vendor/biometrics/fp/User_" + GUEST_UID;
+
     private static final String GK_SERVICE = "android.service.gatekeeper.IGateKeeperService";
     private static File sDir = new File("/data/system");
 
     private static volatile boolean sOn;
     private static volatile boolean sChecked;
+    private static volatile boolean sHidl;
     private static volatile boolean sFaceOn;
     private static volatile boolean sFaceChecked;
     private static byte[] sHandle;   // gatekeeper handle for GUEST_UID
@@ -259,17 +273,49 @@ public final class OneOSGuestFp {
         return vendorCode;
     }
 
-    /** True when ONEOS_GUEST_FP_OWN is on for this guest (the flag file is present). */
-    public static boolean on() {
+    /** True when ONEOS_GUEST_FP_OWN is on for this guest (the flag file is present): the guest enrols and matches its own. */
+    public static boolean own() {
         if (!sChecked) {
             try {
                 sOn = new File(sDir, FLAG).exists();
+                sHidl = sOn && new File(sDir, HIDL_FLAG).exists();
             } catch (Throwable t) {
                 sOn = false;
+                sHidl = false;
             }
             sChecked = true;
         }
         return sOn;
+    }
+
+    /** True when the guest's own fingerprints go through Samsung's HIDL HAL ({@link #HIDL_FLAG}). */
+    public static boolean hidl() {
+        return own() && sHidl;
+    }
+
+    /**
+     * True when the guest's own fingerprints are on and may also be removed from the sensor (removal and cleanup
+     * guards lifted, guest faces under the throwaway user too): {@link #own()} on an AIDL HAL only. Patched code
+     * (guest_fp_own_cleanup.py, guest_face_own.py) calls this one.
+     */
+    public static boolean on() {
+        return own() && !sHidl;
+    }
+
+    /**
+     * The HIDL HAL folder for a group: {@link #HIDL_DIR} for {@link #GUEST_UID} when the guest's own fingerprints go
+     * through the HIDL HAL, else the folder the framework chose (patches/guest_fp_own_hidl.py, setActiveGroup).
+     */
+    public static String hidlDir(int group, String dir) {
+        try {
+            if (group == GUEST_UID && hidl()) {
+                Log.i(TAG, "HIDL fingerprint group " + group + " in " + HIDL_DIR + " (framework asked for " + dir + ")");
+                return HIDL_DIR;
+            }
+        } catch (Throwable t) {
+            // fall through
+        }
+        return dir;
     }
 
     /**
@@ -279,7 +325,7 @@ public final class OneOSGuestFp {
      */
     public static int mapUser(int user) {
         try {
-            if (on() && user == 0) {
+            if (own() && user == 0) {
                 return GUEST_UID;
             }
         } catch (Throwable t) {
@@ -291,7 +337,7 @@ public final class OneOSGuestFp {
     /** The reverse of {@link #mapUser}: GUEST_UID becomes 0 so the framework's user-0 bookkeeping matches. */
     public static int unmapUser(int user) {
         try {
-            if (on() && user == GUEST_UID) {
+            if (own() && user == GUEST_UID) {
                 return 0;
             }
         } catch (Throwable t) {
@@ -306,7 +352,7 @@ public final class OneOSGuestFp {
      * Credentials are the guest's own; nothing of user 0 is touched.
      */
     public static synchronized void onPinVerified(byte[] credential) {
-        if (!on() || credential == null || credential.length == 0) {
+        if (!own() || credential == null || credential.length == 0) {
             return;
         }
         try {
@@ -355,8 +401,8 @@ public final class OneOSGuestFp {
      * refuses; the caller then answers as it does today.
      */
     public static synchronized byte[] hatForChallenge(long challenge) {
-        if (!on() || sHandle == null || sPin == null) {
-            Log.w(TAG, "hatForChallenge: not ready (on " + on() + ", handle " + (sHandle != null) + ", pin " + (sPin != null) + ")");
+        if (!own() || sHandle == null || sPin == null) {
+            Log.w(TAG, "hatForChallenge: not ready (on " + own() + ", handle " + (sHandle != null) + ", pin " + (sPin != null) + ")");
             return null;
         }
         try {

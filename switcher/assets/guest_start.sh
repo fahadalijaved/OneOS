@@ -989,7 +989,7 @@ elif [ "$LED" != 1 ] && { [ "$usc" != false ] || [ "$force" != true ]; }; then
         # Proximity screen-off during voice/VoIP calls keeps mWakefulness=Awake with Display Power state=OFF
         # and mProximityPositive=true (exteraGram call bug: 15 s at the ear falsely triggered takeover).
         ps=$(timeout 3 dumpsys power 2>/dev/null | sed -n \
-            -e 's/^ *mWakefulness=\([A-Za-z]*\).*/W=\1/p' \
+            -e 's/^ *mWakefulness=\([A-Za-z][A-Za-z]*\).*/W=\1/p' \
             -e 's/^ *Display Power: state=\([A-Z_]*\).*/S=\1/p' \
             -e 's/^ *mProximityPositive=\([a-z]*\).*/P=\1/p' | tr '\n' ' ')
         case " $ps " in
@@ -1072,10 +1072,13 @@ while :; do
     fi
     tick=0
     ps_loop=$(timeout 3 dumpsys power 2>/dev/null | sed -n \
-        -e 's/^ *mWakefulness=\([A-Za-z]*\).*/W=\1/p' \
+        -e 's/^ *mWakefulness=\([A-Za-z][A-Za-z]*\).*/W=\1/p' \
         -e 's/^ *Display Power: state=\([A-Z_]*\).*/S=\1/p' \
         -e 's/^ *mProximityPositive=\([a-z]*\).*/P=\1/p' | tr '\n' ' ')
-    w=$(echo "$ps_loop" | sed -n 's/.*W=\([A-Za-z]*\).*/\1/p')
+    # The first W= only, letters only: Android 17's dump also has an unindented 'mWakefulness=3' (a number), and the
+    # greedy '.*W=' took that one: w was empty in every state and the bridge never wrote the panel (Galaxy A34 on
+    # ColorOS 17 for One UI 9, slider dead, R3007/R2934; reproduced in the A36's ColorOS 12-12).
+    w=$(echo " $ps_loop" | sed -n 's/^[^W]* W=\([A-Za-z][A-Za-z]*\).*/\1/p')
     case " $ps_loop " in *" W=Awake "*) case " $ps_loop " in *" P=true "*|*" S=OFF "*) w=ProximityOff ;; esac ;; esac
     [ "$w" = "$pw" ] || { last=""; last2=""; }
     pw=$w

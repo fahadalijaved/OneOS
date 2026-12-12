@@ -6317,10 +6317,41 @@ fi
 # guest's session listed One UI's template, its start-up cleanup deleted it (One UI lost its fingerprint) and
 # system_server aborted in RemovalClient.onRemoved. Such a phone borrows One UI's prints with both removal guards
 # on, whatever ONEOS_GUEST_FP_OWN says. No answer from servicemanager counts as HIDL (the safe side).
+# 0.5.72: a set whose services.jar carries patches/guest_fp_own_hidl.py gives the HIDL path its own group (90, in
+# /data/vendor/biometrics/fp/User_90, as One UI keeps Secure Folder's in group 150): the guest enrols its own there.
+# data/system/oneos_guest_fp_hidl tells OneOSGuestFp so; both removal guards stay on (nothing removable from the sensor).
+FPO_HIDL=0
 if [ $FPO_JAR = 1 ] &&
    ! /system/bin/service check android.hardware.biometrics.fingerprint.IFingerprint/default 2>/dev/null | grep -q ': found$'; then
-    FPO_JAR=0
-    echo "Guest biometrics: no AIDL fingerprint HAL (HIDL sensor): the guest borrows One UI's prints, never its own"
+    if grep -q 'patches/guest_fp_own_hidl.py' "$STAGE/guards.txt" 2>/dev/null; then
+        FPO_HIDL=1
+        echo "Guest biometrics: HIDL fingerprint HAL: the guest's own prints in group 90, removal guards on (guest_fp_own_hidl)"
+    else
+        FPO_JAR=0
+        echo "Guest biometrics: no AIDL fingerprint HAL (HIDL sensor): the guest borrows One UI's prints, never its own"
+    fi
+fi
+FPO_HIDL_FLAG="$STAGE/data/system/oneos_guest_fp_hidl"
+if [ $FPO_HIDL = 1 ]; then
+    if [ ! -f "$FPO_HIDL_FLAG" ] && [ ! -L "$FPO_HIDL_FLAG" ]; then
+        mkdir -p "$STAGE/data/system" && : > "$FPO_HIDL_FLAG" && chown 1000:1000 "$FPO_HIDL_FLAG" 2>/dev/null &&
+            chmod 644 "$FPO_HIDL_FLAG" && $BB chcon u:object_r:system_data_file:s0 "$FPO_HIDL_FLAG" 2>/dev/null
+        # Whatever the guest listed before named templates in One UI's group 0 (borrowed, or enrolled there by the
+        # R2988 build): the guest starts its own list empty in group 90.
+        fph_old=$(ls "$STAGE"/data/system/users/0/settings_fingerprint*.xml 2>/dev/null | wc -l)
+        rm -f "$STAGE"/data/system/users/0/settings_fingerprint*.xml
+        [ "$fph_old" -gt 0 ] && echo "Guest biometrics: the guest's earlier fingerprint list removed ($fph_old file(s)); add fingerprints in the guest"
+    fi
+    # The HAL's folder for group 90, made like One UI's User_0 (owner, mode, label); never through a link.
+    FPH=/data/vendor/biometrics/fp
+    if [ -d $FPH/User_0 ] && [ ! -L $FPH/User_0 ] && [ ! -L $FPH/User_90 ] && [ ! -d $FPH/User_90 ]; then
+        mkdir $FPH/User_90 && chown "$(stat -c %u:%g $FPH/User_0)" $FPH/User_90 &&
+            chmod "$(stat -c %a $FPH/User_0)" $FPH/User_90 &&
+            $BB chcon "$(ls -Zd $FPH/User_0 | awk '{print $1}')" $FPH/User_90 2>/dev/null
+        echo "Guest biometrics: $FPH/User_90 made for the guest's group ($(ls -ldZ $FPH/User_90 2>/dev/null | awk '{print $1, $3, $4, $5}'))"
+    fi
+elif [ ! -L "$FPO_HIDL_FLAG" ]; then
+    rm -f "$FPO_HIDL_FLAG"
 fi
 if [ $FPO_JAR = 1 ] && [ "${ONEOS_GUEST_FP_OWN:-$FPO_DEF}" = 1 ]; then
     if [ ! -f "$FPO_FLAG" ] && [ ! -L "$FPO_FLAG" ]; then

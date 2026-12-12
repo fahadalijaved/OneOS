@@ -73,8 +73,8 @@ class PackageSetsTest {
         // camera jars, the image's Android 17 modules and connectivity_native (scripts/make-a16-set.sh).
         // 0.5.69 (owner 12-11): LineageOS, PixelOS and Infinity-X on One UI 8, made as evox-a16 from their own sets.
         for ((set, base, dir) in listOf(
-            Triple(PackageSets.LINEAGE_A16, PackageSets.LINEAGE, "out/overlays_lineage_a16_r4"),
-            Triple(PackageSets.PIXELOS_A16, PackageSets.PIXELOS, "out/overlays_pixelos_a16_r4"),
+            Triple(PackageSets.LINEAGE_A16, PackageSets.LINEAGE, "out/overlays_lineage_a16_r5"),
+            Triple(PackageSets.PIXELOS_A16, PackageSets.PIXELOS, "out/overlays_pixelos_a16_r5"),
             Triple(PackageSets.INFINITYX_A16, PackageSets.INFINITYX, "out/overlays_infinityx_a16_r2"),
         )) {
             assertEquals(dir, set.sourceDir)
@@ -89,7 +89,7 @@ class PackageSetsTest {
             assertEquals(set.names.size, set.names.toSet().size)
         }
         val evox16 = PackageSets.EVOX_A16
-        assertEquals("out/overlays_evox_a16_r8", evox16.sourceDir)
+        assertEquals("out/overlays_evox_a16_r9", evox16.sourceDir)
         assertEquals(Images.ID_EVOX_GARNET, evox16.imageId)
         assertTrue(PackageSets.ID_EVOX_A16 in PackageSets.TESTER_ONLY)
         assertNull(evox16.file("framework_patched_oneui95.jar"))
@@ -103,7 +103,7 @@ class PackageSetsTest {
         assertEquals(PackageSets.EVOX.omitted, evox16.omitted)
         // ColorOS 17 on One UI 8 (0.5.51, testers): the X9U IN files without the One UI 9.5 camera, plus One UI 8's.
         val cos16 = PackageSets.X9U_IN_1105_A16
-        assertEquals("out/overlays_x9u_in_1105_a16_r13", cos16.sourceDir)
+        assertEquals("out/overlays_x9u_in_1105_a16_r14", cos16.sourceDir)
         assertEquals(Images.ID_FIND_X9U_IN_1105, cos16.imageId)
         assertNull(cos16.file("framework_patched_oneui95.jar"))
         assertEquals(FileRole.GUARD_JAR, cos16.file("framework_patched_oneui8.jar")?.role)
@@ -112,7 +112,7 @@ class PackageSetsTest {
         // PixelOS 17 (0.5.35): the Lineage-like set for the A series, with the guest vold and its own gmssystem.
         val pxos = PackageSets.PIXELOS
         assertEquals(Images.ID_PIXELOS_ONYX, pxos.imageId)
-        assertEquals("out/overlays_pixelos_onyx_r10", pxos.sourceDir)
+        assertEquals("out/overlays_pixelos_onyx_r11", pxos.sourceDir)
         assertEquals(42, pxos.files.size) // r5: + the One UI 9.5 camera variants; r2: + OneOSPixelDoze.apk (AOD); r4: + OneOSBrightnessRange(34).apk
         assertEquals(FileRole.RRO, pxos.file("OneOSPixelDoze.apk")?.role)
         assertEquals(21, pxos.files.count { it.role == FileRole.APEX_PAYLOAD })
@@ -144,7 +144,7 @@ class PackageSetsTest {
         val lineage = PackageSets.LINEAGE
         assertEquals("lineage", lineage.id)
         assertEquals(Images.ID_LINEAGE, lineage.imageId)
-        assertEquals("out/overlays_lineage_r22", lineage.sourceDir)
+        assertEquals("out/overlays_lineage_r23", lineage.sourceDir)
         assertEquals(42, lineage.files.size) // r11: + the One UI 9.5 camera variants; 0.5.14 r6: + samcam_a.tar, samcam_bar.tar; 0.5.07 r3: + libbootanimation_preapex_patched.so; 0.5.06 r2: + OneOSPixelDoze.apk (AOD)
         assertEquals(20, lineage.files.count { it.role == FileRole.APEX_PAYLOAD })
         assertEquals(listOf(PackageSets.TETHERING, PackageSets.CELLBROADCAST), lineage.omitted)
@@ -190,7 +190,7 @@ class PackageSetsTest {
         // the 18 payloads with the GmsCore one (presented, as on One UI 9.5).
         val hk = PackageSets.HYPER_HK
         assertEquals(Images.ID_HYPEROS_HONGKONG, hk.imageId)
-        assertEquals("out/overlays_hyperos_hk_r8", hk.sourceDir)
+        assertEquals("out/overlays_hyperos_hk_r9", hk.sourceDir)
         assertEquals(46, hk.files.size) // r5: + the One UI 9.5 camera variants
         assertEquals(18, hk.files.count { it.role == FileRole.APEX_PAYLOAD })
         assertEquals(listOf(PackageSets.TETHERING), hk.omitted)
