@@ -311,7 +311,7 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
             val facts = FactProbe(app).collect(RootProbe(app).signals())
             val profile = Profiles.resolve(facts).profile
             val devices = OneiosDevices.current(app).devices
-            val hostRow = OneiosSystem.hostDeviceFor(devices, facts.model, facts.socProps.model)
+            val hostRow = OneiosSystem.hostDeviceFor(devices, facts.model, facts.socProps.model, facts.device)
             takeoverOffered = OneiosSystem.takeoverOfferedOn(profile, hostRow)
             tested = OneiosSystem.testedOn(profile, hostRow)
             notThisPhoneNote = OneiosSystem.notThisPhoneNote(profile, hostRow)
@@ -319,7 +319,7 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
             choiceProfile = profile
             untestedPhone = profile?.takeIf { OneiosSystem.offeredOn(it) && !OneiosSystem.testedOn(it, hostRow) }
                 ?.let { "${it.label}, iOS ${image.version}, untested there" }
-            OneiosSystem.offeredOn(profile, devices, facts.model, facts.socProps.model)
+            OneiosSystem.offeredOn(profile, devices, facts.model, facts.socProps.model, facts.device)
         }.getOrDefault(false)
 
     // --- What the app checked at staging (shown beside root's status) ----------------
@@ -917,12 +917,15 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
         job(ctx, Phase.SWITCHING, OneiosFlow.Job.SWITCH, "Checking phone profile and switch gates…") { app ->
             val facts = FactProbe(app).collect(RootProbe(app).signals())
             val profile = Profiles.resolve(facts).profile
-            val hostRow = OneiosSystem.hostDeviceFor(OneiosDevices.current(app).devices, facts.model, facts.socProps.model)
+            val hostRow = OneiosSystem.hostDeviceFor(OneiosDevices.current(app).devices, facts.model, facts.socProps.model, facts.device)
             val gate = OneiosSystem.gate(profile, ticked, notThisPhoneTicked, hostRow)
             if (gate.level != Level.OK) throw Failed(if (gate.level == Level.BLOCK) gate.detail else "Tick the box first: ${gate.title}.")
             if (takeover && !OneiosSystem.takeoverOfferedOn(profile, hostRow)) throw Failed("${OneiosSystem.TAKEOVER_TITLE} is not offered on this phone.")
             if (profile?.id == Profiles.ID_A55) {
                 OneiosSystem.a55ImageProblem(profile, readStatus(app).image?.build)?.let { throw Failed(it) }
+            }
+            if (profile?.id == Profiles.ID_A35 || hostRow?.name == "galaxy-a35") {
+                OneiosSystem.a35ImageProblem(profile, hostRow, readStatus(app).image?.build)?.let { throw Failed(it) }
             }
             // This build's session scripts and boot screen, before every switch: an app update reaches the stage
             // without a new import. A refusal here (no stage yet, an open session) is not the answer: root's

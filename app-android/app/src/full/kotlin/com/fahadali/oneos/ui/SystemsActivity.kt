@@ -659,6 +659,7 @@ class SystemsFragment : Fragment() {
                         com.fahadali.oneos.session.OneiosDevices.state.devices,
                         facts?.model.orEmpty(),
                         facts?.socProps?.model.orEmpty(),
+                        facts?.device.orEmpty(),
                     )
                 },
         )

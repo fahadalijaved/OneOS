@@ -49,6 +49,27 @@ class OneiosTest {
     // --- Where it is offered ---------------------------------------------------
 
     @Test
+    fun theA35RequiresTheExactRuntimeRowAndOnlyOffersHostedIos16() {
+        val profile = Profiles.A35
+        val row = HostDeviceRow("galaxy-a35", listOf("SM-A356B"), listOf("s5e8835"), images = listOf("20F66"))
+        val devices = setOf(row)
+        assertTrue(OneiosSystem.offeredOn(profile, devices, "SM-A356B", "s5e8835", "a35x"))
+        assertFalse(OneiosSystem.offeredOn(profile, null, "SM-A356B", "s5e8835", "a35x"))
+        assertFalse(OneiosSystem.offeredOn(profile, devices, "SM-A356E", "s5e8835", "a35x"))
+        assertFalse(OneiosSystem.offeredOn(profile, devices, "SM-A356B-test", "s5e8835", "a35x"))
+        assertFalse(OneiosSystem.offeredOn(profile, devices, "SM-A356B", "s5e8835", "a54x"))
+        assertFalse(OneiosSystem.offeredOn(profile, devices, "SM-A356B", "s5e8845", "a35x"))
+        assertFalse(OneiosSystem.takeoverOfferedOn(profile, row))
+        assertFalse(OneiosSystem.testedOn(profile, row))
+        assertEquals(listOf(OneiosImageChoice.IOS_16_5_A56), OneiosImageChoice.choicesOf(profile))
+        assertEquals(OneiosImageChoice.IOS_16_5_A56, OneiosImageChoice.of(profile, "24B156"))
+        assertEquals(null, OneiosSystem.a35ImageProblem(profile, row, "20F66"))
+        assertTrue(OneiosSystem.a35ImageProblem(profile, row, null) != null)
+        assertTrue(OneiosSystem.a35ImageProblem(profile, row, "24B156") != null)
+        assertTrue(OneiosSystem.a35ImageProblem(profile, null, "20F66") != null)
+    }
+
+    @Test
     fun theS24UltraTheS25sTheS26sAndTheA56AreOfferedOnlyTheS24UltraIsTested() {
         val offered = setOf(
             Profiles.ID_S_ULTRA_8650, Profiles.ID_S_ULTRA_8750, Profiles.ID_S_PLUS_8750, Profiles.ID_S_8750, Profiles.ID_S_8550, Profiles.ID_S_ULTRA_8850,
@@ -225,7 +246,7 @@ class OneiosTest {
         val a56 = OneiosImageChoice.of(Profiles.resolve("SM-A566B", "a56x", "s5e8855").profile)
         assertEquals(OneiosImageChoice("runtime/lib/profiles/ios-16.5-a56.toml", "16.5", "20F66", 5_825_842_914L, 24L shl 30), a56)
         assertTrue(a56.needsKernelcache)
-        for (p in Profiles.BUILT_IN.filter { it.id !in setOf(Profiles.ID_A55, Profiles.ID_A56) } + listOf(null)) {
+        for (p in Profiles.BUILT_IN.filter { it.id !in setOf(Profiles.ID_A55, Profiles.ID_A56, Profiles.ID_A35) } + listOf(null)) {
             val c = OneiosImageChoice.of(p)
             assertEquals(p?.id, OneiosImageChoice.IOS_27_2, c)
             assertFalse(p?.id, c.needsKernelcache)
@@ -803,7 +824,7 @@ class OneiosTest {
      */
     @Test
     fun everyIos27PhoneOffersBothBuildsTheTestedOneFirst() {
-        for (p in Profiles.BUILT_IN.filter { it.id !in setOf(Profiles.ID_A55, Profiles.ID_A56) } + listOf(null)) {
+        for (p in Profiles.BUILT_IN.filter { it.id !in setOf(Profiles.ID_A55, Profiles.ID_A56, Profiles.ID_A35) } + listOf(null)) {
             assertEquals(p?.id, listOf(OneiosImageChoice.IOS_27_2, OneiosImageChoice.IOS_27), OneiosImageChoice.choicesOf(p))
             assertEquals(p?.id, OneiosImageChoice.IOS_27_2, OneiosImageChoice.of(p))
             assertEquals(p?.id, OneiosImageChoice.IOS_27_2, OneiosImageChoice.of(p, "24B156"))

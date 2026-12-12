@@ -142,7 +142,7 @@ object OneiosSystem {
 
     /** Whether the Switch sheet offers the Android takeover's toggle on this phone. */
     fun takeoverOfferedOn(profile: PhoneProfile?, hostDevice: HostDeviceRow? = null): Boolean =
-        profile?.id != Profiles.ID_A55 && hostDevice?.name != "galaxy-a55" &&
+        profile?.id !in setOf(Profiles.ID_A55, Profiles.ID_A35) && hostDevice?.name !in setOf("galaxy-a55", "galaxy-a35") &&
             ((hostDevice?.takeover == true) || (profile != null && profile.enabled && profile.id in TAKEOVER_PROFILE_IDS))
 
     /** An A55 switch requires the image the experimental hosted profile was designed for. */
@@ -150,6 +150,15 @@ object OneiosSystem {
         if (profile?.id == Profiles.ID_A55 && imageBuild != OneiosImageChoice.IOS_16_5_A56.build) {
             "The Galaxy A55 requires iOS 16.5 (20F66). Use Make iOS image or import a compatible image set."
         } else null
+
+    /** An A35 switch is limited to the companion runtime's exact hosted profile and the 20F66 image. */
+    fun a35ImageProblem(profile: PhoneProfile?, hostDevice: HostDeviceRow?, imageBuild: String?): String? = when {
+        profile?.id != Profiles.ID_A35 && hostDevice?.name != "galaxy-a35" -> null
+        hostDevice?.name != "galaxy-a35" -> "The Galaxy A35 requires the OneiOS SM-A356B host profile."
+        imageBuild != OneiosImageChoice.IOS_16_5_A56.build ->
+            "The Galaxy A35 requires iOS 16.5 (20F66). Use Make iOS image or import a compatible image set."
+        else -> null
+    }
 
     /** Root's switch verb's arguments: the versionCode, the tick, and the mode only for the takeover (hosted: two words, as before). */
     fun switchArgs(versionCode: Int, takeover: Boolean): List<String> =
@@ -213,12 +222,19 @@ object OneiosSystem {
         models.any { model.trim().uppercase(Locale.ROOT).startsWith(it.uppercase(Locale.ROOT)) }
 
     /** The first matching OneiOS host-device row for this phone's model and SoC, or null. */
-    fun hostDeviceFor(devices: Set<HostDeviceRow>?, model: String, soc: String): HostDeviceRow? =
-        devices?.firstOrNull { it.matches(model) && it.socs.any { s -> s.equals(soc, ignoreCase = true) } }
+    fun hostDeviceFor(devices: Set<HostDeviceRow>?, model: String, soc: String, device: String = ""): HostDeviceRow? =
+        devices?.firstOrNull {
+            if (it.name == "galaxy-a35") {
+                model.trim().equals("SM-A356B", ignoreCase = true) &&
+                    device.equals("a35x", ignoreCase = true) && soc.equals("s5e8835", ignoreCase = true)
+            } else {
+                it.matches(model) && it.socs.any { s -> s.equals(soc, ignoreCase = true) }
+            }
+        }
 
     /** Whether any OneiOS host-device row covers this phone's model and SoC (the manifest's `matches` gate for [offeredOn]). */
-    fun offeredOnHost(devices: Set<HostDeviceRow>, model: String, soc: String): Boolean =
-        hostDeviceFor(devices, model, soc) != null
+    fun offeredOnHost(devices: Set<HostDeviceRow>, model: String, soc: String, device: String = ""): Boolean =
+        hostDeviceFor(devices, model, soc, device) != null
 
     /**
      * Whether this phone is offered the system: the built-in profiles ([offeredOn] above), or, when a resolved
@@ -227,8 +243,8 @@ object OneiosSystem {
      * built-in profiles do not know it yet, and [gate] warns it all the same. With no list (the offline fallback
      * before any fetch, cache or staged runtime) this is [offeredOn] alone, exactly as before.
      */
-    fun offeredOn(profile: PhoneProfile?, devices: Set<HostDeviceRow>?, model: String, soc: String): Boolean =
-        offeredOn(profile) || (devices != null && offeredOnHost(devices, model, soc))
+    fun offeredOn(profile: PhoneProfile?, devices: Set<HostDeviceRow>?, model: String, soc: String, device: String = ""): Boolean =
+        offeredOn(profile) || (devices != null && offeredOnHost(devices, model, soc, device))
 }
 
 /** One OneiOS host-device row from `lib/devices.json` (see [OneiosSystem.hostDevicesOf]). */
