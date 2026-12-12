@@ -419,7 +419,7 @@ object OneiosReporting {
                 if (a.isFinishing || a.isDestroyed) return@runOnUiThread
                 outcome.onSuccess { sent ->
                     rememberSubmitted(a, sent)
-                    showSubmitted(a, sent, bundle?.reductions.orEmpty())
+                    showSubmitted(a, sent)
                 }.onFailure { err ->
                     val msg = err.message ?: err.javaClass.simpleName
                     AlertDialog.Builder(a)
@@ -466,11 +466,23 @@ object OneiosReporting {
             connection.setRequestProperty("Accept", "application/json")
 
             if (bundleFile != null) {
-                val boundary = "----OneiOSReport${UUID.randomUUID().toString().replace("-", "")}"
-                val (len, writeBody) = OneiosTrackerReport.multipartBody(boundary, payload, bundleFile, bundleFile.name)
-                connection.setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
-                connection.setFixedLengthStreamingMode(len)
-                connection.outputStream.use(writeBody)
+                val bytes = bundleFile.length()
+                require(bytes in 1..OneiosTrackerReport.MAX_BUNDLE_BYTES) { "The compressed log ZIP must be at most 100 MB." }
+                if (bytes > OneiosTrackerReport.LEGACY_MULTIPART_LIMIT) {
+                    // Avoid multipart overhead at the edge request-size limit. The ZIP stays on disk.
+                    connection.setRequestProperty("Content-Type", "application/zip")
+                    connection.setRequestProperty(
+                        OneiosTrackerReport.RAW_METADATA_HEADER, OneiosTrackerReport.rawMetadataHeader(payload),
+                    )
+                    connection.setFixedLengthStreamingMode(bytes)
+                    connection.outputStream.use { output -> bundleFile.inputStream().use { it.copyTo(output, 64 * 1024) } }
+                } else {
+                    val boundary = "----OneiOSReport${UUID.randomUUID().toString().replace("-", "")}"
+                    val (len, writeBody) = OneiosTrackerReport.multipartBody(boundary, payload, bundleFile, bundleFile.name)
+                    connection.setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
+                    connection.setFixedLengthStreamingMode(len)
+                    connection.outputStream.use(writeBody)
+                }
             } else {
                 val body = OneiosTrackerReport.jsonBody(payload)
                 connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
@@ -508,16 +520,12 @@ object OneiosReporting {
         edit.apply()
     }
 
-    private fun showSubmitted(a: EdgeToEdgeActivity, sent: OneiosTrackerReport.Submitted, reductions: List<String> = emptyList()) {
+    private fun showSubmitted(a: EdgeToEdgeActivity, sent: OneiosTrackerReport.Submitted) {
         val ref = OneiosTrackerReport.referenceLine(sent.reportId, trackerUrl, sent.issueNumber)
         val body = buildString {
             append(a.getString(R.string.oneios_reporting_sent_body, sent.reportId, sent.reportUrl))
             sent.issueNumber?.let { append(a.getString(R.string.oneios_reporting_sent_issue, it)) }
             append(a.getString(if (sent.hasBundle) R.string.oneios_reporting_sent_bundle else R.string.oneios_reporting_sent_no_bundle))
-            if (reductions.isNotEmpty()) {
-                append("\n\n").append(a.getString(R.string.oneios_reporting_sent_reductions))
-                reductions.forEach { append("\n").append(it) }
-            }
             sent.warning?.let { append(a.getString(R.string.oneios_reporting_sent_warning, it)) }
         }
         val dialog = AlertDialog.Builder(a)

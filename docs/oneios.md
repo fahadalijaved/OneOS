@@ -193,7 +193,8 @@ reuses OneOS's One UI layouts and components:
   `~/.oneios-tracker-key`), returning a copyable Report ID (`#N`) and linked GitHub issue, and tracking status via
   `GET /api/reports/{id}`. Each report can be sent without logs, with the last session, with one picked session, or
   with all retained sessions. Attaching logs is a choice for the current report only. For the tracker, the runtime
-  can shorten or omit logs to fit its limit and lists these changes in the ZIP and the receipt. **Share session logs**
+  packs the full selected logs after redaction and compression, with no excerpts.
+  The source logs and ZIP limits are 100 MB. The tracker must support larger ZIPs before this app update ships. **Share session logs**
   lists the last and earlier retained sessions, then offers a redacted runtime-log ZIP via the Android share sheet
   or an issue report for the selected session. Earlier session reports omit current runtime, image, and switch details.
   Manual **Copy & open GitHub** and the separately labelled, unredacted **Private ZIP** stay available as fallbacks; a build

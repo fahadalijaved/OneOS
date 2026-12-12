@@ -10,6 +10,14 @@ import java.io.File
 
 class OneiosTrackerReportTest {
     @Test
+    fun aRawZipKeepsReportMetadataOutOfTheUploadBody() {
+        val payload = OneiosTrackerReport.Payload("école", "wifi", "", "1.0", "0.1.82", "SM-S928B")
+        val header = OneiosTrackerReport.rawMetadataHeader(payload)
+        assertTrue(java.util.Base64.getDecoder().decode(header).contentEquals(OneiosTrackerReport.jsonBody(payload)))
+        assertEquals(100_000_000L, OneiosTool.logBundleRequest().second["max_bytes"])
+    }
+
+    @Test
     fun multipartWritesTextFieldsBeforeFileAndExactContentLength() {
         val tmp = File.createTempFile("oneios-bundle-", ".zip")
         try {

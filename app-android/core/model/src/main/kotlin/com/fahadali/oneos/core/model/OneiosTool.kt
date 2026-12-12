@@ -49,13 +49,13 @@ object OneiosTool {
     fun logBundleRequest(
         report: String? = null,
         redact: Boolean = true,
-        maxBytes: Long = 32L * 1024 * 1024,
+        maxBytes: Long? = null,
         challenge: OneiosTrackerReport.Challenge? = null,
         selection: LogSelection? = null,
     ): Pair<String, Map<String, Any?>> = Cmd.LOG_BUNDLE to buildMap {
         if (!report.isNullOrBlank()) put("report", report)
         put("redact", redact)
-        put("max_bytes", maxBytes)
+        put("max_bytes", maxBytes ?: OneiosTrackerReport.MAX_BUNDLE_BYTES)
         if (selection != null) put("include_metrics", false)
         when (selection) {
             LogSelection.Latest -> if (challenge != null) {

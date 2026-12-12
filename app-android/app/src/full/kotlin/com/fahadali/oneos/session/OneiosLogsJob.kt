@@ -156,6 +156,9 @@ object OneiosLogsJob : BackgroundJob<OneiosLogsJob.State>(State(), "oneos-oneios
             val metricsJson = (ok.raw["metrics_json"] as? String)?.takeIf { it.isNotBlank() } ?: toJsonText(ok.raw["metrics"])
             val attestationJson = toJsonText(ok.raw["attestation"])
             val reductions = (ok.raw["reductions"] as? List<*>)?.filterIsInstance<String>().orEmpty()
+            if (challenge != null && reductions.isNotEmpty()) {
+                error("Update the OneiOS runtime to upload complete logs. No excerpts were sent.")
+            }
             RedactedBundle(out, expectedBytes, sha256, redactions, fileCount, metricsJson, attestationJson, reductions)
         } catch (t: Throwable) {
             out.delete()

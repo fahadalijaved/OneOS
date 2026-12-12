@@ -2,6 +2,7 @@ package com.fahadali.oneos.core.model
 
 import java.io.File
 import java.io.OutputStream
+import java.util.Base64
 
 /**
  * Pure protocol helpers for the iOSOnAnd tracker app-reports API (`POST /api/reports`, `GET /api/reports/{id}`).
@@ -10,7 +11,9 @@ import java.io.OutputStream
 object OneiosTrackerReport {
     const val MAX_TEXT = 2000
     const val MAX_FIELD = 120
-    const val MAX_BUNDLE_BYTES = 32L * 1024 * 1024
+    const val MAX_BUNDLE_BYTES = 100_000_000L
+    const val LEGACY_MULTIPART_LIMIT = 32L * 1024 * 1024
+    const val RAW_METADATA_HEADER = "X-OneiOS-Report"
     const val MAX_SAVED_REPORTS = 12
 
     data class Challenge(
@@ -197,6 +200,13 @@ object OneiosTrackerReport {
     }
 
     /** Encodes a text-only report (no log bundle) as `application/json`. */
+    /** Raw ZIP submissions keep metadata out of the 100 MB request-body budget. */
+    fun rawMetadataHeader(payload: Payload): String {
+        val encoded = Base64.getEncoder().encodeToString(jsonBody(payload))
+        require(encoded.length <= 64 * 1024) { "Report details are too long." }
+        return encoded
+    }
+
     fun jsonBody(payload: Payload): ByteArray {
         val parts = mutableListOf<String>()
         fun addStr(key: String, value: String) {

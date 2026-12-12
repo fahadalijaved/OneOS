@@ -51,9 +51,8 @@
     <string name="oneios_reporting_scope_latest">Attach last session</string>
     <string name="oneios_reporting_scope_all">Attach all retained sessions</string>
     <string name="oneios_reporting_scope_pick">Pick one retained session…</string>
-    <string name="oneios_reporting_scope_all_explain">Attach redacted diagnostics from retained sessions to this report. Older or larger logs may be shortened or left out to fit the tracker limit. The ZIP is private to tracker admins; the report text can appear on GitHub.</string>
+    <string name="oneios_reporting_scope_all_explain">Attach redacted diagnostics from retained sessions to this report. Logs are kept complete after redaction. Select fewer sessions if the logs exceed 100 MB. The ZIP is private to tracker admins; the report text can appear on GitHub.</string>
     <string name="oneios_reporting_selected_confirm">Attach the selected session’s redacted diagnostics to this report? The ZIP is private to tracker admins; the report text can appear on GitHub.</string>
-    <string name="oneios_reporting_sent_reductions">The tracker upload omitted or shortened some logs:</string>
     <string name="oneios_reporting_sending">Preparing and sending report…</string>
     <string name="oneios_reporting_sending_logs">Collecting and redacting logs…</string>
     <string name="oneios_reporting_uploading">Uploading report to tracker…</string>
