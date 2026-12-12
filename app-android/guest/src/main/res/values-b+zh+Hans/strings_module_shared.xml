@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="module_version">版本：%1$s</string>
+    <string name="module_author">作者：%1$s</string>
+    <string name="module_uninstall">卸载 %1$s</string>
+    <string name="module_cancel_uninstall">取消卸载</string>
+    <string name="module_uninstall_q">卸载 %1$s？</string>
+    <string name="module_cancel_uninstall_q">取消卸载？</string>
+    <string name="module_check_updates">检查更新</string>
+    <string name="module_zip_unreadable">无法读取此 ZIP 文件</string>
+    <string name="module_zip_too_big">模块 ZIP 文件超过 512 MiB</string>
+    <string name="module_update_title">模块更新</string>
+    <string name="module_update_failed">更新失败</string>
+    <string name="module_up_to_date">此模块已是最新版本。</string>
+    <string name="module_update_https_zip">模块更新需要使用 HTTPS 的 ZIP 下载链接</string>
+    <string name="module_update_bad_sha">更新包的 SHA-256 无效</string>
+    <string name="module_update_q">更新 %1$s？</string>
+    <string name="module_update_msg">%1$s\n\n更新将从 %2$s 下载并暂存，将于下次重启客体系统时生效。</string>
+    <string name="module_changelog">更新日志</string>
+    <string name="module_details">详情</string>
+    <string name="module_no_browser">未找到可用于打开更新日志的浏览器</string>
+    <string name="module_download_update">下载更新</string>
+    <string name="module_update_sha_mismatch">更新包 SHA-256 校验不匹配</string>
+    <string name="module_update_no_prop">缺少 module.prop</string>
+    <string name="module_update_bad_prop">更新包中的 module.prop 无效</string>
+    <string name="module_update_other_module">此更新属于其他模块</string>
+    <string name="module_update_version_mismatch">更新版本与元数据不匹配</string>
+</resources>

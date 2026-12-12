@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">OneOS</string>
+
+    <string name="title_in">正在使用 %1$s</string>
+    <string name="title_in_other">正在使用另一套系统</string>
+    <string name="body">通过 OneOS 运行。One UI 保持原样，随时可以返回。</string>
+
+    <string name="back">返回 One UI</string>
+    <string name="back_caption">约 1 分钟即可返回 One UI，通常无需重启。当前系统中打开的应用将会关闭，请先保存未完成的内容。</string>
+
+    <string name="confirm_title">返回 One UI</string>
+    <string name="confirm_message">立即返回 One UI？应用中未保存的内容将会丢失。</string>
+    <string name="confirm_return">返回</string>
+
+    <string name="status_returning">正在返回 One UI…</string>
+    <string name="status_taken">OneOS 正在关闭当前系统。One UI 将在几分钟内恢复，期间无需进行任何操作。</string>
+    <string name="status_no_answer">OneOS 暂未响应。如果 1 分钟内没有反应，请同时按住音量上键和音量下键 3 秒。</string>
+    <string name="status_failed">无法请求 OneOS 返回（%1$s）。请同时按住音量上键和音量下键 3 秒。</string>
+
+    <string name="ways_title">其他返回方式</string>
+    <string name="way_tile_title">快捷设置磁贴</string>
+    <string name="way_tile_summary">在任意界面返回 One UI</string>
+    <string name="add_tile">添加</string>
+    <string name="add_tile_description">将“返回 One UI”磁贴添加到快捷设置</string>
+    <string name="tile_added">已添加</string>
+    <string name="tile_added_description">“返回 One UI”磁贴已添加到快捷设置</string>
+    <string name="way_keys_title">音量上键 + 音量下键</string>
+    <string name="way_keys_summary">同时按住 3 秒</string>
+
+    <string name="checklist_open">体验如何？</string>
+    <string name="checklist_open_caption">体验过程中勾选各项是否正常。返回 One UI 后，OneOS 会将其随日志一并发送。</string>
+    <string name="checklist_title">体验如何？</string>
+    <string name="checklist_intro">体验时勾选正常或存在问题的项目。当前不会发送任何内容：返回 One UI 后，OneOS 会弹出“欢迎回来”页面，在那里点击“向 OneOS 团队发送报告”（或前往“设置 › 上次会话”）即可，你的勾选结果会自动填入。</string>
+    <string name="checklist_note">给团队的备注</string>
+    <string name="checklist_note_hint">选填：简述遇到的情况</string>
+    <string name="checklist_saved">已自动保存。</string>
+    <string name="checklist_not_saved">无法保存（%1$s）</string>
+    <string name="answer_works">正常</string>
+    <string name="answer_problem">异常</string>
+    <string name="answer_not_tried">未试用</string>
+    <string name="item_screen">屏幕与触控</string>
+    <string name="item_wifi">Wi-Fi</string>
+    <string name="item_data">移动数据</string>
+    <string name="item_calls">通话</string>
+    <string name="item_sms">短信</string>
+    <string name="item_bluetooth">蓝牙</string>
+    <string name="item_sound">声音</string>
+    <string name="item_camera">相机</string>
+    <string name="item_google">Google 登录与 Play Store</string>
+    <string name="item_location">定位</string>
+    <string name="item_heat">发热与电池</string>
+    <string name="item_fold">内外双屏及折叠展开</string>
+
+    <string name="bring_entry_title">从 One UI 迁移应用</string>
+    <string name="bring_entry_summary">复制你在 One UI 上使用的应用并保留登录状态</string>
+    <string name="bring_title">从 One UI 迁移应用</string>
+    <string name="bring_intro">点击应用即可连同登录状态一起从 One UI 复制过来。One UI 中的原应用不会被修改。</string>
+    <string name="bring_no_catalog">请从 One UI 上的 OneOS 应用启动本系统，以便在此查看可迁移的应用。</string>
+    <string name="bring_none">OneOS 从 One UI 提供的应用均已安装在此系统中。</string>
+    <string name="bring_not_writable">当前系统暂时无法接收请求：/data/oneos_bring_requests 不可写。</string>
+    <string name="bring_reading">正在读取应用列表…</string>
+    <string name="bring_sent">已请求 OneOS 进行复制…</string>
+    <string name="bring_copying">正在从 One UI 复制…</string>
+    <string name="bring_installing">正在安装…</string>
+    <string name="bring_ready">已就绪</string>
+    <string name="bring_failed">失败：%1$s</string>
+    <string name="bring_failed_tap">失败：%1$s。点击重试。</string>
+    <string name="bring_open">打开</string>
+
+    <string name="tile_label">返回 One UI</string>
+    <string name="tile_subtitle">OneOS</string>
+    <string name="logs_title">日志</string>
+    <string name="anim_title">性能</string>
+    <string name="anim_light_title">轻量动效</string>
+    <string name="anim_light_off">已关闭：保留完整模糊与动画效果，与 OPPO 旗舰机型一致。点击切换为轻量效果（更流畅，但无应用打开和关闭动画）</string>
+    <string name="anim_light_on">已开启：使用 OPPO 中端机型的轻量效果。更加流畅，但应用打开和关闭无动画。点击恢复完整效果</string>
+    <string name="anim_applying">正在应用… ColorOS 将短暂重启</string>
+    <string name="anim_failed">无法更改动画效果：%1$s</string>
+    <string name="full_logs_title">从现在开始记录完整日志</string>
+    <string name="full_logs_off">遇到问题？开启此项并复现问题，然后返回 One UI 发送报告</string>
+    <string name="full_logs_starting">正在启动…</string>
+    <string name="full_logs_on">正在记录完整日志。完成后请返回 One UI 发送报告</string>
+    <string name="full_logs_confirm">是否从现在开始记录全部日志，直至返回 One UI？完整日志可能会增加耗电与存储空间占用，并会附带在你的报告中。</string>
+    <string name="full_logs_start">开始记录</string>
+    <string name="full_logs_failed">无法请求记录完整日志：%1$s</string>
+
+    <string name="sound_section_title">声音</string>
+    <string name="sound_title">Dolby Atmos &amp; 均衡器</string>
+    <string name="sound_card_summary">Dolby Atmos：%1$s · %2$s</string>
+    <string name="sound_off">关闭</string>
+    <string name="sound_engine_title">音频处理</string>
+    <string name="sound_engine_standby">由 OneOS 的 Samsung 音频管线管理</string>
+    <string name="sound_engine_inactive">音效已关闭</string>
+    <string name="sound_engine_dolby">Dolby Atmos</string>
+    <string name="sound_engine_soundalive">SoundAlive EQ</string>
+    <string name="sound_engine_soundbooster">SoundBoosterPlus</string>
+    <string name="sound_dolby_section">Dolby Atmos</string>
+    <string name="sound_dolby_title">Dolby Atmos</string>
+    <string name="sound_dolby_on">Samsung DAX3 处理已启用</string>
+    <string name="sound_dolby_off">Dolby 处理已关闭</string>
+    <string name="sound_dolby_mode_auto">自动</string>
+    <string name="sound_dolby_mode_movie">电影</string>
+    <string name="sound_dolby_mode_music">音乐</string>
+    <string name="sound_dolby_mode_voice">语音</string>
+    <string name="sound_booster_section">扬声器</string>
+    <string name="sound_booster_title">扬声器平衡与清晰度</string>
+    <string name="sound_booster_on">Samsung SoundBoosterPlus 可平衡听筒与主扬声器输出并抑制失真</string>
+    <string name="sound_booster_off">扬声器校准已关闭（原始扬声器输出）</string>
+    <string name="sound_eq_section">均衡器</string>
+    <string name="sound_eq_preset_title">均衡器预设</string>
+    <string name="sound_eq_preset_balanced">均衡</string>
+    <string name="sound_eq_preset_pop">流行</string>
+    <string name="sound_eq_preset_classic">古典</string>
+    <string name="sound_eq_preset_jazz">爵士</string>
+    <string name="sound_eq_preset_rock">摇滚</string>
+    <string name="sound_eq_preset_bass">低音增强</string>
+    <string name="sound_eq_preset_treble">高音增强</string>
+    <string name="sound_eq_preset_clear">清晰</string>
+    <string name="sound_eq_preset_custom">自定义</string>
+    <string name="sound_eq_reset">重置为均衡</string>
+    <string name="sound_db_pos">+%1$d dB</string>
+    <string name="sound_db_neg">-%1$d dB</string>
+    <string name="sound_db_zero">0 dB</string>
+    <string name="sound_save_failed">无法保存声音设置：%1$s</string>
+    <string name="guest_hero_line">一部手机，两套系统</string>
+    <string name="guest_hero_other">其他系统</string>
+</resources>

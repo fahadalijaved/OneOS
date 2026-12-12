@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 0.5.57：「關於」頁面中的貢獻者氣泡卡片。 -->
+    <string name="contributors_title">貢獻者</string>
+    <string name="contributors_hint">拖曳探索 · 雙指縮放 · 輕觸檢視詳細資訊</string>
+    <string name="contributors_card_description">貢獻者，共 %1$d 人。向上或向下滑動即可在成員間切換，輕觸兩下即可開啟中央的成員。</string>
+    <string name="contributors_open_github">開啟 GitHub</string>
+    <string name="contributors_open_telegram">開啟 Telegram</string>
+    <string name="contributors_close">關閉</string>
+    <string name="contributors_avatar_description">%1$s 的個人資料相片</string>
+    <string name="contributors_no_browser">找不到可開啟連結的瀏覽器</string>
+</resources>

@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="debloat_title">精简应用</string>
+    <string name="environment_debloat_summary">精简该系统不需要的应用</string>
+    <plurals name="environment_debloat_summary_n">
+        <item quantity="other">启动时精简 %1$d 个应用</item>
+    </plurals>
+
+    <!-- Overview -->
+    <string name="debloat_next_start">下次启动 %1$s</string>
+    <string name="debloat_trailing_none">全部应用</string>
+    <string name="debloat_trailing_set">已精简</string>
+    <string name="debloat_stat_apps">已精简应用</string>
+    <string name="debloat_stat_space">缩减体积</string>
+    <string name="debloat_stat_caution">影响功能</string>
+    <string name="debloat_summary_empty">%1$s 将携带全部应用启动。可在下方选择要精简的应用。</string>
+    <string name="debloat_summary_note">自下次启动 %1$s 起生效。这些应用通过 Play Store 安装的更新也会一并删除。</string>
+    <string name="debloat_review">查看已选应用</string>
+    <plurals name="debloat_review_summary">
+        <item quantity="other">已勾选 %1$d 个应用，取消勾选即可保留</item>
+    </plurals>
+    <string name="debloat_restore">全部恢复</string>
+    <string name="debloat_restore_summary">下次启动时恢复全部应用</string>
+    <string name="debloat_restore_confirm">要取消勾选所有应用吗？自下次启动起，%1$s 将重新携带全部应用。</string>
+    <string name="debloat_restore_run">恢复</string>
+    <string name="debloat_card_choose">选择应用</string>
+    <string name="debloat_safe_line">不影响常用功能</string>
+    <string name="debloat_caution_line">每项都会停用对应功能</string>
+    <plurals name="debloat_select_safe_n">
+        <item quantity="other">%1$d 个应用，%2$s</item>
+    </plurals>
+    <plurals name="debloat_ticked_n">
+        <item quantity="other">已勾选 %1$d 个</item>
+    </plurals>
+    <string name="debloat_none_ticked">未勾选</string>
+    <string name="debloat_mystic">采用 MysticGSI 同款精简方案</string>
+    <plurals name="debloat_mystic_summary">
+        <item quantity="other">勾选 MysticGSI 在其构建中精简的 %1$d 个应用（其中 %2$d 个会影响功能），%3$s</item>
+    </plurals>
+    <string name="debloat_card_about">工作原理</string>
+    <string name="debloat_about_body">勾选你不希望 %1$s 启动时加载的应用。自下次启动起，这些应用将被精简，系统运行更轻快，且不会修改系统镜像中的任何内容。</string>
+    <string name="debloat_about_data">被精简应用的数据会被删除。取消勾选或点击“全部恢复”，即可在下次启动时以初始状态恢复。%1$s 正常运行所必需的应用不会出现在列表中。</string>
+    <string name="debloat_no_list">暂无适用于 %1$s 的精简列表。</string>
+
+    <!-- The lists -->
+    <string name="debloat_safe_title">可安全精简</string>
+    <string name="debloat_caution_title">谨慎精简</string>
+    <string name="debloat_selected_title">已选列表</string>
+    <string name="debloat_safe_banner">不影响常用功能</string>
+    <string name="debloat_safe_banner_body">包括广告、追踪组件、应用商店、重复工具及极少使用的应用。精简后 %1$s 仍可正常运行。</string>
+    <string name="debloat_caution_banner">每项都会停用对应功能</string>
+    <string name="debloat_caution_banner_body">每个应用下方均注明了会失效的功能。勾选时会再次向你确认。</string>
+    <plurals name="debloat_status_n">
+        <item quantity="other">已精简 %1$d 个应用，%2$s</item>
+    </plurals>
+    <string name="debloat_selected_body">自下次启动 %1$s 起生效。取消勾选即可保留该应用。</string>
+    <string name="debloat_none">未精简任何应用</string>
+    <string name="debloat_selected_empty">%1$s 将携带全部应用启动。</string>
+    <string name="debloat_select_safe">全选可安全精简的应用</string>
+    <string name="debloat_group_count">%1$d / %2$d</string>
+    <plurals name="debloat_group_show">
+        <item quantity="other">显示 %1$d 个应用</item>
+    </plurals>
+    <string name="debloat_group_hide">收起应用列表</string>
+    <string name="debloat_group_tick_all">全选本组应用</string>
+    <string name="debloat_group_partner">合作方与运营商应用</string>
+    <string name="debloat_group_maker">%1$s 自带应用</string>
+    <string name="debloat_group_google">Google 应用</string>
+    <string name="debloat_group_android">Android 附加组件</string>
+    <string name="debloat_group_chip">芯片与硬件服务</string>
+    <string name="debloat_row_summary">%1$s · %2$s</string>
+    <string name="debloat_row_caution">失效功能：%1$s · %2$s</string>
+    <string name="debloat_caution_confirm_title">确定精简 %1$s？</string>
+    <string name="debloat_caution_confirm">精简后以下功能将失效：%1$s\n\n之后取消勾选即可在下次启动时恢复。</string>
+    <string name="debloat_caution_confirm_run">精简</string>
+</resources>

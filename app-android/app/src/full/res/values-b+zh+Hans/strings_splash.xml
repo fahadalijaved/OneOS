@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="splash_starting">正在启动 %1$s</string>
+    <string name="splash_test_run">试运行：正在检查 %1$s</string>
+    <string name="splash_shutdown">正在关闭 One UI</string>
+    <string name="splash_test_status">试运行：正在检查系统</string>
+</resources>

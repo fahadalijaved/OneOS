@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="catalog_settings">设置</string>
+    <string name="catalog_set_up">配置</string>
+    <string name="catalog_boot">启动</string>
+    <string name="catalog_more">系统选项</string>
+    <string name="catalog_details">系统详情</string>
+    <string name="catalog_optimised">已优化</string>
+    <string name="catalog_experimental">实验版</string>
+    <string name="catalog_unsupported">暂不支持</string>
+    <string name="catalog_unsupported_message">OneOS 暂未为你的 %2$s 提供 %1$s。其他标有“已优化”或“实验版”的系统均可在此机型上运行。</string>
+    <string name="catalog_not_available">不可用</string>
+    <string name="catalog_this_phone">手机</string>
+    <string name="settings_load_gsi">加载自定义 GSI</string>
+    <string name="settings_storage">管理 OneOS 存储空间</string>
+    <string name="settings_repair">修复 OneOS 补丁</string>
+    <string name="settings_help">帮助与关于</string>
+    <string name="settings_onboarding">开始前必读</string>
+    <string name="settings_debug">调试</string>
+    <string name="settings_thermal">启用 OneOS 温控管理</string>
+    <string name="settings_experimental">实验性功能</string>
+    <string name="settings_camera">启用相机修复</string>
+    <string name="settings_allow_lock">开启屏幕锁定时允许切换</string>
+    <string name="catalog_open_checks">打开 %1$s 的启动前检查</string>
+    <string name="catalog_update">更新</string>
+    <string name="catalog_switch">切换</string>
+</resources>

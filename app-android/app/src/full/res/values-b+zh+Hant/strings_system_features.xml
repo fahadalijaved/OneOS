@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="system_features">功能開關</string>
+    <string name="system_feature_dynamic_island_player">Dynamic Island 播放器（下次啟動生效）</string>
+    <string name="system_feature_google_apps">包含 Google 應用程式（取消勾選即為無 Google 系統；下次啟動生效）</string>
+    <string name="system_feature_now_playing">Now Playing：在鎖定螢幕上辨識附近播放的歌曲（實驗性功能；下次啟動生效）</string>
+</resources>

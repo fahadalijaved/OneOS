@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="retry_update">重試更新</string>
+    <string name="update_interrupted_title">完成更新 %1$s</string>
+    <string name="update_interrupted_summary">更新尚未完成，您的應用程式與資料均已保留。請重試以驗證現有的系統映像檔並完成更新 OneOS 檔案。</string>
+</resources>

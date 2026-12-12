@@ -1,0 +1,196 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tested_scope">已在 Z Fold (F8U)、S26 Ultra、S25 Ultra 和 S25 上完成测试。</string>
+
+    <!-- Before you start (first launch until acknowledged; again from Home and About) -->
+    <string name="before_title">开始前必读</string>
+    <string name="before_continue">继续</string>
+
+    <!-- Home -->
+    <string name="home_cat_phone">本机</string>
+    <string name="home_check_title">检测本机</string>
+    <string name="home_check_summary">查看型号、芯片、One UI、屏幕、Root 与可用空间，以及本机是否可运行 OneOS</string>
+    <string name="home_tests_title">运行测试</string>
+    <string name="home_tests_summary">以 Root 权限为 OneOS 团队运行只读测试，不会修改手机上的任何内容。</string>
+    <string name="home_send_title">将检测报告发送给 OneOS 团队</string>
+    <string name="home_send_summary">完成“运行测试”后，将检测报告 ZIP 包分享给团队，以便确认本机能否运行 OneOS。</string>
+    <string name="home_cat_app">OneOS</string>
+    <string name="home_about_summary">版本说明、安全性与致谢</string>
+
+    <!-- Device report -->
+    <string name="report_title">本机信息</string>
+    <string name="report_reading">正在读取本机信息…</string>
+    <string name="report_failed">无法读取本机信息</string>
+    <string name="report_cat_summary">摘要</string>
+    <string name="report_cat_phone">手机</string>
+    <string name="report_cat_chip">芯片</string>
+    <string name="report_cat_software">软件</string>
+    <string name="report_cat_root">Root</string>
+    <string name="report_cat_storage">存储空间与电池</string>
+    <string name="report_cat_boot">启动与屏幕锁定</string>
+    <string name="report_readonly_title">只读检测</string>
+    <string name="report_readonly_summary">这些信息来自 Android API 和系统属性。除非你点击了“检测 Root”以执行 su -c id，否则 OneOS 未写入任何内容，也未以 Root 权限运行任何命令。</string>
+    <string name="check_root_title">检测 Root</string>
+    <string name="check_root_summary">执行一次 su -c id 以检查 Root 是否响应，不运行其他 Root 命令。</string>
+    <string name="check_root_running">正在等待 Root 响应… 如果 Root 管理器弹出提示，请授权 OneOS。</string>
+    <string name="check_root_dialog_title">检测 Root？</string>
+    <string name="check_root_dialog_message">OneOS 将运行一次“su -c id”，仅用于输出当前运行身份，不会修改任何内容。\n\nMagisk 可能会弹出授权提示，请允许 OneOS。若使用 KernelSU 或 APatch，请先在超级用户列表中为 OneOS 授权。</string>
+    <string name="check_root_run">运行</string>
+
+    <!-- Run tests (Friend build 1, probe) -->
+    <string name="tests_title">运行测试</string>
+    <string name="tests_subtitle">只读模式，需要 Root</string>
+    <string name="tests_cat_about">关于这些测试</string>
+    <string name="tests_what_title">测试内容</string>
+    <string name="tests_what_summary">以 Root 权限读取本机信息：系统构建属性、CPU 特性、One UI 的 installd 接口、屏幕、触控、背光、系统服务、SELinux 策略、存储空间以及 Root 管理器。OneOS 团队会在提供支持切换系统的版本前先审查这些检测报告。</string>
+    <string name="tests_readonly_title">不会修改手机上的任何内容</string>
+    <string name="tests_readonly_summary">所有命令均为只读操作。Root 不会写入任何文件、更改任何属性或设置，也不会启动或停止任何服务。结果通过管道传回 OneOS 并保存在应用自身存储空间中，在你主动分享前不会上传。点击下方任意测试项可查看完整命令。</string>
+    <string name="tests_privacy_title">先清除个人数据</string>
+    <string name="tests_privacy_summary">在可分享之前，OneOS 会自动移除 IMEI 与 MEID、序列号与设备 ID、MAC 地址、SIM 卡号（ICCID、IMSI）、电话号码、电子邮箱、Wi-Fi 名称、账号名称和位置信息。不会读取日志、短信、联系人、照片或个人文件。分享前你可以逐一打开所有文件检查。</string>
+    <string name="tests_cat_run">运行</string>
+    <string name="tests_run_summary">需要 Root 权限（KernelSU、Magisk 或 APatch），耗时约 1 分钟。</string>
+    <string name="tests_run_again">重新运行</string>
+    <string name="tests_stop_title">停止</string>
+    <string name="tests_stop_summary">停止测试。未完成的运行不会保留任何数据。</string>
+    <string name="tests_view_title">查看并分享检测报告</string>
+    <string name="tests_view_summary">将检测报告发送给 OneOS 团队</string>
+    <string name="tests_view_none">暂无检测报告，请先运行测试。</string>
+    <string name="tests_checking_root">正在检测 Root… 如果 Root 管理器弹出提示，请授权 OneOS。</string>
+    <string name="tests_building">正在清除个人数据并打包检测报告…</string>
+    <string name="tests_dialog_title">以 Root 权限运行只读测试？</string>
+    <string name="tests_dialog_message">OneOS 将先执行“su -c id”，随后运行本页列出的只读命令，不会修改手机上的任何内容。结果仅保存在 OneOS 中直到你主动分享，且会先清除个人数据。\n\nMagisk 可能会弹出授权提示，请允许 OneOS。若使用 KernelSU 或 APatch，请先在超级用户列表中为 OneOS 授权。</string>
+    <string name="tests_run">运行</string>
+    <string name="tests_list_broken_title">无法运行测试</string>
+
+    <!-- Findings preview -->
+    <string name="findings_title">检测报告</string>
+    <string name="findings_share">分享</string>
+    <string name="findings_save">保存到下载目录</string>
+    <string name="findings_share_chooser">将检测报告发送给 OneOS 团队</string>
+    <string name="findings_share_subject">OneOS 检测报告</string>
+    <string name="findings_cat_bundle">检测报告</string>
+    <string name="findings_send_title">将检测报告发送给 OneOS 团队</string>
+    <string name="findings_send_summary">点击此处打开 Telegram 并携带报告，选择 OneOSReports 群组即可发送。个人数据已清除，你也可以点击下方任意文件查看内容。</string>
+    <string name="findings_cat_summary">摘要</string>
+    <string name="findings_cat_privacy">已清除的个人数据</string>
+    <string name="findings_cat_files">文件</string>
+    <string name="findings_delete_title">从本机删除检测报告</string>
+    <string name="findings_delete_summary">从 OneOS 的存储空间中删除 ZIP 压缩包和检测报告文件夹。</string>
+    <string name="findings_delete_confirm">删除检测报告？</string>
+    <string name="findings_none">暂无检测报告，请先运行测试。</string>
+    <string name="findings_saved">已保存</string>
+    <string name="findings_save_failed">无法保存检测报告</string>
+    <string name="findings_no_share_app">未找到可用于分享检测报告的应用</string>
+    <string name="findings_binary">系统文件，原样复制（不含个人数据）</string>
+    <string name="delete">删除</string>
+
+    <!-- Session logs (the findings preview with a log bundle) -->
+    <string name="logs_title">会话日志</string>
+    <string name="logs_share_subject">OneOS 会话日志</string>
+    <string name="logs_share_chooser">将会话日志发送给 OneOS 团队</string>
+    <string name="logs_cat_bundle">会话日志</string>
+    <string name="logs_send_title">将日志发送给 OneOS 团队</string>
+    <string name="logs_send_summary">点击此处打开 Telegram 并携带报告，选择 OneOSReports 群组即可发送。个人数据已清除，你也可以点击下方任意文件查看内容。</string>
+    <string name="logs_delete_title">从本机删除这些日志</string>
+    <string name="logs_delete_summary">从 OneOS 的存储空间中删除 ZIP 压缩包及其文件夹，暂存目录中的本机副本会予以保留。</string>
+    <string name="logs_delete_confirm">删除会话日志？</string>
+
+    <!-- About -->
+    <string name="about_cat_app">OneOS</string>
+    <string name="about_version_title">版本</string>
+    <string name="about_what_title">什么是 OneOS</string>
+    <string name="about_what_summary">在已获取 Root 权限的 Samsung 旗舰机型上，与 One UI 并存运行另一套由 OneOS 服务器基于官方固件更新构建的 Android 系统，并可随时返回 One UI（通常无需重启），全程不刷写任何分区。</string>
+    <string name="about_version_scope_title">当前版本</string>
+    <string name="about_tested_title">已测试机型</string>
+    <string name="about_tested_summary">已在 Z Fold (F8U)、S26 Ultra、S25 Ultra 和 S25 上完成测试，其他机型尚未测试。</string>
+    <string name="about_safety_title">安全性</string>
+    <string name="about_cat_credits">致谢</string>
+    <string name="about_credit_oneos_title">OneOS</string>
+    <string name="about_credit_oneos_summary">应用本体、框架补丁与服务端构建。会话脚本最初基于下方致谢项目演化而来。</string>
+    <string name="about_credit_onelineage_title">OneLineage</string>
+    <string name="about_credit_fold8_title">Galaxy Z Fold8 适配支持</string>
+    <string name="about_credit_fold8_summary">Josh Skinner (thatjoshguy67)：为 Fold8 与 Fold8 Ultra 带来 Fold8 适配包与铰链支持，包括 ColorOS 和 Pixel 下的半折叠应用与折叠动画。</string>
+    <string name="about_no_browser">未找到可用于打开链接的浏览器</string>
+    <string name="about_credit_infinityx_title">Project Infinity-X</string>
+    <string name="about_credit_infinityx_summary">Infinity-X 系统及其 Find X9 Ultra 构建版 (X9UInfinityX)，OneOS 通过自有框架补丁运行该系统。</string>
+    <string name="about_credit_lineageos_title">LineageOS</string>
+    <string name="about_credit_lineageos_summary">LineageOS 24 系统及其 OnePlus 15 构建版 (infiniti)，OneOS 通过自有框架补丁运行该系统。</string>
+    <string name="about_credit_oneui_title">One UI Design 与 SESL 组件库</string>
+    <string name="about_credit_oneui_summary">OneUIProject，基于 MIT License。</string>
+    <string name="about_cat_legal">法律信息</string>
+    <string name="about_legal_title">无隶属关系</string>
+    <string name="about_legal_summary">与 Samsung、OPPO、Google、Project Infinity-X 或 LineageOS 无任何隶属关系。Galaxy、One UI、ColorOS、Pixel 和 Android 均为其各自所有者的商标。</string>
+
+    <!-- Send to the OneOS team (0.4.29): SendReportActivity. -->
+    <string name="send_title">发送给 OneOS 团队</string>
+    <string name="send_unavailable">当前版本暂不支持直接发送，请改用“分享”功能。</string>
+    <string name="send_cat_session">会话报告</string>
+    <string name="send_cat_probe">机型检测报告</string>
+    <string name="send_session_summary">会话 %1$s</string>
+    <string name="send_session_summary_full">%1$s · 运行于 OneOS %2$s · 会话 %3$s</string>
+    <string name="send_session_old_title">这是一次较早的会话</string>
+    <string name="send_session_old_summary">该会话运行于 OneOS %1$s，而本机现已升级至 %2$s。仍可发送，但它无法反映当前版本的表现；如需反馈新版本，请重新切换一次再发送新的会话报告。</string>
+    <string name="send_full_logs_off_title">未开启完整会话日志</string>
+    <string name="send_full_logs_off_summary">本次会话未开启完整会话日志，报告中仅包含精简日志。</string>
+    <string name="send_probe_summary">OneOS Probe 的检测报告</string>
+    <string name="send_cat_how">运行情况如何？</string>
+    <string name="send_start_title">是否成功启动？</string>
+    <string name="send_choose">请选择一项</string>
+    <string name="send_works_title">正常可用的功能</string>
+    <string name="send_problems_title">存在问题的功能</string>
+    <string name="send_none_ticked">未勾选任何项（未测试）</string>
+    <string name="send_cat_more">其他补充</string>
+    <string name="send_note_title">给团队的备注</string>
+    <string name="send_note_hint">选填：简述遇到的情况</string>
+    <string name="send_contact_title">你的 Telegram 用户名</string>
+    <string name="send_contact_hint">必填：填写你的 Telegram @username，以便团队进一步联系</string>
+    <string name="send_contact_invalid">%1$s 不是有效的 Telegram 用户名。请在 Telegram 设置中查看并输入你的 @username（5 至 32 位字母、数字或下划线）。</string>
+    <string name="send_contact_needed">请先填写你的 Telegram @username，以便团队就此报告与你联系。</string>
+    <string name="send_cat_what">发送内容</string>
+    <string name="send_attach_logs">附带日志</string>
+    <string name="send_attach_findings">附带检测报告</string>
+    <string name="send_attach_findings_summary">检测报告 ZIP 包，%1$s</string>
+    <string name="send_short_summary">精简日志：包含切换后最初几分钟及结束前最后 2 分钟的记录，通常小于 2 MB</string>
+    <string name="send_full_summary">完整会话日志，%1$s</string>
+    <string name="send_full_title">发送完整会话日志</string>
+    <string name="send_full_auto">因勾选了异常项而自动开启：团队需要完整会话日志以排查问题</string>
+    <string name="send_full_hint">未开启时仅发送精简日志</string>
+    <string name="usage_count_title">匿名使用统计</string>
+    <string name="usage_count_summary">每天发送一次随机 ID、手机型号、OneOS 版本及你已配置的系统，仅用于统计活跃设备数。不包含任何账号、号码、位置或文件。</string>
+    <string name="send_privacy_title">团队可见内容</string>
+    <string name="send_privacy_summary">包含与“分享”相同的已清除个人数据的文件，以及你填写的反馈选项，将发布至仅供 OneOS 团队及成员查看的私密群组 OneOSReports。公开兼容性表格仅汇总选项统计，绝不公开你的备注、用户名或手机详细信息。</string>
+    <string name="send_button">发布到 OneOSReports</string>
+    <string name="send_button_summary">打开 Telegram 并附带报告：选择 OneOSReports 群组发送即可</string>
+    <string name="send_preparing">正在准备…</string>
+    <string name="send_progress">正在发送… %1$d%%（共 %2$s）</string>
+    <string name="send_sending">正在发送</string>
+    <string name="send_from_guest">已从“体验如何？”自动填入</string>
+    <string name="send_from_guest_summary">来自你在另一套系统中的勾选记录，发送前可随时修改以下内容。</string>
+    <string name="send_need_start">请先选择是否成功启动</string>
+    <string name="send_too_big">文件过大（%1$s），无法直接发送，请改用“分享”功能。</string>
+    <string name="send_done_title">已在 Telegram 中准备就绪</string>
+    <string name="send_done_summary">报告编号 %1$s。发布到 OneOSReports 后，机器人将在下方回复。点击可复制编号。</string>
+    <string name="send_copied">已复制报告编号</string>
+    <string name="send_again">重新发布</string>
+    <string name="send_failed_title">发送失败</string>
+    <string name="send_share_instead">改用分享</string>
+    <string name="send_share_instead_summary">手动发送文件，例如直接发到 Telegram 群组</string>
+    <string name="findings_send_team">发送给 OneOS 团队</string>
+    <string name="last_send_summary">将运行情况与日志直接发送给团队</string>
+    <string name="last_send_sent">已发送，报告编号 %1$s。点击可再次发送。</string>
+    <!-- 0.5.16 (owner): reports only from group members -->
+    <string name="send_cat_telegram">Telegram</string>
+    <string name="send_tg_sign_in">使用 Telegram 登录</string>
+    <string name="send_tg_sign_in_summary">仅 OneOS 群组成员可提交报告</string>
+    <string name="send_tg_waiting_title">正在等待 Telegram 确认</string>
+    <string name="send_tg_waiting_summary">请在打开的 Telegram 对话中点击“开始” (Start)，然后返回此处。点击可重新打开。</string>
+    <string name="send_tg_signed_in_as">已登录为 @%1$s</string>
+    <string name="send_tg_signed_in">已通过 Telegram 登录</string>
+    <string name="send_tg_sign_out">退出登录</string>
+    <string name="send_tg_expired">登录已超时，请重试。</string>
+    <string name="send_tg_reports_join_title">加入 OneOSReports 群组（仅需一次）</string>
+    <string name="send_tg_reports_join_summary">报告将发送至此私密群组，OneOS 群组成员会自动通过加入申请。</string>
+    <string name="send_tg_join_title">加入 OneOS 群组</string>
+    <string name="send_tg_join_summary">仅 OneOS 群组成员可提交报告，请加入后再试。</string>
+    <string name="send_tg_no_app">没有可打开此链接的应用</string>
+</resources>

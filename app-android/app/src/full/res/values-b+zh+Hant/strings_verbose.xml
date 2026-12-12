@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="verbose_boot_title">詳細開機資訊</string>
+    <string name="verbose_boot_summary">在進入客體系統及返回 One UI 期間，即時顯示處理程序與系統服務事件。</string>
+    <string name="splash_launching_into">正在進入 %1$s</string>
+</resources>

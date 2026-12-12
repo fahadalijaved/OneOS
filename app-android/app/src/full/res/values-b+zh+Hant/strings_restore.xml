@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="restore_running">正在還原 One UI 設定…</string>
+    <string name="restore_failed">無法還原 One UI 設定，請開啟「上次工作階段」再試一次。</string>
+</resources>

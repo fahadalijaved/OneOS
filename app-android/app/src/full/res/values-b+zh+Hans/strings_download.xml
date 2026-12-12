@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setup_download_system">正在下载系统</string>
+    <string name="setup_space_needed">所需空间</string>
+    <string name="setup_space_value">%1$s · 可用 %2$s</string>
+    <string name="setup_steps_header">步骤</string>
+    <string name="setup_now_sub">正在配置 %1$s · 第 %2$d / %3$d 步 · %4$s</string>
+    <string name="setup_now_sub_update">正在更新 %1$s · 第 %2$d / %3$d 步 · %4$s</string>
+    <string name="systems_download_in_app">在 OneOS 内下载（推荐）</string>
+    <string name="systems_open_in_browser">在浏览器中打开：</string>
+    <string name="systems_browser_sourceforge">在浏览器中打开 SourceForge（支持断点续传）</string>
+    <string name="systems_browser_drive">在浏览器中打开 Google Drive 文件夹</string>
+    <string name="systems_browser_gofile">在浏览器中打开 gofile 文件夹</string>
+
+    <string name="settings_download_source_title">下载源</string>
+    <string name="settings_download_source_summary">系统镜像和 OneOS 文件的下载来源。若所选源失败，将自动尝试其他来源。</string>
+    <string name="settings_download_source_dialog">下载源</string>
+    <string-array name="settings_download_source_entries">
+        <item>自动（最快）</item>
+        <item>Hugging Face</item>
+        <item>SourceForge</item>
+        <item>GitHub（仅 OneOS 文件）</item>
+    </string-array>
+    <string-array name="settings_download_source_values">
+        <item>auto</item>
+        <item>hf</item>
+        <item>sf</item>
+        <item>gh</item>
+    </string-array>
+
+    <string name="setup_percent_caption">已完成</string>
+    <string name="setup_elapsed_total">已用时 %1$s</string>
+    <string name="setup_finished_in">耗时 %1$s 完成</string>
+    <string name="setup_step_of">第 %1$d / %2$d 步</string>
+    <string name="setup_now_system">正在配置 %1$s</string>
+    <string name="setup_now_system_update">正在更新 %1$s</string>
+    <string name="setup_stat_elapsed">已用 %1$s</string>
+    <string name="setup_row_took">耗时 %1$s</string>
+    <string name="setup_row_running">进行中</string>
+    <string name="setup_space_short">超出当前可用空间</string>
+    <plurals name="setup_deck_title">
+        <item quantity="other">已完成 %1$d 个步骤</item>
+    </plurals>
+    <string name="setup_deck_last">上一步：%1$s</string>
+    <string name="setup_deck_show">点击展开详情</string>
+    <string name="setup_deck_hide">点击收起</string>
+</resources>

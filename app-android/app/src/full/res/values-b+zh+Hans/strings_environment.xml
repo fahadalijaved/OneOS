@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="environment_boot">启动进入 %1$s</string>
+    <string name="environment_root">Root</string>
+    <string name="environment_storage">存储空间</string>
+    <string name="environment_battery">电池</string>
+    <string name="environment_lock">屏幕锁定</string>
+    <string name="environment_guest_root">客体 Root 权限</string>
+    <string name="environment_guest_root_status">已通过 OneOS 现有的客体 Root 桥接启用</string>
+    <string name="environment_no_root">未检测到 Root</string>
+    <string name="environment_lock_off">已关闭</string>
+    <string name="environment_lock_on">已开启</string>
+    <string name="environment_unknown">未检查</string>
+    <string name="environment_free">可用 %1$s</string>
+    <string name="environment_active">正在运行 %1$s</string>
+    <string name="environment_apps">应用</string>
+    <string name="environment_bring_summary">从 One UI 迁移应用，连同其数据和登录状态</string>
+    <string name="environment_report">向 OneOS 团队反馈问题</string>
+    <string name="environment_checking">正在检测本机和已配置的系统…</string>
+    <string name="environment_busy_logs">正在保存上次会话的日志（已清除个人数据）。完成后即可启动或更新，通常只需几分钟。</string>
+    <string name="environment_busy_other">OneOS 正在完成另一项任务。完成后即可启动或更新。</string>
+    <string name="environment_preview">预览模式 · 模拟环境与启动</string>
+    <string name="switch_blocked_now">自上次检查以来有状态发生变化。请在系统页面查看阻止切换的原因。</string>
+    <string name="boot_cannot_cancel">现在无法取消</string>
+    <string name="boot_cannot_cancel_line">切换已进行至不可中止阶段，片刻后即可完成。</string>
+    <string name="environment_boot_cancelled">启动已取消</string>
+    <string name="environment_boot_cancelling">正在取消…</string>
+    <string name="environment_update">更新 %1$s</string>
+    <string name="environment_restage_title">%1$s 需要重新配置</string>
+    <string name="environment_restage_summary">上次配置未能完成。请先更新配置后再启动。</string>
+    <string name="logs_skip">跳过保存日志</string>
+    <string name="logs_skip_summary">停止保存上次会话的日志，以便立即切换或更新系统。不会发送任何内容。在下次切换前，你仍可从“上次会话”中保存这些日志。</string>
+    <string name="logs_keep">继续保存</string>
+    <string name="logs_stopping">正在停止保存日志…</string>
+    <string name="environment_busy_logs_stopping">正在停止保存日志，片刻后即可启动或更新。</string>
+</resources>

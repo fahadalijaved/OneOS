@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="add_tile_title">添加“返回 One UI”磁贴</string>
+    <string name="guest_report">体验如何？</string>
+    <string name="checklist_card_summary">勾选正常工作的项目，稍后在 One UI 中发送。</string>
+    <string name="return_splash_title">正在返回 One UI</string>
+    <string name="return_shortcut">返回 One UI</string>
+</resources>

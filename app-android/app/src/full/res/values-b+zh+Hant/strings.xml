@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">OneOS</string>
+
+    <!-- Before you start -->
+    <string name="before_link_summary">可能發生的問題、備份與螢幕鎖定</string>
+    <string name="before_experimental_title">OneOS 仍處於實驗階段</string>
+    <string name="before_backup_title">請先備份資料</string>
+    <string name="before_backup_summary">請先透過 Samsung Cloud、Google 或 Smart Switch 備份您的帳號與重要資料。</string>
+    <string name="before_lock_title">移除螢幕鎖定</string>
+    <string name="before_apps_title">在另一套系統中執行的應用程式</string>
+    <string name="before_tested_title">僅在單一機型上測試</string>
+    <string name="before_ack">我已完成備份並移除螢幕鎖定</string>
+
+    <!-- Home -->
+    <string name="home_subtitle">在 One UI 旁執行另一套系統</string>
+    <string name="home_about_title">關於 OneOS</string>
+    <string name="home_checking">正在檢查您的手機…</string>
+    <string name="home_choose">選擇系統</string>
+    <string name="home_system_ready">%1$s 已就緒</string>
+    <string name="home_system_row">Android %1$s · 會保留您的應用程式與資料</string>
+    <string name="home_advanced">設定</string>
+    <string name="home_setting_up">正在設定 %1$s · %2$d%%</string>
+    <string name="home_setting_up_start">正在設定 %1$s</string>
+    <string name="home_eta">剩餘約 %1$d 分鐘</string>
+    <string name="home_eta_wait">正在估算時間…</string>
+    <string name="home_setup_keep_open">請保持 OneOS 開啟並讓手機保持充電。</string>
+    <string name="home_switching">正在準備 %1$s…</string>
+    <string name="home_closing">正在關閉 One UI…</string>
+    <string name="home_restoring">正在還原 One UI 的設定…</string>
+    <string name="home_welcome">歡迎回來</string>
+    <string name="home_welcome_line_short">%1$s</string>
+    <string name="home_minutes">%1$d 分鐘</string>
+    <string name="home_send_report">傳送報告給 OneOS 團隊</string>
+    <string name="home_send_report_summary">會先移除個人資料：號碼、Wi-Fi 名稱與帳號。</string>
+    <string name="home_dismiss">關閉</string>
+    <string name="home_details">詳細資訊</string>
+    <string name="home_details_all">全部檢查</string>
+    <string name="menu_how">開始前必讀</string>
+    <string name="menu_about">關於 OneOS</string>
+
+    <!-- Use a downloaded file -->
+    <string name="image_choice_title">%1$s 映像檔</string>
+    <string name="image_pick_title">選擇已下載的檔案</string>
+    <string name="image_picked_unnamed">已選檔案</string>
+    <string name="image_size_unknown">大小未知</string>
+    <string name="image_stop_summary">停止檢查，不會保留任何項目。</string>
+    <string name="image_forget_title">移除此檔案記錄</string>
+    <string name="image_look_title">搜尋本機系統</string>
+    <string name="image_look_again">重新搜尋</string>
+    <string name="image_looking">搜尋中…</string>
+    <string name="image_on_phone_chosen_summary">若要改用其他檔案，請從上方選擇已下載的檔案。</string>
+
+    <!-- Repair or start fresh -->
+    <string name="prepare_cat_checks">檢查項目</string>
+    <string name="prepare_check_title">檢查手機</string>
+    <string name="prepare_check_again">重新檢查</string>
+    <string name="prepare_checking">檢查中…</string>
+    <string name="prepare_check_dialog_title">要以 Root 權限進行檢查嗎？</string>
+    <string name="prepare_mode_keep">保留其應用程式與資料</string>
+    <string name="prepare_run_check_first">請先檢查</string>
+    <string name="prepare_run_stale">上次檢查已超過 10 分鐘，請重新檢查。</string>
+    <string name="prepare_run_blocked">請先解決上方標示的問題</string>
+    <string name="prepare_next_summary">切換前會再次執行所有檢查</string>
+    <string name="prepare_delete_gz_title">刪除已下載的檔案</string>
+    <string name="prepare_deleted">已刪除</string>
+    <string name="prepare_delete_failed">無法刪除該檔案</string>
+
+    <!-- All checks and Test run -->
+    <string name="switch_back_force_title">強制重新啟動</string>
+    <string name="switch_back_root_title">返回之後</string>
+    <string name="switch_cat_checks">檢查項目</string>
+    <string name="switch_cat_tick">切換前確認</string>
+    <string name="switch_blocked">請先解決上方標示的問題</string>
+    <string name="switch_tick_first">請先勾選上方所有項目</string>
+    <string name="switch_go_title">切換至 %1$s</string>
+    <string name="switch_starting">啟動中…</string>
+    <string name="switch_launched">已啟動</string>
+    <string name="switch_not_started">未啟動</string>
+    <string name="switch_dry_dialog_message">One UI 會暫時關閉約 1 分鐘，期間將以 Root 權限設定並檢查 %1$s；完成後 One UI 會自動恢復，通常無須重新啟動。OneOS 也會隨 One UI 一併關閉。</string>
+    <string name="switch_go_dialog_title">立即切換至 %1$s？</string>
+
+    <!-- Last session -->
+    <string name="last_title">上次工作階段</string>
+    <string name="last_id">工作階段 %1$s</string>
+    <string name="last_cat_logs">記錄檔</string>
+    <string name="last_privacy_title">收集的內容</string>
+    <string name="last_collect_dialog_title">要以 Root 權限收集記錄檔嗎？</string>
+    <string name="last_view_title">工作階段記錄檔</string>
+    <string name="last_cat_restore">One UI 設定</string>
+    <string name="last_restore_title">還原 One UI 設定</string>
+    <string name="last_restore_run">還原</string>
+    <string name="last_forget_title">完成此工作階段</string>
+
+    <!-- About -->
+    <string name="about_title">關於 OneOS</string>
+
+    <!-- Switch confirm -->
+    <string name="confirm_switch_title">要切換至 %1$s 嗎？</string>
+    <string name="confirm_switch_msg">One UI 將會關閉，約 1 分鐘後即會啟動 %1$s。您在 One UI 中的應用程式與檔案都會原封不動保留。</string>
+    <string name="confirm_back_title">返回方式</string>
+    <string name="confirm_back_app">在 %1$s 中輕觸「返回 One UI」</string>
+    <string name="confirm_back_keys">同時按住音量上鍵 + 音量下鍵 3 秒</string>
+    <string name="confirm_back_keys_or">或同時按住音量上鍵 + 音量下鍵 3 秒</string>
+    <string name="confirm_back_stuck">卡在開機標誌畫面嗎？請長按電源鍵 + 音量下鍵</string>
+    <string name="confirm_calls_2g">%1$s 中的通話會使用 2G 或 3G 網路。</string>
+    <string name="confirm_gms_hidden">本次已隱藏 Google 應用程式。</string>
+    <string name="confirm_heat_cap_off">「過熱降溫」已關閉（設定）：手機可能會變得非常燙。</string>
+    <string name="confirm_sec_ims">%1$s 中的通話與簡訊將使用 One UI 的通話服務（VoLTE）（設定）。</string>
+    <string name="confirm_edm_stub">「略過 Knox 等待直接開啟相機」已關閉（設定）：%1$s 中的大多數相機應用程式在開啟相機時將會逾時。</string>
+    <string name="confirm_setup_wizard">全新設定完成後，%1$s 會先顯示其專屬設定畫面：請略過登入 Google，並略過螢幕鎖定、指紋與臉部辨識（手機本身的鎖定維持由 One UI 管理）。</string>
+    <string name="confirm_switch_go">切換</string>
+    <string name="confirm_refused_tail">未變更任何項目，One UI 維持正常運作。</string>
+    <string name="confirm_setup_title">要設定 %1$s 嗎？</string>
+    <string name="confirm_setup_file">將使用您下載的檔案，約需 15 分鐘。您在 %1$s 中的應用程式與資料皆會保留。請保持 OneOS 開啟並讓手機保持充電。</string>
+    <string name="confirm_setup_go">開始設定</string>
+    <string name="confirm_new_setup_msg">約需 %1$s 空間，耗時約 15 分鐘。請保持 OneOS 開啟並讓手機保持充電，期間 One UI 仍可正常使用。</string>
+    <string name="confirm_setup_keep_data">將保留您在 %1$s 中的應用程式與資料。</string>
+    <string name="confirm_setup_aside">您在 %1$s 中的應用程式與資料將保留為舊副本，日後可在「設定 › 釋放空間」中刪除。</string>
+    <string name="confirm_setup_aside_unknown">目前已設定的系統將保留為舊副本，日後可在「設定 › 釋放空間」中刪除。</string>
+    <string name="confirm_choose_download">選擇 %1$s 下載項目</string>
+
+    <!-- Fix buttons -->
+    <string name="fix_open_root_app">請開啟您的 Root 管理程式並允許 OneOS。</string>
+    <string name="fix_no_app">找不到可用於開啟此項目的應用程式</string>
+    <string name="environment_what_stops">無法切換的原因</string>
+</resources>

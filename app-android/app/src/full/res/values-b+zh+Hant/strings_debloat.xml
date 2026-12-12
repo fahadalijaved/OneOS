@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Debloater (0.5.32): each system's Debloat screen and its lists. -->
+    <string name="debloat_title">精簡應用程式</string>
+    <string name="environment_debloat_summary">精簡此系統不需要的應用程式</string>
+    <plurals name="environment_debloat_summary_n">
+        <item quantity="other">每次啟動精簡 %1$d 個應用程式</item>
+    </plurals>
+
+    <!-- Overview -->
+    <string name="debloat_next_start">下次啟動 %1$s 時</string>
+    <string name="debloat_trailing_none">保留全部</string>
+    <string name="debloat_trailing_set">已精簡</string>
+    <string name="debloat_stat_apps">已精簡項目</string>
+    <string name="debloat_stat_space">節省空間</string>
+    <string name="debloat_stat_caution">影響功能</string>
+    <string name="debloat_summary_empty">%1$s 目前會啟動所有應用程式。請在下方選擇要精簡的應用程式。</string>
+    <string name="debloat_summary_note">將於下次啟動 %1$s 時生效。這些應用程式透過 Play Store 安裝的更新也會一併刪除。</string>
+    <string name="debloat_review">檢視已選項目</string>
+    <plurals name="debloat_review_summary">
+        <item quantity="other">已勾選 %1$d 個應用程式，取消勾選即可保留</item>
+    </plurals>
+    <string name="debloat_restore">全部還原</string>
+    <string name="debloat_restore_summary">下次啟動時將還原所有應用程式</string>
+    <string name="debloat_restore_confirm">要取消勾選所有應用程式嗎？下次啟動時，%1$s 將再次載入所有應用程式。</string>
+    <string name="debloat_restore_run">還原</string>
+    <string name="debloat_card_choose">選擇應用程式</string>
+    <string name="debloat_safe_line">不會移除您常用的功能</string>
+    <string name="debloat_caution_line">精簡下列任一項目皆會停用對應功能</string>
+    <plurals name="debloat_select_safe_n">
+        <item quantity="other">%1$d 個應用程式，%2$s</item>
+    </plurals>
+    <plurals name="debloat_ticked_n">
+        <item quantity="other">已勾選 %1$d 個</item>
+    </plurals>
+    <string name="debloat_none_ticked">尚未勾選</string>
+    <string name="debloat_mystic">套用 MysticGSI 精簡清單</string>
+    <plurals name="debloat_mystic_summary">
+        <item quantity="other">勾選 MysticGSI 在其官方版本中移除的 %1$d 個應用程式（其中 %2$d 個會影響功能），共 %3$s</item>
+    </plurals>
+    <string name="debloat_card_about">運作方式</string>
+    <string name="debloat_about_body">勾選希望 %1$s 啟動時略過的應用程式。這些應用程式將自下次啟動起不予載入，讓系統啟動更輕量，且不會修改系統映像檔本身。</string>
+    <string name="debloat_about_data">遭精簡的應用程式資料將會被刪除。若要還原，只需取消勾選或輕觸「全部還原」，下次啟動時即會以全新狀態恢復。%1$s 運作必需的應用程式不會出現在這些清單中。</string>
+    <string name="debloat_no_list">目前尚未提供 %1$s 的精簡清單。</string>
+
+    <!-- The lists -->
+    <string name="debloat_safe_title">可安全精簡</string>
+    <string name="debloat_caution_title">謹慎精簡</string>
+    <string name="debloat_selected_title">已選項目</string>
+    <string name="debloat_safe_banner">不會移除您常用的功能</string>
+    <string name="debloat_safe_banner_body">廣告、追蹤器、重複工具、額外商店與鮮少使用的應用程式。精簡後 %1$s 仍可照常運作。</string>
+    <string name="debloat_caution_banner">精簡下列任一項目皆會停用對應功能</string>
+    <string name="debloat_caution_banner_body">每個應用程式皆已標註停用後受影響的功能，勾選時系統會再次向您確認。</string>
+    <plurals name="debloat_status_n">
+        <item quantity="other">已精簡 %1$d 個應用程式，%2$s</item>
+    </plurals>
+    <string name="debloat_selected_body">將於下次啟動 %1$s 時生效。取消勾選即可保留該應用程式。</string>
+    <string name="debloat_none">未精簡任何應用程式</string>
+    <string name="debloat_selected_empty">%1$s 將啟動所有應用程式。</string>
+    <string name="debloat_select_safe">全選可安全精簡項目</string>
+    <string name="debloat_group_count">%1$d / %2$d</string>
+    <plurals name="debloat_group_show">
+        <item quantity="other">顯示 %1$d 個應用程式</item>
+    </plurals>
+    <string name="debloat_group_hide">隱藏應用程式</string>
+    <string name="debloat_group_tick_all">全選此群組</string>
+    <string name="debloat_group_partner">合作廠商與電信業者應用程式</string>
+    <string name="debloat_group_maker">%1$s 應用程式</string>
+    <string name="debloat_group_google">Google 應用程式</string>
+    <string name="debloat_group_android">Android 附加元件</string>
+    <string name="debloat_group_chip">晶片與硬體服務</string>
+    <string name="debloat_row_summary">%1$s · %2$s</string>
+    <string name="debloat_row_caution">將失去：%1$s · %2$s</string>
+    <string name="debloat_caution_confirm_title">要精簡 %1$s 嗎？</string>
+    <string name="debloat_caution_confirm">精簡後將失去以下功能：%1$s\n\n日後隨時可取消勾選，於下次啟動時恢復。</string>
+    <string name="debloat_caution_confirm_run">精簡</string>
+</resources>

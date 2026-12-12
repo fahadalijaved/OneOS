@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="guest_root_shared_kernel_title">客体 Root 拥有整机访问权限</string>
+    <string name="guest_root_shared_kernel_summary">在客体系统中授予的 Root 权限同样作用于本机共享内核。独立的应用权限、模块和 Xposed 状态无法将特权代码与 One UI 完全隔离。</string>
+</resources>
