@@ -6,6 +6,7 @@ import android.net.NetworkCapabilities
 import com.fahadali.oneos.BuildConfig
 import com.fahadali.oneos.R
 import com.fahadali.oneos.core.model.OneiosTelemetryCharts
+import com.fahadali.oneos.core.model.OneiosTelemetryConsent
 import com.fahadali.oneos.core.model.OneiosTrackerReport
 import com.fahadali.oneos.core.root.OneiosStatus
 import com.fahadali.oneos.session.OneiosJob
@@ -32,7 +33,14 @@ object OneiosTelemetry {
     private val running = AtomicBoolean(false)
     @Volatile private var lastAutoAttempt = -MIN_ATTEMPT_MS
 
-    fun enabled(ctx: Context): Boolean = OneiosReporting.prefs(ctx).getBoolean(ENABLED, false)
+    private fun choice(ctx: Context): Boolean? = OneiosReporting.prefs(ctx).let { prefs ->
+        if (prefs.contains(ENABLED)) prefs.getBoolean(ENABLED, false) else null
+    }
+
+    fun enabled(ctx: Context): Boolean = OneiosTelemetryConsent.sharingEnabled(choice(ctx))
+
+    fun shouldOfferConsent(ctx: Context, trackerAvailable: Boolean, sessionBusy: Boolean): Boolean =
+        OneiosTelemetryConsent.shouldOffer(choice(ctx), trackerAvailable, sessionBusy)
 
     @Synchronized
     fun setEnabled(ctx: Context, on: Boolean) {

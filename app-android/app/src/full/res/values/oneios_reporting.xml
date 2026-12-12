@@ -1,10 +1,8 @@
 <resources>
     <string name="oneios_reporting_title">Reports and issue progress</string>
     <string name="oneios_reporting_summary">Describe what works, report a problem, or check a fix.</string>
-    <string name="oneios_reporting_opt_title">Help improve OneiOS</string>
     <string name="oneios_reporting_opt_explain">Optional and recommended: allow preparing a private diagnostic ZIP from Reports. Nothing is collected or sent just by enabling this, and each share needs your choice. You can still report an issue without logs.</string>
     <string name="oneios_reporting_opt_enable">Offer private diagnostic ZIP sharing</string>
-    <string name="oneios_reporting_opt_skip">Not now</string>
     <string name="oneios_reporting_settings">Log sharing settings</string>
     <string name="oneios_reporting_write">Write a report</string>
     <string name="oneios_reporting_track">Check issue progress</string>
@@ -71,6 +69,10 @@
     <string name="oneios_reporting_report_status">%1$s\nFiled: %2$s · %3$s</string>
     <string name="oneios_reporting_report_loading">Checking tracker…</string>
     <string name="oneios_reporting_report_fetch_failed">Could not load Report #%1$d from the tracker.</string>
+    <string name="oneios_telemetry_consent_title">Share OneiOS performance data?</string>
+    <string name="oneios_telemetry_consent_share">Share performance data</string>
+    <string name="oneios_telemetry_consent_off">Keep sharing off</string>
+    <string name="oneios_telemetry_consent_settings">You can change this at any time in Reports and issue progress → Log sharing settings.</string>
     <string name="oneios_reporting_opt_telemetry">Share performance telemetry after each session</string>
     <string name="oneios_reporting_telemetry_explain">Share a numeric summary of the latest finished OneiOS session when you return to OneOS. It includes frame rate, temperature, other performance measurements, runtime version, and phone model. No log files, notes, account details, or raw serial numbers are sent. The tracker uses a pseudonymous device proof to reject duplicate uploads. Older sessions and diagnostic logs are never sent automatically.</string>
     <string name="oneios_reporting_send_telemetry">Send performance telemetry now</string>

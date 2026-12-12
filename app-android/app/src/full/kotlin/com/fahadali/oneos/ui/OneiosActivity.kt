@@ -46,6 +46,7 @@ class OneiosActivity : EdgeToEdgeActivity() {
     private lateinit var primaryColors: ColorStateList
     private var unsubscribe: (() -> Unit)? = null
     private var started = false
+    private var telemetryPrompt: AlertDialog? = null
 
     /** The checklist's rows by step, rebound in place for a byte count (rebuilt only when the page's shape changes). */
     private val rows = HashMap<OneiosSteps.Id, View>()
@@ -113,11 +114,19 @@ class OneiosActivity : EdgeToEdgeActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) OneiosReporting.offerAfterInstallOrUpgrade(this)
+        if (hasFocus) offerTelemetryConsent()
+    }
+
+    private fun offerTelemetryConsent() {
+        if (started && telemetryPrompt?.isShowing != true) {
+            telemetryPrompt = OneiosReporting.offerTelemetryConsent(this)
+        }
     }
 
     override fun onStop() {
         started = false
+        telemetryPrompt?.dismiss()
+        telemetryPrompt = null
         ticker.removeCallbacks(tick)
         ticker.removeCallbacks(returnRecheck)
         unsubscribe?.invoke()
@@ -142,7 +151,7 @@ class OneiosActivity : EdgeToEdgeActivity() {
             Toast.makeText(this, getString(R.string.oneios_logs_share_failed, it), Toast.LENGTH_LONG).show()
         }
         val s = OneiosJob.state
-        if (hasWindowFocus()) OneiosReporting.offerAfterInstallOrUpgrade(this)
+        if (hasWindowFocus()) offerTelemetryConsent()
         val t = OneiosToolJob.state
         val input = OneiosStepRow.input(this)
         val steps = OneiosSteps.of(input)

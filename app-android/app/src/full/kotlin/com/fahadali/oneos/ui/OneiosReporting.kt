@@ -43,8 +43,6 @@ import java.util.UUID
 object OneiosReporting {
     private const val REPO = "akshaynexus/OneiOS"
     private const val ISSUE_PAGE = "https://github.com/$REPO/issues"
-    private const val OFFERED = "offeredAppVersion"
-    private const val OFFERED_ONCE = "offeredOnce"
     private const val ZIP = "offerPrivateZip"
     private const val WATCHED = "watchedIssues"
     private const val REPORTS = "submittedReports"
@@ -57,27 +55,19 @@ object OneiosReporting {
 
     internal fun prefs(ctx: Context) = ctx.getSharedPreferences("oneios_reporting", Context.MODE_PRIVATE)
 
-    fun offerAfterInstallOrUpgrade(a: EdgeToEdgeActivity) {
+    /** Only OneiosActivity calls this after its window gains focus. No report is sent here. */
+    fun offerTelemetryConsent(a: EdgeToEdgeActivity): AlertDialog? {
+        if (a.isFinishing || a.isDestroyed) return null
         val job = OneiosJob.state
-        if (job.busy || job.status?.sessionOpen == true || job.status?.sessionReturning == true) return
-        val p = prefs(a)
-        if (p.getBoolean(OFFERED_ONCE, false) || p.getInt(OFFERED, -1) > 0 || a.isFinishing || a.isDestroyed) return
-        p.edit().putBoolean(OFFERED_ONCE, true).putInt(OFFERED, BuildConfig.VERSION_CODE).apply()
-        // Both choices are opt-in and start unchecked; the dialog says exactly what each one sends.
-        val choices = booleanArrayOf(false, false)
-        val dialog = AlertDialog.Builder(a)
-            .setTitle(R.string.oneios_reporting_opt_title)
-            .setMultiChoiceItems(
-                arrayOf(a.getString(R.string.oneios_reporting_opt_enable), a.getString(R.string.oneios_reporting_opt_telemetry)),
-                choices,
-            ) { _, which, checked -> choices[which] = checked }
-            .setPositiveButton(android.R.string.ok) { _, _ ->
-                p.edit().putBoolean(ZIP, choices[0]).apply()
-                OneiosTelemetry.setEnabled(a, choices[1])
-            }
-            .setNegativeButton(R.string.oneios_reporting_opt_skip, null)
-        dialog.setView(explainView(a, a.getString(R.string.oneios_reporting_opt_explain) + "\n\n" + a.getString(R.string.oneios_reporting_telemetry_explain)))
-        dialog.show()
+        val sessionBusy = job.busy || job.status?.sessionOpen == true
+        if (!OneiosTelemetry.shouldOfferConsent(a, trackerAvailable, sessionBusy)) return null
+        return AlertDialog.Builder(a)
+            .setTitle(R.string.oneios_telemetry_consent_title)
+            .setMessage(a.getString(R.string.oneios_reporting_telemetry_explain) + "\n\n" + a.getString(R.string.oneios_telemetry_consent_settings))
+            .setPositiveButton(R.string.oneios_telemetry_consent_share) { _, _ -> OneiosTelemetry.setEnabled(a, true) }
+            .setNegativeButton(R.string.oneios_telemetry_consent_off) { _, _ -> OneiosTelemetry.setEnabled(a, false) }
+            .setOnCancelListener { OneiosTelemetry.setEnabled(a, false) }
+            .show()
     }
 
     fun menu(a: EdgeToEdgeActivity) {
@@ -136,7 +126,8 @@ object OneiosReporting {
         val p = prefs(a)
         val choices = booleanArrayOf(p.getBoolean(ZIP, false), OneiosTelemetry.enabled(a))
         val explain = buildString {
-            append(a.getString(R.string.oneios_reporting_telemetry_explain))
+            append(a.getString(R.string.oneios_reporting_opt_explain))
+            append("\n\n").append(a.getString(R.string.oneios_reporting_telemetry_explain))
             OneiosTelemetry.lastResult(a)?.let { append("\n\n").append(a.getString(R.string.oneios_telemetry_last, it)) }
             if (!trackerAvailable) append("\n\n").append(a.getString(R.string.oneios_reporting_no_tracker))
         }
