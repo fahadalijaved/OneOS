@@ -14,8 +14,9 @@ a61dc916dfb0e0133c11d579cf8dc81fe3f2b986034d0e45883f700920837c13  libcamera_clie
 9fbf5ce3d223f7c6cc1e219392d2b8eaab5741975452505c8ed76bb9a6de803b  libcameracompatbilityinfo_patched.so
 # 0.5.62 pixel18 r7: services_patched.jar + patches/guest_sysui_restart.py (a guest's Restart SystemUI restarts SystemUI only, not the framework); One UI 9.5 phones' camera codes (host_camera_oneui95.txt, ONEOS_CAMERA_KEEP_COMPAT=1; this framework already writes and reads One UI 9.5's sixth CameraCompatibilityInfo field, cci_oneui95.py changed nothing): framework_patched_oneui95.jar and libcamera_client_patched_oneui95.so, bound by guest_prepare.sh when ro.build.version.oneui >= 90500
 # 0.5.62 pixel18-a16 r1 (One UI 8 tester): pixel18 r7 + the One UI 8 patches (scripts/make-a16-set.sh; a16_bootphase_connectivity.py Android 18 form)
-ef8140e6971d9a6dec20e5956fbacda34409d63d7597c178c7f290b337e9fd6f  services_patched.jar
+1a8aa2e4bf75b9bc17d96aa0c8e7f35276335f96154563432cf2717f9b3baee9  services_patched.jar
 b9d27ebb4428926ff36e7b932330676af80732a3c5607f322bc636219226e3dc  framework_patched.jar
 c5b50fd7fefe21988c8f920aa68dcd81e7b826cd0abe5b7509c999d6d8f0cdf2  telephony-common_patched.jar
 7df8a52408267a6a7efbddf2210eb2d7255c105472e71c2e3cebc695e6f839b6  framework_patched_oneui8.jar
 10f0194d10dcebc539795e8b9dd1ac129fd1e6e814f9aae9f95c33bed9f32501  framework_patched_oneui85.jar
+# 0.5.70 pixel18_a16 r7: services_patched.jar + patches/guest_seh_touch_refresh.py (OneOSSehTouch 5c557c4d: finger down/up over Samsung's HIDL fingerprint HAL, Galaxy S23 FE R2850; full brightness on panels without local HBM, A34)

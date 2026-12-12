@@ -32,6 +32,15 @@ public final class OneOSSehTouch implements Runnable {
     private static final String DESC = "vendor.samsung.hardware.biometrics.fingerprint.ISehFingerprint";
     private static final String LHBM = "/sys/class/lcd/panel/local_hbm";
     private static final int REQUEST_FINGER_DOWN_UP = 43;
+    /**
+     * 0.5.70: Samsung's HIDL fingerprint HAL (Galaxy S23 FE on One UI 8, R2850: Egis optical, no AIDL IFingerprint, so
+     * no extension: every touch logged "no Samsung fingerprint extension" and the HAL waited for the finger forever).
+     * One UI's SemHidlToAidlSehFingerprintAdapter (S23 FE S711B services.jar) sends the same request there unchanged:
+     * ISehBiometricsFingerprint (HIDL 3.0) sehRequest(cmd, inParam, vec<int8>) is HIDL transaction 11 (its generated Proxy).
+     */
+    private static final String HIDL_DESC = "vendor.samsung.hardware.biometrics.fingerprint@3.0::ISehBiometricsFingerprint";
+    private static final int HIDL_SEH_REQUEST = 11;
+    private static Object sHidl;
 
     private static int sOn = -1;
     private static IBinder sExt;
@@ -56,9 +65,6 @@ public final class OneOSSehTouch implements Runnable {
     public static void down() {
         sDownAt = android.os.SystemClock.uptimeMillis();
         if (!on()) return;
-        float lv = level();
-        sBright = lv > 0f;
-        if (sBright) brightness(lv);
         // The panel takes local HBM one step at a time (0 <-> 1 <-> 2): a 2 straight after 0 is ignored, and the first
         // capture then ran in the dark (A36 ColorOS 12-02: BAD_QUALITY, matched only on the third). Through 1 first.
         if ("0".equals(read(LHBM))) {
@@ -69,7 +75,13 @@ public final class OneOSSehTouch implements Runnable {
                 Thread.currentThread().interrupt();
             }
         }
-        write(LHBM, "2");
+        boolean lit = write(LHBM, "2");
+        // No spot to light (Galaxy A34, S23 FE: no local HBM, or none this process may write): the screen is the
+        // sensor's only light, so full brightness unless persist.oneos.fp_bright says otherwise (0.5.70, A34 ColorOS
+        // 47ff7743: with 12-04's "no brightness by default" every enrolment capture was INSUFFICIENT in the dark).
+        float lv = level(lit ? 0f : 1f);
+        sBright = lv > 0f;
+        if (sBright) brightness(lv);
         try {
             Thread.sleep(40);
         } catch (InterruptedException e) {
@@ -162,12 +174,12 @@ public final class OneOSSehTouch implements Runnable {
     }
 
     /**
-     * The screen brightness for a touch on the spot: none by default, only the spot's own local HBM lights up, as in
+     * The screen brightness for a touch on the spot: none by default on a panel with local HBM, only the spot's own local HBM lights up, as in
      * One UI (owner 12-04: "in One UI the UI doesn't brighten up, only the HBM icon is lit"; A56 ColorOS 003a2832:
      * "the whole screen lights up"). persist.oneos.fp_bright 0.1 to 1 sets one again (full was 11-16's answer to
      * BAD_QUALITY captures, before local HBM was stepped 0 -> 1 -> 2).
      */
-    private static float level() {
+    private static float level(float dflt) {
         try {
             String v = (String) Class.forName("android.os.SystemProperties").getMethod("get", String.class, String.class)
                     .invoke(null, "persist.oneos.fp_bright", "");
@@ -178,7 +190,7 @@ public final class OneOSSehTouch implements Runnable {
         } catch (Throwable t) {
             Log.w(TAG, "persist.oneos.fp_bright not read", t);
         }
-        return 0f;
+        return dflt;
     }
 
     /** The default display at [value] (0..1), or back to its own brightness for NaN. */
@@ -208,7 +220,7 @@ public final class OneOSSehTouch implements Runnable {
                 sExt = hal == null ? null : (IBinder) IBinder.class.getMethod("getExtension").invoke(hal);
             }
             if (sExt == null) {
-                Log.w(TAG, "no Samsung fingerprint extension");
+                if (!hidl(state)) Log.w(TAG, "no Samsung fingerprint extension");
                 return;
             }
             d.writeInterfaceToken(DESC);
@@ -224,6 +236,45 @@ public final class OneOSSehTouch implements Runnable {
         } finally {
             d.recycle();
             r.recycle();
+        }
+    }
+
+    /** The finger down (2) / up (1) request through Samsung's HIDL HAL; false when there is none. */
+    private static boolean hidl(int state) {
+        Object req = null;
+        Object reply = null;
+        try {
+            Class<?> parcel = Class.forName("android.os.HwParcel");
+            if (sHidl == null) {
+                sHidl = Class.forName("android.os.HwBinder").getMethod("getService", String.class, String.class)
+                        .invoke(null, HIDL_DESC, "default");
+                if (sHidl == null) return false;
+                Log.i(TAG, "Samsung fingerprint HAL over HIDL");
+            }
+            req = parcel.getConstructor().newInstance();
+            parcel.getMethod("writeInterfaceToken", String.class).invoke(req, HIDL_DESC);
+            Method i32 = parcel.getMethod("writeInt32", int.class);
+            i32.invoke(req, REQUEST_FINGER_DOWN_UP);
+            i32.invoke(req, 1);
+            java.util.ArrayList<Byte> buf = new java.util.ArrayList<>();
+            buf.add((byte) state);
+            parcel.getMethod("writeInt8Vector", java.util.ArrayList.class).invoke(req, buf);
+            reply = parcel.getConstructor().newInstance();
+            Class.forName("android.os.IHwBinder").getMethod("transact", int.class, parcel, parcel, int.class)
+                    .invoke(sHidl, HIDL_SEH_REQUEST, req, reply, 0);
+            parcel.getMethod("verifySuccess").invoke(reply);
+            parcel.getMethod("releaseTemporaryStorage").invoke(req);
+            return true;
+        } catch (Throwable t) {
+            boolean had = sHidl != null;
+            sHidl = null;
+            if (had) Log.w(TAG, "finger " + (state == 2 ? "down" : "up") + " request over HIDL failed", t);
+            return had;
+        } finally {
+            try {
+                if (reply != null) reply.getClass().getMethod("release").invoke(reply);
+            } catch (Throwable ignored) {
+            }
         }
     }
 
@@ -244,11 +295,13 @@ public final class OneOSSehTouch implements Runnable {
         write("/data/system/oneos_lhbm_state", (armed ? "1 " : "0 ") + android.os.Process.myPid() + "\n");
     }
 
-    private static void write(String path, String value) {
+    private static boolean write(String path, String value) {
         try (FileOutputStream o = new FileOutputStream(path)) {
             o.write(value.getBytes());
+            return true;
         } catch (Throwable t) {
             Log.w(TAG, path + ": " + t);
+            return false;
         }
     }
 }

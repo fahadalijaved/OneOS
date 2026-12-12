@@ -98,9 +98,9 @@ val packageSets: Map<String, Pair<File, List<String>>> = linkedMapOf(
     // Tester builds (oneui8test3): One UI 9.5 on One UI 8, the r10 files plus the image's own modules One UI 8 cannot lend (tethering among them).
     "oneui95-a16" to (File(repoRoot, "out/overlays_oneui95_a16_r11") to listOf("tethering_payload.img")),
     // ColorOS 17 on the S22s held on One UI 8 (0.5.51): the X9U IN set for One UI 8. Tethering stays One UI's.
-    "x9u-in-1105-a16" to (File(repoRoot, "out/overlays_x9u_in_1105_a16_r9") to listOf("tethering_payload.img", "OneOSWallpapersFoldGrid.apk")),
+    "x9u-in-1105-a16" to (File(repoRoot, "out/overlays_x9u_in_1105_a16_r10") to listOf("tethering_payload.img", "OneOSWallpapersFoldGrid.apk")),
     // Nothing OS 5 on the S22s held on One UI 8 (0.5.59, pull request #416 by ItsJustJoshDev). Tethering stays One UI's.
-    "nothing-a-a16" to (File(repoRoot, "out/overlays_nothing_a_a16_r4") to listOf("tethering_payload.img")),
+    "nothing-a-a16" to (File(repoRoot, "out/overlays_nothing_a_a16_r5") to listOf("tethering_payload.img")),
     // PixelOS 17 (0.5.35): the POCO F7 build for the ARMv8.2 Galaxy A series.
     "pixelos" to (File(repoRoot, "out/overlays_pixelos_onyx_r10") to listOf("tethering_payload.img", "cellbroadcast_payload.img")),
     // Evolution X 12.4 (0.5.56): the Redmi Note 13 Pro 5G build for the Galaxy A36 (testing).
@@ -115,11 +115,11 @@ val packageSets: Map<String, Pair<File, List<String>>> = linkedMapOf(
     // (scripts/make-a16-set.sh). Left out of every other build, so they neither list it nor need its files uploaded.
     // 0.5.69 (owner 12-11: "pixelOS, evoX and infinityX for OneUI 8 devices"): every build, with PixelOS, Infinity-X and
     // LineageOS for One UI 8 (Profiles.withAospOnA16, Profiles.AOSP_A16_PROFILES).
-    put("evox-a16", File(repoRoot, "out/overlays_evox_a16_r6") to listOf("tethering_payload.img", "cellbroadcast_payload.img"))
+    put("evox-a16", File(repoRoot, "out/overlays_evox_a16_r7") to listOf("tethering_payload.img", "cellbroadcast_payload.img"))
     // Pixel 18 with its One UI 8 set (0.5.62 tester APK on the S22s; every build from 0.5.64: Profiles.withPixel18OnA16).
-    put("pixel18-a16", File(repoRoot, "out/overlays_pixel18_a16_r6") to listOf("tethering_payload.img", "cellbroadcast_payload.img"))
-    put("lineage-a16", File(repoRoot, "out/overlays_lineage_a16_r1") to listOf("tethering_payload.img", "cellbroadcast_payload.img"))
-    put("pixelos-a16", File(repoRoot, "out/overlays_pixelos_a16_r1") to listOf("tethering_payload.img", "cellbroadcast_payload.img"))
+    put("pixel18-a16", File(repoRoot, "out/overlays_pixel18_a16_r7") to listOf("tethering_payload.img", "cellbroadcast_payload.img"))
+    put("lineage-a16", File(repoRoot, "out/overlays_lineage_a16_r2") to listOf("tethering_payload.img", "cellbroadcast_payload.img"))
+    put("pixelos-a16", File(repoRoot, "out/overlays_pixelos_a16_r2") to listOf("tethering_payload.img", "cellbroadcast_payload.img"))
     put("infinityx-a16", File(repoRoot, "out/overlays_infinityx_a16_r1") to listOf("tethering_payload.img", "cellbroadcast_payload.img"))
 }
 // The series downloads (0.4.25): -Poneos.series=<id> packs only the sets that
@@ -631,8 +631,8 @@ android {
         // 0.5.00 (129, published 11-13): every system on the S23 family (SM8550, HIDL audio HAL) plays A2DP through
         // the vendor's Bluetooth module with offload off, as One UI does; 0.4.99's bridge got the session but the
         // offload path failed with -38 (ColorOS 7eeafc87, 5528e31a; Pixel e353ca45). Not tried yet.
-        versionCode = 212
-        versionName = "0.5.69"
+        versionCode = 213
+        versionName = "0.5.70"
         // 0.4.56 (73), TEST CHANNEL ONLY: the Find N6 set's Theme Store logs every OkHttp request and reply (n6g_r7,
         // patches/theme_store_netlog.py) for the owner's "No Data" log; the next public build goes back to n6g_r6.
         // Send to the OneOS team (0.4.29, both editions): the report service's

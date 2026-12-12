@@ -1,5 +1,5 @@
-#  OneOS package set lineage-a16 (0.5.69): sha256sum of out/overlays_lineage_a16_r1, LineageOS 24 on Android 16 / One UI 8 phones (owner 12-11 "pixelOS, evoX and infinityX for OneUI 8 devices"), minus tethering_payload.img cellbroadcast_payload.img. r1: scripts/make-a16-set.sh on lineage_r22 and its image (as evox-a16): no One UI 9.5 camera files; services, framework and telephony-common with the One UI 8 patches; framework_patched_oneui8.jar and framework_patched_oneui85.jar; the image's One UI 8 payloads, tethering_connectivity_native_a17.so, 2026-12-11.
-#  app/build.gradle.kts packs exactly these files into the APK and fails the build when out/overlays_lineage_a16_r1 differs.
+#  OneOS package set lineage-a16 (0.5.69): sha256sum of out/overlays_lineage_a16_r2, LineageOS 24 on Android 16 / One UI 8 phones (owner 12-11 "pixelOS, evoX and infinityX for OneUI 8 devices"), minus tethering_payload.img cellbroadcast_payload.img. r1: scripts/make-a16-set.sh on lineage_r22 and its image (as evox-a16): no One UI 9.5 camera files; services, framework and telephony-common with the One UI 8 patches; framework_patched_oneui8.jar and framework_patched_oneui85.jar; the image's One UI 8 payloads, tethering_connectivity_native_a17.so, 2026-12-11.
+#  app/build.gradle.kts packs exactly these files into the APK and fails the build when out/overlays_lineage_a16_r2 differs.
 a2efd9b1170675a011ce4e667dcdd1b277c419617656dd3c1b77ff537f000afd  OneOSFoldCutout.apk
 fab32e6817804b30f982d93a96e3a33f13ff2c16f0e84ef3f05fe59eff8e8229  OneOSGuest.apk
 f6e6cc651468f33182f9190c89c3432c8063d06040376672110fef62a320df52  OneOSPhoneInjection.apk
@@ -18,7 +18,7 @@ bfaf436768693e7c70062d19a2b61657f1392b8962dc924d8a665c626a0cb912  extservices_pa
 e3a6a75dc5b03452384a27deca83f2153942e102b2ddc293afcf4d71d66ac4f3  framework_patched.jar
 fd6170970c5d7b4b54f9578bb6e4696d9b1e13954d23a22605b64f3f4aae67d5  framework_patched_oneui8.jar
 72654f4e8103926ebdadc6e287968771cf69a368f8123420316c9b6f0aa59bcf  framework_patched_oneui85.jar
-b3893234a3889d7ae202797a66d9b82707fd3d77dc51e480ec0b64691453f728  guards.txt
+9d61f0c3f6cb8564b43101b49ea1c7e7bba6d996716af5d9929026f210d3ddb1  guards.txt
 28622e1658232edfbc3c05dd90be6d44e140593a7c06343268b2791fc6aa0102  healthfitness_payload.img
 adcf96e676fa1307eceea2f6c069a4c4a52f4fedf3713293d145a0cd12f25613  i18n_payload.img
 67dd101873bafdf90336fcf07e4576655cbd0c404f076a4f41608a40fc9cef50  ims-ext-common_patched.jar
@@ -46,7 +46,7 @@ bf80b005ea633d41b71117213d231cf6a867dd45bb6da92b35749879dffa2f73  samcam_a.tar
 c6a7ac855f3dbf7db3d901d47ddbdf240478103cbff4332179e20b759457bc8f  scheduling_payload.img
 d373a66a2b56c4ffcd2f62a6c9542dd7e7436d40f902ae02760aa8d6377ceb8c  sdkext_payload.img
 0235d2312e659dfb00b7bab3e6b8189e36ccd2b61d1c298f01347e8d4615bc5d  service.incremental_patched.so
-ae49f78c10f1396c0f021cd614c2bad5aeec69d5c5e51ee655e81fa80f3ddc6d  services_patched.jar
+5ee13227c59abdb9b59cf30ea4bdff84c9b7fa9dd403b34e7fe16fc665cf454c  services_patched.jar
 9c40a2e7c389fab0e8efa982bbaada6066bc40044c5899584e25cfc300a49d34  telephony-common_patched.jar
 e47bdd2692863f919b63b1e995d581a32714058558c68473bbc44136724dd7f7  telephonycore_payload.img
 f533f7da47ac6e098ca0b4c8c56171344471a9e6ee22d3fe17a224d2a72bf584  tethering_connectivity_native_a17.so

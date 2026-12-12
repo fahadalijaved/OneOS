@@ -272,6 +272,8 @@ profile_info() {
         tab-s11) echo "SM-X730 gts11wifi MT6991 bar" ;;
         tab-s11-ultra) echo "SM-X930 gts11uwifi MT6991 bar" ;;
         tab-s11-ultra-5g) echo "SM-X936 gts11u MT6991 bar" ;;
+        tab-s10-lite) echo "SM-X400 gts10litewifi s5e8835 bar" ;;
+        tab-s10-lite-5g) echo "SM-X406 gts10lite s5e8835 bar" ;;
         a07) echo "SM-A075 a07 MT6789 bar" ;;
         flip8) echo "SM-F776 b8s s5e9965 flip" ;;
         a36) echo "SM-A366 a36xq SM6475 bar" ;;
@@ -781,6 +783,8 @@ profile_set() {
         "tab-s10-fe-plus-wifi oxygenos17-opd2514") echo oxygen17pad ;;
         "tab-s12-ultra oxygenos17-opd2514") echo oxygen17pad ;;
         "tab-s9-fe-plus oxygenos17-opd2514") echo oxygen17pad ;;
+        "tab-s10-lite oxygenos17-opd2514") echo oxygen17pad ;;
+        "tab-s10-lite-5g oxygenos17-opd2514") echo oxygen17pad ;;
         "tab-s9-fe oxygenos17-opd2514") echo oxygen17pad ;;
         "tab-s9-fe-5g oxygenos17-opd2514") echo oxygen17pad ;;
         # Galaxy Tab S9 FE (pull request #371): One UI 9.5 besides OxygenOS 17 Pad (owner, 2026-11-25).
@@ -798,6 +802,8 @@ profile_set() {
         "tab-s10-fe-plus-wifi oneui95-s948b") echo oneui95 ;;
         "tab-s12-ultra oneui95-s948b") echo oneui95 ;;
         "tab-s9-fe-plus oneui95-s948b") echo oneui95 ;;
+        "tab-s10-lite oneui95-s948b") echo oneui95 ;;
+        "tab-s10-lite-5g oneui95-s948b") echo oneui95 ;;
         "tab-s9-ultra oneui95-s948b") echo oneui95 ;;
         "tab-s11 oneui95-s948b") echo oneui95 ;;
         "tab-s11-ultra oneui95-s948b") echo oneui95 ;;
@@ -970,14 +976,14 @@ profile_set() {
 # (oneui8test5: the A35 34c9856c on One UI 8 got the plain set; profile_set asks this list first), as
 # Profiles.withOneUi95OnA16 offers it. A list, not rows of the table, so the table stays exactly what a normal build's
 # app offers (StageAuditTest checks both).
-A17_ON_A16_PROFILES="gta9 gta9wifi a06 a07-5g a24 a25 a33 a53 e55 s-fe-9925 s-fe-8450 s-plus-9925 s-ultra-9925 s-ultra-8450 s-ultra-8450-jp s-8450 m55s s-9925 a16-mtk a15-5g flip8 a36 a27 s-8650 s-plus-8650 f7 s-ultra-8850 s-plus-8850 s-8850 s-8850-jp s-plus-9965 s-9965 s-ultra-8750 s-plus-8750 s-8750 s-8750-jp s-ultra-8650 s-8550 s-plus-8550 flip7 a56 a57 s-ultra-8550 flip6 s-9945 flip5 f6 f5 f4 a07 s-edge-8750 s-fe-9945 a26 a35 a54 a16-4g a16-s166 a17 a16 a17-5g a34 a15 flip7-fe a55 a37 s25-fe s26-fe s-plus-9945 s-ultra-8550-jp s-8550-jp m35 m36 s-plus-8450 tab-s9-fe tab-s9-fe-5g tab-s9 tab-s9-ultra tab-s9-fe-plus tab-s10-fe tab-s10-fe-wifi tab-s10-fe-plus-wifi tab-s11 tab-s11-ultra tab-s11-ultra-5g tab-s12-ultra s-8450-jp s-8450-dcm s-ultra-8450-dcm"
+A17_ON_A16_PROFILES="gta9 gta9wifi a06 a07-5g a24 a25 a33 a53 e55 s-fe-9925 s-fe-8450 s-plus-9925 s-ultra-9925 s-ultra-8450 s-ultra-8450-jp s-8450 m55s s-9925 a16-mtk a15-5g flip8 a36 a27 s-8650 s-plus-8650 f7 s-ultra-8850 s-plus-8850 s-8850 s-8850-jp s-plus-9965 s-9965 s-ultra-8750 s-plus-8750 s-8750 s-8750-jp s-ultra-8650 s-8550 s-plus-8550 flip7 a56 a57 s-ultra-8550 flip6 s-9945 flip5 f6 f5 f4 a07 s-edge-8750 s-fe-9945 a26 a35 a54 a16-4g a16-s166 a17 a16 a17-5g a34 a15 flip7-fe a55 a37 s25-fe s26-fe s-plus-9945 s-ultra-8550-jp s-8550-jp m35 m36 s-plus-8450 tab-s9-fe tab-s9-fe-5g tab-s9 tab-s9-ultra tab-s9-fe-plus tab-s10-fe tab-s10-fe-wifi tab-s10-fe-plus-wifi tab-s11 tab-s11-ultra tab-s11-ultra-5g tab-s12-ultra s-8450-jp s-8450-dcm s-ultra-8450-dcm tab-s10-lite tab-s10-lite-5g"
 # The S22s held on One UI 8 and the A24: Nothing OS 5 and the Evolution X testing APK (Profiles.S22_A16_PROFILES).
 S22_A16_PROFILES="s-9925 s-8450 s-plus-9925 s-plus-8450 s-ultra-9925 s-ultra-8450 s-ultra-8450-jp s-8450-jp s-8450-dcm s-ultra-8450-dcm a24"
 # ColorOS 17 (Find X9 Ultra IN) and Pixel 18 with their One UI 8 sets on the phones held on One UI 8.0/8.5 (0.5.51 the S22s,
 # 0.5.64 the S23 FE, A06, A07 5G, A25, A33, A53 and E55 too), as Profiles.withColorOsOnA16 and Profiles.withPixel18OnA16.
-COLOROS_A16_PROFILES="s-9925 s-8450 s-plus-9925 s-plus-8450 s-ultra-9925 s-ultra-8450 s-ultra-8450-jp s-8450-jp s-8450-dcm s-ultra-8450-dcm a24 s-fe-9925 s-fe-8450 a06 a07-5g a25 a33 a53 e55 gta9 gta9wifi"
+COLOROS_A16_PROFILES="s-9925 s-8450 s-plus-9925 s-plus-8450 s-ultra-9925 s-ultra-8450 s-ultra-8450-jp s-8450-jp s-8450-dcm s-ultra-8450-dcm a24 s-fe-9925 s-fe-8450 a06 a07-5g a25 a33 a53 e55 m55s gta9 gta9wifi"
 # 0.5.69: the same phones without the Tab A9s, for the AOSP-family systems' One UI 8 sets (Profiles.AOSP_A16_PROFILES).
-AOSP_A16_PROFILES="s-9925 s-8450 s-plus-9925 s-plus-8450 s-ultra-9925 s-ultra-8450 s-ultra-8450-jp s-8450-jp s-8450-dcm s-ultra-8450-dcm a24 s-fe-9925 s-fe-8450 a06 a07-5g a25 a33 a53 e55"
+AOSP_A16_PROFILES="s-9925 s-8450 s-plus-9925 s-plus-8450 s-ultra-9925 s-ultra-8450 s-ultra-8450-jp s-8450-jp s-8450-dcm s-ultra-8450-dcm a24 s-fe-9925 s-fe-8450 a06 a07-5g a25 a33 a53 e55 m55s"
 a17_on_a16_set() { # <profile> <image>
     # PR #482 explicitly pairs Pixel 18 with the One UI 8 set on both Tab A9 profiles; keep this target-scoped rather than enabling all tester pairs.
     if [ "$2" = pixel18-panther ] && { [ "$1" = gta9 ] || [ "$1" = gta9wifi ]; }; then

@@ -8,7 +8,7 @@
 # biometric-remove guard: services_patched.jar never removes a fingerprint or face template (patches/guest_no_biometric_remove.py); the fingerprint sensor through AIDL (patches/guest_force_aidl_fingerprint.py, from pull request #152)
 # guest lock enrolment handle: verifyGatekeeperPasswordHandle answers the guest lock's own handle with a placeholder token (patches/guest_local_lock_hat.py, from pull request #152)
 # in-display fingerprint place: FingerprintProvider.getWorkaroundSensorProps asks OneOSUdfps (/data/system/oneos_udfps, from the phone's sysfs) first (patches/guest_udfps_location.py)
-26bf0c9c434028e61b617d5e2cd1d2034c7781e7fe6d1ea480cb975af614af76  services_patched.jar
+9a75e7606abb001a4f60016d8c096582e675cb21607df7e8634d31f98f243e7f  services_patched.jar
 027946a3c268cc441c875f62503c578374125ba3ab128e2ce9ad1b0f5e378aa4  vold_patched
 f37f052c577c7a2f7de5ef13fbdf070531933add94507ff2ab0713eeabcfab4a  service.incremental_patched.so
 a5b718efb9435f345168b0d3900b8fd595c06c32770943eec957966e4fed7bb3  framework_patched.jar
@@ -18,3 +18,4 @@ a743c5cb3463ca107338032fff71e75b784e17325338c045b4de84c2b80467d9  telephony-comm
 # r3 (2026-12-04): framework_patched_oneui8.jar / framework_patched_oneui85.jar: One UI 8 and 8.5 camera codes (switcher/patches/a16_camera.py on r2's framework_patched.jar with the image's camera classes, the camera Proxy moved to classes3.dex by scripts/a16-dex-move.py) (S22U R1931: camera off, no framework_patched_oneui8.jar in this set)
 bc46812e3ce706ca42adbb91edc218575903fe4eb63118d62ba268bf5edde52d  framework_patched_oneui8.jar
 ac2d0bea35b384d9e6d55d17e678d61ebf1e9ac4b598ecc6c0e76d3acc87f3c4  framework_patched_oneui85.jar
+# 0.5.70 nothing_a_a16 r5: services_patched.jar + patches/guest_seh_touch_refresh.py (OneOSSehTouch 5c557c4d: finger down/up over Samsung's HIDL fingerprint HAL, Galaxy S23 FE R2850; full brightness on panels without local HBM, A34)

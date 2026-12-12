@@ -1,4 +1,4 @@
-#  OneOS package set pixel18-a16 (testers only, 0.5.62): sha256sum of out/overlays_pixel18_a16_r6, Pixel 18 on Android 16 / One UI 8 phones (Galaxy S22 series; owner 12-06 "Follow oneui 8 as tester"): pixel18 r7 + scripts/make-a16-set.sh (a16_bootphase_connectivity.py Android 18 form) r2: services_patched.jar with oneui_mmac_empty_signer.py (Android 18 form; S22U e59d3ff6f114f4ab: "Unable to load SELinux MMAC policy"). r3: guards.txt's r2 comment reworded (its 2nd word was services_patched.jar, so the switch's guard check read it as a second hash line and refused). r4: service-telecom_patched.jar (a18_telecom_priv_app.py; S22U db979e9840332bcd: Telecom dropped its resources/UI apps on /system/priv-app, String resource ID #0x0). r5: tzdata_payload.img, the image's time zone module (Google apps crashed on One UI 8's tzdata: no TZVersion for the Android 18 ICU). r6 (0.5.64): SettingsGoogle_patched.apk + switcher/patches/nothing_settings_a16_connectivity.py (One UI 8's connectivity module has no shouldShowAvoidBadWifiToggle(Context, int): Settings' search index crashed in CellularFallbackPreferenceController; S22 Ultra 76c80deb53d39ccd), classes3.dex replaced as make-overlays.sh's ONEOS_SETTINGS_A16_CONN does; .src_sha256 still names the image's SettingsGoogle.apk.
+#  OneOS package set pixel18-a16 (testers only, 0.5.62): sha256sum of out/overlays_pixel18_a16_r7, Pixel 18 on Android 16 / One UI 8 phones (Galaxy S22 series; owner 12-06 "Follow oneui 8 as tester"): pixel18 r7 + scripts/make-a16-set.sh (a16_bootphase_connectivity.py Android 18 form) r2: services_patched.jar with oneui_mmac_empty_signer.py (Android 18 form; S22U e59d3ff6f114f4ab: "Unable to load SELinux MMAC policy"). r3: guards.txt's r2 comment reworded (its 2nd word was services_patched.jar, so the switch's guard check read it as a second hash line and refused). r4: service-telecom_patched.jar (a18_telecom_priv_app.py; S22U db979e9840332bcd: Telecom dropped its resources/UI apps on /system/priv-app, String resource ID #0x0). r5: tzdata_payload.img, the image's time zone module (Google apps crashed on One UI 8's tzdata: no TZVersion for the Android 18 ICU). r6 (0.5.64): SettingsGoogle_patched.apk + switcher/patches/nothing_settings_a16_connectivity.py (One UI 8's connectivity module has no shouldShowAvoidBadWifiToggle(Context, int): Settings' search index crashed in CellularFallbackPreferenceController; S22 Ultra 76c80deb53d39ccd), classes3.dex replaced as make-overlays.sh's ONEOS_SETTINGS_A16_CONN does; .src_sha256 still names the image's SettingsGoogle.apk.
 87d0f0e64e9e35c186851a9db95ff8770c437c5a947bbb2059174f910a608adc  OneOSBrightnessRange.apk
 d2d8f8b76b1b67ab71b5252330dcb3e265ebbf9f0d32288a9937d87ffe460ac7  OneOSBrightnessRange34.apk
 a2efd9b1170675a011ce4e667dcdd1b277c419617656dd3c1b77ff537f000afd  OneOSFoldCutout.apk
@@ -24,7 +24,7 @@ b9d27ebb4428926ff36e7b932330676af80732a3c5607f322bc636219226e3dc  framework_patc
 7df8a52408267a6a7efbddf2210eb2d7255c105472e71c2e3cebc695e6f839b6  framework_patched_oneui8.jar
 10f0194d10dcebc539795e8b9dd1ac129fd1e6e814f9aae9f95c33bed9f32501  framework_patched_oneui85.jar
 4dbfee3475be2e843835df87d88a7bf150fec1f4e8e653a9d1857d11e48da371  gmssystem_payload.img
-62a63879a4010d72d96226aaad56e8cdc2afe0eccea530e4b564eacd6c2d98de  guards.txt
+8badcf96af51820c1e511905b64bec3a4b4ab96c57709c4323c38e6e2e3f77a1  guards.txt
 5dd7ccc416b5663f421efbf16b05fef2f2b8356e7bff3d1eaa907405946cc893  healthfitness_payload.img
 4745eb46bc6a46c794c2fe4366b926370eadc4212c7bc3866bc474acc42c857e  i18n_payload.img
 cc93d81100518769044767701ac0b0e6c1846539efb84b0df18dcd0836fc00cc  ipsec_payload.img
@@ -54,7 +54,7 @@ bfbbc8d509d3b3cf74a23f53beb609d4da4357c78aa9e7be4deb758ec41c2e70  samcam_bar.tar
 f9a9c78dce1beb799f5891ea44c282ccc2e4fb1f437e8a4bc7b9f093624a4e7b  service-telecom_patched.jar
 63ce1136c46ea39483965d2394486d173299e64bae6ad586d7579c148a4bc840  service-telecom_patched.jar.src_sha256
 172c2fe51fc2b9ee99046d854a36ae1a198c1e4fab2586a9ab3386d174aae360  service.incremental_patched.so
-ef8140e6971d9a6dec20e5956fbacda34409d63d7597c178c7f290b337e9fd6f  services_patched.jar
+1a8aa2e4bf75b9bc17d96aa0c8e7f35276335f96154563432cf2717f9b3baee9  services_patched.jar
 c5b50fd7fefe21988c8f920aa68dcd81e7b826cd0abe5b7509c999d6d8f0cdf2  telephony-common_patched.jar
 4bc60e7b589c64d293c98d2adb3d77c4bf07700b8ef637eee899d026dea015b7  telephonycore_payload.img
 a8575a13e08a8aa74071e0097c702a1f7937c07a596b79f025fff981e3199840  tethering_connectivity_native_a17.so

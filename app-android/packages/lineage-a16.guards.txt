@@ -25,8 +25,9 @@ a736ff42026ee1b6e5095349f21bfa5b01d5e765d8a2c87c05047e4798c95984  libcamera_clie
 # 0.5.59 r21: services_patched.jar + patches/guest_face_own.py: the null-session guard waits 5 s before the next try (0.5.58's retried about 4,000 times a second: S23 LineageOS r20 bf53646b)
 # 0.5.64 r22: framework_patched.jar and framework_patched_oneui95.jar + patches/camera_aux_id_filter.py LineageOS shape (scripts/patch-built-jar.sh; r21's were built with ONEOS_CAMERA_NO_AUX_FILTER=1): CameraManager no longer breaks out of the camera status map at index 2 and keeps only IDs 0 and 1 for every caller (SystemUI, on the vendor aux allowlist, saved Samsung's camera 23 and the torch tile greyed out, as on the A34 Evolution X build, report 75d807056ff06967-1ff44809)
 # 0.5.69 lineage_a16_r1: LineageOS 24 on Android 16 / One UI 8 phones (owner 12-11: PixelOS, EvoX, InfinityX for One UI 8), scripts/make-a16-set.sh on lineage_r22 and its image
-ae49f78c10f1396c0f021cd614c2bad5aeec69d5c5e51ee655e81fa80f3ddc6d  services_patched.jar
+5ee13227c59abdb9b59cf30ea4bdff84c9b7fa9dd403b34e7fe16fc665cf454c  services_patched.jar
 e3a6a75dc5b03452384a27deca83f2153942e102b2ddc293afcf4d71d66ac4f3  framework_patched.jar
 9c40a2e7c389fab0e8efa982bbaada6066bc40044c5899584e25cfc300a49d34  telephony-common_patched.jar
 fd6170970c5d7b4b54f9578bb6e4696d9b1e13954d23a22605b64f3f4aae67d5  framework_patched_oneui8.jar
 72654f4e8103926ebdadc6e287968771cf69a368f8123420316c9b6f0aa59bcf  framework_patched_oneui85.jar
+# 0.5.70 lineage_a16 r2: services_patched.jar + patches/guest_seh_touch_refresh.py (OneOSSehTouch 5c557c4d: finger down/up over Samsung's HIDL fingerprint HAL, Galaxy S23 FE R2850; full brightness on panels without local HBM, A34)

@@ -1340,3 +1340,14 @@ phones** (S22s, S23 FE): 0.5.68's call setup for systems without their own syste
 (S22 Ultra Exynos, S23 FE); back to 0.5.67's. **Battery usage on Pixel 18 and the AOSP systems**: Settings showed no
 apps (and 0 min screen time until used) after a full charge, because a Galaxy carries only Android's placeholder power
 figures; OneOS now gives these systems power estimates, so the app list shows.
+
+New in 0.5.70: **PixelOS and Infinity-X start on the F55/E55** (One UI 8 phones with the older kernel: S22s, S23 FE,
+A25, A33, A53, E55/F55): without overlayfs on system_ext the empty hwservicemanager that tells these images HIDL is
+there was never placed, so SurfaceFlinger found no display composer and aborted (black screen). On the S22s (One UI 8.0) the display starts now, but
+system_server still dies in Telecom (TelecomResourceId: String resource ID #0x0), not fixed yet. **Pixel 18 on One UI 8**:
+a second start in the same boot stayed on the logo (ro.sys.pi_creator_bal_delegation_key left blank by the first
+session). **Fingerprint on the Galaxy S23 FE**: its HAL speaks only Samsung's HIDL interface, so OneOS's finger
+down/up never reached it; it now goes there as One UI sends it. **Fingerprint on the Galaxy A34** and other panels
+without local HBM: full brightness under the finger again (the sensor scanned in the dark). **ColorOS on MediaTek
+phones**: the location service no longer crash-loops on MediaTek's AOL geofence library (heat, battery). New, untested:
+**Galaxy M55s** systems like the F55/E55, and **Galaxy Tab S10 Lite / Lite 5G** (OxygenOS 17 for tablets, One UI 9.5).

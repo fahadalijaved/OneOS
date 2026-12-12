@@ -2215,6 +2215,19 @@ if { [ -d /system_ext/apex ] && [ -d "$GUEST_SYSTEM_EXT" ]; } || [ $INJ = 1 ] ||
                 # Nothing OS 5 on One UI 8 (pull request #416, ItsJustJoshDev, tested on the S22 S901E): Samsung IMS's
                 # mount points the same way, each in a bound copy of its folder (only names the image lacks), then
                 # sec_ims_bind. Every other system keeps IMS off on these kernels, as before.
+                # 0.5.70 (S22 Ultra R2828, E55 R2804: Infinity-X, LineageOS and PixelOS on One UI 8): without
+                # overlayfs the empty bin/hwservicemanager (HIDL, above) was only on $OV/up, which nothing mounts here,
+                # so these images took HIDL for absent and surfaceflinger aborted ("failed to get hwcomposer
+                # service"). farm_dir makes it an empty file in a copy of bin; access() is all libhidlbase does.
+                if [ $HWSM = 1 ] && [ -d "$GUEST_SYSTEM_EXT/bin" ] && [ ! -e "$GUEST_SYSTEM_EXT/bin/hwservicemanager" ] &&
+                   [ ! -L "$GUEST_SYSTEM_EXT/bin/hwservicemanager" ]; then
+                    if farm_dir "$GUEST_SYSTEM_EXT/bin" "$STAGE/sysext_bin_farm" hwservicemanager &&
+                       [ -f "$GUEST_SYSTEM_EXT/bin/hwservicemanager" ]; then
+                        echo "HIDL: empty hwservicemanager added to a bound copy of system_ext/bin (no overlayfs)"
+                    else
+                        echo "!!! HIDL: could not add hwservicemanager to a bound copy of system_ext/bin"
+                    fi
+                fi
                 if [ $NT_A16 = 1 ] && [ $SEC_IMS = 1 ] && [ $SECIMS_BOUND = 0 ]; then
                     sec_ims_farm_bind
                 fi

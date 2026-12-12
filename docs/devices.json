@@ -4330,6 +4330,42 @@
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95-a16",
           "tested": true
+        },
+        {
+          "image": "coloros17-findx9u-in-1105",
+          "label": "ColorOS 17, Find X9 Ultra IN build (November update)",
+          "set": "x9u-in-1105-a16",
+          "tested": false
+        },
+        {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox-a16",
+          "tested": false
+        },
+        {
+          "image": "pixelos17-onyx",
+          "label": "PixelOS 17, POCO F7 build",
+          "set": "pixelos-a16",
+          "tested": false
+        },
+        {
+          "image": "infinityx41-findx9u",
+          "label": "Infinity-X 4.1, Find X9 Ultra build",
+          "set": "infinityx-a16",
+          "tested": false
+        },
+        {
+          "image": "lineage24-infiniti",
+          "label": "LineageOS 24, OnePlus 15 build",
+          "set": "lineage-a16",
+          "tested": false
+        },
+        {
+          "image": "pixel18-panther",
+          "label": "Pixel 18 (Android 18 Developer Preview, Pixel 7 build)",
+          "set": "pixel18-a16",
+          "tested": false
         }
       ]
     },
@@ -5497,6 +5533,54 @@
       "model": "SM-X936",
       "codename": "gts11u",
       "chip": "MT6991",
+      "form": "bar",
+      "enabled": true,
+      "disabledReason": null,
+      "systems": [
+        {
+          "image": "oxygenos17-opd2514",
+          "label": "ColorOS 17, OnePlus Pad 4 build",
+          "set": "oxygen17pad",
+          "tested": false
+        },
+        {
+          "image": "oneui95-s948b",
+          "label": "One UI 9.5, Galaxy S26 Ultra build",
+          "set": "oneui95-a16",
+          "tested": false
+        }
+      ]
+    },
+    {
+      "id": "tab-s10-lite",
+      "label": "Galaxy Tab S10 Lite",
+      "model": "SM-X400",
+      "codename": "gts10litewifi",
+      "chip": "s5e8835",
+      "form": "bar",
+      "enabled": true,
+      "disabledReason": null,
+      "systems": [
+        {
+          "image": "oxygenos17-opd2514",
+          "label": "ColorOS 17, OnePlus Pad 4 build",
+          "set": "oxygen17pad",
+          "tested": false
+        },
+        {
+          "image": "oneui95-s948b",
+          "label": "One UI 9.5, Galaxy S26 Ultra build",
+          "set": "oneui95-a16",
+          "tested": false
+        }
+      ]
+    },
+    {
+      "id": "tab-s10-lite-5g",
+      "label": "Galaxy Tab S10 Lite 5G",
+      "model": "SM-X406",
+      "codename": "gts10lite",
+      "chip": "s5e8835",
       "form": "bar",
       "enabled": true,
       "disabledReason": null,

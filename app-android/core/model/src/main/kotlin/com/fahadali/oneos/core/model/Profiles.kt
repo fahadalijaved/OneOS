@@ -134,6 +134,8 @@ object Profiles {
     const val ID_TAB_S9_FE_5G = "tab-s9-fe-5g"
     const val ID_TAB_S9_ULTRA = "tab-s9-ultra"
     const val ID_TAB_S11 = "tab-s11"
+    const val ID_TAB_S10_LITE = "tab-s10-lite"
+    const val ID_TAB_S10_LITE_5G = "tab-s10-lite-5g"
     const val ID_TAB_S11_ULTRA = "tab-s11-ultra"
     const val ID_TAB_S11_ULTRA_5G = "tab-s11-ultra-5g"
     const val ID_S_ULTRA_8550 = "s-ultra-8550"
@@ -1550,10 +1552,25 @@ object Profiles {
     val TAB_S11_ULTRA_5G = TAB_S11_ULTRA.copy(id = ID_TAB_S11_ULTRA_5G, label = "Galaxy Tab S11 Ultra 5G", modelPrefix = "SM-X936", codename = "gts11u")
 
     /**
+     * Galaxy Tab S10 Lite, from 0.5.70: findings of 2026-12-04 (SM-X406B, gts10lite, s5e8835 Exynos 1380 like the Galaxy
+     * A26/A35/A54/M35/M36 and the Tab S9 FE, One UI 8.5 / Android 16 with kernel-side KernelSU, one 1320 x 2112 LCD panel
+     * at density 240 with 60/90 Hz, backlight max 308, side-key and face only (no fingerprint HAL), 5G with a modem) and
+     * of 2026-12-10 (SM-X400, gts10litewifi, One UI 9 / Android 17). Both models take the Tab S9 FE+'s chip, systems and
+     * notes: OxygenOS 17 for tablets and One UI 9.5 (the profile carries no display values).
+     */
+    val TAB_S10_LITE_5G = PhoneProfile(
+        id = ID_TAB_S10_LITE_5G, label = "Galaxy Tab S10 Lite 5G", modelPrefix = "SM-X406", codename = "gts10lite", socModel = "s5e8835",
+        form = FormFactor.BAR, choices = listOf(OXYGEN17_PAD_CHOICE, ONEUI95_CHOICE), notes = listOf(TABLET, EXYNOS),
+    )
+
+    /** Galaxy Tab S10 Lite (Wi-Fi, SM-X400, gts10litewifi): the 5G model's chip and systems, from findings of 2026-12-10 (One UI 9). */
+    val TAB_S10_LITE = TAB_S10_LITE_5G.copy(id = ID_TAB_S10_LITE, label = "Galaxy Tab S10 Lite", modelPrefix = "SM-X400", codename = "gts10litewifi")
+
+    /**
      * The Galaxy Tab profiles: the tablet system and, since 0.5.48 (owner), One UI 9.5 on every Tab (its own model kept,
      * as on the Tab S9 FE); never the tester build's One UI 9.5 on One UI 8 set ([withOneUi95OnA16]).
      */
-    val TABLETS: List<PhoneProfile> = listOf(TAB_S9, GTA9, GTA9_WIFI, TAB_S10_FE, TAB_S10_FE_WIFI, TAB_S10_FE_PLUS_WIFI, TAB_S12_ULTRA, TAB_S9_FE_PLUS, TAB_S9_FE, TAB_S9_FE_5G, TAB_S9_ULTRA, TAB_S11, TAB_S11_ULTRA, TAB_S11_ULTRA_5G, TAB_S11_ULTRA_5G)
+    val TABLETS: List<PhoneProfile> = listOf(TAB_S9, GTA9, GTA9_WIFI, TAB_S10_FE, TAB_S10_FE_WIFI, TAB_S10_FE_PLUS_WIFI, TAB_S12_ULTRA, TAB_S9_FE_PLUS, TAB_S9_FE, TAB_S9_FE_5G, TAB_S9_ULTRA, TAB_S11, TAB_S11_ULTRA, TAB_S11_ULTRA_5G, TAB_S10_LITE, TAB_S10_LITE_5G)
 
     /** Every profile with the choices of a normal build ([BUILT_IN] unless this is a tester build). */
     val STABLE: List<PhoneProfile> = listOf(
@@ -1563,7 +1580,7 @@ object Profiles {
         S_ULTRA_8550, FLIP6, S_9945, S_EDGE_8750, S_FE_9945, A26, A17, A16, S_9965, A16_4G, A16_S166, A35, A54, A27, A17_5G, FLIP7_FE,
         A06, A07_5G, A15, A24, A25, A33, A34, A53, E55, S_FE_9925, S_FE_8450, S_PLUS_9925, S_ULTRA_9925, S_ULTRA_8450,
         A55, A37, S25_FE, S_8450, M55S, S_ULTRA_8450_JP, S_PLUS_9945, S_ULTRA_8550_JP, S_9925, A16_MTK, S_8550_JP, M35, M36, A15_5G, S_PLUS_8650,
-        S26_FE, S_PLUS_8450, TAB_S9, GTA9, GTA9_WIFI, TAB_S10_FE, TAB_S10_FE_WIFI, TAB_S10_FE_PLUS_WIFI, TAB_S12_ULTRA, TAB_S9_FE_PLUS, TAB_S9_FE, TAB_S9_FE_5G, TAB_S9_ULTRA, TAB_S11, TAB_S11_ULTRA, TAB_S11_ULTRA_5G,
+        S26_FE, S_PLUS_8450, TAB_S9, GTA9, GTA9_WIFI, TAB_S10_FE, TAB_S10_FE_WIFI, TAB_S10_FE_PLUS_WIFI, TAB_S12_ULTRA, TAB_S9_FE_PLUS, TAB_S9_FE, TAB_S9_FE_5G, TAB_S9_ULTRA, TAB_S11, TAB_S11_ULTRA, TAB_S11_ULTRA_5G, TAB_S10_LITE, TAB_S10_LITE_5G,
         S_8750_JP, S_8450_JP, S_8450_DCM, S_ULTRA_8450_DCM,
     )
 
@@ -1600,9 +1617,9 @@ object Profiles {
      * The phones held on One UI 8.0/8.5 that get ColorOS 17 and Pixel 18 with their One UI 8 sets (root's COLOROS_A16_PROFILES):
      * the S22s and the A24 (0.5.51), and from 0.5.64 (owner 12-07: "add support for colorOS17, pixel18 and 9.5 to other OneUI 8/8.5
      * devices too like S23FE and all") every other bar phone whose only own system is OxygenOS 16: S23 FE, A06, A07 5G, A25,
-     * A33, A53 and F55/E55. The Z Fold4 (Android 12 vendor, no hinge handling in those systems) keeps OxygenOS 16 only.
+     * A33, A53 and F55/E55, and from 0.5.70 the Galaxy M55s (the E55's hardware on One UI 8.5; left out until R 139612). The Z Fold4 (Android 12 vendor, no hinge handling in those systems) keeps OxygenOS 16 only.
      */
-    val COLOROS_A16_PROFILES: Set<String> = S22_A16_PROFILES + setOf(ID_S_FE_9925, ID_S_FE_8450, ID_A06, ID_A07_5G, ID_A25, ID_A33, ID_A53, ID_E55, ID_GTA9, ID_GTA9_WIFI)
+    val COLOROS_A16_PROFILES: Set<String> = S22_A16_PROFILES + setOf(ID_S_FE_9925, ID_S_FE_8450, ID_A06, ID_A07_5G, ID_A25, ID_A33, ID_A53, ID_E55, ID_M55S, ID_GTA9, ID_GTA9_WIFI)
 
     /**
      * 0.5.69 (owner 12-11: "pixelOS, evoX and infinityX for OneUI 8 devices"): the AOSP-family systems with their One UI 8
