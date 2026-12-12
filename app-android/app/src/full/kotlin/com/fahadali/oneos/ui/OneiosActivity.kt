@@ -396,15 +396,11 @@ class OneiosActivity : EdgeToEdgeActivity() {
         }
         if (st?.image != null) item(M_SWITCHES, R.string.oneios_switches)
         item(M_CHECK, R.string.oneios_menu_check_again, enabled = idle)
-        if (st?.runtime != null) item(M_SUMS, R.string.oneios_tool_sums, enabled = idle)
         item(M_CHECKS, R.string.oneios_checks)
         item(M_LOGS, R.string.oneios_logs)
-        if (st?.image != null && st.runtime != null) item(M_KERNEL_CHECK, R.string.oneios_kernel_check, enabled = idle)
         if (st?.image != null && st.runtime != null) item(M_COREFP, R.string.oneios_corefp, enabled = idle)
         if (st?.image != null && st.runtime != null) item(M_PATCHES, R.string.oneios_patches_menu)
         if (st?.imageKernel?.hasFallback == true) item(M_KERNEL_RESTORE, R.string.oneios_kernel_restore, enabled = idle)
-        item(M_RUNTIME_OTHER, R.string.oneios_runtime_other, enabled = idle)
-        item(M_IMAGE_FILE, R.string.oneios_image_file, enabled = idle)
         if (st?.image != null && st.runtime != null) item(M_KERNELCACHE, R.string.oneios_kernel_kernelcache, enabled = idle)
         if (st?.staged == true) item(M_REMOVE, R.string.oneios_remove, enabled = idle && !st.sessionOpen)
         return true
@@ -414,15 +410,11 @@ class OneiosActivity : EdgeToEdgeActivity() {
         when (item.itemId) {
             M_SWITCHES -> startActivity(OneiosSwitchesActivity.intent(this))
             M_CHECK -> OneiosJob.refresh(this)
-            M_SUMS -> OneiosToolActivity.start(this, OneiosToolJob.Flow.SUMS)
             M_CHECKS -> startActivity(OneiosChecksActivity.intent(this))
             M_LOGS -> startActivity(OneiosLogsActivity.intent(this))
-            M_KERNEL_CHECK -> OneiosJob.checkKernel(this)
             M_COREFP -> OneiosActions.confirmCorefp(this)
             M_PATCHES -> startActivity(OneiosPatchesActivity.intent(this))
             M_KERNEL_RESTORE -> OneiosActions.confirmRestoreKernel(this)
-            M_RUNTIME_OTHER -> OneiosActions.askRuntimeOther(this, picker)
-            M_IMAGE_FILE -> picker.pick(OneiosKind.IMAGE)
             M_KERNELCACHE -> picker.pickKernelcache()
             M_REMOVE -> OneiosActions.confirmRemove(this)
             else -> return super.onOptionsItemSelected(item)
@@ -433,13 +425,9 @@ class OneiosActivity : EdgeToEdgeActivity() {
     companion object {
         private const val M_SWITCHES = 1
         private const val M_CHECK = 2
-        private const val M_SUMS = 3
         private const val M_CHECKS = 4
         private const val M_LOGS = 5
-        private const val M_KERNEL_CHECK = 6
         private const val M_KERNEL_RESTORE = 7
-        private const val M_RUNTIME_OTHER = 8
-        private const val M_IMAGE_FILE = 9
         private const val M_KERNELCACHE = 10
         private const val M_REMOVE = 11
         private const val M_COREFP = 12
