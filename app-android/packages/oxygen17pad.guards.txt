@@ -13,4 +13,5 @@ e0c49883974c10f5601950c0f54c3da29658dda1ce17c08c5af1364bbd31bdd8  service.increm
 19e921d368fafc456472795fbffc8f306734344549bf70fa83bc31c8f011a901  telephony-common_patched.jar
 fae755c0225bb9cdd3553fc26a11092fd035984c8432adbf22c3c8d70275fa30  libcamera_client_patched.so
 # oplus-framework_patched.jar: outgoing calls over IMS where the carrier asks for VoLTE provisioning (patches/oplus_ims_provision.py; Samsung's IMS answers 0), 0.5.05
-453625d5e906375d9613d1c5e82731ad8fb0445a3fc12a155d8f975b3c891bb2  oplus-framework_patched.jar
+84f7fae666eaeb49e6ca13cfc1e8bc5bee012106648dffcfe4eb5ae33a3afa46  oplus-framework_patched.jar
+# 0.5.71 oxygen17pad r3: oplus-framework_patched.jar + patches/coloros_privacy_pass.py (OneOSPrivacyPass answers ColorOS's privacy password commands when OPPO's cryptoeng HAL is missing: App lock looped on 'set password', A36 + A34 12-12; live-tested on the A36)

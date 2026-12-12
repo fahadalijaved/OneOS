@@ -37,9 +37,16 @@ public final class OneOSSehTouch implements Runnable {
      * no extension: every touch logged "no Samsung fingerprint extension" and the HAL waited for the finger forever).
      * One UI's SemHidlToAidlSehFingerprintAdapter (S23 FE S711B services.jar) sends the same request there unchanged:
      * ISehBiometricsFingerprint (HIDL 3.0) sehRequest(cmd, inParam, vec<int8>) is HIDL transaction 11 (its generated Proxy).
+     * 0.5.71: that HAL knows requests 0..40 only (S711B libbauthserver.so BAuthService::request, cmp 0x28), so 43 came
+     * back "request() not defined status : 43" (R2962) and nothing scanned. Its finger comes from the touch IC (FOD,
+     * armed by OneOSScreenWatch); what One UI adds while a sensor client runs is the screen state, request 36
+     * (SemFpScreenStatusNotifier.notifyScreenStatus: Display.STATE_ON 2 / OFF 1 -> FPBAuthService::set_display_status).
+     * A guest never sent it, so the finger down now sends 36 with 2 there.
      */
     private static final String HIDL_DESC = "vendor.samsung.hardware.biometrics.fingerprint@3.0::ISehBiometricsFingerprint";
     private static final int HIDL_SEH_REQUEST = 11;
+    private static final int HIDL_REQUEST_SCREEN_STATUS = 36;
+    private static final int HIDL_SCREEN_ON = 2;
     private static Object sHidl;
 
     private static int sOn = -1;
@@ -193,8 +200,27 @@ public final class OneOSSehTouch implements Runnable {
         return dflt;
     }
 
+    /**
+     * 0.5.71: the flag the brightness bridge (guest_start.sh, /data/oneos_bl_bridge.sh) drives the panel by where the
+     * composer refuses brightness (Galaxy A34: "setBrightness() failed"). The bridge copies the brightness setting,
+     * which a temporary brightness never reaches, so the screen stayed dark under the finger and every optical
+     * capture was too poor (R2934). Present while the finger holds the screen bright, gone after.
+     */
+    private static final File FP_BRIGHT = new File("/data/system/oneos_fp_bright");
+
     /** The default display at [value] (0..1), or back to its own brightness for NaN. */
     private static void brightness(float value) {
+        try {
+            if (Float.isNaN(value)) {
+                FP_BRIGHT.delete();
+            } else {
+                try (java.io.FileOutputStream o = new java.io.FileOutputStream(FP_BRIGHT)) {
+                    o.write(Float.toString(value).getBytes());
+                }
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "fingerprint brightness flag " + value + " not written", t);
+        }
         try {
             Object thread = Class.forName("android.app.ActivityThread").getMethod("currentActivityThread").invoke(null);
             Object ctx = thread.getClass().getMethod("getSystemContext").invoke(thread);
@@ -239,8 +265,9 @@ public final class OneOSSehTouch implements Runnable {
         }
     }
 
-    /** The finger down (2) / up (1) request through Samsung's HIDL HAL; false when there is none. */
+    /** The finger down (2) / up (1) through Samsung's HIDL HAL: "screen on" at the down; false when there is none. */
     private static boolean hidl(int state) {
+        if (state != 2) return true;
         Object req = null;
         Object reply = null;
         try {
@@ -254,11 +281,9 @@ public final class OneOSSehTouch implements Runnable {
             req = parcel.getConstructor().newInstance();
             parcel.getMethod("writeInterfaceToken", String.class).invoke(req, HIDL_DESC);
             Method i32 = parcel.getMethod("writeInt32", int.class);
-            i32.invoke(req, REQUEST_FINGER_DOWN_UP);
-            i32.invoke(req, 1);
-            java.util.ArrayList<Byte> buf = new java.util.ArrayList<>();
-            buf.add((byte) state);
-            parcel.getMethod("writeInt8Vector", java.util.ArrayList.class).invoke(req, buf);
+            i32.invoke(req, HIDL_REQUEST_SCREEN_STATUS);
+            i32.invoke(req, HIDL_SCREEN_ON);
+            parcel.getMethod("writeInt8Vector", java.util.ArrayList.class).invoke(req, new java.util.ArrayList<Byte>());
             reply = parcel.getConstructor().newInstance();
             Class.forName("android.os.IHwBinder").getMethod("transact", int.class, parcel, parcel, int.class)
                     .invoke(sHidl, HIDL_SEH_REQUEST, req, reply, 0);
@@ -268,7 +293,7 @@ public final class OneOSSehTouch implements Runnable {
         } catch (Throwable t) {
             boolean had = sHidl != null;
             sHidl = null;
-            if (had) Log.w(TAG, "finger " + (state == 2 ? "down" : "up") + " request over HIDL failed", t);
+            if (had) Log.w(TAG, "screen status request over HIDL failed", t);
             return had;
         } finally {
             try {

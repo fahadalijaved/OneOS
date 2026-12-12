@@ -152,6 +152,7 @@ object Profiles {
     const val ID_A54 = "a54"
     const val ID_A27 = "a27"
     const val ID_A17_5G = "a17-5g"
+    const val ID_M17_5G = "m17-5g"
     const val ID_FLIP7_FE = "flip7-fe"
     const val ID_A16 = "a16"
     const val ID_A55 = "a55"
@@ -1100,6 +1101,13 @@ object Profiles {
     ))
 
     /**
+     * Galaxy M17 5G, from 0.5.71: findings of 2026-12-12 (SM-M176B, a17x, s5e8535 Exynos 1330, One UI 9.0, Android 17
+     * build CP2A.260605.016, vendor API 33, density 450; R2971): the [A17_5G] under another model number, so its
+     * choices and notes. Untested.
+     */
+    val M17_5G = A17_5G.copy(id = ID_M17_5G, label = "Galaxy M17 5G", modelPrefix = "SM-M176")
+
+    /**
      * Galaxy Z Flip7 FE, from 0.4.60: findings of 2026-11-07 (SM-F761B, b7r, s5e9945 Exynos 2400 like
      * the Galaxy S24 (Exynos) and S24 FE, One UI 9.0, Android 17 build CP2A.260605.016, vendor API 34
      * and kernel 6.1, density 480, SVE and SVE2 but no SME, KernelSU, installd 85 methods). A flip run
@@ -1577,7 +1585,7 @@ object Profiles {
         F8U, S_ULTRA_8850, S_ULTRA_8750, S_8750, FOLD7, S_PLUS_8750, FOLD8,
         S_8850, S_8850_JP, S_ULTRA_8650, S_8650, S_8550, S_PLUS_8550, S_PLUS_8850,
         S_PLUS_9965, FLIP7, A56, A57, FLIP5, FOLD6, A07, FLIP8, A36, FOLD5, FOLD4,
-        S_ULTRA_8550, FLIP6, S_9945, S_EDGE_8750, S_FE_9945, A26, A17, A16, S_9965, A16_4G, A16_S166, A35, A54, A27, A17_5G, FLIP7_FE,
+        S_ULTRA_8550, FLIP6, S_9945, S_EDGE_8750, S_FE_9945, A26, A17, A16, S_9965, A16_4G, A16_S166, A35, A54, A27, A17_5G, M17_5G, FLIP7_FE,
         A06, A07_5G, A15, A24, A25, A33, A34, A53, E55, S_FE_9925, S_FE_8450, S_PLUS_9925, S_ULTRA_9925, S_ULTRA_8450,
         A55, A37, S25_FE, S_8450, M55S, S_ULTRA_8450_JP, S_PLUS_9945, S_ULTRA_8550_JP, S_9925, A16_MTK, S_8550_JP, M35, M36, A15_5G, S_PLUS_8650,
         S26_FE, S_PLUS_8450, TAB_S9, GTA9, GTA9_WIFI, TAB_S10_FE, TAB_S10_FE_WIFI, TAB_S10_FE_PLUS_WIFI, TAB_S12_ULTRA, TAB_S9_FE_PLUS, TAB_S9_FE, TAB_S9_FE_5G, TAB_S9_ULTRA, TAB_S11, TAB_S11_ULTRA, TAB_S11_ULTRA_5G, TAB_S10_LITE, TAB_S10_LITE_5G,

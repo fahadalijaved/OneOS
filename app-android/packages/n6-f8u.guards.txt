@@ -24,4 +24,5 @@ e0c49883974c10f5601950c0f54c3da29658dda1ce17c08c5af1364bbd31bdd8  service.increm
 fae755c0225bb9cdd3553fc26a11092fd035984c8432adbf22c3c8d70275fa30  libcamera_client_patched.so
 5c8a8b5e4f473588c10a5bc6358f825ad41740702bcce2ea431f3477805e1407  framework_patched.jar
 617e60543efd34a724106991a3b9418e4a57dbdd97f5fc0b4bc68663e167517c  telephony-common_patched.jar
-86f96466150f3314872dc30f5e7254c82248e5cff5c3eb712a944b70d31e13ac  oplus-framework_patched.jar
+7bc8d7e815d755cccb3e1cc0addb1c3da6663f47a4086c98c990ebe75746b159  oplus-framework_patched.jar
+# 0.5.71 n6g r24: oplus-framework_patched.jar + patches/coloros_privacy_pass.py (OneOSPrivacyPass answers ColorOS's privacy password commands when OPPO's cryptoeng HAL is missing: App lock looped on 'set password', A36 + A34 12-12; live-tested on the A36)

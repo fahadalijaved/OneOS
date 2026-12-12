@@ -6312,6 +6312,16 @@ if [ $FPO_JAR = 0 ] && [ "$ONEUI95_IMAGE" = 1 ] && [ -f "$guarded_services" ] &&
        grep -q -a 'Lcom/android/server/locksettings/OneOSGuestFp;'; then
     FPO_JAR=1
 fi
+# 0.5.71 (R2988, Galaxy S23 FE): only on a phone whose fingerprint HAL is AIDL. A HIDL-only sensor (Samsung's
+# ISehBiometricsFingerprint@3.0, reached through Android's HIDL-to-AIDL adapter) ignores the throwaway user: the
+# guest's session listed One UI's template, its start-up cleanup deleted it (One UI lost its fingerprint) and
+# system_server aborted in RemovalClient.onRemoved. Such a phone borrows One UI's prints with both removal guards
+# on, whatever ONEOS_GUEST_FP_OWN says. No answer from servicemanager counts as HIDL (the safe side).
+if [ $FPO_JAR = 1 ] &&
+   ! /system/bin/service check android.hardware.biometrics.fingerprint.IFingerprint/default 2>/dev/null | grep -q ': found$'; then
+    FPO_JAR=0
+    echo "Guest biometrics: no AIDL fingerprint HAL (HIDL sensor): the guest borrows One UI's prints, never its own"
+fi
 if [ $FPO_JAR = 1 ] && [ "${ONEOS_GUEST_FP_OWN:-$FPO_DEF}" = 1 ]; then
     if [ ! -f "$FPO_FLAG" ] && [ ! -L "$FPO_FLAG" ]; then
         mkdir -p "$STAGE/data/system" && : > "$FPO_FLAG" && chown 1000:1000 "$FPO_FLAG" 2>/dev/null &&

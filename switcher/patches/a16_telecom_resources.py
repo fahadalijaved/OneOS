@@ -12,10 +12,12 @@ APK that answers the resources intent is taken wherever it is (a phone with the 
 Patches service-telecom.jar (scripts/patch-built-jar.sh). Prints the smali_* directories it changed.
 """
 import os
+import re
 import sys
 
-OLD = '    const-string v1, "/apex/com.android.telephonycore/"'
-NEW = '    const-string v1, "/"'
+# Any register: Evolution X's build loads the prefix into v1, Infinity-X/LineageOS/PixelOS's into v0 (0.5.71).
+OLD = re.compile(r'^(    const-string [vp]\d+, )"/apex/com\.android\.telephonycore/"$', re.M)
+NEW = re.compile(r'^    const-string [vp]\d+, "/"$', re.M)
 
 
 def main(root):
@@ -29,12 +31,12 @@ def main(root):
         sys.exit("a16_telecom_resources: lambda$getTelecomContext$0 not found")
     end = text.find(".end method", head)
     body = text[head:end]
-    if NEW + "\n" in body and OLD not in body:
+    if NEW.search(body) and not OLD.search(body):
         print("a16_telecom_resources: already patched", file=sys.stderr)
         return
-    if body.count(OLD) != 1:
+    if len(OLD.findall(body)) != 1:
         sys.exit("a16_telecom_resources: the module prefix is not in the filter as expected")
-    text = text[:head] + body.replace(OLD, NEW, 1) + text[end:]
+    text = text[:head] + OLD.sub(r'\1"/"', body, count=1) + text[end:]
     open(hits[0], "w", encoding="utf-8").write(text)
     print("a16_telecom_resources: Telecom's resources APK is taken wherever it is installed", file=sys.stderr)
     print(os.path.relpath(hits[0], root).split(os.sep)[0])

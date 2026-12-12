@@ -1351,3 +1351,17 @@ down/up never reached it; it now goes there as One UI sends it. **Fingerprint on
 without local HBM: full brightness under the finger again (the sensor scanned in the dark). **ColorOS on MediaTek
 phones**: the location service no longer crash-loops on MediaTek's AOL geofence library (heat, battery). New, untested:
 **Galaxy M55s** systems like the F55/E55, and **Galaxy Tab S10 Lite / Lite 5G** (OxygenOS 17 for tablets, One UI 9.5).
+
+New in 0.5.71: **Infinity-X, LineageOS and PixelOS start on the Galaxy S22s** (One UI 8.0): system_server no longer
+dies in the call service (Telecom looked for its resources only inside the telephony module, which One UI 8.0 keeps
+elsewhere); confirmed on an S22 Ultra (Exynos), Snapdragon untested. **ColorOS App lock and hidden apps work**: the
+privacy password lives in an OPPO-only secure service Galaxy phones lack, so saving it failed and Settings asked for it
+again and again; OneOS now keeps it (as a hash in Settings' protected storage), tested on the Galaxy A36.
+**Fingerprint on the Galaxy S23 FE** (under test): its older fingerprint service rejected OneOS's finger signal, so the
+sensor never scanned; OneOS now tells it the screen is on, as One UI does, in every One UI 8 system.
+**One UI's fingerprints are safe again on phones with Samsung's older fingerprint service** (S22s, S23 FE,
+F55/E55, M55s, A52s, S26+): a system that enrols its own fingerprints there deleted One UI's at start-up (that
+service keeps everyone's fingerprints in one list); these phones now always use One UI's fingerprints in the other
+systems, which can never remove them. **Fingerprint on the Galaxy A34**: where OneOS drives the backlight itself, the screen
+now goes to full brightness under the finger (it stayed dark and every scan was too poor). New, untested: **Galaxy M17
+5G** (SM-M176B), with the Galaxy A17 5G's systems.

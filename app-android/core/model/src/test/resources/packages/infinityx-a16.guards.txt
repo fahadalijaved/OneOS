@@ -33,3 +33,4 @@ d853cfa2f60c477a5c5224cf9972665f09a733fa66e659d71f43d521589fceb7  service.increm
 cce5ff4fce705b85c79ee162937d7d1544d13b253220c690e71c0e5a6379d0e2  telephony-common_patched.jar
 8af8c5f02753d8ebea7c05ddc09d490a82133290089b7cca2a4cfca823e79728  framework_patched_oneui8.jar
 e7e261254f889fbe4c8d50f93364ae7e43cf12ddc294c50b1c48968acb5cf461  framework_patched_oneui85.jar
+# 0.5.71 infinityx_a16 r2: telephonycore_payload.img with service-telecom.jar + patches/a16_telecom_resources.py (as evox_a16 r4: TelecomResourceId takes the resources APK guest_prepare puts in system/priv-app on One UI 8.0 phones; S22 Ultra R2904/R2916: String resource ID #0x0 at TelecomService bind), image grown to 8 MiB (scripts/patch-payload-jar.sh)

@@ -1,5 +1,5 @@
-#  OneOS package set pixelos-a16 (0.5.69): sha256sum of out/overlays_pixelos_a16_r2, PixelOS 17 on Android 16 / One UI 8 phones (owner 12-11 "pixelOS, evoX and infinityX for OneUI 8 devices"), minus tethering_payload.img cellbroadcast_payload.img. r1: scripts/make-a16-set.sh on pixelos_onyx_r10 and its image (as evox-a16): no One UI 9.5 camera files; services, framework and telephony-common with the One UI 8 patches; framework_patched_oneui8.jar and framework_patched_oneui85.jar; the image's One UI 8 payloads, tethering_connectivity_native_a17.so, 2026-12-11.
-#  app/build.gradle.kts packs exactly these files into the APK and fails the build when out/overlays_pixelos_a16_r2 differs.
+#  OneOS package set pixelos-a16 (0.5.69): sha256sum of out/overlays_pixelos_a16_r4, PixelOS 17 on Android 16 / One UI 8 phones (owner 12-11 "pixelOS, evoX and infinityX for OneUI 8 devices"), minus tethering_payload.img cellbroadcast_payload.img. r1: scripts/make-a16-set.sh on pixelos_onyx_r10 and its image (as evox-a16): no One UI 9.5 camera files; services, framework and telephony-common with the One UI 8 patches; framework_patched_oneui8.jar and framework_patched_oneui85.jar; the image's One UI 8 payloads, tethering_connectivity_native_a17.so, 2026-12-11.
+#  app/build.gradle.kts packs exactly these files into the APK and fails the build when out/overlays_pixelos_a16_r4 differs.
 87d0f0e64e9e35c186851a9db95ff8770c437c5a947bbb2059174f910a608adc  OneOSBrightnessRange.apk
 d2d8f8b76b1b67ab71b5252330dcb3e265ebbf9f0d32288a9937d87ffe460ac7  OneOSBrightnessRange34.apk
 a2efd9b1170675a011ce4e667dcdd1b277c419617656dd3c1b77ff537f000afd  OneOSFoldCutout.apk
@@ -21,7 +21,7 @@ c3e06f6095b70ff3f8e0afca99134c45cf27c5462771c5146215dfe19ed284b8  adservices_pay
 df9bd7e891efb861881ff909b9d282f60ba40081d0e051d6f9bc41258c539c47  framework_patched_oneui8.jar
 176c41ef0e65eb40273bbc13c9ee6a6e3771e0a640b6186c0915336ac2bc5762  framework_patched_oneui85.jar
 b3c723acd61d8135ce33a94d23087edaf56431d4436dcb7fa8df16969c318346  gmssystem_payload.img
-d7f1fac756272dfd7b874ea0699d57871cc08dc9e272888a9bdaec03f328972e  guards.txt
+22fafcf80b9ad980cd8031f5cbed1e4a6e1fa9004fb40831801ddfd7656538bf  guards.txt
 200aaa10df0e113537cf9871db038cf7f00ae4f5a5970b1b3531806cafd0d6cb  healthfitness_payload.img
 47be1d7c21f9c1f45e9d702aab8cb193b1000bba1bec64c9b04dc4e5e37239e8  i18n_payload.img
 4370fcfaf2092edd08e122978f1e3511fd73acf8f6f920060da4b95df1ea7d2a  ims-ext-common_patched.jar
@@ -46,9 +46,9 @@ caf07adfe030636010875411e9bc6b34438c45c307648cc02ecbc3035f6c94f1  oneos-telephon
 3224642731f5449f0771ad1ccd705e803ad4b34ce4749069262dbe6eaa0a0e4f  scheduling_payload.img
 aed09fe174febd06a307e33c51bc082db86838e6faed6df9927d2a3c84cc00be  sdkext_payload.img
 49c634585f6163c26bfad10155aa1e51b5fdf01df9f4de7de3e8cd8e72fc6b39  service.incremental_patched.so
-e79674b64aa5d0df129efa683c42bca23f5565c7d6b79ea91aaba209e3367860  services_patched.jar
+97c35b0bf3a1c9ff1d331340790d127dda133f640eb6e64f2cd53001302b0f0f  services_patched.jar
 0bcd46d9fb1f25f48f48c0827bcb1ebbedf94e1f05883e884e8b511d95594542  telephony-common_patched.jar
-61cd728f2b8ed795dfb553d397791232fec6090745b8912431b4c4ce21e88145  telephonycore_payload.img
+a215f9ad4373b4499937256ba1b86b26fe09af7d60ee46eab15aba5674449423  telephonycore_payload.img
 76bf56ae4a86603a083b87c486e21978b0a3f0ebabd956542d15925059ff4fdd  tethering_connectivity_native_a17.so
 349c0e536bfd8da05b97b94ff85f435ec8fa80e810838b2223aab8b0b33103b5  tzdata_payload.img
 bd410917ea4816014c70dfc32b767696bfbfc457a04a07466d0f3a9e992c95b1  uprobestats_payload.img

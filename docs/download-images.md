@@ -56,6 +56,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy A54 5G (SM-A546, s5e8835), not tested yet
   - Galaxy A27 (SM-A276, SM6475), not tested yet
   - Galaxy A17 5G (SM-A176, s5e8535), not tested yet
+  - Galaxy M17 5G (SM-M176, s5e8535), not tested yet
   - Galaxy Z Flip7 FE (SM-F761, s5e9945), not tested yet
   - Galaxy A06 (SM-A066, MT6835), not tested yet
   - Galaxy A07 5G (SM-A076, MT6835), not tested yet
@@ -192,6 +193,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy A54 5G (SM-A546, s5e8835), not tested yet
   - Galaxy A27 (SM-A276, SM6475), not tested yet
   - Galaxy A17 5G (SM-A176, s5e8535), not tested yet
+  - Galaxy M17 5G (SM-M176, s5e8535), not tested yet
   - Galaxy Z Flip7 FE (SM-F761, s5e9945), not tested yet
   - Galaxy A06 (SM-A066, MT6835), not tested yet
   - Galaxy A07 5G (SM-A076, MT6835), not tested yet
@@ -270,6 +272,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy A54 5G (SM-A546, s5e8835), not tested yet
   - Galaxy A27 (SM-A276, SM6475), not tested yet
   - Galaxy A17 5G (SM-A176, s5e8535), not tested yet
+  - Galaxy M17 5G (SM-M176, s5e8535), not tested yet
   - Galaxy Z Flip7 FE (SM-F761, s5e9945), not tested yet
   - Galaxy A15 (SM-A155, MT6789), not tested yet
   - Galaxy A34 5G (SM-A346, MT6877), not tested yet
@@ -328,6 +331,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy A54 5G (SM-A546, s5e8835), not tested yet
   - Galaxy A27 (SM-A276, SM6475), not tested yet
   - Galaxy A17 5G (SM-A176, s5e8535), not tested yet
+  - Galaxy M17 5G (SM-M176, s5e8535), not tested yet
   - Galaxy Z Flip7 FE (SM-F761, s5e9945), not tested yet
   - Galaxy A15 (SM-A155, MT6789)
   - Galaxy A34 5G (SM-A346, MT6877)
@@ -397,6 +401,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy A54 5G (SM-A546, s5e8835), not tested yet
   - Galaxy A27 (SM-A276, SM6475), not tested yet
   - Galaxy A17 5G (SM-A176, s5e8535), not tested yet
+  - Galaxy M17 5G (SM-M176, s5e8535), not tested yet
   - Galaxy A15 (SM-A155, MT6789), not tested yet
   - Galaxy A24 (SM-A245, MT6789), not tested yet
   - Galaxy A34 5G (SM-A346, MT6877), not tested yet
@@ -435,6 +440,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy A35 5G (SM-A356, s5e8835), not tested yet
   - Galaxy A54 5G (SM-A546, s5e8835), not tested yet
   - Galaxy A17 5G (SM-A176, s5e8535), not tested yet
+  - Galaxy M17 5G (SM-M176, s5e8535), not tested yet
   - Galaxy A06 (SM-A066, MT6835), not tested yet
   - Galaxy A07 5G (SM-A076, MT6835), not tested yet
   - Galaxy A15 (SM-A155, MT6789), not tested yet
@@ -567,6 +573,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy A54 5G (SM-A546, s5e8835), not tested yet
   - Galaxy A27 (SM-A276, SM6475), not tested yet
   - Galaxy A17 5G (SM-A176, s5e8535), not tested yet
+  - Galaxy M17 5G (SM-M176, s5e8535), not tested yet
   - Galaxy Z Flip7 FE (SM-F761, s5e9945), not tested yet
   - Galaxy A06 (SM-A066, MT6835), not tested yet
   - Galaxy A07 5G (SM-A076, MT6835), not tested yet
@@ -648,6 +655,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy A54 5G (SM-A546, s5e8835), not tested yet
   - Galaxy A27 (SM-A276, SM6475), not tested yet
   - Galaxy A17 5G (SM-A176, s5e8535), not tested yet
+  - Galaxy M17 5G (SM-M176, s5e8535), not tested yet
   - Galaxy Z Flip7 FE (SM-F761, s5e9945), not tested yet
   - Galaxy A06 (SM-A066, MT6835)
   - Galaxy A07 5G (SM-A076, MT6835)
@@ -738,6 +746,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy A54 5G (SM-A546, s5e8835), not tested yet
   - Galaxy A27 (SM-A276, SM6475), not tested yet
   - Galaxy A17 5G (SM-A176, s5e8535), not tested yet
+  - Galaxy M17 5G (SM-M176, s5e8535), not tested yet
   - Galaxy A06 (SM-A066, MT6835), not tested yet
   - Galaxy A07 5G (SM-A076, MT6835), not tested yet
   - Galaxy A15 (SM-A155, MT6789), not tested yet
@@ -817,6 +826,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy A54 5G (SM-A546, s5e8835), not tested yet
   - Galaxy A27 (SM-A276, SM6475), not tested yet
   - Galaxy A17 5G (SM-A176, s5e8535), not tested yet
+  - Galaxy M17 5G (SM-M176, s5e8535), not tested yet
   - Galaxy Z Flip7 FE (SM-F761, s5e9945), not tested yet
   - Galaxy A06 (SM-A066, MT6835), not tested yet
   - Galaxy A07 5G (SM-A076, MT6835), not tested yet
@@ -897,6 +907,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy A54 5G (SM-A546, s5e8835), not tested yet
   - Galaxy A27 (SM-A276, SM6475), not tested yet
   - Galaxy A17 5G (SM-A176, s5e8535), not tested yet
+  - Galaxy M17 5G (SM-M176, s5e8535), not tested yet
   - Galaxy A06 (SM-A066, MT6835), not tested yet
   - Galaxy A07 5G (SM-A076, MT6835), not tested yet
   - Galaxy A15 (SM-A155, MT6789), not tested yet

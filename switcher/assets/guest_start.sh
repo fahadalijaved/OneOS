@@ -1037,10 +1037,32 @@ DPMS=""; SLP=1
 [ "$FAST" = 1 ] && { DPMS=/sys/class/drm/card0-DSI-1/dpms; SLP=0.2; }
 last=""; last2=""; pw=""; pdp=""; tick=5
 prev_folded=0
+# 0.5.71: the fingerprint's full brightness. OneOSSehTouch asks for it with a temporary brightness, which the
+# brightness setting read below never shows, so where this bridge owns the panel the screen stayed dark under the
+# finger and every optical capture was too poor (Galaxy A34 ColorOS, R2934). It also writes
+# /data/system/oneos_fp_bright while the finger holds the screen bright: the panel goes to its maximum at once and
+# stays there until the file is gone. A file older than 15 s is a leftover (system_server died with a finger down).
+FPF=/data/system/oneos_fp_bright; fpb=0
+fp() {
+    if [ -f $FPF ]; then
+        age=$(( $(date +%s) - $(stat -c %Y $FPF 2>/dev/null || date +%s) ))
+        if [ $age -le 15 ]; then
+            if [ "$fpb" != 1 ]; then
+                echo $MAX > $BL/brightness 2>/dev/null && echo "$(date +%T) inner fingerprint: $MAX"
+                fpb=1; last=$MAX
+            fi
+            return 0
+        fi
+        rm -f $FPF
+    fi
+    [ "$fpb" = 1 ] && { fpb=0; last=""; }
+    return 1
+}
 if [ "$DUAL" = 1 ]; then
     [ "$(cat $BL/brightness 2>/dev/null)" = 0 ] && [ "$(cat $BL2/brightness 2>/dev/null || echo 0)" != 0 ] && prev_folded=1
 fi
 while :; do
+    if [ "$TAKE_BL" = 1 ] && [ "$DUAL" != 1 ] && fp; then sleep 0.2; continue; fi
     dp=""; [ -r "$DPMS" ] && read -r dp < "$DPMS" 2>/dev/null
     if [ "$dp" != "$pdp" ]; then
         pdp=$dp; last=""; tick=5
@@ -1181,7 +1203,11 @@ while :; do
             last2=$v2
         fi
     fi
-    sleep $SLP
+    if [ "$TAKE_BL" = 1 ] && [ "$DUAL" != 1 ] && [ "$SLP" = 1 ]; then
+        k=0; while [ $k -lt 5 ] && [ ! -f $FPF ]; do sleep 0.2; k=$((k + 1)); done
+    else
+        sleep $SLP
+    fi
 done
 BLEOF
     $BB sh /data/oneos_bl_bridge.sh "$BL" "$BLMAX" "$BLON" "$LEDBL" "$BLCOVER" "$BL2MAX" "$BLFAST" </dev/null >> /data/backlight.log 2>&1 &

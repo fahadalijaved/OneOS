@@ -293,6 +293,7 @@ profile_info() {
         a54) echo "SM-A546 a54x s5e8835 bar" ;;
         a16) echo "SM-A166 a16x s5e8535 bar" ;;
         a17-5g) echo "SM-A176 a17x s5e8535 bar" ;;
+        m17-5g) echo "SM-M176 a17x s5e8535 bar" ;;
         flip7-fe) echo "SM-F761 b7r s5e9945 flip" ;;
         s-9965) echo "SM-S942 m1s s5e9965 bar" ;;
         a55) echo "SM-A556 a55x s5e8845 bar" ;;
@@ -463,8 +464,11 @@ profile_set() {
         "a54 evox17-garnet") echo evox ;;
         "a54 pixel18-panther") echo pixel18 ;;
         "a17-5g pixelos17-onyx") echo pixelos ;;
+        "m17-5g pixelos17-onyx") echo pixelos ;;
         "a17-5g evox17-garnet") echo evox ;;
+        "m17-5g evox17-garnet") echo evox ;;
         "a17-5g pixel18-panther") echo pixel18 ;;
+        "m17-5g pixel18-panther") echo pixel18 ;;
         "a15 pixelos17-onyx") echo pixelos ;;
         "a15 evox17-garnet") echo evox ;;
         "a15 pixel18-panther") echo pixel18 ;;
@@ -740,9 +744,13 @@ profile_set() {
         "a16 oneui95-s948b") echo oneui95 ;;
         "a16 nothingos5-asteroids") echo nothing-a ;;
         "a17-5g infinityx41-findx9u") echo infinityx ;;
+        "m17-5g infinityx41-findx9u") echo infinityx ;;
         "a17-5g lineage24-infiniti") echo lineage ;;
+        "m17-5g lineage24-infiniti") echo lineage ;;
         "a17-5g oneui95-s948b") echo oneui95 ;;
+        "m17-5g oneui95-s948b") echo oneui95 ;;
         "a17-5g nothingos5-asteroids") echo nothing-a ;;
+        "m17-5g nothingos5-asteroids") echo nothing-a ;;
         "a34 infinityx41-findx9u") echo infinityx ;;
         "a34 lineage24-infiniti") echo lineage ;;
         "a34 oneui95-s948b") echo oneui95 ;;
@@ -839,11 +847,13 @@ profile_set() {
         "a16 oxygenos16-cph2745") echo oxygen16 ;;
         "a16-s166 oxygenos16-cph2745") echo oxygen16 ;;
         "a17-5g oxygenos16-cph2745") echo oxygen16 ;;
+        "m17-5g oxygenos16-cph2745") echo oxygen16 ;;
         "a17 coloros17-findx9u-in-1105") echo x9u-in-1105-sultra ;;
         "a16-4g coloros17-findx9u-in-1105") echo x9u-in-1105-sultra ;;
         "a16 coloros17-findx9u-in-1105") echo x9u-in-1105-sultra ;;
         "a16-s166 coloros17-findx9u-in-1105") echo x9u-in-1105-sultra ;;
         "a17-5g coloros17-findx9u-in-1105") echo x9u-in-1105-sultra ;;
+        "m17-5g coloros17-findx9u-in-1105") echo x9u-in-1105-sultra ;;
         "a34 coloros17-findx9u-in-1105") echo x9u-in-1105-sultra ;;
         "a15 coloros17-findx9u-in-1105") echo x9u-in-1105-sultra ;;
         "flip7-fe coloros17-findx9u-in-1105") echo x9u-in-1105-sultra ;;
@@ -870,7 +880,9 @@ profile_set() {
         "a16-s166 hyperos-lhasa") echo hyper-f8u ;;
         "a16-s166 hyperos-hongkong") echo hyper-hk ;;
         "a17-5g hyperos-lhasa") echo hyper-f8u ;;
+        "m17-5g hyperos-lhasa") echo hyper-f8u ;;
         "a17-5g hyperos-hongkong") echo hyper-hk ;;
+        "m17-5g hyperos-hongkong") echo hyper-hk ;;
         "a34 hyperos-lhasa") echo hyper-f8u ;;
         "a34 hyperos-hongkong") echo hyper-hk ;;
         "a15 hyperos-lhasa") echo hyper-f8u ;;
@@ -976,7 +988,7 @@ profile_set() {
 # (oneui8test5: the A35 34c9856c on One UI 8 got the plain set; profile_set asks this list first), as
 # Profiles.withOneUi95OnA16 offers it. A list, not rows of the table, so the table stays exactly what a normal build's
 # app offers (StageAuditTest checks both).
-A17_ON_A16_PROFILES="gta9 gta9wifi a06 a07-5g a24 a25 a33 a53 e55 s-fe-9925 s-fe-8450 s-plus-9925 s-ultra-9925 s-ultra-8450 s-ultra-8450-jp s-8450 m55s s-9925 a16-mtk a15-5g flip8 a36 a27 s-8650 s-plus-8650 f7 s-ultra-8850 s-plus-8850 s-8850 s-8850-jp s-plus-9965 s-9965 s-ultra-8750 s-plus-8750 s-8750 s-8750-jp s-ultra-8650 s-8550 s-plus-8550 flip7 a56 a57 s-ultra-8550 flip6 s-9945 flip5 f6 f5 f4 a07 s-edge-8750 s-fe-9945 a26 a35 a54 a16-4g a16-s166 a17 a16 a17-5g a34 a15 flip7-fe a55 a37 s25-fe s26-fe s-plus-9945 s-ultra-8550-jp s-8550-jp m35 m36 s-plus-8450 tab-s9-fe tab-s9-fe-5g tab-s9 tab-s9-ultra tab-s9-fe-plus tab-s10-fe tab-s10-fe-wifi tab-s10-fe-plus-wifi tab-s11 tab-s11-ultra tab-s11-ultra-5g tab-s12-ultra s-8450-jp s-8450-dcm s-ultra-8450-dcm tab-s10-lite tab-s10-lite-5g"
+A17_ON_A16_PROFILES="gta9 gta9wifi a06 a07-5g a24 a25 a33 a53 e55 s-fe-9925 s-fe-8450 s-plus-9925 s-ultra-9925 s-ultra-8450 s-ultra-8450-jp s-8450 m55s s-9925 a16-mtk a15-5g flip8 a36 a27 s-8650 s-plus-8650 f7 s-ultra-8850 s-plus-8850 s-8850 s-8850-jp s-plus-9965 s-9965 s-ultra-8750 s-plus-8750 s-8750 s-8750-jp s-ultra-8650 s-8550 s-plus-8550 flip7 a56 a57 s-ultra-8550 flip6 s-9945 flip5 f6 f5 f4 a07 s-edge-8750 s-fe-9945 a26 a35 a54 a16-4g a16-s166 a17 a16 a17-5g m17-5g a34 a15 flip7-fe a55 a37 s25-fe s26-fe s-plus-9945 s-ultra-8550-jp s-8550-jp m35 m36 s-plus-8450 tab-s9-fe tab-s9-fe-5g tab-s9 tab-s9-ultra tab-s9-fe-plus tab-s10-fe tab-s10-fe-wifi tab-s10-fe-plus-wifi tab-s11 tab-s11-ultra tab-s11-ultra-5g tab-s12-ultra s-8450-jp s-8450-dcm s-ultra-8450-dcm tab-s10-lite tab-s10-lite-5g"
 # The S22s held on One UI 8 and the A24: Nothing OS 5 and the Evolution X testing APK (Profiles.S22_A16_PROFILES).
 S22_A16_PROFILES="s-9925 s-8450 s-plus-9925 s-plus-8450 s-ultra-9925 s-ultra-8450 s-ultra-8450-jp s-8450-jp s-8450-dcm s-ultra-8450-dcm a24"
 # ColorOS 17 (Find X9 Ultra IN) and Pixel 18 with their One UI 8 sets on the phones held on One UI 8.0/8.5 (0.5.51 the S22s,

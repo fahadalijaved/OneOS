@@ -18,9 +18,11 @@
 # 0.5.56 r9: patches/guest_power_guards.py also rebootCustom, shutdownInner, beginShutdownSequence (the power menu's Restart via StatusBarManagerService.reboot -> rebootCustom ran the whole shutdown sequence on the phone: modem down, One UI failed after the return, kernel panic; A36 Evolution X 11-30); the ParanoidSense FaceRemovalClient (sensors/face/sense) unguarded: its faces are the guest's own (S24U c49b334d)
 # 0.5.57 pixelos r10: services_patched.jar + patches/guest_seh_arm.py, patches/guest_fp_own.py and patches/guest_fp_own_cleanup.py: the guest's own fingerprints under a throwaway secure user (uid 90, as Evolution X), One UI's never touched (owner 12-03: "bring fp in guest to pixelos n lineageos too")
 # 0.5.69 pixelos_a16_r1: PixelOS 17 on Android 16 / One UI 8 phones (owner 12-11), scripts/make-a16-set.sh on pixelos_onyx_r10 and its image
-e79674b64aa5d0df129efa683c42bca23f5565c7d6b79ea91aaba209e3367860  services_patched.jar
+97c35b0bf3a1c9ff1d331340790d127dda133f640eb6e64f2cd53001302b0f0f  services_patched.jar
 08939e10f9fcf4576d41f55209e60a2d478699763b6239164ceda3df8e0d1d58  framework_patched.jar
 0bcd46d9fb1f25f48f48c0827bcb1ebbedf94e1f05883e884e8b511d95594542  telephony-common_patched.jar
 df9bd7e891efb861881ff909b9d282f60ba40081d0e051d6f9bc41258c539c47  framework_patched_oneui8.jar
 176c41ef0e65eb40273bbc13c9ee6a6e3771e0a640b6186c0915336ac2bc5762  framework_patched_oneui85.jar
 # 0.5.70 pixelos_a16 r2: services_patched.jar + patches/guest_seh_touch_refresh.py (OneOSSehTouch 5c557c4d: finger down/up over Samsung's HIDL fingerprint HAL, Galaxy S23 FE R2850; full brightness on panels without local HBM, A34)
+# 0.5.71 pixelos_a16 r3: telephonycore_payload.img with service-telecom.jar + patches/a16_telecom_resources.py (as evox_a16 r4: TelecomResourceId takes the resources APK guest_prepare puts in system/priv-app on One UI 8.0 phones; S22 Ultra R2904/R2916: String resource ID #0x0 at TelecomService bind), image grown to 8 MiB (scripts/patch-payload-jar.sh)
+# 0.5.71 pixelos_a16 r4: services_patched.jar + patches/guest_seh_touch_refresh.py (OneOSSehTouch: /data/system/oneos_fp_bright while the finger holds the screen bright, for the brightness bridge, A34 R2934; HIDL screen status request 36 at finger down, S23 FE R2962)

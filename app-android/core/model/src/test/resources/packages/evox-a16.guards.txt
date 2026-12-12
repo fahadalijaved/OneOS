@@ -24,9 +24,10 @@ deed099cbbd2448e5f217a89d3047dc1b50793b1844f897c8c0e4387a3248447  framework_patc
 8ec7c11c23906940d3efb884b7c35ffac7a50de0521ca420ae59e8e57f8c7834  framework_patched_oneui8.jar
 188511332fdbaf24a692710f7464b4269fdc3f5462fd150b8af225d341481242  framework_patched_oneui85.jar
 # evox_a16_r2: services_patched.jar with guest_face_own.py's null_session_guard (a face HAL that gives no session for the throwaway user 90 fails that start instead of killing system_server: S23 SM-S911U LineageOS r19, 12-04, NullPointerException in FaceHandler at every boot)
-d39e427361cb47d4d87fe6bade85a725fcb4238e664cce6b208757d05432ce5c  services_patched.jar
+d5d16b401864b6ed879f918fdef7c9db1bcf1d0a5a69f0c6ee9286ceecc97c10  services_patched.jar
 # 0.5.59 r3: services_patched.jar + patches/guest_face_own.py: the null-session guard waits 5 s before the next try (0.5.58's retried about 4,000 times a second: S23 LineageOS r20 bf53646b)
 # 0.5.59 r4: telephonycore_payload.img with service-telecom.jar + patches/a16_telecom_resources.py (TelecomResourceId takes the resources APK guest_prepare puts in system/priv-app; S22 Ultra 48fc918a: resource #0x0 at TelecomService bind), image grown 8 MiB (resize2fs) for the bigger jar
 # 0.5.59 r5: framework_patched*.jar + patches/evox_dialog_blur_thread.py (AxDialogBlurController's settings observer no longer kills system_server from the wrong thread; S22 Ultra 3f7f4c2c on evoxtest3)
 # 0.5.64 r6: framework_patched*.jar + patches/camera_aux_id_filter.py Evolution X shape (scripts/patch-built-jar.sh), as evox r6: CameraManager walks the whole camera status map (no Math.min(size, 2)) and keeps only IDs 0 and 1 (SystemUI saved Samsung's camera 23, the torch tile greyed out; A34 EvoX R1494, report 75d807056ff06967-1ff44809)
 # 0.5.70 evox_a16 r7: services_patched.jar + patches/guest_seh_touch_refresh.py (OneOSSehTouch 5c557c4d: finger down/up over Samsung's HIDL fingerprint HAL, Galaxy S23 FE R2850; full brightness on panels without local HBM, A34)
+# 0.5.71 evox_a16 r8: services_patched.jar + patches/guest_seh_touch_refresh.py (OneOSSehTouch: /data/system/oneos_fp_bright while the finger holds the screen bright, for the brightness bridge, A34 R2934; HIDL screen status request 36 at finger down, S23 FE R2962)
