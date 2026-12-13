@@ -8406,14 +8406,29 @@ if [ -s "$PL" ] && [ ! -L "$PL" ] && [ -d "$STAGE/data/app" ] && [ ! -L "$STAGE/
     # Each package record's code path. Not while a packages-backup.xml says the last write did
     # not finish, and only when every listed package has its record (the two files of one moment).
     CPS="$STAGE/guest_code_paths.txt"; rm -f "$CPS"; recs=0
-    if [ -s "$PX" ] && [ ! -L "$PX" ] && [ ! -e "$STAGE/data/system/packages-backup.xml" ] &&
-       [ "$(head -c 5 "$PX" 2>/dev/null)" = "<?xml" ] && tail -c 64 "$PX" 2>/dev/null | grep -q "</packages>"; then
-        awk '/^[ \t]*<package / { n = ""; c = ""
-                 if (match($0, / name="[^"]*"/)) n = substr($0, RSTART + 7, RLENGTH - 8)
-                 if (match($0, / codePath="[^"]*"/)) c = substr($0, RSTART + 11, RLENGTH - 12)
-                 if (n == "" || c == "") bad++; else print n " " c }
-             END { exit bad > 0 }' "$PX" > "$CPS" 2>/dev/null && recs=$(wc -l < "$CPS")
-        [ "$recs" -ge "$(wc -l < "$PL")" ] || recs=0
+    if [ -s "$PX" ] && [ ! -L "$PX" ] && [ ! -e "$STAGE/data/system/packages-backup.xml" ]; then
+        pkg_tmp=""
+        if [ "$(head -c 3 "$PX")" = ABX ]; then
+            pkg_tmp=$(mktemp -d "$STAGE/.packages.XXXXXX") || pkg_tmp=""
+            if [ -n "$pkg_tmp" ] && abx2xml "$PX" "$pkg_tmp/packages.xml" 2>/dev/null; then
+                PX="$pkg_tmp/packages.xml"
+            fi
+        fi
+        if [ "$(head -c 5 "$PX" 2>/dev/null)" = "<?xml" ] && tail -c 64 "$PX" 2>/dev/null | grep -q "</packages>"; then
+            awk '/^[ \t]*<package / { n = ""; c = ""
+                     if (match($0, / name="[^"]*"/)) n = substr($0, RSTART + 7, RLENGTH - 8)
+                     if (match($0, / codePath="[^"]*"/)) c = substr($0, RSTART + 11, RLENGTH - 12)
+                     if (n == "" || c == "") bad++; else print n " " c }
+                 END { exit bad > 0 }' "$PX" > "$CPS" 2>/dev/null && recs=$(wc -l < "$CPS")
+            [ "$recs" -ge "$(wc -l < "$PL")" ] || recs=0
+            # Require every listed package, not just a matching count.
+            awk 'NR==FNR { seen[$1]=1; next } !($1 in seen) { exit 1 }' "$CPS" "$PL" || recs=0
+        fi
+        if [ -n "$pkg_tmp" ]; then
+            rm -f "$pkg_tmp/packages.xml"
+            rmdir "$pkg_tmp"
+        fi
+        PX="$STAGE/data/system/packages.xml"
     fi
     in_use() { [ "$recs" -gt 0 ] && awk -v c="$1" '$2 == c { f = 1 } END { exit !f }' "$CPS"; }
     gone=""; old=0; pre=0; stg=0
@@ -8446,7 +8461,12 @@ if [ -s "$PL" ] && [ ! -L "$PL" ] && [ -d "$STAGE/data/app" ] && [ ! -L "$STAGE/
             esac
             rm -rf "${d:?}" && old=$((old + 1))
         elif [ "$recs" -gt 0 ]; then
-            rm -rf "${d:?}" && pre=$((pre + 1))
+            # Preserve unregistered preload folders for recovery outside the scan path.
+            [ "$p" = "$STAGE/data/app" ] || continue
+            saved="$STAGE/app-quarantine"
+            [ ! -L "$saved" ] && mkdir -p -m 700 "$saved" || continue
+            [ ! -e "$saved/$n" ] && [ ! -L "$saved/$n" ] || continue
+            mv "$d" "$saved/$n" && pre=$((pre + 1))
         else
             continue
         fi
@@ -8455,7 +8475,7 @@ if [ -s "$PL" ] && [ ! -L "$PL" ] && [ -d "$STAGE/data/app" ] && [ ! -L "$STAGE/
     rm -f "$CPS"
     [ -z "$gone" ] || echo "Uninstalled apps' code folders removed:$gone"
     [ "$old" = 0 ] || echo "Code folders of older versions of installed apps removed: $old"
-    [ "$pre" = 0 ] || echo "Copies of preinstalled apps that no package uses removed: $pre"
+    [ "$pre" = 0 ] || echo "Unused preload folders moved to app-quarantine: $pre"
     [ "$stg" = 0 ] || echo "Install staging folders older than three days removed: $stg"
 fi
 
@@ -12856,9 +12876,9 @@ debloat_real_dirs() { # <folder>: every part of $ROOTFS<folder> is a folder, non
     return 0
 }
 DB_PKGS=''
+DB_N=0; DB_LISTED=0; DB_ABSENT=0
 if [ -s "$STAGE/debloat.list" ] && [ ! -L "$STAGE/debloat.list" ] && [ "${ONEOS_DEBLOAT:-1}" = 1 ]; then
     DB_TAB=$(printf '\t')
-    DB_N=0; DB_LISTED=0; DB_ABSENT=0
     while IFS="$DB_TAB" read -r db_pkg db_path || [ -n "$db_pkg" ]; do
         [ -n "$db_pkg" ] || continue
         DB_LISTED=$((DB_LISTED + 1))
@@ -12888,6 +12908,32 @@ if [ -s "$STAGE/debloat.list" ] && [ ! -L "$STAGE/debloat.list" ] && [ "${ONEOS_
     done < "$STAGE/debloat.list"
     echo "Debloat: hid $DB_N app folders ($(echo $DB_PKGS | wc -w) apps) of $DB_LISTED listed; $DB_ABSENT not in this image"
     [ -z "$DB_PKGS" ] || echo "Debloat: hidden:$DB_PKGS"
+fi
+# ColorOS's com.oplus.apprecover (the MDSService app in /my_stock) restores system apps the user
+# uninstalled. Keep its image folder hidden for every ColorOS session, including soft restarts, so its
+# recovery service cannot put those apps back. This path is present only in the supported ColorOS images.
+# Preserve the user's existing debloat behavior and data/app update handling by recording the package in
+# DB_PKGS, the same list used for other hidden apps below.
+DB_RECOVER="$ROOTFS/my_stock/priv-app/MDSService"
+if [ -d "$DB_RECOVER" ] && [ ! -L "$DB_RECOVER" ] && debloat_real_dirs /my_stock/priv-app/MDSService; then
+    DB_APKS=$($BB find "$DB_RECOVER" -maxdepth 2 -name '*.apk' -type f 2>/dev/null | wc -l)
+    if [ "$DB_APKS" -ge 1 ] && [ "$DB_APKS" -le 4 ]; then
+        if awk -v m="$DB_RECOVER" '$5 == m { f = 1 } END { exit !f }' /proc/self/mountinfo; then
+            DB_RECOVER_HIDDEN=1
+        elif $BB mount -t tmpfs -o ro,size=4k,mode=755 tmpfs "$DB_RECOVER"; then
+            DB_RECOVER_HIDDEN=1
+            DB_N=$((DB_N + 1))
+            echo "Debloat: hid ColorOS app recovery service (com.oplus.apprecover)"
+        else
+            DB_RECOVER_HIDDEN=0
+            echo "Debloat: could not hide ColorOS app recovery service (com.oplus.apprecover)"
+        fi
+        if [ "$DB_RECOVER_HIDDEN" = 1 ]; then
+            case " $DB_PKGS " in *" com.oplus.apprecover "*) ;; *) DB_PKGS="$DB_PKGS com.oplus.apprecover" ;; esac
+        fi
+    else
+        echo "Debloat: ColorOS app recovery folder holds $DB_APKS APKs, left visible"
+    fi
 fi
 # 0.5.69 (Tab A9 Wi-Fi, One UI 9.5, report 2d8ae3a4): an app updated from a store keeps its newer copy in
 # data/app (~~<random>/<package>-<random>), which the system folder's hiding above leaves installed: Interpreter's
