@@ -334,18 +334,29 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy M17 5G (SM-M176, s5e8535), not tested yet
   - Galaxy Z Flip7 FE (SM-F761, s5e9945), not tested yet
   - Galaxy A15 (SM-A155, MT6789)
+  - Galaxy A24 (SM-A245, MT6789), not tested yet
   - Galaxy A34 5G (SM-A346, MT6877)
+  - Galaxy S22+ (SM-S906, s5e9925), not tested yet
+  - Galaxy S22 Ultra (SM-S908, s5e9925), not tested yet
+  - Galaxy S22 Ultra (Snapdragon) (SM-S908, SM8450), not tested yet
   - Galaxy A55 5G (SM-A556, s5e8845), not tested yet
   - Galaxy A37 5G (SM-A376, s5e8845), not tested yet
   - Galaxy S25 FE (SM-S731, s5e9945)
+  - Galaxy S22 (Snapdragon) (SM-S901, SM8450), not tested yet
+  - Galaxy S22 Ultra (au) (SCG14, SM8450), not tested yet
   - Galaxy S24+ (Exynos) (SM-S926, s5e9945), not tested yet
   - Galaxy S23 Ultra (au) (SCG20, SM8550)
+  - Galaxy S22 (Exynos) (SM-S901, s5e9925), not tested yet
   - Galaxy S23 (au) (SCG19, SM8550)
   - Galaxy M35 5G (SM-M356, s5e8835), not tested yet
   - Galaxy M36 5G (SM-M366, s5e8835), not tested yet
   - Galaxy S24+ (SM-S926, SM8650), not tested yet
   - Galaxy S26 FE (SM-S741, s5e9955), not tested yet
+  - Galaxy S22+ (Snapdragon) (SM-S906, SM8450), not tested yet
   - Galaxy S25 (au) (SCG31, SM8750)
+  - Galaxy S22 (au) (SCG13, SM8450), not tested yet
+  - Galaxy S22 (docomo) (SC-51C, SM8450), not tested yet
+  - Galaxy S22 Ultra (docomo) (SC-52C, SM8450), not tested yet
 
 ## Nothing OS 5.0, Metroid build
 

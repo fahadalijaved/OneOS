@@ -1,0 +1,35 @@
+# framework overlays built by scripts/make-overlays.sh with the storage, installd, power, sysrq, weaver, biometric, gatekeeper, pdb, apexd, appid15000, nousers, nativeservices, wipesecrets and ksuappid guards, and the secims carve-out (com.sec.imsservice kept in android.uid.system from /system_ext/priv-app/OneOSSecIms only)
+# installd and IOemNetd codes read on the phone at runtime (OneOSInstalldCodes, OneOSOemNetdCodes): One UI 9.0 and 9.5 phones
+# charger power from Samsung's charging_type in BatteryService (OneOSChargePower)
+# HyperOS: miui-services_patched.jar and apprecovery.proinstaller_patched.jar (patches/miui_guards.py)
+# HyperOS: framework_patched.jar (patches/hyperos_framework.py, CameraStatus as One UI's cameraserver writes it; 0.4.31: and One UI's camera transaction codes, patches/pixel_camera_abi.py)
+# HyperOS: miui-wifi-service_patched.jar (patches/hyperos_hal_ext.py, Xiaomi's HAL extension casts only on Xiaomi's)
+# HyperOS: miui-telephony-common_patched.jar (patches/hyperos_telephony.py, the IMS controller without an IMS phone)
+# telephony-common_patched.jar: the SMS service centre as an international number (patches/guest_smsc_international.py); SEND_SMS error 66 (sent, no result payload) counted as sent (patches/guest_sms_invalid_response.py)
+# libcamera_client_patched.so, libcameracompatbilityinfo_patched.so: the native camera client with One UI's codes (patches/pixel_camera_native.py)
+# libsurfaceflinger_patched.so: Xiaomi's SurfaceFlinger with the display mode group read 32-bit (patches/hyperos_sf_group.py; 11-19 A36: abort at the first display, 'No matching frame rate modes')
+# biometric-remove guard: services_patched.jar never removes a fingerprint or face template (patches/guest_no_biometric_remove.py); the fingerprint sensor through AIDL (patches/guest_force_aidl_fingerprint.py, from pull request #152); HyperOS Global hk r2; Samsung's touch request and the touch watcher for the optical sensor (patches/guest_seh_touch.py, guest_fp_touchwatch.py)
+# miui-framework_patched.jar: DisplayFeatureManager a no-op without Xiaomi's displayfeature service (patches/hyperos_displayfeature_stub.py, vdcoolok); hk r2
+# guest vold name: gvld (vold_patched, service.incremental_patched.so and services_patched.jar)
+c4ce08a51c08361d967dd02cb3dba527e613883e988a4a856945b5737825fb34  miui-services_patched.jar
+8897213ef865937737fbea3f58880e3c188012064471620f6f479265a79dfb4c  apprecovery.proinstaller_patched.jar
+1529a6fbe5ba7af0a251cc1cc186f3e685279f282e18cc5733d05dce228e7240  miui-wifi-service_patched.jar
+628c48e472f850a5c8633ba19ee3bc55b86d49c1868c851bfbd146c89b078bee  miui-telephony-common_patched.jar
+6c1e3145d4d4fba2d8413e9266e1d6c4685fcce545663e681751213809427cbd  libcamera_client_patched.so
+797498d3af38d7c04c1e902de9c537d22a0849d62f27552e8fe5b270b6b26496  libsurfaceflinger_patched.so
+df5dd1f03cd426092710b226644fc463b3862b304ad084bf9314ac65631f3926  miui-framework_patched.jar
+04c35b486f838198034e9cf92cff23985a027cedb3eb80cb4a31927fa39f4af8  vold_patched
+f786400efceda164e04bb85c2ebe9477b6f688aeb06b724af06e95b57de2ebd5  service.incremental_patched.so
+# 0.5.37 (hyperos_hk_r5): One UI 9.5 phones' camera codes (host_camera_oneui95.txt; guest_prepare.sh binds these when ro.build.version.oneui >= 90500): framework_patched_oneui95.jar libcamera_client_patched_oneui95.so
+# 0.5.49 (hyperos_hk_r6): framework_patched_oneui95.jar writes One UI 9.5's sixth CameraCompatibilityInfo field (switcher/patches/cci_oneui95.py; HyperOS on the S26 Ultra died on the five-field one)
+# 0.5.51 (hyperos_hk_r7): framework_patched_oneui95.jar also reads the sixth CameraCompatibilityInfo field (switcher/patches/cci_oneui95.py; S26 Ultra PixelOS 356d83de: six written, five read, no app started)
+# 0.5.64 (hyperos_hk_r8): PR #454 HyperOS 4 Global on One UI 9.5, applied to r7's built files: libsurfaceflinger_patched.so + patches/hyperos_sf_privacy_regions.py (the layers' privacy state to the Qualcomm composer as privacy regions); services_patched.jar + patches/hyperos_gesture_edge.py (back-gesture edge strips 30 dp, OneOSGestureEdge); miui-services_patched.jar + patches/hyperos_privacy_panel.py (DisplayPrivacyImpl to Samsung's privacy panel, OneOSPrivacyPanel); framework_patched.jar and framework_patched_oneui95.jar + patches/hyperos_shield_info_bridge.py (gaze-alert shield info from system_server, OneOSShieldInfo); miui-framework_patched.jar + patches/hyperos_face_enrolled.py (face-enrolled gate for the Security app, OneOSFaceGate)
+# 0.5.64 (hyperos_hk_r8, PR #454): services_patched.jar + patches/guest_fp_own.py (helper OneOSGuestFp: the guest enrols its OWN fingerprint under a throwaway gatekeeper user, uid 90, with the guest PIN; One UI's user 0 never touched), patches/guest_fp_own_cleanup.py (the guest cleans up and deletes its own templates only), patches/hyperos_face_own.py (HyperOS's framework face service opens the face HAL session for uid 90: its own faces, null session survived), flag-gated by ONEOS_GUEST_FP_OWN / ONEOS_GUEST_FACE_OWN; framework_patched_oneui95.jar + patches/cci_oneui95_app_parcel.py before the shield bridge (CompatibilityInfo parcels CameraCompatibilityInfo with AOSP's five fields: HyperOS's rust launcher refused bindApplication and aborted on One UI 9.5 phones, S26 Ultra)
+# 0.5.72 hyperos_hk r9: services_patched.jar + patches/guest_seh_touch_refresh.py (OneOSSehTouch: /data/system/oneos_fp_bright while the finger holds the screen bright, A34; HIDL screen status 36) + patches/guest_fp_own_hidl.py (guest's own fingerprints in group 90 on Samsung's HIDL fingerprint HAL: S23 FE, S22s, F55/M55s, A52s; R2988)
+# 0.5.73 hyperos_hk_a16 r1 (owner 12-12: "Lets add hyperos for s22 series next"): HyperOS 4 Global on One UI 8 phones (Galaxy S22 series), made by scripts/make-a16-set.sh (A16_SKIP=guest_prox_hover.py) from overlays_hyperos_hk_r9 and the image's files pulled with scripts/image-pull.py
+1ea00f6bc4b558740f9048310f2649324d9581fbc5bf2c45ce8827aecbdcbe84  services_patched.jar
+002a7edb9bc6ded4ffbca6ca36775c45a9c0ad928cf22e852062ff8d184acd5e  framework_patched.jar
+d71dc4c89aa28aacfa86283659fbdc63871c0e345032cd3a33b56176aaf5a519  telephony-common_patched.jar
+d4068444ee35846d7d25305eb3a0c279b9b6cb9c3f6a336aedcf42bddec5bb72  framework_patched_oneui8.jar
+3d8e2fe7b99eef020ad644378968ea91150b56b8f8923d74ec831597d1c32c88  framework_patched_oneui85.jar
+# hyperos_hk_a16 r1: nfcservices_payload.img from overlays_lineage_a16_r5 (AOSP, the same CP2A.260605.016 build; HyperOS's image has no NFC module and its SystemServiceRegistry calls NfcFrameworkInitializer, which One UI 8 lacks: as x9u_in_1105_a16 r2)

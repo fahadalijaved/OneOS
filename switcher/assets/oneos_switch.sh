@@ -1869,6 +1869,32 @@ if [ -w "$LHBM" ]; then
     v=$(cat "$LHBM" 2>/dev/null)
     case "$v" in 0|'') ;; *) echo 0 > "$LHBM" 2>/dev/null; echo "Panel local HBM was $v at the switch (One UI's fingerprint wait): now $(cat "$LHBM" 2>/dev/null)" ;; esac
 fi
+# 0.5.73: the guest's system_server (OneOSSehTouch, uid 1000) lights the spot. One UI 9 makes the node system:system 660
+# (A36); on the S23 FE (One UI 8) it is not the system user's, every write failed (EACCES), the spot never lit and the
+# optical sensor never read a finger (R3037). Given to system for the session; return_to_oneui.sh puts it back.
+rm -f "$STAGE/host_lhbm_owner"
+if [ -f "$LHBM" ] && [ ! -L "$LHBM" ]; then
+    o=$($BB stat -L -c '%u:%g %a' "$LHBM" 2>/dev/null)
+    case "$o" in
+        1000:*|'') ;;
+        *) echo "$o" > "$STAGE/host_lhbm_owner"
+           chown 1000:1000 "$LHBM" 2>/dev/null && chmod u+rw "$LHBM" 2>/dev/null
+           echo "Panel local HBM: owner/mode $o, the system user's for the session (now $($BB stat -L -c '%u:%g %a' "$LHBM" 2>/dev/null))" ;;
+    esac
+fi
+# 0.5.73: the panel's fingerprint light circle (Samsung self-mask panels without local HBM, S23 FE): the guest's
+# OneOSSehTouch draws it at each touch (guest_prepare.sh oneos_fp_green), so the same hand-over as local HBM.
+GREEN=/sys/class/lcd/panel/fp_green_circle
+rm -f "$STAGE/host_green_owner"
+if [ -f "$STAGE/data/system/oneos_fp_green" ] && [ -f "$GREEN" ] && [ ! -L "$GREEN" ]; then
+    o=$($BB stat -L -c '%u:%g %a' "$GREEN" 2>/dev/null)
+    case "$o" in
+        1000:*|'') ;;
+        *) echo "$o" > "$STAGE/host_green_owner"
+           chown 1000:1000 "$GREEN" 2>/dev/null && chmod u+rw "$GREEN" 2>/dev/null
+           echo "Panel light circle: owner/mode $o, the system user's for the session (now $($BB stat -L -c '%u:%g %a' "$GREEN" 2>/dev/null))" ;;
+    esac
+fi
 # Samsung's in-kernel touch booster (input_booster: each touch raises the CPU clocks for a few hundred ms). One UI
 # turns it on through its own services; a guest has none of them, so a session ran without it (enable_event 0):
 # ColorOS on the A36, 0.5.20, frames at 14-18 ms median at 120 Hz, 8 ms with it on (owner: "slightly better").
@@ -6802,7 +6828,22 @@ if [ $HEAT_CAP = 1 ] || [ $GUEST_THERMAL_MAP = 1 ] || [ $CHARGE_BRIDGE = 1 ]; th
         sk=''
         if [ \$sample_therm = 1 ]; then
             P=\$(pidof system_server | awk '{print \$1}')
-            [ -n \"\$P\" ] && sk=\$(timeout 10 $BB nsenter -t \$P -m /system/bin/sh /data/oneos_genv.sh /system/bin/dumpsys thermalservice 2>/dev/null | sed -n '/^Current temperatures from HAL/,/^[^[:space:]]/p' | sed -n 's/.*mValue=\([-0-9.]*\), mType=[0-9]*, mName=SKIN,.*/\1/p' | head -n 1)
+            [ -n \"\$P\" ] && sk=\$(timeout 10 $BB nsenter -t \$P -m /system/bin/sh /data/oneos_genv.sh /system/bin/dumpsys thermalservice 2>/dev/null | sed -n '/^Current temperatures from HAL/,/^[^[:space:]]/p' | sed -n 's/.*mValue=\([-0-9.]*\), mType=[0-9]*, mName=[Ss][Kk][Ii][Nn][A-Za-z0-9_-]*,.*/\1/p' | head -n 1)
+        fi
+        # 0.5.73: the cap follows the hotter of the guest's skin sensor and the battery. A thermal HAL without a sensor
+        # named SKIN left sk empty and nothing capped at all, and on the Z Flip5 (tester 12-12) the battery went from
+        # 40.8 to 59.5 C in two minutes at 3 A while the skin sensor showed 47.6 C, so the cap stayed at 65 % and the
+        # guest's own battery guard powered the phone off.
+        if [ \$sample_therm = 1 ]; then
+            _b=\$(cat /sys/class/power_supply/battery/temp 2>/dev/null)
+            case \"\$_b\" in ''|*[!0-9]*) ;; *) _bt=\$((_b / 10)).\$((_b % 10))
+                if [ -z \"\$sk\" ] || awk -v b=\"\$_bt\" -v s=\"\$sk\" 'BEGIN { exit !(b > s) }'; then
+                    [ \"\${skin_src:-}\" = battery ] || echo \"\$(date +%T) battery \$_bt C is above the skin sensor (\${sk:-none}): the cap follows the battery\" >> \$F
+                    skin_src=battery; sk=\$_bt
+                else
+                    skin_src=skin
+                fi ;;
+            esac
         fi
         if [ -n \"\$sk\" ] && [ $GUEST_THERMAL_MAP = 1 ]; then
             [ \"\$P\" = \"\$lp\" ] || tl=-1

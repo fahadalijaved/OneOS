@@ -13,7 +13,7 @@ e0c49883974c10f5601950c0f54c3da29658dda1ce17c08c5af1364bbd31bdd8  service.increm
 fae755c0225bb9cdd3553fc26a11092fd035984c8432adbf22c3c8d70275fa30  libcamera_client_patched.so
 a2487693250fc7d640f9f58fd1afb30499dd115544a671875e77216d7e561988  oplus-framework_patched.jar
 # 0.5.51 (x9u_in_1105_a16_r1, testers only): ColorOS 17 on Android 16 / One UI 8 phones (Galaxy S22 series). services, framework and telephony-common with switcher/patches/a16_connectivity_compat.py (ONEOS_A16CC_ABSENT_OK=1: the L4S calls ColorOS does not make are skipped); framework_patched_oneui8.jar / framework_patched_oneui85.jar: One UI 8 and 8.5 camera codes (switcher/patches/a16_camera.py); the image's Android 17 modules for One UI 8's Android 16 ones (conscrypt profiling os.statsd media media.swcodec resolv ipsec uwb devicelock scheduling neuralnetworks tzdata uprobestats) and tethering_connectivity_native_a17.so from its tethering module; no One UI 9.5 camera files
-d81b915b5cf013682185323310cb1137d23885cfaf2bde80a1a76fb7b37aaa49  services_patched.jar
+d939afe1791b7f8fb4fdc51adac56ab94b526926bc1fc281ee9ff57e2b54b431  services_patched.jar
 b5e76f50d86c5c7df0755df546cd49981cc7099855e184e5954efc5f5b07d498  framework_patched.jar
 839e9edcb488f58cb3d49f5b22848c230de87acbc4b225517733316c15c1b84d  telephony-common_patched.jar
 da7da5165927a53111aaf60f069e608ef9fce3e3251065a9e05eeba6594d2d62  framework_patched_oneui8.jar
@@ -31,3 +31,5 @@ c3a3a5fe4257e4a88f8b6a9a770117e49a8bd020ff86dc8bbcff4b0c3c62815d  framework_patc
 # 0.5.71 x9u_in_1105_a16 r12: oplus-framework_patched.jar + patches/coloros_privacy_pass.py (OneOSPrivacyPass answers ColorOS's privacy password commands when OPPO's cryptoeng HAL is missing: App lock looped on 'set password', A36 + A34 12-12; live-tested on the A36)
 # 0.5.71 x9u_in_1105_a16 r13: services_patched.jar + patches/guest_seh_touch_refresh.py (OneOSSehTouch: /data/system/oneos_fp_bright while the finger holds the screen bright, for the brightness bridge, A34 R2934; HIDL screen status request 36 at finger down, S23 FE R2962)
 # 0.5.72 x9u_in_1105_a16 r14: services_patched.jar + patches/guest_fp_own_hidl.py (guest's own fingerprints in group 90 on Samsung's HIDL fingerprint HAL: S23 FE, S22s, F55/M55s, A52s; R2988)
+# 0.5.73 x9u_in_1105_a16 r15: services_patched.jar + patches/guest_seh_touch_refresh.py (OneOSSehTouch: the panel light circle fp_green_circle at each touch on self-mask panels without local HBM, S23 FE R3096)
+# 0.5.73 x9u_in_1105_a16 r16: services_patched.jar + patches/guest_seh_touch_refresh.py (OneOSSehTouch: a white circle under the finger, as One UI draws, on panels without local HBM: A34 R3120, S23 FE R3122)

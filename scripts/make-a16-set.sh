@@ -27,13 +27,13 @@
 #      and the new hash lines.
 # Then the OneOS helper calls of every jar are checked (check-oneos-refs.py) and each file's sha256 and size listed.
 #
-# Usage: A16_NOTE="<guards.txt comment>" scripts/make-a16-set.sh <source set dir> <image: raw ext4 or .img.gz> <out dir>
+# Usage: A16_NOTE="<guards.txt comment>" scripts/make-a16-set.sh <source set dir> <image: raw ext4, .img.gz, or a folder/ of pulled files> <out dir>
 # A16_WORK: where the image is unpacked (default $TMPDIR or /tmp; ~7 GB for a .gz). The source must be a plain set (no
 # a16 patches yet); to change an a16 set afterwards, run scripts/patch-built-jar.sh on its jar as before.
 set -e
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 SRC="$1"; IMG_IN="$2"; OUT="$3"
-[ -d "$SRC" ] && [ -f "$IMG_IN" ] && [ -n "$OUT" ] && [ -n "${A16_NOTE:-}" ] ||
+[ -d "$SRC" ] && [ -e "$IMG_IN" ] && [ -n "$OUT" ] && [ -n "${A16_NOTE:-}" ] ||
     { echo "usage: A16_NOTE=<comment> $0 <source set dir> <image raw or .img.gz> <out dir>" >&2; exit 2; }
 SRC=$(cd "$SRC" && pwd)
 APKTOOL=${APKTOOL:-$(ls "$ROOT"/mysticgsi/tools/apktool/apktool.jar "$ROOT"/mysticgsi/tools/apktool/*.jar 2>/dev/null | head -1)}
@@ -58,6 +58,13 @@ if ! grep -q 'guest_seh_touch' "$SRC/guards.txt"; then
     SERVICES_CHAIN=$(echo "$SERVICES_CHAIN" | sed "s# $P/guest_seh_touch_refresh.py##")
     echo "$SRC has no OneOSSehTouch (guards.txt names no guest_seh_touch): guest_seh_touch_refresh.py left out"
 fi
+# A16_SKIP="<patcher> ...": patchers left out of every chain. 12-12 HyperOS 4 Global: guest_prox_hover.py (Xiaomi's
+# DisplayPowerProximityStateController has no 250 ms far debounce; hyper-hk never had the hover-sensor fallback).
+for k in ${A16_SKIP:-}; do
+    SERVICES_CHAIN=$(echo "$SERVICES_CHAIN" | sed "s# $P/$k##")
+    TELEPHONY_CHAIN=$(echo "$TELEPHONY_CHAIN" | sed "s# $P/$k##")
+    echo "A16_SKIP: $k left out"
+done
 if grep -q 'a16_connectivity_compat' "$SRC/guards.txt"; then
     echo "$SRC is already a One UI 8 set (guards.txt names a16_connectivity_compat): use patch-built-jar.sh on it" >&2; exit 2
 fi
@@ -65,18 +72,30 @@ fi
 WORK=$(mktemp -d "${A16_WORK:-${TMPDIR:-/tmp}}/a16set.XXXXXX")
 trap 'rm -rf "$WORK"' EXIT
 
-# The image.
+# The image. A folder instead holds the few files read from it, pulled with scripts/image-pull.py (no 10 GB unpack;
+# 12-12 HyperOS 4 Global for the S22s): system/build.prop, system/framework/framework.jar, system/apex/*.
+img_dump() {  # <path in the image, from /> <out file>
+    if [ -d "$IMG" ]; then cp "$IMG$1" "$2" 2>/dev/null || true; else "$DEBUGFS" -R "dump $1 $2" "$IMG" 2>/dev/null; fi
+}
 case "$IMG_IN" in
+    */) IMG=${IMG_IN%/} ;;
     *.gz)
         echo "image: unpacking $IMG_IN"
         if command -v pigz >/dev/null 2>&1; then pigz -dc "$IMG_IN" > "$WORK/system.raw"; else gzip -dc "$IMG_IN" > "$WORK/system.raw"; fi
         IMG="$WORK/system.raw" ;;
     *) IMG="$IMG_IN" ;;
 esac
+[ -d "$IMG_IN" ] && IMG=${IMG_IN%/}
+if [ -d "$IMG" ]; then
+    IMG_SDK=$(sed -n 's/^ro.build.version.sdk=//p' "$IMG/system/build.prop" 2>/dev/null | tail -n 1)
+    [ "$IMG_SDK" = 37 ] || { echo "$IMG_IN: SDK '$IMG_SDK', a One UI 8 set is for an Android 17 (SDK 37) image" >&2; exit 1; }
+    echo "image: files pulled into $IMG (SDK $IMG_SDK)"
+else
 [ "$(od -An -tx2 -j1080 -N2 "$IMG" | tr -d ' ')" = ef53 ] || { echo "$IMG_IN: not an ext4 system image" >&2; exit 1; }
 IMG_SDK=$("$DEBUGFS" -R "cat /system/build.prop" "$IMG" 2>/dev/null | sed -n 's/^ro.build.version.sdk=//p' | tail -n 1)
 [ "$IMG_SDK" = 37 ] || { echo "$IMG_IN: SDK '$IMG_SDK', a One UI 8 set is for an Android 17 (SDK 37) image" >&2; exit 1; }
 echo "image: $(sha256sum "$IMG" | cut -c1-64) ($(stat -c %s "$IMG") bytes, SDK $IMG_SDK)"
+fi
 
 # The out dir: a fresh hard-link copy of the source.
 if [ -e "$OUT" ]; then
@@ -114,7 +133,7 @@ patch_jar telephony-common_patched.jar $TELEPHONY_CHAIN
 patch_jar framework_patched.jar $FRAMEWORK_CHAIN
 
 # The image's framework.jar, decoded: its camera classes for a16_camera.py, its initializer calls below.
-"$DEBUGFS" -R "dump /system/framework/framework.jar $WORK/framework.jar" "$IMG" 2>/dev/null
+img_dump /system/framework/framework.jar "$WORK/framework.jar"
 [ -s "$WORK/framework.jar" ] || { echo "the image has no /system/framework/framework.jar" >&2; exit 1; }
 java -jar "$APKTOOL" d -q -f -r -o "$WORK/fw_img" "$WORK/framework.jar"
 # a16_camera.py adds a method to ICameraService$Stub$Proxy (One UI 8's int rotationOverride). Where that class's dex
@@ -151,7 +170,7 @@ apex_payload() {
     for f in com.android.$1.apex com.android.$1.capex com.google.android.$1.apex com.google.android.$1.capex \
              com.google.android.${1}_compressed.apex com.google.android.${1}_tplus_compressed.apex \
              com.google.android.${1}6.apex com.google.android.${1}7.apex; do
-        "$DEBUGFS" -R "dump /system/apex/$f $WORK/m.capex" "$IMG" 2>/dev/null
+        img_dump "/system/apex/$f" "$WORK/m.capex"
         [ -s "$WORK/m.capex" ] || continue
         if unzip -l "$WORK/m.capex" original_apex >/dev/null 2>&1; then
             unzip -p "$WORK/m.capex" original_apex > "$WORK/m.apex"

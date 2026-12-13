@@ -112,6 +112,13 @@ class StageAuditTest {
         assertTrue(script.contains("        nothing-a-a16) echo nothingos5-asteroids ;;\n"))
     }
 
+    /** 0.5.73: HyperOS 4 Global's One UI 8 set reads installd's codes at runtime, so the table check accepts One UI 8's (S22 testers 12-12 were refused at setup). */
+    @Test
+    fun hyperOsOnTheS22sPassesTheTableCheck() {
+        assertTrue(script.contains("    if [ \"\$ONEOS_A17_ON_A16\" = 1 ] && [ \"\$2\" = hyperos-hongkong ] && in_list \"\$1\" \"\$S22_A16_PROFILES\"; then\n        echo hyper-hk-a16; return 0\n"))
+        assertTrue(script.contains("        hyperos-hongkong) in_list \"\${M_PROFILE:-\${P_PROFILE:-}}\" \"\$S22_A16_PROFILES\" ;;\n"))
+    }
+
     @Test
     fun selfUpdateGetsNoMoreThanItsOwnInstall() {
         fun bad(from: String, to: String) {

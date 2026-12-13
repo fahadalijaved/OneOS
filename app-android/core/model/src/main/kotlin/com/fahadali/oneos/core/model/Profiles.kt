@@ -1670,6 +1670,22 @@ object Profiles {
         }
     }
 
+    /** HyperOS 4 Global on One UI 8 (0.5.73) with its One UI 8 set; untested. */
+    private val HYPER_HK_A16_CHOICE = ImageChoice(Images.ID_HYPEROS_HONGKONG, PackageSets.ID_HYPER_HK_A16, tested = false)
+
+    /**
+     * 0.5.73 (owner 12-12: "Lets add hyperos for s22 series next"): the S22s in [S22_A16_PROFILES] also offer HyperOS 4
+     * Global with its One UI 8 set ([PackageSets.HYPER_HK_A16]), after Nothing OS 5 (else at the end); a phone that
+     * already lists that image keeps its own choice. Root's a17_on_a16_set routes the same pairs.
+     */
+    fun withHyperOsOnA16(profiles: List<PhoneProfile>): List<PhoneProfile> = profiles.map { p ->
+        if (!p.enabled || p.id !in S22_A16_PROFILES || p.choices.any { it.imageId == Images.ID_HYPEROS_HONGKONG }) p
+        else {
+            val at = p.choices.indexOfFirst { it.packageSetId == PackageSets.ID_NOTHING_A_A16 }.let { if (it < 0) p.choices.size else it + 1 }
+            p.copy(choices = p.choices.subList(0, at) + HYPER_HK_A16_CHOICE + p.choices.subList(at, p.choices.size))
+        }
+    }
+
     /**
      * 0.5.57 testing APK (owner 12-03: "add evox to s22 this build", "post a test apk with EvoX in testing topic"): the S22s
      * in [S22_A16_PROFILES] also offer the AOSP-family systems of [Experimental.AOSP_A16_SETS] with their One UI 8
@@ -1726,6 +1742,7 @@ object Profiles {
             .let { if (colorOsOnA16) withColorOsOnA16(it) else it }
             .let { withPixel18OnA16(it) }
             .let { withNothingOnA16(it) }
+            .let { withHyperOsOnA16(it) }
             .let { withAospOnA16(it) } // 0.5.69: every build (aospOnA16 no longer needed)
     }
 

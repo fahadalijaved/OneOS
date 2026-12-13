@@ -1375,3 +1375,14 @@ ones), **testing required**. **Phones with Samsung's older fingerprint service**
 S26+): each system enrols its own fingerprints again, in a separate list next to One UI's (as Secure Folder does),
 so One UI's can never be touched; fingerprints added in a system before 0.5.72 have to be added again there once,
 **testing required on the S23 FE**.
+
+New in 0.5.73: **HyperOS 4 on the Galaxy S22, S22+ and S22 Ultra** (One UI 8). HyperOS called a kernel function the
+S22's kernel doesn't have, so it froze on its first setup page with touch dead; OneOS now redirects that call to an
+older one (boots on the S22 Ultra and S22). Its brightness was very low with the slider dead (no brightness curve
+for Samsung's panel on a kernel without overlayfs); fixed and confirmed. The torch tile turns the torch on with a
+tap (only its long-press menu did), **testing required**. Face unlock and Bluetooth audio don't work there yet.
+**NFC in the AOSP systems and HyperOS on the S22s**: the NFC service crashed thousands of times a session for a
+missing permission; fixed, **testing required**. **Fingerprint on the Galaxy A34 and S23 FE (ColorOS)**: OneOS
+draws the bright white circle under the finger that One UI draws to light the sensor; add your fingerprint again
+inside ColorOS, **testing required**. **Heat limiter**: it also watches the battery temperature now, not only the
+skin sensor (the Galaxy Z Flip5 ran hot without it stepping in), **testing required**.
