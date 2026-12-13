@@ -11,8 +11,8 @@ package com.fahadali.oneos.core.model
  * ([text]: true is "1", false "0").
  */
 object OneiosConf {
-    /** The file root edits: in the staged image set, read by xnuhost after `image/xnuhost.conf`. */
-    const val FILE = "overlay/userland/xnuhost.conf"
+    /** The mutable user/session config root edits (`$STAGE/config/xnuhost.conf`, outside `image/` and `manifest.json`). */
+    const val FILE = "config/xnuhost.conf"
 
     /** The first runtime whose oneios-tool has `switches` and `conf` (OneiOS's interface for this screen). */
     const val FIRST_RUNTIME = "0.1.33"
@@ -295,6 +295,80 @@ object OneiosConf {
     /** Reset: back to the default. */
     fun reset(row: Row): Change = Change.Unset(row.switch.name)
 
+    /** The configured runtime engine in [show] (`set["engine"]`, falling back to scanning `text` in plain mode). */
+    fun engineOf(show: Show?): OneiosEngine {
+        if (show == null) return OneiosEngine.XNU
+        show.set["engine"]?.let { return OneiosEngine.of(it) }
+        var found: String? = null
+        for (raw in show.text.lineSequence()) {
+            val line = raw.trim()
+            if (line.isEmpty() || line.startsWith("#")) continue
+            val eq = line.indexOf('=')
+            if (eq <= 0) continue
+            if (line.substring(0, eq).trim() == "engine") found = line.substring(eq + 1).trim()
+        }
+        return OneiosEngine.of(found)
+    }
+
+    /**
+     * Config edits for selecting a runtime [engine]:
+     *  - [OneiosEngine.IKERNEL]: sets `engine=ikernel` and `session-mode=takeover`, and unsets hosted-XNU RAM
+     *    reserve/cap overrides (`ram`, `ram-percent`, `ram-session-reserve`, `ram-giveback`) so iKernel automatically
+     *    allocates full CPU, GPU, and RAM with zero reserved RAM limit.
+     *  - [OneiosEngine.XNU]: sets `engine=xnu` when [explicitXnu] is true (e.g. overriding an image default), else
+     *    unsets `engine` while leaving all existing hosted-XNU settings unchanged.
+     */
+    data class EnginePlan(val sets: List<Change.Put>, val unsets: List<Change.Unset>)
+
+    fun enginePlan(engine: OneiosEngine, explicitXnu: Boolean = false): EnginePlan = when (engine) {
+        OneiosEngine.IKERNEL -> EnginePlan(
+            sets = listOf(
+                Change.Put("engine", OneiosEngine.IKERNEL.word),
+                Change.Put("session-mode", OneiosSystem.MODE_TAKEOVER),
+            ),
+            unsets = OneiosEngine.IKERNEL_CLEARED_RAM_KEYS.map { Change.Unset(it) },
+        )
+        OneiosEngine.XNU -> if (explicitXnu) {
+            EnginePlan(sets = listOf(Change.Put("engine", OneiosEngine.XNU.word)), unsets = emptyList())
+        } else {
+            EnginePlan(sets = emptyList(), unsets = listOf(Change.Unset("engine")))
+        }
+    }
+
+    /**
+     * Rewrites `xnuhost.conf` [text] for [engine], matching `oneios_root.sh conf engine`: preserves comments and
+     * unrelated keys in order, strips old `engine=` lines (and for [OneiosEngine.IKERNEL] also strips `session-mode=`
+     * and hosted-XNU RAM reserve/cap keys), then appends the required lines.
+     */
+    fun applyEngine(text: String, engine: OneiosEngine, explicitXnu: Boolean = false): String {
+        val drop = when (engine) {
+            OneiosEngine.IKERNEL -> (setOf("engine", "session-mode") + OneiosEngine.IKERNEL_CLEARED_RAM_KEYS)
+            OneiosEngine.XNU -> setOf("engine")
+        }
+        val kept = mutableListOf<String>()
+        for (raw in text.split('\n')) {
+            val line = raw.trimEnd('\r')
+            val trimmed = line.trim()
+            val key = if (trimmed.isNotEmpty() && !trimmed.startsWith("#")) {
+                val eq = trimmed.indexOf('=')
+                if (eq > 0) trimmed.substring(0, eq).trim() else null
+            } else null
+            if (key != null && key in drop) continue
+            kept += line
+        }
+        while (kept.isNotEmpty() && kept.last().isEmpty()) kept.removeAt(kept.lastIndex)
+        when (engine) {
+            OneiosEngine.IKERNEL -> {
+                kept += "engine=${OneiosEngine.IKERNEL.word}"
+                kept += "session-mode=${OneiosSystem.MODE_TAKEOVER}"
+            }
+            OneiosEngine.XNU -> if (explicitXnu) {
+                kept += "engine=${OneiosEngine.XNU.word}"
+            }
+        }
+        return if (kept.isEmpty()) "" else kept.joinToString("\n") + "\n"
+    }
+
     /** Root's stdin for `conf set` or `conf unset`: one `NAME=VALUE` (or `NAME`) a line. */
     fun stdin(changes: List<Change>): String {
         require(changes.isNotEmpty() && changes.size <= MAX_CHANGES) { "1 to $MAX_CHANGES changes" }
@@ -322,6 +396,7 @@ object OneiosConf {
         val tool: Boolean,
         val parts: Map<String, String>,
         val noCatalog: Boolean,
+        val engine: OneiosEngine? = null,
     ) {
         val catalog: Catalog? get() = parts["catalog"]?.let { parseCatalog(it).getOrNull() }
 
@@ -335,6 +410,7 @@ object OneiosConf {
             fun parse(lines: List<String>): Reply {
                 var tool = false
                 var noCatalog = false
+                var engine: OneiosEngine? = null
                 val parts = LinkedHashMap<String, StringBuilder>()
                 var current: StringBuilder? = null
                 for (raw in lines) {
@@ -343,6 +419,7 @@ object OneiosConf {
                         l == "@@RESULT conf tool" -> tool = true
                         l == "@@RESULT conf plain" -> tool = false
                         l == "@@RESULT catalog none" -> noCatalog = true
+                        l.startsWith("@@RESULT engine ") -> engine = OneiosEngine.parseOrNull(l.removePrefix("@@RESULT engine ").trim())
                         l.startsWith("@@RESULT part ") -> current = StringBuilder().also { parts[l.removePrefix("@@RESULT part ").trim()] = it }
                         l.startsWith("@@") -> current = null
                         l.startsWith("| ") || l == "|" -> current?.let { b ->
@@ -351,7 +428,7 @@ object OneiosConf {
                         }
                     }
                 }
-                return Reply(tool, parts.mapValues { (k, v) -> if (k == "text" && v.isNotEmpty()) "$v\n" else v.toString() }, noCatalog)
+                return Reply(tool, parts.mapValues { (k, v) -> if (k == "text" && v.isNotEmpty()) "$v\n" else v.toString() }, noCatalog, engine)
             }
         }
     }

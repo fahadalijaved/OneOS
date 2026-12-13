@@ -101,6 +101,14 @@ object OneiosPlain {
             p.startsWith("session-mode") && "is not hosted or takeover" in p ->
                 m("The session mode is not one OneOS knows", "session-mode= in the image's xnuhost.conf is hosted or takeover. Fix the image's setting, then check again.", OneiosFix.CHECK_AGAIN, OneiosPart.IMAGE)
 
+            // Native iKernel engine preflight and root checks (engine=ikernel).
+            "no bin/ikernel" in p || ("bin/ikernel" in p && ("missing" in p || "not the file" in p || "not executable" in p)) ->
+                m("This runtime has no iKernel", "The staged runtime lacks bin/ikernel. Switch back to Hosted XNU, or get a runtime built with iKernel.", OneiosFix.GET_RUNTIME, OneiosPart.RUNTIME)
+            "engine=ikernel" in p && "display=drm" in p ->
+                m("iKernel needs DRM takeover display", "Remove display=shm from xnuhost.conf so iKernel can use DRM takeover.", OneiosFix.CHECK_AGAIN, OneiosPart.SWITCH)
+            p.startsWith("engine") && ("not xnu or ikernel" in p || "is not supported" in p) ->
+                m("The runtime engine setting is invalid", "engine= in xnuhost.conf must be xnu or ikernel. Fix it in Switches, then check again.", OneiosFix.CHECK_AGAIN, OneiosPart.SWITCH)
+
             // App assets & root script delivery.
             "not the pinned one" in p || "not the pinned ones" in p ->
                 m("This copy of OneOS is damaged", "Reinstall OneOS, then open iOS 27 again.", OneiosFix.NONE, OneiosPart.OTHER)

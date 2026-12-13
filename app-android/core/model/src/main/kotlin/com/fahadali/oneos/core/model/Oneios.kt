@@ -115,13 +115,23 @@ object OneiosSystem {
     const val ACK = "I understand that iOS 27 (OneiOS) is experimental, has never been tested on a phone like this one, " +
         "and that One UI stops while it runs. Volume Up + Volume Down for 3 seconds brings One UI back."
 
-    /**
-     * The session modes (docs/oneios.md, "Android takeover"; OneiOS's oneos/interface.md 4a): [MODE_HOSTED], the session
+    /** The session modes (docs/oneios.md, "Android takeover"; OneiOS's oneos/interface.md 4a): [MODE_HOSTED], the session
      * as it always was, and [MODE_TAKEOVER], the opt-in Android takeover. Root's switch verb takes the mode as its third
      * word; the switch also reads `session-mode=` from the image's xnuhost.conf.
      */
     const val MODE_HOSTED = "hosted"
     const val MODE_TAKEOVER = "takeover"
+
+    /** The runtime engine words (`xnuhost.conf`'s `engine=` key; OneiOS `docs/booter.md` 2.10). */
+    const val ENGINE_XNU = "xnu"
+    const val ENGINE_IKERNEL = "ikernel"
+
+    /** Plain-text labels for the native iKernel runtime engine option. */
+    const val IKERNEL_TITLE = "iKernel (Native)"
+    const val IKERNEL_SUMMARY = "Native iKernel engine (xnuhost --mode ikernel). Automatically uses takeover mode " +
+        "with full CPU, GPU, and RAM allocation (no reserved RAM limit)."
+    const val IKERNEL_UNAVAILABLE = "Not included in the staged runtime (bin/ikernel missing). " +
+        "Update to a OneiOS runtime built with iKernel."
 
     /**
      * The phones whose profile offers the Android takeover's toggle: the Galaxy S24 Ultra (the owner's) and the Galaxy
@@ -160,9 +170,15 @@ object OneiosSystem {
         else -> null
     }
 
-    /** Root's switch verb's arguments: the versionCode, the tick, and the mode only for the takeover (hosted: two words, as before). */
-    fun switchArgs(versionCode: Int, takeover: Boolean): List<String> =
-        listOf(versionCode.toString(), "1") + if (takeover) listOf(MODE_TAKEOVER) else emptyList()
+    /**
+     * Root's switch verb's arguments: the versionCode, the tick, the mode (takeover for Android takeover or whenever
+     * [engine] is [OneiosEngine.IKERNEL]), and the engine word only for [OneiosEngine.IKERNEL] (hosted XNU: two or
+     * three words, unchanged).
+     */
+    fun switchArgs(versionCode: Int, takeover: Boolean, engine: OneiosEngine = OneiosEngine.XNU): List<String> = when (engine) {
+        OneiosEngine.IKERNEL -> listOf(versionCode.toString(), "1", MODE_TAKEOVER, engine.word)
+        OneiosEngine.XNU -> listOf(versionCode.toString(), "1") + if (takeover) listOf(MODE_TAKEOVER) else emptyList()
+    }
 
     fun offeredOn(profile: PhoneProfile?): Boolean = profile != null && profile.enabled && profile.id in PROFILE_IDS
 
@@ -264,6 +280,41 @@ enum class OneiosKind(val word: String, val manifestName: String, val label: Str
     IMAGE("image", "manifest.json", "iOS image set"),
 }
 
+/**
+ * The runtime engine that runs iOS (`xnuhost.conf`'s `engine=` key; OneiOS `docs/booter.md` 2.10):
+ *  - [XNU]: default hosted XNU (`engine=xnu`), running the source-built XNU kernel in userspace.
+ *  - [IKERNEL]: native iKernel (`engine=ikernel`, `xnuhost --mode ikernel`), automatically using takeover mode with
+ *    full CPU, GPU, and RAM allocation (no reserved RAM limit or hosted-XNU RAM caps).
+ */
+enum class OneiosEngine(val word: String, val label: String) {
+    XNU(OneiosSystem.ENGINE_XNU, "Hosted XNU"),
+    IKERNEL(OneiosSystem.ENGINE_IKERNEL, OneiosSystem.IKERNEL_TITLE);
+
+    companion object {
+        /** Relative path of the iKernel executable inside a staged runtime package. */
+        const val IKERNEL_BIN = "bin/ikernel"
+
+        /** Optional GPU host executable paired with iKernel inside a staged runtime package. */
+        const val IKERNEL_GPUHOST_BIN = "bin/ikernel-gpuhost"
+
+        /** Hosted-XNU RAM reserve/cap overrides cleared when selecting [IKERNEL] so iOS gets full RAM. */
+        val IKERNEL_CLEARED_RAM_KEYS: List<String> = listOf(
+            "ram",
+            "ram-percent",
+            "ram-session-reserve",
+            "ram-giveback",
+        )
+
+        fun of(word: String?): OneiosEngine = parseOrNull(word) ?: XNU
+
+        fun parseOrNull(word: String?): OneiosEngine? = when (word?.trim()?.lowercase(Locale.ROOT)) {
+            XNU.word -> XNU
+            IKERNEL.word -> IKERNEL
+            else -> null
+        }
+    }
+}
+
 /** One file a manifest lists. [mode] is `0644` or `0755`. */
 data class OneiosFile(val path: String, val size: Long, val sha256: String, val mode: String = "0644")
 
@@ -317,6 +368,12 @@ data class OneiosManifest(
 ) {
     val bytes: Long get() = files.sumOf { it.size }
     fun file(path: String): OneiosFile? = files.firstOrNull { it.path == path }
+
+    /** Runtime: whether `runtime.json` lists an executable `bin/ikernel` (`mode == "0755"`). */
+    val hasIkernel: Boolean get() = kind == OneiosKind.RUNTIME && file(OneiosEngine.IKERNEL_BIN)?.mode == "0755"
+
+    /** Runtime: whether `runtime.json` lists an executable `bin/ikernel-gpuhost` (`mode == "0755"`). */
+    val hasIkernelGpuHost: Boolean get() = kind == OneiosKind.RUNTIME && file(OneiosEngine.IKERNEL_GPUHOST_BIN)?.mode == "0755"
 
     /**
      * Runtime: its kernel for a set whose kexts are [kernelBuild]'s ([OneiosImageChoice.kernelBuildOf]): [kernel] for

@@ -18,6 +18,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.core.widget.NestedScrollView
 import com.fahadali.oneos.R
 import com.fahadali.oneos.core.model.OneiosConf
+import com.fahadali.oneos.core.model.OneiosEngine
 import com.fahadali.oneos.session.OneiosConfJob
 import com.fahadali.oneos.session.OneiosJob
 import dev.oneuiproject.oneui.layout.ToolbarLayout
@@ -51,7 +52,9 @@ class OneiosSwitchesActivity : EdgeToEdgeActivity() {
     override fun onStart() {
         super.onStart()
         // The list, its values and every answer of root (not the seconds of a write).
-        unsubscribe = OneiosConfJob.observeBy({ listOf(it.loading, it.writing, it.loaded, it.catalog, it.noCatalog, it.show, it.problem, it.lastOp) }) { render() }
+        val a = OneiosConfJob.observeBy({ listOf(it.loading, it.writing, it.loaded, it.catalog, it.noCatalog, it.show, it.problem, it.lastOp) }) { render() }
+        val b = OneiosJob.observeBy({ listOf(it.status?.engine, it.status?.ikernelAvailable, it.status?.sessionOpen, it.status?.sessionReturning, it.busy) }) { render() }
+        unsubscribe = { a(); b() }
         // Read whenever the screen opens: the file may have changed (Edit file, a new image set, a PC's stage).
         if (!OneiosConfJob.state.busy) OneiosConfJob.load(this)
     }
@@ -87,6 +90,17 @@ class OneiosSwitchesActivity : EdgeToEdgeActivity() {
         if (head.childCount <= 1) column.removeView(head)
 
         val show = c.show
+        if (status?.runtime != null) {
+            val engine = show?.let { OneiosConf.engineOf(it) } ?: status.engine
+            val engineCard = PrebootCards.section(column, getString(R.string.oneios_engine_title))
+            PrebootCards.row(
+                engineCard,
+                engine.label,
+                OneiosActions.engineSummary(this, engine, status.ikernelAvailable),
+                chevron = true,
+                enabled = canWrite,
+            ) { OneiosActions.askEngine(this, engine) }
+        }
         if (show != null && show.errors.isNotEmpty()) {
             // Serious: xnuhost refuses the whole file with one of these (OneiOS's conf: a line without =, a key it does
             // not read, a bad value), so the next switch does not start iOS. Edit file fixes them.

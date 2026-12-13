@@ -99,9 +99,9 @@ paths).
 |---|---|---|
 | **Read-only inspection** | `status`, `logs`, `logfile` | Never modifies files, properties, or services; `status` answers without creating a stage if absent and runs quick stat/id preflight (`ONEIOS_CHECK_QUICK=1`). All log reads enforce plain-file/no-symlink checks and per-read timeouts. |
 | **Package & kernel staging** | `begin`, `receive`, `script`, `finish` (`runtime\|image\|kernel`), `restore kernel`, `kbinput`, `kbcache`, `kbclean`, `remove` | Writes only inside `$STAGE`. Verifies byte count and SHA-256 on every file received. `script` stages only the pinned boot-status assets (`boot_status.sh`, `OneOSBootStatus.dex`, `oneos_boot_icon.png`). `remove` refuses during an active session. |
-| **Session config** | `conf` (`load\|show\|check\|set\|unset\|write\|write-force\|restore`) | Reads/edits `$STAGE/config/xnuhost.conf` atomically via the staged `oneios-tool` without modifying `image/` or `manifest.json`. |
+| **Session config** | `conf` (`load\|show\|check\|set\|unset\|write\|write-force\|restore\|engine`) | Reads/edits `$STAGE/config/xnuhost.conf` atomically via the staged `oneios-tool` (and `conf engine` for `xnu` vs `ikernel`) without modifying `image/` or `manifest.json`. |
 | **On-phone tooling & checks** | `tool`, `untool`, `check`, `uncheck`, `checkfile` | Runs verified `runtime/bin/oneios-tool serve` (stdio JSON-RPC) or staged hardware check tools beside One UI. Refuses during an active session; `uncheck` restores backlight/ALS/display state after a stop or timeout. |
-| **Session control** | `switch <versionCode> <ack> [hosted\|takeover]`, `return` | Executes verified `$STAGE/runtime/scripts/oneios_switch.sh` and `oneios_return.sh` detached in `init`'s mount namespace. `switch` runs full preflight hashing before touching One UI; `return` is a no-op if no session is open. |
+| **Session control** | `switch <versionCode> <ack> [hosted\|takeover] [xnu\|ikernel]`, `return` | Executes verified `$STAGE/runtime/scripts/oneios_switch.sh` and `oneios_return.sh` detached in `init`'s mount namespace. `switch` runs full preflight hashing before touching One UI; when `ikernel` is active (explicitly or in `config/xnuhost.conf`), root verifies `runtime/bin/ikernel`, forces `ONEIOS_SESSION_MODE=takeover`, and exports `ONEIOS_ENGINE=ikernel`. `return` is a no-op if no session is open. |
 | **FairPlay, Apple ID shim and SAPD pieces** | `patches`, `addon-merge`, `sapd-place <kitdir>`, `sapd-kit <dir>`, `corefetch <dir>`, `corefp-place <apk...\|dir>` | `patches` is read only: the staged `oneios-tool image patches --stage STAGE` names every piece (`@@PATCH <id> <applied\|missing\|unknown> <detail>` in the fixed id order `kernel`, `kernel-fairplay`, `kernel-service-addon`, `kernel-sapd-inject`, `kernel-appleid-compat`, `addon`, `shim-appleid`, `shim-activation`, `shim-location`, `shim-fairplay`, `sapd-service`, `sapd-mescal`, `sapd-assets`, `corefp-kit`, `conf`, `boot`, then `@@PATCHES done: N items, A applied, M missing, U unknown`), and root answers `@@RESULT patch <id> <state> <detail>` per item and `@@RESULT patches <applied> <missing> <unknown>`; it writes nothing. `addon-merge` (`image addon-merge`) and `sapd-place` (`image sapd-place --kit`) write `kernel.kc.gpuaddon`, `overlay/userland/owner-trust.json` and the set's `manifest.json` into root's empty scratch folder; root checks every word of the `@@ADDON`/`@@SAPD placed:` line and every file (size, SHA-256, nothing else), rewrites `image.sha256` and `image.ids` and moves the three files in. `sapd-kit` (`sapd kit-fetch --out DIR`) checks every `@@KIT file: PATH SHA256 BYTES` line against what the tool wrote. `corefetch` (`corefp fetch --out DIR`) downloads Apple Music's APK/XAPK from APKPure (never installed) and checks every `@@APKFET file: PATH SHA256 BYTES` line; `corefp-place` extracts `libCoreFP.so` from an installed package's APKs (`base.apk` plus any Play Store `splitSourceDirs` under `/data/app/~~.../`, owned by `system` 1000 or `root` 0) or a fetched stage folder (removing the fetched folder once placed or empty). All refuse during a session, refuse a runtime whose tool has no command ("needs a newer runtime"), and a refusal leaves the staged set exactly as it was. |
 
 ## Session flow and safety invariants
@@ -161,16 +161,35 @@ takeover** toggle (`session-mode=takeover`). Before stopping One UI, preflight v
 switch stops non-critical services listed in `takeover-stops` (restarted in Gate B), optionally reclaims caches, and
 runs a host-side battery-temperature CPU cap (50 °C / 52 °C / 55 °C return trigger). All state is restored on return.
 
+### Native iKernel runtime engine (`engine=ikernel`)
+
+Alongside the default **Hosted XNU** engine (`engine=xnu`), OneOS supports switching to **iKernel (Native)**
+(`engine=ikernel`, `xnuhost --mode ikernel`) when the staged runtime includes an executable `bin/ikernel` (detected from
+`runtime.json` at staging time and verified in `$STAGE/runtime/bin/ikernel` + `runtime.sha256` by `oneios_root.sh status`):
+
+- **Configuration (`oneios_root.sh conf engine`):** Selecting **iKernel (Native)** in the iOS page or **Switches**
+  writes `engine=ikernel` and `session-mode=takeover` to `$STAGE/config/xnuhost.conf`, and clears hosted-XNU RAM
+  reserve/cap overrides (`ram`, `ram-percent`, `ram-session-reserve`, `ram-giveback`) so iKernel automatically allocates
+  full CPU, GPU, and RAM with no reserved RAM limit. Selecting **Hosted XNU** removes `engine=ikernel` (writing
+  `engine=xnu` if an image config specifies `engine=ikernel`) and keeps all existing hosted-XNU behavior unchanged.
+- **Session launch (`oneios_root.sh switch`):** When `engine=ikernel` is selected (via `config/xnuhost.conf` or the
+  optional fourth `switch` argument `ikernel`), `oneios_root.sh` verifies `runtime/bin/ikernel` against `runtime.sha256`,
+  automatically forces takeover mode (`ONEIOS_SESSION_MODE=takeover`), and exports `ONEIOS_ENGINE=ikernel` to the
+  runtime-packaged `oneios_switch.sh`. All return-to-One-UI safeguards (volume-key chord, host watcher, wakelock,
+  watchdog feeder, and `oneios_return.sh` in-place restore / reboot failsafe) stay active.
+
 ## Screens in OneOS
 
 All OneiOS UI lives in `app/src/full` (never in OneOS Probe, verified by `ProbeApkCheckTask` and `EditionsTest`) and
 reuses OneOS's One UI layouts and components:
 
-- **Systems card & iOS page (`OneiosActivity`):** Displays phone/stage status, automatic hourly update banner for
+- **Systems card & iOS page (`OneiosActivity`):** Displays phone/stage status, runtime engine selector (**Hosted XNU**
+  vs **iKernel (Native)** with `bin/ikernel` availability), automatic hourly update banner for
   runtime, kernel, and app releases from `akshaynexus/OneiOS`, the unified setup checklist (**Get the runtime**,
   **Make iOS image**, **Update the kernel**), primary **Switch** (or **Back to One UI**) button, and overflow actions.
-- **Switch confirm & progress (`OneiosSwitchConfirm`, `OneiosSwitchActivity`):** Shows the ways back to One UI,
-  required experimental and untested-device acknowledgement ticks, optional takeover toggle, and live preflight step
+- **Switch confirm & progress (`OneiosSwitchConfirm`, `OneiosSwitchActivity`):** Shows the selected runtime engine, the
+  ways back to One UI, required experimental and untested-device acknowledgement ticks, optional takeover toggle
+  (automatically enabled for **iKernel (Native)**), and live preflight step
   progress (`CHECKING: ...` streamed as `@@STEP` lines with elapsed timer). Read-only iOS status checks run
   independently of Android's `StageCheck`.
 - **Make iOS image (`OneiosToolActivity`, `OneiosMakeImage`):** Runs `oneios-tool serve make-image` directly on the
@@ -210,8 +229,9 @@ reuses OneOS's One UI layouts and components:
   a summary already sent is skipped here and answered as a duplicate by the tracker). **Send performance telemetry
   now** in the report menu sends it at once and shows the result. OneOS's
   redacted *Collect logs* (`assets/logs/collect.list`) also collects `oneios/` logs.
-- **Switches & config editor (`OneiosSwitchesActivity`, `OneiosConfEditActivity`):** Graphical toggle list driven by
-  `runtime/lib/switches.json` plus a raw text editor for `$STAGE/config/xnuhost.conf`, validated through `oneios_root.sh
+- **Switches & config editor (`OneiosSwitchesActivity`, `OneiosConfEditActivity`):** Dedicated **Runtime engine**
+  selector (**Hosted XNU** vs **iKernel (Native)**), graphical toggle list driven by
+  `runtime/lib/switches.json`, and a raw text editor for `$STAGE/config/xnuhost.conf`, validated through `oneios_root.sh
   conf` without touching `image/` or `manifest.json`.
 - **FairPlay, Apple ID shim and SAPD pieces (`OneiosPatchesActivity`, `OneiosPatches`):** Reachable from the iOS page's
   overflow menu when a runtime and an image set are staged. One row per piece the staged runtime's

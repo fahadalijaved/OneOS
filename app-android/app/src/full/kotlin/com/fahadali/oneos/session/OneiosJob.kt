@@ -8,6 +8,7 @@ import com.fahadali.oneos.core.device.FactProbe
 import com.fahadali.oneos.core.model.TransferMeter
 import com.fahadali.oneos.core.model.Hashes
 import com.fahadali.oneos.core.model.Level
+import com.fahadali.oneos.core.model.OneiosEngine
 import com.fahadali.oneos.core.model.OneiosFile
 import com.fahadali.oneos.core.model.OneiosImageChoice
 import com.fahadali.oneos.core.model.OneiosKind
@@ -906,21 +907,34 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
 
     /**
      * [takeover]: the Android takeover's toggle (docs/oneios.md, "Android takeover"), off by default; only on a phone
-     * whose profile offers it ([OneiosSystem.takeoverOfferedOn]). Root's switch then gets the mode as its third word.
+     * whose profile offers it ([OneiosSystem.takeoverOfferedOn]). When [engine] is [OneiosEngine.IKERNEL], takeover
+     * mode is forced automatically and root's `switch` receives `takeover ikernel`.
      */
-    fun switch(ctx: Context, ticked: Boolean, notThisPhoneTicked: Boolean = false, takeover: Boolean = false) {
+    fun switch(
+        ctx: Context,
+        ticked: Boolean,
+        notThisPhoneTicked: Boolean = false,
+        takeover: Boolean = false,
+        engine: OneiosEngine = OneiosEngine.XNU,
+    ) {
         if (!canStart()) {
             val why = blocker() ?: "Another iOS job"
             update(state.copy(last = OneiosFlow.Job.SWITCH, failed = true, failure = "$why is still running. Wait for it to finish, then switch again."))
             return
         }
+        val effectiveTakeover = takeover || engine == OneiosEngine.IKERNEL
         job(ctx, Phase.SWITCHING, OneiosFlow.Job.SWITCH, "Checking phone profile and switch gates…") { app ->
             val facts = FactProbe(app).collect(RootProbe(app).signals())
             val profile = Profiles.resolve(facts).profile
             val hostRow = OneiosSystem.hostDeviceFor(OneiosDevices.current(app).devices, facts.model, facts.socProps.model, facts.device)
             val gate = OneiosSystem.gate(profile, ticked, notThisPhoneTicked, hostRow)
             if (gate.level != Level.OK) throw Failed(if (gate.level == Level.BLOCK) gate.detail else "Tick the box first: ${gate.title}.")
-            if (takeover && !OneiosSystem.takeoverOfferedOn(profile, hostRow)) throw Failed("${OneiosSystem.TAKEOVER_TITLE} is not offered on this phone.")
+            if (engine == OneiosEngine.XNU && takeover && !OneiosSystem.takeoverOfferedOn(profile, hostRow)) {
+                throw Failed("${OneiosSystem.TAKEOVER_TITLE} is not offered on this phone.")
+            }
+            if (engine == OneiosEngine.IKERNEL && state.status?.ikernelAvailable == false) {
+                throw Failed("this runtime has no bin/ikernel: get a runtime built with iKernel")
+            }
             if (profile?.id == Profiles.ID_A55) {
                 OneiosSystem.a55ImageProblem(profile, readStatus(app).image?.build)?.let { throw Failed(it) }
             }
@@ -943,7 +957,7 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
                 root(
                     app,
                     OneiosRoot.Verb.SWITCH,
-                    OneiosSystem.switchArgs(BuildConfig.VERSION_CODE, takeover),
+                    OneiosSystem.switchArgs(BuildConfig.VERSION_CODE, effectiveTakeover, engine),
                     silenceMs = 180_000,
                     onLine = { r ->
                         val step = r.steps.lastOrNull()
@@ -957,7 +971,11 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
             // The staged set's own iOS: "iOS 16.5" on the A56 (issue 73), "iOS 27.0.1" or "iOS 27.2.1" (the last status
             // read); the phone's recommended choice when none was read.
             val name = OneiosSystem.shortName(state.status?.image?.version ?: OneiosImageChoice.of(profile).version)
-            if (takeover) "Switching to $name (Android takeover)…" else "Switching to $name…"
+            when {
+                engine == OneiosEngine.IKERNEL -> "Switching to $name (iKernel Native)…"
+                effectiveTakeover -> "Switching to $name (Android takeover)…"
+                else -> "Switching to $name…"
+            }
         }
     }
 

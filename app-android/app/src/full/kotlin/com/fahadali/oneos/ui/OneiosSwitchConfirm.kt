@@ -12,6 +12,7 @@ import androidx.annotation.DrawableRes
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.fahadali.oneos.R
+import com.fahadali.oneos.core.model.OneiosEngine
 import com.fahadali.oneos.core.model.OneiosSystem
 import com.fahadali.oneos.session.OneiosJob
 
@@ -45,7 +46,20 @@ internal object OneiosSwitchConfirm {
         view.findViewById<TextView>(R.id.switch_title).text = title
         view.accessibilityPaneTitle = title
         view.findViewById<TextView>(R.id.switch_message).text = a.getString(R.string.oneios_switch_message)
-        val notes = listOfNotNull(s.flow.runtimeLine?.let { a.getString(R.string.oneios_switch_note_runtime, it) }, s.flow.imageLine?.let { a.getString(R.string.oneios_switch_note_image, it) })
+        val engine = s.status?.engine ?: OneiosEngine.XNU
+        val engineNote = a.getString(
+            R.string.oneios_engine_switch_note,
+            if (engine == OneiosEngine.IKERNEL) {
+                a.getString(R.string.oneios_engine_state_ikernel_avail)
+            } else {
+                a.getString(R.string.oneios_engine_xnu)
+            },
+        )
+        val notes = listOfNotNull(
+            s.flow.runtimeLine?.let { a.getString(R.string.oneios_switch_note_runtime, it) },
+            engineNote,
+            s.flow.imageLine?.let { a.getString(R.string.oneios_switch_note_image, it) },
+        )
         view.findViewById<TextView>(R.id.switch_notes).apply {
             text = notes.joinToString("\n")
             visibility = if (notes.isEmpty()) View.GONE else View.VISIBLE
@@ -88,14 +102,21 @@ internal object OneiosSwitchConfirm {
                 ackList.addView(this)
             }
         } else null
-        // The Android takeover: a toggle, never a condition of Switch; off unless ticked now.
-        val takeoverBox = if (OneiosJob.takeoverOffered == true) {
-            (inflater.inflate(R.layout.home_switch_ack, ackList, false) as CheckBox).apply {
+        // The Android takeover: automatic (and locked on) for iKernel; an opt-in toggle for Hosted XNU.
+        val takeoverBox = when {
+            engine == OneiosEngine.IKERNEL -> (inflater.inflate(R.layout.home_switch_ack, ackList, false) as CheckBox).apply {
+                text = a.getString(R.string.oneios_engine_takeover_auto)
+                isChecked = true
+                isEnabled = false
+                ackList.addView(this)
+            }
+            OneiosJob.takeoverOffered == true -> (inflater.inflate(R.layout.home_switch_ack, ackList, false) as CheckBox).apply {
                 text = "${OneiosSystem.TAKEOVER_TITLE}: ${OneiosSystem.TAKEOVER_WARNING}"
                 isChecked = false
                 ackList.addView(this)
             }
-        } else null
+            else -> null
+        }
         ackList.visibility = View.VISIBLE
 
         val dialog = AlertDialog.Builder(a).setView(view).create()
@@ -114,7 +135,8 @@ internal object OneiosSwitchConfirm {
             if (OneiosJob.state.busy) return@setOnClickListener
             dialog.dismiss()
             // The experimental tick is what root's switch verb takes; the read box only gates this button.
-            OneiosJob.switch(a, experimentalBox.isChecked, deviceBox?.isChecked == true, takeover = takeoverBox?.isChecked == true)
+            val useTakeover = engine == OneiosEngine.IKERNEL || takeoverBox?.isChecked == true
+            OneiosJob.switch(a, experimentalBox.isChecked, deviceBox?.isChecked == true, takeover = useTakeover, engine = engine)
             if (OneiosJob.state.busy) a.startActivity(OneiosSwitchActivity.intent(a))
         }
         dialog.show()

@@ -335,7 +335,21 @@
     <string name="oneios_step_again_kernel">Builds kernel.kc again from this runtime; Activate then puts it in, keeping the one before.</string>
 
     <string name="oneios_switches">Switches</string>
-    <string name="oneios_switches_line">xnuhost\'s settings in the image\'s xnuhost.conf</string>
+    <string name="oneios_switches_line">xnuhost\'s settings in config/xnuhost.conf</string>
+    <string name="oneios_engine_title">Runtime engine</string>
+    <string name="oneios_engine_xnu">Hosted XNU</string>
+    <string name="oneios_engine_xnu_line">Default. Runs OneiOS\'s source-built XNU kernel in userspace.</string>
+    <string name="oneios_engine_ikernel">iKernel (Native)</string>
+    <string name="oneios_engine_ikernel_line">Native iKernel engine (xnuhost --mode ikernel). Automatically uses takeover mode with full CPU, GPU, and RAM allocation (no reserved RAM limit).</string>
+    <string name="oneios_engine_ikernel_missing">Not in this runtime (bin/ikernel missing). Update to a OneiOS runtime built with iKernel.</string>
+    <string name="oneios_engine_state_xnu_avail">Hosted XNU · iKernel (Native) available in this runtime</string>
+    <string name="oneios_engine_state_xnu_missing">Hosted XNU · iKernel (Native) not in this runtime</string>
+    <string name="oneios_engine_state_ikernel_avail">iKernel (Native) · automatic takeover, full CPU, GPU and RAM (no RAM limit)</string>
+    <string name="oneios_engine_state_ikernel_missing">iKernel (Native) selected, but bin/ikernel is missing in this runtime</string>
+    <string name="oneios_engine_selected">%1$s (selected)</string>
+    <string name="oneios_engine_unavailable_toast">This runtime does not include bin/ikernel. Update to a runtime built with iKernel first.</string>
+    <string name="oneios_engine_switch_note">Runtime engine: %1$s</string>
+    <string name="oneios_engine_takeover_auto">Android takeover (automatic for iKernel): iKernel runs in takeover mode with full CPU, GPU, and RAM allocation (no reserved RAM limit). Volume Up + Volume Down for 3 seconds still returns to One UI.</string>
     <string name="oneios_switches_next">Takes effect at the next switch.</string>
     <string name="oneios_switches_kernel">Needs Update the kernel</string>
     <string name="oneios_switches_old">Get the runtime (v%s or newer) to edit switches</string>

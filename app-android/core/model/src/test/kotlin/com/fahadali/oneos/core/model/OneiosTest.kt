@@ -288,6 +288,15 @@ class OneiosTest {
         assertFalse(OneiosSystem.takeoverOfferedOn(null))
         assertEquals(listOf("4100", "1"), OneiosSystem.switchArgs(4100, takeover = false))
         assertEquals(listOf("4100", "1", "takeover"), OneiosSystem.switchArgs(4100, takeover = true))
+        assertEquals(listOf("4100", "1", "takeover", "ikernel"), OneiosSystem.switchArgs(4100, takeover = false, engine = OneiosEngine.IKERNEL))
+        assertEquals(listOf("4100", "1", "takeover", "ikernel"), OneiosSystem.switchArgs(4100, takeover = true, engine = OneiosEngine.IKERNEL))
+        assertEquals(OneiosEngine.XNU, OneiosEngine.of(null))
+        assertEquals(OneiosEngine.XNU, OneiosEngine.of("xnu"))
+        assertEquals(OneiosEngine.XNU, OneiosEngine.of("other"))
+        assertEquals(OneiosEngine.IKERNEL, OneiosEngine.of("ikernel"))
+        assertEquals(OneiosEngine.IKERNEL, OneiosEngine.of("  IKERNEL "))
+        assertNull(OneiosEngine.parseOrNull("other"))
+        assertEquals(listOf("ram", "ram-percent", "ram-session-reserve", "ram-giveback"), OneiosEngine.IKERNEL_CLEARED_RAM_KEYS)
         // The warning says what it takes, what it writes and the way back, restart as the fallback only.
         val w = OneiosSystem.TAKEOVER_WARNING
         assertTrue(w, w.contains("touchscreen") && w.contains("caps the CPUs") && w.contains("put back") && w.contains("stops Android services") &&
@@ -317,6 +326,28 @@ class OneiosTest {
         assertEquals(listOf("bin/xnuhost", "bin/stub"), m.files.map { it.path })
         assertEquals("0755", m.file("bin/xnuhost")!!.mode)
         assertEquals((xnuhost.size + stub.size).toLong(), m.bytes)
+        assertFalse(m.hasIkernel)
+        assertFalse(m.hasIkernelGpuHost)
+
+        // Runtime manifest carrying bin/ikernel and bin/ikernel-gpuhost advertises iKernel availability.
+        val ik = "ikernel-bin".toByteArray()
+        val gpu = "gpuhost-bin".toByteArray()
+        val withIk = OneiosManifests.parse(
+            OneiosKind.RUNTIME,
+            runtimeJson(
+                extra = """,
+            { "path": "bin/ikernel", "size": ${ik.size}, "sha256": "${sha(ik)}", "mode": "0755" },
+            { "path": "bin/ikernel-gpuhost", "size": ${gpu.size}, "sha256": "${sha(gpu)}", "mode": "0755" }""",
+            ),
+        ).getOrThrow()
+        assertTrue(withIk.hasIkernel)
+        assertTrue(withIk.hasIkernelGpuHost)
+        val nonExec = OneiosManifests.parse(
+            OneiosKind.RUNTIME,
+            runtimeJson(extra = """, { "path": "bin/ikernel", "size": ${ik.size}, "sha256": "${sha(ik)}", "mode": "0644" }"""),
+        ).getOrThrow()
+        assertFalse(nonExec.hasIkernel)
+        assertFalse(OneiosManifests.parse(OneiosKind.IMAGE, imageJson()).getOrThrow().hasIkernel)
     }
 
     /** What OneiOS's runtime/package.sh adds: the placeholder flag and the lowest fork version. */

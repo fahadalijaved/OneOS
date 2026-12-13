@@ -4,6 +4,7 @@ import com.fahadali.oneos.core.model.Hashes
 import com.fahadali.oneos.core.model.OneiosCheckOutcome
 import com.fahadali.oneos.core.model.OneiosChecks
 import com.fahadali.oneos.core.model.OneiosEndKind
+import com.fahadali.oneos.core.model.OneiosEngine
 import com.fahadali.oneos.core.model.OneiosLogs
 import com.fahadali.oneos.core.model.OneiosToolFlow
 import org.junit.After
@@ -1824,6 +1825,101 @@ class OneiosScriptTest {
         assertTrue(f.verb(OneiosRoot.Verb.STATUS).status.ready)
     }
 
+    @Test
+    fun confEngineAndSwitchSupportNativeIkernelAndClearHostedRamCaps() = each { f ->
+        confStage(f)
+        val live = File(f.stage, "config/xnuhost.conf")
+        // Without bin/ikernel in the staged runtime, status reports unavailable and conf engine refuses ikernel.
+        val stNoIk = f.verb(OneiosRoot.Verb.STATUS).status
+        assertEquals(OneiosEngine.XNU, stNoIk.engine)
+        assertFalse(stNoIk.ikernelAvailable)
+        assertFalse(stNoIk.ikernelGpuHostAvailable)
+        assertRefused(conf(f, "engine", "ikernel\n"), "no bin/ikernel")
+        assertRefused(f.verb(OneiosRoot.Verb.SWITCH, listOf("100", "1", "takeover", "ikernel")), "no bin/ikernel")
+
+        // Stage bin/ikernel and bin/ikernel-gpuhost inside runtime/ and record them in runtime.sha256.
+        val ikBytes = ELF + "ikernel".toByteArray()
+        val gpuBytes = ELF + "gpuhost".toByteArray()
+        val ikFile = File(f.stage, "runtime/bin/ikernel").apply { writeBytes(ikBytes); setExecutable(true, true) }
+        val gpuFile = File(f.stage, "runtime/bin/ikernel-gpuhost").apply { writeBytes(gpuBytes); setExecutable(true, true) }
+        File(f.stage, "runtime.sha256").appendText("${Hashes.sha256(ikBytes)}  bin/ikernel\n${Hashes.sha256(gpuBytes)}  bin/ikernel-gpuhost\n")
+        val stWithIk = f.verb(OneiosRoot.Verb.STATUS).status
+        assertEquals(OneiosEngine.XNU, stWithIk.engine)
+        assertTrue(stWithIk.ikernelAvailable)
+        assertTrue(stWithIk.ikernelGpuHostAvailable)
+
+        // Seed config/xnuhost.conf with hosted-XNU RAM reserve/cap overrides and unrelated user settings.
+        val before = "# hosted config\npen=auto\nsession-mode=hosted\nram=6G\nram-percent=75\nram-session-reserve=1536M\nram-giveback=0\nboot-args-add=oneios-ubt=1\n"
+        live.writeText(before)
+
+        // Switching to ikernel sets engine=ikernel and session-mode=takeover and clears hosted RAM reserve/cap keys.
+        val setIk = conf(f, "engine", "ikernel\n")
+        assertOk(setIk)
+        assertEquals(OneiosEngine.IKERNEL, confReply(setIk).engine)
+        val afterIk = live.readText()
+        assertEquals(
+            "# hosted config\npen=auto\nboot-args-add=oneios-ubt=1\nengine=ikernel\nsession-mode=takeover\n",
+            afterIk,
+        )
+        for (cap in OneiosEngine.IKERNEL_CLEARED_RAM_KEYS) assertFalse("RAM cap $cap remained:\n$afterIk", afterIk.contains("$cap="))
+        confListed(f)
+        val stIk = f.verb(OneiosRoot.Verb.STATUS).status
+        assertEquals(OneiosEngine.IKERNEL, stIk.engine)
+        assertTrue(stIk.ikernelAvailable)
+        assertTrue(stIk.ready)
+
+        // Verify switch exports ONEIOS_SESSION_MODE=takeover and ONEIOS_ENGINE=ikernel when engine=ikernel is active.
+        val envProbe = """
+            #!/bin/sh
+            S="${'$'}{ONEIOS_TEST_ROOT:-}/data/local/tmp/oneios"
+            printf 'mode=%s\nengine=%s\n' "${'$'}{ONEIOS_SESSION_MODE:-}" "${'$'}{ONEIOS_ENGINE:-}" > "${'$'}S/switch.env"
+            echo "PREFLIGHT OK"
+        """.trimIndent().plus("\n").toByteArray()
+        assertOk(f.verb(OneiosRoot.Verb.SCRIPT, listOf("oneios_switch.sh", envProbe.size.toString(), Hashes.sha256(envProbe)), envProbe))
+        // Even with 2 args, config/xnuhost.conf engine=ikernel forces takeover and ONEIOS_ENGINE=ikernel.
+        assertRefused(f.verb(OneiosRoot.Verb.SWITCH, listOf("100", "1")), "nothing was started")
+        assertEquals("mode=takeover\nengine=ikernel\n", File(f.stage, "switch.env").readText())
+        // Explicit 4-arg switch works the same way.
+        assertRefused(f.verb(OneiosRoot.Verb.SWITCH, listOf("100", "1", "takeover", "ikernel")), "nothing was started")
+        assertEquals("mode=takeover\nengine=ikernel\n", File(f.stage, "switch.env").readText())
+
+        // Restore previous reverts to hosted config with its original RAM settings.
+        assertOk(conf(f, "restore"))
+        assertEquals(before, live.readText())
+        assertEquals(OneiosEngine.XNU, f.verb(OneiosRoot.Verb.STATUS).status.engine)
+
+        // Switching to ikernel and back to Hosted XNU removes engine=ikernel cleanly.
+        assertOk(conf(f, "engine", "ikernel\n"))
+        val setXnu = conf(f, "engine", "xnu\n")
+        assertOk(setXnu)
+        assertEquals(OneiosEngine.XNU, confReply(setXnu).engine)
+        assertFalse(live.readText().contains("engine=ikernel"))
+        assertEquals(OneiosEngine.XNU, f.verb(OneiosRoot.Verb.STATUS).status.engine)
+        // Hosted XNU switch does not export ONEIOS_ENGINE and leaves ONEIOS_SESSION_MODE unset when hosted.
+        assertRefused(f.verb(OneiosRoot.Verb.SWITCH, listOf("100", "1")), "nothing was started")
+        assertEquals("mode=\nengine=\n", File(f.stage, "switch.env").readText())
+        assertRefused(f.verb(OneiosRoot.Verb.SWITCH, listOf("100", "1", "takeover")), "nothing was started")
+        assertEquals("mode=takeover\nengine=\n", File(f.stage, "switch.env").readText())
+
+        // If the image's own xnuhost.conf sets engine=ikernel, choosing xnu writes engine=xnu to override it.
+        File(f.stage, "image/xnuhost.conf").writeText("engine=ikernel\n")
+        assertOk(conf(f, "engine", "xnu\n"))
+        assertTrue(live.readText().contains("engine=xnu"))
+        assertEquals(OneiosEngine.XNU, f.verb(OneiosRoot.Verb.STATUS).status.engine)
+        File(f.stage, "image/xnuhost.conf").delete()
+
+        // Invalid engine word is refused; tampered bin/ikernel is refused; active session refuses conf engine.
+        assertRefused(conf(f, "engine", "linux\n"), "not xnu or ikernel")
+        ikFile.appendText("tampered")
+        assertRefused(conf(f, "engine", "ikernel\n"), "bin/ikernel is not the file that was staged")
+        assertRefused(f.verb(OneiosRoot.Verb.SWITCH, listOf("100", "1", "takeover", "ikernel")), "bin/ikernel is not the file that was staged")
+        ikFile.writeBytes(ikBytes)
+        File(f.control, "boot").also { it.parentFile.mkdirs() }.writeText("boot-1\n")
+        File(f.control, "state").writeText("running\n")
+        assertRefused(conf(f, "engine", "ikernel\n"), "session is running")
+        assertTrue(gpuFile.isFile)
+    }
+
     private fun manifestWithKc(size: Int, sha: String) = """
         { "format": 1, "name": "oneios-image", "os": "iOS", "version": "27.0.1", "build": "24A446",
           "device": "iPhone18,2",
@@ -1992,6 +2088,11 @@ class OneiosScriptTest {
             "/data/app/~~A1b2C3d4E5f6G7h8I9j0==/com.apple.android.music-kLmNoPqRsTuVwXyZ0123==/base.apk",
         )
         good(OneiosRoot.Verb.COREFP_PLACE, "/data/local/tmp/oneios/corefp-fetch")
+        good(OneiosRoot.Verb.CONF, "engine")
+        good(OneiosRoot.Verb.SWITCH, "100", "1", "takeover", "ikernel")
+        good(OneiosRoot.Verb.SWITCH, "100", "1", "hosted", "xnu")
+        bad(OneiosRoot.Verb.SWITCH, "100", "1", "takeover", "linux")
+        bad(OneiosRoot.Verb.SWITCH, "100", "1", "takeover", "ikernel", "extra")
         bad(OneiosRoot.Verb.SAPD_KIT)
         bad(OneiosRoot.Verb.SAPD_KIT, "sapd-kit")
         bad(OneiosRoot.Verb.SAPD_KIT, "/data/local/tmp/oneios/../x")
@@ -2039,13 +2140,16 @@ class OneiosScriptTest {
     fun statusLinesParse() {
         val s = OneiosStatus.parse(
             listOf(
-                "stage present", "runtime 0.1.0 1 bin/xnuhost 1,2", "image 1 27.0.1 24A446 12345", "session open running",
+                "stage present", "runtime 0.1.0 1 bin/xnuhost 1,2", "image 1 27.0.1 24A446 12345", "engine ikernel 1 1", "session open running",
                 "outcome failsafe 1700000000 processes still in the session's namespace: 12", "ready 0 an iOS session of this boot is still open (running)",
             ),
         )
         assertTrue(s.staged)
         assertEquals("1,2", s.runtime?.imageFormats)
         assertEquals(12345L, s.image?.bytes)
+        assertEquals(OneiosEngine.IKERNEL, s.engine)
+        assertTrue(s.ikernelAvailable)
+        assertTrue(s.ikernelGpuHostAvailable)
         assertTrue(s.sessionOpen)
         assertEquals("failsafe", s.lastReturn)
         assertEquals("processes still in the session's namespace: 12", s.lastReturnDetail)

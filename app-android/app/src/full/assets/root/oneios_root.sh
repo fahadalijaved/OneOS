@@ -84,13 +84,15 @@
 #                               the image's set again (owner-trust.json and the
 #                               GPU addon as it kept them), with its own receipt.
 #                               Refuses with no fallback or during a session.
-#   switch <versionCode> <ack> [hosted|takeover]
+#   switch <versionCode> <ack> [hosted|takeover] [xnu|ikernel]
 #                               the preflight, then the session, detached, in
 #                               init's mount namespace (ack 1 = the
 #                               experimental tick; takeover = the Android
 #                               takeover's toggle, passed to the switch as
-#                               ONEIOS_SESSION_MODE=takeover; hosted or none:
-#                               nothing passed, the image's xnuhost.conf decides)
+#                               ONEIOS_SESSION_MODE=takeover; ikernel = native
+#                               iKernel engine, forces takeover and exports
+#                               ONEIOS_ENGINE=ikernel; hosted/xnu or omitted:
+#                               xnuhost.conf decides)
 #   return                      Back to One UI: runs oneios_return.sh, detached,
 #                               in init's mount namespace. With no open session
 #                               that script does nothing
@@ -122,7 +124,7 @@
 #   untool                      the backstop: ends every process of the
 #                               staged bin/oneios-tool serve (SIGTERM, 2 s,
 #                               SIGKILL)
-#   conf <load|show|check|set|unset|write|write-force|restore>
+#   conf <load|show|check|set|unset|write|write-force|restore|engine>
 #                               xnuhost's switches: the separate mutable
 #                               $STAGE/config/xnuhost.conf (outside image/ and
 #                               manifest.json, overriding image defaults)
@@ -133,7 +135,8 @@
 #                               touching image/, manifest.json, image.sha256,
 #                               image.ids or kernel.prev/.
 #                               stdin: set's NAME=VALUE lines, unset's names,
-#                               write's and check's text (64 KiB at most).
+#                               engine's word (xnu or ikernel), write's and
+#                               check's text (64 KiB at most).
 #                               load, show and check only read; the others
 #                               never during a session. A tool without conf:
 #                               the plain file, no checks
@@ -230,6 +233,61 @@ own() { # <path> <mode>
 }
 boot_id() { cat "$T/proc/sys/kernel/random/boot_id" 2>/dev/null; }
 conf() { sed -n "s/^$2=//p" "$1" 2>/dev/null | tail -n 1; }
+# Last engine= value across the given xnuhost.conf files (comments and blanks ignored).
+conf_engine_from() { # <file...>
+    awk '
+        {
+            t = $0
+            sub(/\r$/, "", t)
+            sub(/^[ \t]+/, "", t)
+            if (t == "" || substr(t, 1, 1) == "#") next
+            eq = index(t, "=")
+            if (eq <= 1) next
+            k = substr(t, 1, eq - 1)
+            sub(/[ \t]+$/, "", k)
+            if (k != "engine") next
+            v = substr(t, eq + 1)
+            sub(/^[ \t]+/, "", v)
+            sub(/[ \t]+$/, "", v)
+            val = v
+        }
+        END { if (val != "") print val }
+    ' "$@" 2>/dev/null
+}
+# Effective runtime engine from image defaults and mutable config/xnuhost.conf (last wins; default xnu).
+conf_engine_read() {
+    set --
+    for cf in "$STAGE/image/xnuhost.conf" "$STAGE/image/overlay/userland/xnuhost.conf" "$STAGE/config/xnuhost.conf"; do
+        [ -f "$cf" ] && [ ! -L "$cf" ] && mine "$cf" && set -- "$@" "$cf"
+    done
+    [ $# -gt 0 ] || { echo xnu; return 0; }
+    case "$(conf_engine_from "$@")" in
+        ikernel) echo ikernel ;;
+        *) echo xnu ;;
+    esac
+}
+image_engine_is_ikernel() {
+    set --
+    for cf in "$STAGE/image/xnuhost.conf" "$STAGE/image/overlay/userland/xnuhost.conf"; do
+        [ -f "$cf" ] && [ ! -L "$cf" ] && mine "$cf" && set -- "$@" "$cf"
+    done
+    [ $# -gt 0 ] || return 1
+    [ "$(conf_engine_from "$@")" = ikernel ]
+}
+# Fast check (no hashing): a staged runtime executable exists, is plain, root-owned, executable, and listed in runtime.sha256.
+runtime_bin_present() { # <relpath>
+    [ -d "$STAGE/runtime" ] && mine "$STAGE/runtime" && [ -f "$STAGE/runtime.sha256" ] && mine "$STAGE/runtime.sha256" || return 1
+    rb="$STAGE/runtime/$1"
+    [ -f "$rb" ] && [ ! -L "$rb" ] && [ -x "$rb" ] && mine "$rb" || return 1
+    awk -v p="$1" '$2 == p { f = 1 } END { exit !f }' "$STAGE/runtime.sha256" 2>/dev/null
+}
+# Full hash check for bin/ikernel before persisting engine=ikernel or starting an ikernel session.
+ikernel_bin_ok() {
+    runtime_bin_present bin/ikernel || refuse "this runtime has no bin/ikernel: get a runtime built with iKernel"
+    ik_want=$(awk '$2 == "bin/ikernel" { print $1 }' "$STAGE/runtime.sha256" 2>/dev/null | head -n 1)
+    is_hex64 "$ik_want" && [ "$(sha "$STAGE/runtime/bin/ikernel")" = "$ik_want" ] ||
+        refuse "bin/ikernel is not the file that was staged: stage the runtime again"
+}
 find_bb() {
     BB=""
     for c in /data/adb/ksu/bin/busybox /data/adb/ap/bin/busybox /data/adb/magisk/busybox; do
@@ -350,6 +408,12 @@ do_status() {
         is_hex64 "$rts" || continue
         say "@@RESULT rtkb $rtb $rts"
     done
+    # Runtime engine selection and iKernel availability in the staged runtime (read-only).
+    ik_has=0
+    ik_gpu=0
+    runtime_bin_present bin/ikernel && ik_has=1
+    runtime_bin_present bin/ikernel-gpuhost && ik_gpu=1
+    say "@@RESULT engine $(conf_engine_read) $ik_has $ik_gpu"
     st=$(cat "$STAGE/control/state" 2>/dev/null)
     if session_open; then say "@@RESULT session open ${st:-running}"; else say "@@RESULT session none ${st:-never}"; fi
     o=$(head -n 1 "$STAGE/return.outcome" 2>/dev/null | cut -c1-200)
@@ -1775,17 +1839,28 @@ do_restore_kernel() {
 }
 
 do_switch() {
-    [ $# -eq 2 ] || [ $# -eq 3 ] || usage "switch <versionCode> <ack> [hosted|takeover]"
+    [ $# -eq 2 ] || [ $# -eq 3 ] || [ $# -eq 4 ] || usage "switch <versionCode> <ack> [hosted|takeover] [xnu|ikernel]"
     # The Android takeover's toggle (docs/oneios.md, "Android takeover"): only takeover is passed on; hosted, or no
-    # third word, passes nothing, so a session-mode= in the image's xnuhost.conf still decides.
+    # third word, passes nothing, so a session-mode= in xnuhost.conf still decides.
     SMODE=""
     case "${3:-hosted}" in hosted) ;; takeover) SMODE=takeover ;; *) usage "switch: the session mode is hosted or takeover" ;; esac
-    # (Exported only for the takeover: a hosted switch runs with exactly the environment it always had.)
-    [ -z "$SMODE" ] || { ONEIOS_SESSION_MODE=$SMODE; export ONEIOS_SESSION_MODE; }
+    ENG_ARG=""
+    if [ $# -eq 4 ]; then
+        case "$4" in xnu|ikernel) ENG_ARG=$4 ;; *) usage "switch: the engine is xnu or ikernel" ;; esac
+    fi
     is_dec "$1" || usage "switch versionCode '$1'"
     case "$2" in 1) ;; *) refuse "the experimental tick was not given" ;; esac
     stage_ok
     session_open && refuse "an iOS session is already running"
+    ENGINE=""
+    if [ "$ENG_ARG" = ikernel ] || { [ -z "$ENG_ARG" ] && [ "$(conf_engine_read)" = ikernel ]; }; then
+        ENGINE=ikernel
+        SMODE=takeover
+        ikernel_bin_ok
+    fi
+    # (Exported only for takeover / ikernel: a hosted XNU switch runs with exactly the environment it always had.)
+    [ -z "$SMODE" ] || { ONEIOS_SESSION_MODE=$SMODE; export ONEIOS_SESSION_MODE; }
+    [ -z "$ENGINE" ] || { ONEIOS_ENGINE=$ENGINE; export ONEIOS_ENGINE; }
     sync_runtime_scripts
     for f in oneios_switch.sh oneios_return.sh; do
         [ -f "$STAGE/$f" ] && mine "$STAGE/$f" || refuse "$f is not staged: set up again"
@@ -1814,6 +1889,7 @@ do_switch() {
     echo $$ > /sys/fs/cgroup/cgroup.procs 2>/dev/null
     for v in $(env | sed -n 's/^\(ONEIOS_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
     [ -z "$SMODE" ] || { ONEIOS_SESSION_MODE=$SMODE; export ONEIOS_SESSION_MODE; }
+    [ -z "$ENGINE" ] || { ONEIOS_ENGINE=$ENGINE; export ONEIOS_ENGINE; }
     # The app's versionCode (is_dec above), for xnuhost's versions: line (OneiOS docs/booter.md 2.9b).
     ONEIOS_APP_VERSION_CODE=$1; export ONEIOS_APP_VERSION_CODE
     ONEIOS_APP=1 ONEIOS_ACK_EXPERIMENTAL=1 "$BB" nsenter -t 1 -m -- "$BB" setsid /system/bin/sh "$STAGE/oneios_switch.sh" \
@@ -1906,6 +1982,7 @@ conf_take() { # <file>: stdin into <file>, CONF_MAX bytes at most
     is_dec "$c_n" && [ "$c_n" -le "$CONF_MAX" ] || refuse "the text is over $CONF_MAX bytes"
 }
 conf_install() { # <file>: becomes $STAGE/config/xnuhost.conf atomically (no manifest/image list changes)
+    CONF_CHANGED=0
     c_new=$1
     if [ ! -f "$c_new" ]; then
         [ ! -f "$CONF_LIVE" ] || die "could not read the new xnuhost.conf"
@@ -1930,6 +2007,7 @@ conf_install() { # <file>: becomes $STAGE/config/xnuhost.conf atomically (no man
     cp "$CONF_LIVE" "$CONF_W/xnuhost.conf" && own "$CONF_W/xnuhost.conf" 0600 || die "could not keep the copy"
     [ -n "$T" ] || sync
     SHOW_FRESH=
+    CONF_CHANGED=1
     say "@@RESULT conf installed $c_sha $c_bytes"
 }
 conf_work() { # CONF_W: root's folder with a copy of the live file (or empty when none exists yet)
@@ -1983,11 +2061,11 @@ conf_answer() { # <rc> <op>: the tool's answer to a change; 0 puts the copy in, 
     refuse "oneios-tool: usage: conf $2: $a_err"
 }
 do_conf() {
-    [ $# -eq 1 ] || usage "conf <load|show|check|set|unset|write|write-force|restore>"
+    [ $# -eq 1 ] || usage "conf <load|show|check|set|unset|write|write-force|restore|engine>"
     op=$1
     case "$op" in
-        load|show|check|set|unset|write|write-force|restore) ;;
-        *) usage "conf: '$op' is not load, show, check, set, unset, write, write-force or restore" ;;
+        load|show|check|set|unset|write|write-force|restore|engine) ;;
+        *) usage "conf: '$op' is not load, show, check, set, unset, write, write-force, restore or engine" ;;
     esac
     stage_ok
     CONF_DIR="$STAGE/config"
@@ -2092,6 +2170,63 @@ do_conf() {
                 mv -f "$CONF_W/plain.new-prev" "$CONF_W/plain.prev" || die "could not keep the file before"
                 conf_show_part
             fi ;;
+        engine)
+            conf_take "$CONF_W/in"
+            c_eng=$(tr -d '\r' < "$CONF_W/in" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | grep -v '^$')
+            case "$c_eng" in
+                xnu|ikernel) ;;
+                *) refuse "engine '$c_eng' is not xnu or ikernel" ;;
+            esac
+            if [ "$c_eng" = ikernel ]; then
+                ikernel_bin_ok
+            fi
+            if [ -f "$CONF_LIVE" ]; then
+                cp "$CONF_LIVE" "$CONF_W/engine.prev" || die "could not keep the file before"
+            else
+                true > "$CONF_W/engine.prev" || die "could not keep the file before"
+            fi
+            awk -v mode="$c_eng" '
+                {
+                    line = $0
+                    sub(/\r$/, "", line)
+                    t = line
+                    sub(/^[ \t]+/, "", t)
+                    if (t != "" && substr(t, 1, 1) != "#") {
+                        eq = index(t, "=")
+                        if (eq > 1) {
+                            k = substr(t, 1, eq - 1)
+                            sub(/[ \t]+$/, "", k)
+                            if (k == "engine") next
+                            if (mode == "ikernel" && (k == "session-mode" || k == "ram" || k == "ram-percent" || k == "ram-session-reserve" || k == "ram-giveback")) next
+                        }
+                    }
+                    lines[++n] = line
+                }
+                END {
+                    while (n > 0 && lines[n] == "") n--
+                    for (i = 1; i <= n; i++) print lines[i]
+                }
+            ' "$CONF_W/engine.prev" > "$CONF_W/engine.new" || die "could not rewrite xnuhost.conf"
+            if [ "$c_eng" = ikernel ]; then
+                printf 'engine=ikernel\nsession-mode=takeover\n' >> "$CONF_W/engine.new" || die "could not write engine=ikernel"
+            elif image_engine_is_ikernel; then
+                printf 'engine=xnu\n' >> "$CONF_W/engine.new" || die "could not write engine=xnu"
+            fi
+            if [ ! -f "$CONF_LIVE" ] && [ ! -s "$CONF_W/engine.new" ]; then
+                say "@@RESULT conf unchanged"
+            else
+                conf_install "$CONF_W/engine.new"
+                if [ "$CONF_CHANGED" = 1 ]; then
+                    if [ "$CONF_MODE" = tool ]; then
+                        mv -f "$CONF_W/engine.prev" "$CONF_W/xnuhost.conf.bak" && own "$CONF_W/xnuhost.conf.bak" 0600 || die "could not keep the file before"
+                    else
+                        mv -f "$CONF_W/engine.prev" "$CONF_W/plain.prev" && own "$CONF_W/plain.prev" 0600 || die "could not keep the file before"
+                    fi
+                fi
+            fi
+            rm -f "$CONF_W/engine.prev" "$CONF_W/engine.new"
+            say "@@RESULT engine $c_eng"
+            conf_show_part ;;
     esac
     say "@@OK conf $op"
 }

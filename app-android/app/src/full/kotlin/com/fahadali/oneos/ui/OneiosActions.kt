@@ -9,6 +9,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.fahadali.oneos.R
+import com.fahadali.oneos.core.model.OneiosConf
+import com.fahadali.oneos.core.model.OneiosEngine
 import com.fahadali.oneos.core.model.OneiosFix
 import com.fahadali.oneos.core.model.OneiosImageChoice
 import com.fahadali.oneos.core.model.OneiosKind
@@ -16,6 +18,7 @@ import com.fahadali.oneos.core.model.OneiosPlain
 import com.fahadali.oneos.core.model.Units
 import com.fahadali.oneos.core.root.OneiosCorefp
 import com.fahadali.oneos.core.root.OneiosFlow
+import com.fahadali.oneos.session.OneiosConfJob
 import com.fahadali.oneos.session.OneiosJob
 import com.fahadali.oneos.session.OneiosToolJob
 
@@ -146,6 +149,48 @@ internal object OneiosActions {
             choice(a, R.string.oneios_runtime_choice_file, R.string.oneios_runtime_choice_file_line) to { picker.pick(OneiosKind.RUNTIME) },
         ),
     )
+
+    /**
+     * Runtime engine summary line for [OneiosActivity] and [OneiosSwitchesActivity], combining the active engine
+     * selection with whether the staged runtime includes `bin/ikernel`.
+     */
+    fun engineSummary(a: AppCompatActivity, engine: OneiosEngine, ikernelAvailable: Boolean): String = a.getString(
+        when (engine) {
+            OneiosEngine.IKERNEL -> if (ikernelAvailable) R.string.oneios_engine_state_ikernel_avail else R.string.oneios_engine_state_ikernel_missing
+            OneiosEngine.XNU -> if (ikernelAvailable) R.string.oneios_engine_state_xnu_avail else R.string.oneios_engine_state_xnu_missing
+        },
+    )
+
+    /** Picker for switching between Hosted XNU (`xnu`) and iKernel (Native) (`ikernel`) in `config/xnuhost.conf`. */
+    fun askEngine(a: AppCompatActivity, current: OneiosEngine? = null) {
+        val st = OneiosJob.state.status
+        if (st?.sessionOpen == true || !OneiosConfJob.canWrite()) return
+        val active = current ?: OneiosConfJob.state.show?.let { OneiosConf.engineOf(it) } ?: st?.engine ?: OneiosEngine.XNU
+        val available = st?.ikernelAvailable == true
+        val xnuTitle = a.getString(R.string.oneios_engine_xnu).let {
+            if (active == OneiosEngine.XNU) a.getString(R.string.oneios_engine_selected, it) else it
+        }
+        val ikernelTitle = a.getString(R.string.oneios_engine_ikernel).let {
+            if (active == OneiosEngine.IKERNEL) a.getString(R.string.oneios_engine_selected, it) else it
+        }
+        val ikernelLine = a.getString(if (available) R.string.oneios_engine_ikernel_line else R.string.oneios_engine_ikernel_missing)
+        choose(
+            a,
+            R.string.oneios_engine_title,
+            listOf(
+                pair(a, xnuTitle, a.getString(R.string.oneios_engine_xnu_line)) to {
+                    OneiosConfJob.setEngine(a, OneiosEngine.XNU)
+                },
+                pair(a, ikernelTitle, ikernelLine) to {
+                    if (!available) {
+                        Toast.makeText(a, R.string.oneios_engine_unavailable_toast, Toast.LENGTH_LONG).show()
+                    } else {
+                        OneiosConfJob.setEngine(a, OneiosEngine.IKERNEL)
+                    }
+                },
+            ),
+        )
+    }
 
     /** The runtime's other ways (an older release, a file), for the runtime section of iOS 27's page. */
     fun askRuntimeOther(a: AppCompatActivity, picker: OneiosPicker) = choose(

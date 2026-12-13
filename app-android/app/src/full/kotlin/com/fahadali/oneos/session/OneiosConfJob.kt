@@ -2,6 +2,7 @@ package com.fahadali.oneos.session
 
 import android.content.Context
 import com.fahadali.oneos.core.model.OneiosConf
+import com.fahadali.oneos.core.model.OneiosEngine
 import com.fahadali.oneos.core.root.OneiosRoot
 import com.fahadali.oneos.core.root.RootShell
 
@@ -66,6 +67,23 @@ object OneiosConfJob : BackgroundJob<OneiosConfJob.State>(State(), "oneos-oneios
     fun check(ctx: Context, text: String) = run(ctx, "check", text, write = false)
 
     fun restore(ctx: Context) = run(ctx, "restore", "", write = true)
+
+    /**
+     * Switches the configured runtime engine (`xnu` vs `ikernel`) in `$STAGE/config/xnuhost.conf` atomically via
+     * `oneios_root.sh conf engine`. Selecting [OneiosEngine.IKERNEL] writes `engine=ikernel` and
+     * `session-mode=takeover` and removes hosted-XNU RAM reserve/cap overrides; selecting [OneiosEngine.XNU] restores
+     * hosted XNU. Refreshes [OneiosJob] status afterwards so every screen reflects the new engine.
+     */
+    fun setEngine(ctx: Context, engine: OneiosEngine) {
+        if (state.busy || !canWrite()) return
+        val app = ctx.applicationContext
+        update(state.copy(writing = true, problem = null, answer = null))
+        executor.execute {
+            val ok = call(app, "engine", "${engine.word}\n")
+            update(state.copy(writing = false))
+            if (ok) OneiosJob.refresh(app)
+        }
+    }
 
     fun cancel() {
         shell?.cancel()

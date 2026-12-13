@@ -246,6 +246,16 @@ class OneiosActivity : EdgeToEdgeActivity() {
         val phone = flow.row(OneiosFlow.Step.PHONE)
         if (phone.mark == OneiosFlow.Mark.FAILED || phone.line?.contains("untested") == true) PrebootCards.row(state, getString(R.string.oneios_page_phone), phone.line)
         PrebootCards.row(state, getString(R.string.oneios_page_runtime), flow.runtimeLine ?: getString(R.string.oneios_page_none))
+        if (st?.runtime != null) {
+            val engineCanChange = idle && !toolBusy && !st.sessionOpen && !OneiosConfJob.state.writing
+            PrebootCards.row(
+                state,
+                getString(R.string.oneios_engine_title),
+                OneiosActions.engineSummary(this, st.engine, st.ikernelAvailable),
+                chevron = true,
+                enabled = engineCanChange,
+            ) { OneiosActions.askEngine(this, st.engine) }
+        }
         PrebootCards.row(state, getString(R.string.oneios_page_image), flow.imageLine ?: getString(R.string.oneios_page_none))
         if (st?.runtime != null && st.image != null) {
             val image = st.imageKernel?.buildId ?: getString(R.string.oneios_kernel_kc_unknown)

@@ -1,6 +1,7 @@
 package com.fahadali.oneos.core.root
 
 import com.fahadali.oneos.core.model.OneiosChecks
+import com.fahadali.oneos.core.model.OneiosEngine
 import com.fahadali.oneos.core.model.OneiosKb
 import com.fahadali.oneos.core.model.OneiosKind
 import com.fahadali.oneos.core.model.OneiosLogs
@@ -153,11 +154,14 @@ object OneiosRoot {
     private val TOKEN = Regex("^[A-Za-z0-9/+][A-Za-z0-9._+,/~=-]{0,310}$")
     private val DEC = Regex("^[0-9]{1,18}$")
 
-    /** `conf`'s operations: read (load: the catalog and the file; show; check: stdin's text, nothing written) and write. */
-    val CONF_OPS: List<String> = listOf("load", "show", "check", "set", "unset", "write", "write-force", "restore")
+    /** `conf`'s operations: read (load: the catalog and the file; show; check: stdin's text, nothing written) and write (including `engine`). */
+    val CONF_OPS: List<String> = listOf("load", "show", "check", "set", "unset", "write", "write-force", "restore", "engine")
 
     /** The switch verb's optional third word: the session mode (oneios_switch.sh, "THE SESSION MODE"). */
     val SESSION_MODES: Set<String> = setOf(OneiosSystem.MODE_HOSTED, OneiosSystem.MODE_TAKEOVER)
+
+    /** The switch verb's optional fourth word: the runtime engine (`xnu` or `ikernel`). */
+    val ENGINES: Set<String> = setOf(OneiosEngine.XNU.word, OneiosEngine.IKERNEL.word)
     private val HEX64 = Regex("^[0-9a-f]{64}$")
     private val WORD = Regex("^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$")
     private val BID = Regex("^xnu-[A-Za-z0-9._-]{1,85}$")
@@ -258,11 +262,12 @@ object OneiosRoot {
                 args.getOrNull(0)?.let { if (OneiosChecks.byId(it)?.picture != true) p += "checkfile: '${it.take(40)}' has no picture" }
             }
             Verb.SWITCH -> {
-                // The third word, the session mode (docs/oneios.md, "Android takeover"), is optional: hosted or takeover.
-                if (args.size != 2 && args.size != 3) p += "${verb.word} takes 2 or 3 arguments, got ${args.size}"
+                // Optional third word: session mode (hosted|takeover); optional fourth word: runtime engine (xnu|ikernel).
+                if (args.size !in 2..4) p += "${verb.word} takes 2 to 4 arguments, got ${args.size}"
                 arg(0, DEC, "a versionCode")
                 args.getOrNull(1)?.let { if (it != "0" && it != "1") p += "switch: the tick is 0 or 1" }
                 args.getOrNull(2)?.let { if (it !in SESSION_MODES) p += "switch: the session mode is hosted or takeover" }
+                args.getOrNull(3)?.let { if (it !in ENGINES) p += "switch: the engine is xnu or ikernel" }
             }
             Verb.COREFP_PLACE -> {
                 // Either the fetched folder of the stage ($STAGE/corefp-fetch) as a single argument, or 1..64
@@ -413,6 +418,12 @@ data class OneiosStatus(
     val kbs: Map<String, Kb> = emptyMap(),
     /** The prelink pairing tables bundled in the staged runtime (`runtime/lib/kb/<BUILD>/`, root's `rtkb` lines), by build. */
     val runtimeKbs: Map<String, OneiosKb> = emptyMap(),
+    /** Effective configured runtime engine (`xnu` or `ikernel`, root's `engine` line). */
+    val engine: OneiosEngine = OneiosEngine.XNU,
+    /** Whether the staged runtime carries a verified executable `bin/ikernel`. */
+    val ikernelAvailable: Boolean = false,
+    /** Whether the staged runtime carries a verified executable `bin/ikernel-gpuhost`. */
+    val ikernelGpuHostAvailable: Boolean = false,
     /** "inplace", "failsafe" or "reboot": how the last session came back; null = none yet. */
     val lastReturn: String? = null,
     val lastReturnDetail: String? = null,
@@ -473,6 +484,11 @@ data class OneiosStatus(
                     "rtkb" -> if (w.size >= 3 && Regex("^[0-9A-Z]{3,20}$").matches(w[1]) && Regex("^[0-9a-f]{64}$").matches(w[2])) {
                         s = s.copy(runtimeKbs = s.runtimeKbs + (w[1] to OneiosKb(w[1], "iPhone18,2", w[2], "lib/kb/${w[1]}")))
                     }
+                    "engine" -> if (w.size >= 3) s = s.copy(
+                        engine = OneiosEngine.of(w[1]),
+                        ikernelAvailable = w[2] == "1",
+                        ikernelGpuHostAvailable = w.getOrNull(3) == "1",
+                    )
                     "session" -> s = s.copy(sessionOpen = w.getOrNull(1) == "open", sessionState = w.getOrNull(2))
                     "outcome" -> if (w.getOrNull(1) in setOf("inplace", "failsafe", "reboot")) {
                         s = s.copy(lastReturn = w[1], lastReturnDetail = rest(3))

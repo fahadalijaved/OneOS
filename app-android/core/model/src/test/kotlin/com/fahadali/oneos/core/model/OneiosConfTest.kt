@@ -164,4 +164,51 @@ class OneiosConfTest {
         for (w in listOf("0", "no", "false", "off")) assertEquals(false, OneiosConf.truthy(w))
         assertNull(OneiosConf.truthy("auto"))
     }
+
+    @Test
+    fun engineSelectionClearsRamCapsAndRestoresHostedXnu() {
+        assertEquals(OneiosEngine.XNU, OneiosConf.engineOf(null))
+        assertEquals(OneiosEngine.XNU, OneiosConf.engineOf(show))
+        assertEquals(OneiosEngine.IKERNEL, OneiosConf.engineOf(show.copy(set = show.set + ("engine" to "ikernel"))))
+        assertEquals(OneiosEngine.IKERNEL, OneiosConf.engineOf(OneiosConf.Show.plain("# comment\nengine=xnu\nengine = ikernel\n")))
+        assertEquals(OneiosEngine.XNU, OneiosConf.engineOf(OneiosConf.Show.plain("# engine=ikernel\npen=auto\n")))
+
+        val ikPlan = OneiosConf.enginePlan(OneiosEngine.IKERNEL)
+        assertEquals(
+            listOf(OneiosConf.Change.Put("engine", "ikernel"), OneiosConf.Change.Put("session-mode", "takeover")),
+            ikPlan.sets,
+        )
+        assertEquals(
+            listOf("ram", "ram-percent", "ram-session-reserve", "ram-giveback").map { OneiosConf.Change.Unset(it) },
+            ikPlan.unsets,
+        )
+        assertEquals(OneiosConf.EnginePlan(emptyList(), listOf(OneiosConf.Change.Unset("engine"))), OneiosConf.enginePlan(OneiosEngine.XNU))
+        assertEquals(
+            OneiosConf.EnginePlan(listOf(OneiosConf.Change.Put("engine", "xnu")), emptyList()),
+            OneiosConf.enginePlan(OneiosEngine.XNU, explicitXnu = true),
+        )
+
+        val before = """
+            # user overrides
+            pen=auto
+            session-mode=hosted
+            ram=6G
+            ram-percent=75
+            ram-session-reserve=1536M
+            ram-giveback=0
+            boot-args-add=oneios-ubt=1
+        """.trimIndent() + "\n"
+        val asIkernel = OneiosConf.applyEngine(before, OneiosEngine.IKERNEL)
+        assertEquals(
+            "# user overrides\npen=auto\nboot-args-add=oneios-ubt=1\nengine=ikernel\nsession-mode=takeover\n",
+            asIkernel,
+        )
+        val backToXnu = OneiosConf.applyEngine(asIkernel, OneiosEngine.XNU)
+        assertEquals("# user overrides\npen=auto\nboot-args-add=oneios-ubt=1\nsession-mode=takeover\n", backToXnu)
+        val explicitXnu = OneiosConf.applyEngine(asIkernel, OneiosEngine.XNU, explicitXnu = true)
+        assertEquals("# user overrides\npen=auto\nboot-args-add=oneios-ubt=1\nsession-mode=takeover\nengine=xnu\n", explicitXnu)
+
+        val reply = OneiosConf.Reply.parse(listOf("@@RESULT conf tool", "@@RESULT engine ikernel", "@@RESULT part text", "| engine=ikernel"))
+        assertEquals(OneiosEngine.IKERNEL, reply.engine)
+    }
 }
