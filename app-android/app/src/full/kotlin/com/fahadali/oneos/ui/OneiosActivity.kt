@@ -24,6 +24,7 @@ import com.fahadali.oneos.core.root.OneiosSteps
 import com.fahadali.oneos.session.AppUpdater
 import com.fahadali.oneos.session.OneiosAuto
 import com.fahadali.oneos.session.OneiosConfJob
+import com.fahadali.oneos.session.OneiosIkernelPrefs
 import com.fahadali.oneos.session.OneiosJob
 import com.fahadali.oneos.session.OneiosLogsJob
 import com.fahadali.oneos.session.OneiosToolJob
@@ -47,6 +48,8 @@ class OneiosActivity : EdgeToEdgeActivity() {
     private var unsubscribe: (() -> Unit)? = null
     private var started = false
     private var telemetryPrompt: AlertDialog? = null
+    private var ikernelPrompt: AlertDialog? = null
+    private var whatsNewPrompt: AlertDialog? = null
 
     /** The checklist's rows by step, rebound in place for a byte count (rebuilt only when the page's shape changes). */
     private val rows = HashMap<OneiosSteps.Id, View>()
@@ -114,12 +117,18 @@ class OneiosActivity : EdgeToEdgeActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) offerTelemetryConsent()
+        if (hasFocus) offerPrompts()
     }
 
-    private fun offerTelemetryConsent() {
-        if (started && telemetryPrompt?.isShowing != true) {
-            telemetryPrompt = OneiosReporting.offerTelemetryConsent(this)
+    private fun offerPrompts() {
+        if (!started || isFinishing || isDestroyed) return
+        if (telemetryPrompt?.isShowing == true || ikernelPrompt?.isShowing == true || whatsNewPrompt?.isShowing == true) return
+        telemetryPrompt = OneiosReporting.offerTelemetryConsent(this)
+        if (telemetryPrompt?.isShowing == true) return
+        ikernelPrompt = OneiosIkernelPromptDialog.offerIfEligible(this)
+        if (ikernelPrompt?.isShowing == true) return
+        if (AppUpdater.shouldShowWhatsNew(this)) {
+            whatsNewPrompt = AppUpdateDialog.showWhatsNew(this, UpdateCheck.installedReleaseNotes(this), isPostUpgrade = true)
         }
     }
 
@@ -127,6 +136,10 @@ class OneiosActivity : EdgeToEdgeActivity() {
         started = false
         telemetryPrompt?.dismiss()
         telemetryPrompt = null
+        ikernelPrompt?.dismiss()
+        ikernelPrompt = null
+        whatsNewPrompt?.dismiss()
+        whatsNewPrompt = null
         ticker.removeCallbacks(tick)
         ticker.removeCallbacks(returnRecheck)
         unsubscribe?.invoke()
@@ -151,7 +164,8 @@ class OneiosActivity : EdgeToEdgeActivity() {
             Toast.makeText(this, getString(R.string.oneios_logs_share_failed, it), Toast.LENGTH_LONG).show()
         }
         val s = OneiosJob.state
-        if (hasWindowFocus()) offerTelemetryConsent()
+        if (started) OneiosIkernelPromptDialog.applyPendingIfReady(this)
+        if (hasWindowFocus()) offerPrompts()
         val t = OneiosToolJob.state
         val input = OneiosStepRow.input(this)
         val steps = OneiosSteps.of(input)
@@ -172,7 +186,7 @@ class OneiosActivity : EdgeToEdgeActivity() {
             steps.steps.map { listOf(it.state, it.line, it.reason, it.cancel, it.log, it.progress == null) }, steps.next,
             st, s.job, s.waitingFor != null, s.offered, s.failure, s.last, s.flow.problem, t.busy, t.builtKc,
             OneiosConfJob.state.writing, OneiosJob.kernelCheckLine(this), input.expectedKernel,
-            avail, AppUpdater.state.phase, logsState.exporting,
+            avail, AppUpdater.state.phase, AppUpdater.snoozedKey(this), OneiosIkernelPrefs.pendingIkernel(this), logsState.exporting,
         )
         if (newShape != shape) {
             shape = newShape
@@ -223,7 +237,8 @@ class OneiosActivity : EdgeToEdgeActivity() {
         } else if (toolBusy) {
             ticker.postDelayed(tick, 1000)
         }
-        if (avail.any && idle && !toolBusy && st?.sessionOpen != true && !AppUpdater.state.busy) {
+        val showUpdateRow = avail.any && (avail.needsPage || AppUpdater.shouldShowBanner(this, UpdateCheck.app))
+        if (showUpdateRow && idle && !toolBusy && st?.sessionOpen != true && !AppUpdater.state.busy) {
             val summary = avail.parts.joinToString(" · ") + "\n" + getString(R.string.oneios_update_available_tap)
             PrebootCards.row(state, getString(R.string.oneios_update_available_title), summary, chevron = true) {
                 when {

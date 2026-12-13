@@ -19,6 +19,7 @@ import com.fahadali.oneos.core.model.Units
 import com.fahadali.oneos.core.root.OneiosCorefp
 import com.fahadali.oneos.core.root.OneiosFlow
 import com.fahadali.oneos.session.OneiosConfJob
+import com.fahadali.oneos.session.OneiosIkernelPrefs
 import com.fahadali.oneos.session.OneiosJob
 import com.fahadali.oneos.session.OneiosToolJob
 
@@ -154,10 +155,14 @@ internal object OneiosActions {
      * Runtime engine summary line for [OneiosActivity] and [OneiosSwitchesActivity], combining the active engine
      * selection with whether the staged runtime includes `bin/ikernel`.
      */
-    fun engineSummary(a: AppCompatActivity, engine: OneiosEngine, ikernelAvailable: Boolean): String = a.getString(
+    fun engineSummary(a: android.content.Context, engine: OneiosEngine, ikernelAvailable: Boolean): String = a.getString(
         when (engine) {
             OneiosEngine.IKERNEL -> if (ikernelAvailable) R.string.oneios_engine_state_ikernel_avail else R.string.oneios_engine_state_ikernel_missing
-            OneiosEngine.XNU -> if (ikernelAvailable) R.string.oneios_engine_state_xnu_avail else R.string.oneios_engine_state_xnu_missing
+            OneiosEngine.XNU -> when {
+                !ikernelAvailable && OneiosIkernelPrefs.pendingIkernel(a) -> R.string.oneios_engine_state_ikernel_pending
+                ikernelAvailable -> R.string.oneios_engine_state_xnu_avail
+                else -> R.string.oneios_engine_state_xnu_missing
+            }
         },
     )
 
@@ -170,7 +175,7 @@ internal object OneiosActions {
         val xnuTitle = a.getString(R.string.oneios_engine_xnu).let {
             if (active == OneiosEngine.XNU) a.getString(R.string.oneios_engine_selected, it) else it
         }
-        val ikernelTitle = a.getString(R.string.oneios_engine_ikernel).let {
+        val ikernelTitle = a.getString(R.string.oneios_engine_ikernel_badge).let {
             if (active == OneiosEngine.IKERNEL) a.getString(R.string.oneios_engine_selected, it) else it
         }
         val ikernelLine = a.getString(if (available) R.string.oneios_engine_ikernel_line else R.string.oneios_engine_ikernel_missing)
@@ -179,6 +184,7 @@ internal object OneiosActions {
             R.string.oneios_engine_title,
             listOf(
                 pair(a, xnuTitle, a.getString(R.string.oneios_engine_xnu_line)) to {
+                    OneiosIkernelPrefs.recordKeepXnu(a)
                     OneiosConfJob.setEngine(a, OneiosEngine.XNU)
                 },
                 pair(a, ikernelTitle, ikernelLine) to {

@@ -2,15 +2,19 @@ package com.fahadali.oneos.ui
 
 import android.content.Intent
 import android.os.Bundle
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
 import androidx.preference.Preference
 import androidx.preference.PreferenceCategory
-import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.SwitchPreferenceCompat
-import androidx.appcompat.app.AlertDialog
-import com.fahadali.oneos.session.RemoveJob
+import com.fahadali.oneos.BuildConfig
 import com.fahadali.oneos.R
+import com.fahadali.oneos.session.AppUpdater
 import com.fahadali.oneos.session.LogJob
+import com.fahadali.oneos.session.OneiosJob
+import com.fahadali.oneos.session.RemoveJob
 import com.fahadali.oneos.session.SessionPrefs
+import com.fahadali.oneos.session.UpdateCheck
 import dev.oneuiproject.oneui.R as OuiIcons
 
 /** SESL9 preference rows, the same settings component used by Twidget. */
@@ -23,7 +27,7 @@ class SettingsPreferenceFragment : InsetPreferenceFragment() {
     override fun onStart() {
         super.onStart()
         lastRemove = RemoveJob.state.phase
-        unsubscribe = RemoveJob.observe { st ->
+        val a = RemoveJob.observe { st ->
             if (!isAdded) return@observe
             val ended = lastRemove == RemoveJob.Phase.REMOVING && (st.phase == RemoveJob.Phase.DONE || st.phase == RemoveJob.Phase.FAILED)
             lastRemove = st.phase
@@ -32,6 +36,12 @@ class SettingsPreferenceFragment : InsetPreferenceFragment() {
                 AlertDialog.Builder(requireContext()).setTitle(R.string.remove_title).setMessage(msg).setPositiveButton(android.R.string.ok, null).show()
             }
         }
+        val b = AppUpdater.observe { if (isAdded) onCreatePreferences(null, null) }
+        val c = UpdateCheck.observe { if (isAdded) onCreatePreferences(null, null) }
+        val d = OneiosJob.observeBy({ listOf(it.offered, it.status?.runtime?.version, it.status?.engine, it.status?.ikernelAvailable) }) {
+            if (isAdded) onCreatePreferences(null, null)
+        }
+        unsubscribe = { a(); b(); c(); d() }
     }
     override fun onStop() { unsubscribe?.invoke(); unsubscribe = null; super.onStop() }
     override fun onCreatePreferences(state: Bundle?, rootKey: String?) {
@@ -94,6 +104,29 @@ class SettingsPreferenceFragment : InsetPreferenceFragment() {
         toggle(sessions, R.string.advanced_share_files_title, R.string.advanced_share_files_summary, SessionPrefs.shareFiles(ctx)) { SessionPrefs.setShareFiles(ctx, it) }
         toggle(sessions, R.string.usage_count_title, R.string.usage_count_summary, SessionPrefs.usageCount(ctx)) { SessionPrefs.setUsageCount(ctx, it) }
         val experimental = category(R.string.settings_experimental)
+        val iosState = OneiosJob.state
+        val iosStatus = iosState.status
+        if (iosState.offered == true || iosStatus?.runtime != null) {
+            experimental.addDescribedPreference(Preference(ctx).apply {
+                key = "setting_oneios_engine"
+                setTitle(R.string.settings_oneios_engine_title)
+                summary = if (iosStatus?.runtime != null) {
+                    OneiosActions.engineSummary(ctx, iosStatus.engine, iosStatus.ikernelAvailable)
+                } else {
+                    getString(R.string.settings_oneios_engine_no_runtime)
+                }
+                isIconSpaceReserved = false
+                setOnPreferenceClickListener {
+                    val act = activity as? AppCompatActivity
+                    if (iosStatus?.runtime != null && act != null) {
+                        OneiosActions.askEngine(act, iosStatus.engine)
+                    } else {
+                        startActivity(OneiosActivity.intent(ctx))
+                    }
+                    true
+                }
+            })
+        }
         toggle(experimental, R.string.advanced_sec_ims_title, R.string.advanced_sec_ims_summary, SessionPrefs.secIms(ctx)) { SessionPrefs.setSecIms(ctx, it) }
         toggle(experimental, R.string.advanced_edm_stub_title, R.string.advanced_edm_stub_summary, SessionPrefs.edmStub(ctx)) { SessionPrefs.setEdmStub(ctx, it) }
         toggle(experimental, R.string.verbose_boot_title, R.string.verbose_boot_summary, SessionPrefs.verboseBoot(ctx)) { SessionPrefs.setVerboseBoot(ctx, it) }
@@ -171,6 +204,43 @@ class SettingsPreferenceFragment : InsetPreferenceFragment() {
                 true
             }
         })
+        val updates = category(R.string.settings_updates_category)
+        updates.addDescribedPreference(Preference(ctx).apply {
+            key = "setting_app_updates"
+            val st = AppUpdater.state
+            val next = st.update?.takeIf { it.newerThan(BuildConfig.VERSION_CODE) }
+            setTitle(R.string.settings_check_updates_title)
+            summary = when {
+                st.phase == AppUpdater.Phase.CHECKING -> getString(R.string.settings_check_updates_checking)
+                st.phase == AppUpdater.Phase.DOWNLOADING -> getString(R.string.home_update_downloading, st.percent)
+                st.phase == AppUpdater.Phase.INSTALLING -> getString(R.string.home_app_update_installing)
+                next != null -> getString(R.string.settings_check_updates_available, next.versionName)
+                st.phase == AppUpdater.Phase.CURRENT -> getString(R.string.settings_check_updates_current, BuildConfig.VERSION_NAME)
+                st.phase == AppUpdater.Phase.FAILED && !st.message.isNullOrBlank() -> st.message
+                else -> getString(R.string.settings_check_updates_summary, BuildConfig.VERSION_NAME)
+            }
+            isEnabled = !st.busy
+            isIconSpaceReserved = false
+            setOnPreferenceClickListener {
+                activity?.let { AppUpdateDialog.checkForUpdatesWithFeedback(it) }
+                true
+            }
+        })
+        updates.addDescribedPreference(Preference(ctx).apply {
+            key = "setting_whats_new"
+            setTitle(R.string.settings_whats_new_title)
+            val cached = UpdateCheck.whatsNewNotes(ctx)
+            summary = if (cached != null) {
+                getString(R.string.settings_whats_new_summary_tag, cached.tag)
+            } else {
+                getString(R.string.settings_whats_new_summary, BuildConfig.VERSION_NAME)
+            }
+            isIconSpaceReserved = false
+            setOnPreferenceClickListener {
+                activity?.let { AppUpdateDialog.showWhatsNew(it) }
+                true
+            }
+        })
         val help = category(R.string.settings_help)
         row(help, R.string.about_title, target = AboutActivity::class.java)
         row(help, R.string.team_title, R.string.advanced_team_summary, target = DebugSettingsActivity::class.java)
@@ -194,10 +264,13 @@ class SettingsPreferenceFragment : InsetPreferenceFragment() {
             "setting_${R.string.usage_count_title}" to OuiIcons.drawable.ic_oui_report,
             "session_logs" to OuiIcons.drawable.ic_oui_file_type_zip,
             "guest_fingerprints" to OuiIcons.drawable.ic_oui_privacy,
+            "setting_oneios_engine" to OuiIcons.drawable.ic_oui_settings_outline,
             "setting_${R.string.advanced_sec_ims_title}" to OuiIcons.drawable.ic_oui_phone_outline,
             "setting_${R.string.advanced_edm_stub_title}" to OuiIcons.drawable.ic_oui_tool_outline,
             "setting_${R.string.verbose_boot_title}" to OuiIcons.drawable.ic_oui_info_outline,
             "setting_${R.string.advanced_allow_lock_title}" to OuiIcons.drawable.ic_oui_lock_outline,
+            "setting_app_updates" to OuiIcons.drawable.ic_oui_refresh,
+            "setting_whats_new" to OuiIcons.drawable.ic_oui_info_outline,
             "setting_${R.string.about_title}" to OuiIcons.drawable.ic_oui_info_outline,
             "setting_${R.string.team_title}" to OuiIcons.drawable.ic_oui_tool_outline,
         )

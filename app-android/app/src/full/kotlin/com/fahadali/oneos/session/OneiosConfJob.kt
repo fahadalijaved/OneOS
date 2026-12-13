@@ -81,7 +81,10 @@ object OneiosConfJob : BackgroundJob<OneiosConfJob.State>(State(), "oneos-oneios
         executor.execute {
             val ok = call(app, "engine", "${engine.word}\n")
             update(state.copy(writing = false))
-            if (ok) OneiosJob.refresh(app)
+            if (ok) {
+                OneiosIkernelPrefs.onEngineSet(app, engine)
+                OneiosJob.refresh(app)
+            }
         }
     }
 

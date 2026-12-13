@@ -1,5 +1,6 @@
 package com.fahadali.oneos.ui
 
+import com.fahadali.oneos.session.AppUpdater
 import com.fahadali.oneos.session.UpdateCheck
 
 class OneOsApplication : android.app.Application() {
@@ -16,6 +17,7 @@ class OneOsApplication : android.app.Application() {
         super.onCreate()
         com.fahadali.oneos.AppText.init(this)
         androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
+        AppUpdater.initVersionTracking(this)
         UpdateCheck.run(this)
     }
 }

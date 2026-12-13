@@ -744,16 +744,18 @@ class StatusHomeFragment : Fragment(R.layout.home_content) {
      * and a failure in the same place. Null when there is none.
      */
     private fun appUpdateOffer(image: ImageRef?, profile: com.fahadali.oneos.core.model.PhoneProfile?): PlainMessage? {
+        val ctx = context ?: return null
         val u = AppUpdater.state
         val next = u.update ?: return null
-        if (!next.newerThan(BuildConfig.VERSION_CODE)) return null
+        if (!AppUpdater.shouldShowBanner(ctx, next)) return null
         val forSystem = image != null && next.changes(image.id)
         val phone = profile?.label?.let { getString(R.string.home_app_update_your_phone, it) }.orEmpty()
         val title = if (forSystem) getString(R.string.home_app_update_for_system, image!!.name)
             else getString(R.string.home_app_update_title, next.versionName)
+        val highlight = com.fahadali.oneos.core.model.OneiosChangelog.firstHighlight(next.changelog) ?: next.notes
         val line = when (u.phase) {
             AppUpdater.Phase.FAILED, AppUpdater.Phase.CONFIRM -> u.message
-            else -> next.notes?.let { getString(R.string.home_app_update_line_notes, next.versionName, it) }
+            else -> highlight?.let { getString(R.string.home_app_update_line_notes, next.versionName, it) }
                 ?: if (forSystem) getString(R.string.home_app_update_line_system, next.versionName, image!!.name, phone)
                 else getString(R.string.home_app_update_line)
         }.orEmpty().take(PlainMessage.MAX_LINE)

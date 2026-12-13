@@ -15,15 +15,70 @@ data class OneiosAppRelease(
     val url: String,
     val bytes: Long,
     val sha256Url: String,
+    val releaseName: String? = null,
+    val body: String? = null,
+    val publishedAt: String? = null,
+    val htmlUrl: String? = null,
 ) {
     /** The [AppUpdate] the updater downloads and checks, once the `.sha256` file was read. */
-    fun update(sha256: String): AppUpdate = AppUpdate(versionCode, versionName, url, bytes, sha256.lowercase(), notes = "OneiOS release $tag")
+    fun update(sha256: String): AppUpdate = AppUpdate(
+        versionCode = versionCode,
+        versionName = versionName,
+        apk = url,
+        bytes = bytes,
+        sha256 = sha256.lowercase(),
+        notes = "OneiOS release $tag",
+        tag = tag,
+        releaseName = releaseName,
+        changelog = body,
+        publishedAt = publishedAt,
+        releaseUrl = htmlUrl ?: "${OneiosReleases.PAGE_URL}/tag/$tag",
+    )
 }
 
 object OneiosAppReleases {
     private const val DOWNLOAD_PREFIX = "https://github.com/${OneiosReleases.REPO}/releases/download/"
-    val ASSET = Regex("^OneOS-oneios-([0-9]{1,3}(?:\\.[0-9]{1,4}){1,3})-debug\\.apk$")
-    private val CODE = Regex("versionCode \\*\\*([0-9]{1,9})\\*\\*")
+    private const val TAG_URL_PREFIX = "https://github.com/${OneiosReleases.REPO}/releases/tag/"
+    val ASSET = Regex("^OneOS(?:-(?:oneios|full))?-([0-9]{1,3}(?:\\.[0-9]{1,4}){1,3})(?:-(?:debug|release))?\\.apk$")
+    private val CODE = Regex("""versionCode\s*[:=]?\s*(?:\*\*|`)?([0-9]{1,9})(?:\*\*|`)?""", RegexOption.IGNORE_CASE)
+    private val SEMVER = Regex("^v?([0-9]+(?:\\.[0-9]+)*)(?:-([0-9A-Za-z.-]+))?(?:\\+.*)?$")
+
+    /** Metadata and changelog text of one published `akshaynexus/OneiOS` release (app or runtime). */
+    data class ReleaseNotes(
+        val tag: String,
+        val title: String,
+        val body: String,
+        val publishedAt: String? = null,
+        val htmlUrl: String = "$TAG_URL_PREFIX$tag",
+        val appVersionName: String? = null,
+        val appVersionCode: Int? = null,
+    )
+
+    /**
+     * Compares two version strings (`0.5.166`, `v0.1.72`, `0.5.166-alpha`).
+     * Numeric segments are compared numerically; a release without a prerelease suffix ranks newer than one with a
+     * prerelease suffix of the same core version (e.g. `0.5.166` > `0.5.166-alpha`).
+     */
+    fun compareVersions(a: String, b: String): Int {
+        val ma = SEMVER.matchEntire(a.trim())
+        val mb = SEMVER.matchEntire(b.trim())
+        if (ma == null || mb == null) return a.trim().compareTo(b.trim())
+        val pa = ma.groupValues[1].split('.').map { it.toIntOrNull() ?: 0 }
+        val pb = mb.groupValues[1].split('.').map { it.toIntOrNull() ?: 0 }
+        for (i in 0 until maxOf(pa.size, pb.size)) {
+            val da = pa.getOrElse(i) { 0 }
+            val db = pb.getOrElse(i) { 0 }
+            if (da != db) return da.compareTo(db)
+        }
+        val preA = ma.groupValues[2]
+        val preB = mb.groupValues[2]
+        return when {
+            preA.isEmpty() && preB.isEmpty() -> 0
+            preA.isEmpty() -> 1
+            preB.isEmpty() -> -1
+            else -> preA.compareTo(preB)
+        }
+    }
 
     /**
      * The OneOS APK in GitHub's release JSON [text], or null when the release has none (a runtime-only release), or
@@ -35,6 +90,11 @@ object OneiosAppReleases {
         parse(root)
     }.getOrNull()
 
+    private fun safeHtmlUrl(root: Map<*, *>, tag: String): String {
+        val raw = (root["html_url"] as? String)?.trim()
+        return raw?.takeIf { it.startsWith(TAG_URL_PREFIX) && !it.contains("..") } ?: "$TAG_URL_PREFIX$tag"
+    }
+
     private fun parse(root: Map<*, *>): OneiosAppRelease? {
         if (root["draft"] == true || root["prerelease"] == true) return null
         val tag = (root["tag_name"] as? String)?.takeIf { OneiosReleases.validTag(it) } ?: return null
@@ -44,29 +104,98 @@ object OneiosAppReleases {
             return (a["browser_download_url"] as? String)?.takeIf { it == expected }
         }
         val apks = assets.filter { a -> (a["name"] as? String)?.let(ASSET::matches) == true }
-        val a = apks.singleOrNull() ?: return null
+        val a = apks.singleOrNull()
+            ?: apks.filter { (it["name"] as String).contains("-oneios-") }.singleOrNull()
+            ?: return null
         val name = a["name"] as String
         val bytes = (a["size"] as? Long)?.takeIf { it in 1..AppUpdate.MAX_BYTES } ?: return null
         val assetUrl = url(a) ?: return null
         val sha = assets.singleOrNull { it["name"] == "$name.sha256" }?.let(::url) ?: return null
-        val codes = CODE.findAll(root["body"] as? String ?: "").mapNotNull { it.groupValues[1].toIntOrNull() }.distinct().toList()
+        val body = (root["body"] as? String)?.trim()?.takeIf { it.isNotEmpty() }
+        val codes = CODE.findAll(body.orEmpty()).mapNotNull { it.groupValues[1].toIntOrNull() }.distinct().toList()
         val code = codes.singleOrNull()?.takeIf { it > 0 } ?: return null
-        return OneiosAppRelease(tag, ASSET.matchEntire(name)!!.groupValues[1], code, name, assetUrl, bytes, sha)
+        val releaseName = (root["name"] as? String)?.trim()?.takeIf { it.isNotEmpty() }
+        val publishedAt = (root["published_at"] as? String)?.trim()?.takeIf { it.isNotEmpty() }
+        return OneiosAppRelease(
+            tag = tag,
+            versionName = ASSET.matchEntire(name)!!.groupValues[1],
+            versionCode = code,
+            assetName = name,
+            url = assetUrl,
+            bytes = bytes,
+            sha256Url = sha,
+            releaseName = releaseName,
+            body = body,
+            publishedAt = publishedAt,
+            htmlUrl = safeHtmlUrl(root, tag),
+        )
+    }
+
+    private fun parseReleaseNotes(root: Map<*, *>, app: OneiosAppRelease?): ReleaseNotes? {
+        if (root["draft"] == true || root["prerelease"] == true) return null
+        val tag = (root["tag_name"] as? String)?.takeIf { OneiosReleases.validTag(it) } ?: return null
+        val title = (root["name"] as? String)?.trim()?.takeIf { it.isNotEmpty() } ?: tag
+        val body = (root["body"] as? String)?.trim().orEmpty()
+        val publishedAt = (root["published_at"] as? String)?.trim()?.takeIf { it.isNotEmpty() }
+        return ReleaseNotes(
+            tag = tag,
+            title = title,
+            body = body,
+            publishedAt = publishedAt,
+            htmlUrl = safeHtmlUrl(root, tag),
+            appVersionName = app?.versionName,
+            appVersionCode = app?.versionCode,
+        )
     }
 
     const val RECENT_API = "https://api.github.com/repos/${OneiosReleases.REPO}/releases?per_page=20"
 
-    data class Recent(val runtime: OneiosRelease?, val app: OneiosAppRelease?)
+    data class Recent(
+        val runtime: OneiosRelease?,
+        val app: OneiosAppRelease?,
+        val releases: List<ReleaseNotes> = emptyList(),
+    )
 
     /** Runtime-only releases must not hide an app update; choose APK by Android versionCode, not runtime tag. */
     fun recent(text: String): Result<Recent> = runCatching {
         val items = JsonRead.parse(text) as? List<*> ?: error("the releases answer is not a JSON array")
         val stable = items.mapNotNull { it as? Map<*, *> }
             .filter { it["draft"] != true && it["prerelease"] != true }
-        Recent(
-            runtime = stable.firstNotNullOfOrNull { OneiosReleases.parse(it).getOrNull() },
-            app = stable.mapNotNull { parse(it) }.maxByOrNull { it.versionCode },
+        recentFromMaps(stable)
+    }
+
+    /** Fallback parser for `https://api.github.com/repos/akshaynexus/OneiOS/releases/latest` (single JSON object). */
+    fun latestFallback(text: String): Result<Recent> = runCatching {
+        val root = JsonRead.parse(text) as? Map<*, *> ?: error("the latest release answer is not a JSON object")
+        val stable = if (root["draft"] != true && root["prerelease"] != true) listOf(root) else emptyList()
+        recentFromMaps(stable)
+    }
+
+    private fun recentFromMaps(stable: List<Map<*, *>>): Recent {
+        val parsedApps = stable.map { it to parse(it) }
+        val bestApp = parsedApps.mapNotNull { it.second }.maxWithOrNull(
+            compareBy<OneiosAppRelease> { it.versionCode }
+                .thenComparator { x, y -> compareVersions(x.versionName, y.versionName) },
         )
+        val notes = parsedApps.mapNotNull { (map, app) -> parseReleaseNotes(map, app) }
+        return Recent(
+            runtime = stable.firstNotNullOfOrNull { OneiosReleases.parse(it).getOrNull() },
+            app = bestApp,
+            releases = notes,
+        )
+    }
+
+    /**
+     * Picks the best changelog notes for the currently installed app build: exact `versionCode` match first,
+     * then exact `versionName` match, then null (callers can fall back to the latest release notes when browsing).
+     */
+    fun notesForInstalled(releases: List<ReleaseNotes>, currentCode: Int, currentName: String?): ReleaseNotes? {
+        releases.firstOrNull { it.appVersionCode == currentCode }?.let { return it }
+        val cleanName = currentName?.substringBefore('-')?.trim()?.takeIf { it.isNotEmpty() }
+        if (cleanName != null) {
+            releases.firstOrNull { it.appVersionName?.substringBefore('-') == cleanName }?.let { return it }
+        }
+        return null
     }
 }
 

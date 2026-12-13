@@ -10,6 +10,7 @@ import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import com.fahadali.oneos.BuildConfig
 import com.fahadali.oneos.core.model.AppUpdate
+import com.fahadali.oneos.core.model.AppUpdatePolicy
 import com.fahadali.oneos.core.model.SuState
 import com.fahadali.oneos.core.root.RootScript
 import com.fahadali.oneos.core.root.SuProbe
@@ -47,6 +48,8 @@ object AppUpdater : BackgroundJob<AppUpdater.State>(State(), "oneos-update") {
     }
 
     private const val PREFS = "oneos-update"
+    private const val KEY_SNOOZED = "snoozed_release"
+    private const val KEY_LAST_SEEN_CODE = "last_seen_version_code"
     private const val APK = "OneOS.apk"
     private const val ROOT_PROBE_MS = 15_000L
     private val NO_ROOT get() = AppText.get(R.string.job_update_no_root)
@@ -56,6 +59,54 @@ object AppUpdater : BackgroundJob<AppUpdater.State>(State(), "oneos-update") {
 
     /** Android installer's confirmation for the update handed to it without root ([Phase.CONFIRM]). */
     @Volatile private var confirmIntent: Intent? = null
+
+    private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    /** Records the initial versionCode baseline on a fresh install without triggering a post-upgrade What's New dialog. */
+    fun initVersionTracking(ctx: Context) {
+        val p = prefs(ctx)
+        if (p.getInt(KEY_LAST_SEEN_CODE, 0) <= 0) {
+            p.edit().putInt(KEY_LAST_SEEN_CODE, BuildConfig.VERSION_CODE).apply()
+        }
+    }
+
+    fun lastSeenVersionCode(ctx: Context): Int = prefs(ctx).getInt(KEY_LAST_SEEN_CODE, BuildConfig.VERSION_CODE)
+
+    fun markWhatsNewSeen(ctx: Context) {
+        prefs(ctx).edit().putInt(KEY_LAST_SEEN_CODE, BuildConfig.VERSION_CODE).apply()
+    }
+
+    fun shouldShowWhatsNew(ctx: Context): Boolean {
+        val notes = UpdateCheck.installedReleaseNotes(ctx)
+        val hasAvailableUpdate = state.update?.newerThan(BuildConfig.VERSION_CODE) == true
+        return AppUpdatePolicy.shouldShowWhatsNewAfterUpgrade(
+            currentCode = BuildConfig.VERSION_CODE,
+            lastSeenCode = lastSeenVersionCode(ctx),
+            changelogBody = notes?.body,
+            hasAvailableUpdate = hasAvailableUpdate,
+            busy = state.busy,
+        )
+    }
+
+    /** Snoozes update banners/prompts for [update]'s release tag ("Later"). Manual checks still offer it. */
+    fun snooze(ctx: Context, update: AppUpdate) {
+        prefs(ctx).edit().putString(KEY_SNOOZED, AppUpdatePolicy.snoozeKey(update)).apply()
+        update(state)
+    }
+
+    fun snoozedKey(ctx: Context): String? = prefs(ctx).getString(KEY_SNOOZED, null)
+
+    fun isSnoozed(ctx: Context, update: AppUpdate? = state.update): Boolean =
+        AppUpdatePolicy.isSnoozed(update, snoozedKey(ctx))
+
+    fun clearSnooze(ctx: Context) {
+        prefs(ctx).edit().remove(KEY_SNOOZED).apply()
+    }
+
+    fun shouldShowBanner(ctx: Context, update: AppUpdate? = state.update): Boolean {
+        val active = state.busy || state.phase == Phase.FAILED || state.phase == Phase.CONFIRM
+        return AppUpdatePolicy.shouldShowBanner(update, BuildConfig.VERSION_CODE, snoozedKey(ctx), active)
+    }
 
     /**
      * The team's test channel (Debug settings): update.json from the owner's Drive instead of GitHub, on
@@ -96,6 +147,7 @@ object AppUpdater : BackgroundJob<AppUpdater.State>(State(), "oneos-update") {
             UpdateCheck.run(app, force)
             return
         }
+        if (force) clearSnooze(app)
         val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
         if (!force && state.phase != Phase.IDLE && now - prefs.getLong("checked", 0) < CHECK_EVERY_MS) return

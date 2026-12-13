@@ -238,6 +238,7 @@ class SystemsFragment : Fragment() {
     private var spin: CylinderCarousel.AutoSpin? = null
     /** New look: the card chosen and grown to fill the carousel; Back puts it back on the drum. */
     private var chooser: CylinderCarousel.Chooser? = null
+    private var whatsNewDialog: AlertDialog? = null
     private val putBackOnBack = object : androidx.activity.OnBackPressedCallback(false) {
         override fun handleOnBackPressed() { chooser?.collapse() }
     }
@@ -395,6 +396,8 @@ class SystemsFragment : Fragment() {
     }
 
     override fun onStop() {
+        whatsNewDialog?.dismiss()
+        whatsNewDialog = null
         subs.forEach { it() }
         subs.clear()
         super.onStop()
@@ -530,17 +533,19 @@ class SystemsFragment : Fragment() {
             line.visibility = View.GONE
             return
         }
-        if (next != null && banner != null) {
+        val showAppBanner = com.fahadali.oneos.session.AppUpdater.shouldShowBanner(ctx, next)
+        if (next != null && showAppBanner && banner != null) {
             // 0.4.47 (owner: "the update bar is so small on the main page"): a banner with the version,
             // what it fixes or its progress, and an Update button; the whole card is the tap target.
             val system = EnvironmentNavigation.preparedImage(ctx)?.takeIf { next.changes(it.id) }
+            val highlight = com.fahadali.oneos.core.model.OneiosChangelog.firstHighlight(next.changelog)
             root.findViewById<TextView>(R.id.systems_update_title).text = getString(R.string.systems_update_banner_title, next.versionName)
             root.findViewById<TextView>(R.id.systems_update_text).text = when (u.phase) {
                 com.fahadali.oneos.session.AppUpdater.Phase.DOWNLOADING -> getString(R.string.home_update_downloading, u.percent)
                 com.fahadali.oneos.session.AppUpdater.Phase.INSTALLING -> getString(R.string.home_app_update_installing)
                 com.fahadali.oneos.session.AppUpdater.Phase.FAILED -> getString(R.string.systems_update_banner_failed)
                 com.fahadali.oneos.session.AppUpdater.Phase.CONFIRM -> getString(R.string.systems_update_banner_confirm)
-                else -> next.notes ?: system?.let { getString(R.string.systems_update_banner_for, it.name) }
+                else -> highlight ?: next.notes ?: system?.let { getString(R.string.systems_update_banner_for, it.name) }
                     ?: getString(R.string.systems_update_banner_default)
             }
             val action = root.findViewById<TextView>(R.id.systems_update_action)
@@ -571,6 +576,16 @@ class SystemsFragment : Fragment() {
             line.visibility = View.VISIBLE
         } else {
             line.visibility = View.GONE
+        }
+        val host = activity
+        if (isResumed && host != null && whatsNewDialog?.isShowing != true &&
+            com.fahadali.oneos.session.AppUpdater.shouldShowWhatsNew(ctx)
+        ) {
+            whatsNewDialog = AppUpdateDialog.showWhatsNew(
+                host,
+                com.fahadali.oneos.session.UpdateCheck.installedReleaseNotes(ctx),
+                isPostUpgrade = true,
+            )
         }
     }
 

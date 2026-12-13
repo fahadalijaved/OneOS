@@ -93,9 +93,10 @@ class OneiosSwitchesActivity : EdgeToEdgeActivity() {
         if (status?.runtime != null) {
             val engine = show?.let { OneiosConf.engineOf(it) } ?: status.engine
             val engineCard = PrebootCards.section(column, getString(R.string.oneios_engine_title))
+            val engineTitle = if (engine == OneiosEngine.IKERNEL) getString(R.string.oneios_engine_ikernel_badge) else engine.label
             PrebootCards.row(
                 engineCard,
-                engine.label,
+                engineTitle,
                 OneiosActions.engineSummary(this, engine, status.ikernelAvailable),
                 chevron = true,
                 enabled = canWrite,

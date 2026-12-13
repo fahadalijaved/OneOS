@@ -41,24 +41,16 @@ import com.fahadali.oneos.session.StageCheck
  * the Free up space screen (OldStagesActivity).
  */
 internal object FixActions {
-    /** The app's own update (0.4.42): what it downloads and does, then root installs it ([AppUpdater]). */
+    /** The app's own update (0.4.42+): opens the Update Available + Changelog sheet ([AppUpdateDialog]). */
     fun confirmAppUpdate(a: FragmentActivity) {
         val st = com.fahadali.oneos.session.AppUpdater.state
-        val next = st.update ?: return
+        if (st.update == null) return
         // Without root (0.4.45) Android's installer waits for the user: open it again, no second download.
         if (st.phase == com.fahadali.oneos.session.AppUpdater.Phase.CONFIRM) {
             com.fahadali.oneos.session.AppUpdater.confirm(a)
             return
         }
-        val mb = (next.bytes + 999_999) / 1_000_000
-        val text = a.getString(R.string.home_update_confirm, com.fahadali.oneos.BuildConfig.VERSION_NAME, next.versionName, mb)
-        val why = st.message?.takeIf { st.phase == com.fahadali.oneos.session.AppUpdater.Phase.FAILED }
-        androidx.appcompat.app.AlertDialog.Builder(a)
-            .setTitle(a.getString(R.string.home_update_title, next.versionName))
-            .setMessage(if (why != null) "$why\n\n$text" else text)
-            .setPositiveButton(R.string.home_update_run) { _, _ -> com.fahadali.oneos.session.AppUpdater.install(a) }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
+        AppUpdateDialog.showUpdate(a)
     }
 
     /**

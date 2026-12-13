@@ -177,11 +177,28 @@ Alongside the default **Hosted XNU** engine (`engine=xnu`), OneOS supports switc
   automatically forces takeover mode (`ONEIOS_SESSION_MODE=takeover`), and exports `ONEIOS_ENGINE=ikernel` to the
   runtime-packaged `oneios_switch.sh`. All return-to-One-UI safeguards (volume-key chord, host watcher, wakelock,
   watchdog feeder, and `oneios_return.sh` in-place restore / reboot failsafe) stay active.
+- **Discovery prompt (`OneiosIkernelPrompt`, `OneiosIkernelPromptDialog`):** New users during initial OneiOS setup and
+  existing Hosted XNU users upgrading to this build are shown a one-time non-blocking prompt explaining **iKernel
+  (Alpha — Recommended)** (based on iDroid, native Linux-kernel execution for improved performance, responsiveness,
+  thermals, and hardware support, automatic takeover + full CPU/GPU/RAM). Tapping **Try iKernel (Recommended)** applies
+  `OneiosConfJob.setEngine(IKERNEL)` immediately when `bin/ikernel` is staged (or queues it to apply automatically once
+  a compatible runtime is staged); tapping **Keep Hosted XNU** / **Use Hosted XNU** records the dismissal without
+  nagging again, while keeping the runtime selector (with an `Alpha · Recommended` badge) in Settings, the iOS page, and
+  Switches.
 
 ## Screens in OneOS
 
 All OneiOS UI lives in `app/src/full` (never in OneOS Probe, verified by `ProbeApkCheckTask` and `EditionsTest`) and
 reuses OneOS's One UI layouts and components:
+
+- **In-app App Updater & Changelog Viewer (`UpdateCheck`, `AppUpdater`, `OneiosChangelog`, `AppUpdateDialog`):** Checks
+  `https://api.github.com/repos/akshaynexus/OneiOS/releases` (with `/releases/latest` fallback) automatically on launch
+  (hourly rate limit, 10-minute retry backoff) and manually from **Settings → Updates** and **About**. Shows a
+  dismissible update banner/card and a scrollable **Update Available + Changelog** dialog displaying version, release
+  date, APK size, SHA-256 verification status, formatted markdown sections/bullets, **Download & Install** (with live
+  progress, SHA-256 + signing verification, root `selfupdate` or Android `PackageInstaller`), **Later** (per-tag snooze),
+  and **View on GitHub**. Also provides a **What's New / Changelog** viewer in Settings and About, shown once after an
+  app upgrade when matching release notes are available.
 
 - **Systems card & iOS page (`OneiosActivity`):** Displays phone/stage status, runtime engine selector (**Hosted XNU**
   vs **iKernel (Native)** with `bin/ikernel` availability), automatic hourly update banner for

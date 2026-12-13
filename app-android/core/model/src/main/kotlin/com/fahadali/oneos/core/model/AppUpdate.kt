@@ -26,8 +26,21 @@ data class AppUpdate(
      * "*" = every system (the session scripts changed). Empty = unknown, said as an app update.
      */
     val systems: Set<String> = emptySet(),
+    /** Release tag (e.g. "v0.1.72") when sourced from GitHub Releases; null for legacy update.json. */
+    val tag: String? = null,
+    /** Human-readable release title (GitHub `name`), if present. */
+    val releaseName: String? = null,
+    /** Full GitHub release changelog markdown (`body`), if present. */
+    val changelog: String? = null,
+    /** Release publication timestamp (`published_at`), if present. */
+    val publishedAt: String? = null,
+    /** GitHub release page URL (`html_url`), if present. */
+    val releaseUrl: String? = null,
 ) {
     fun newerThan(code: Int): Boolean = versionCode > code
+
+    /** Stable snooze/dismiss identifier for this release (prefers release tag, falls back to versionCode). */
+    val releaseKey: String get() = tag?.takeIf { it.isNotBlank() } ?: versionCode.toString()
 
     /** Whether this release changes the files of [imageId]'s system. */
     fun changes(imageId: String): Boolean = "*" in systems || imageId in systems
