@@ -2564,7 +2564,9 @@ if [ "${ONEOS_GUEST_CHARGER_BRIDGE:-1}" = 1 ] &&
     CHARGER_VINTF=1
 fi
 PERF_VINTF=0
-if [ $GUEST_OPLUS = 1 ] && [ "${ONEOS_GUEST_PERF_STUB:-1}" = 1 ] &&
+# The guest's oplus-services.jar here, not $GUEST_OPLUS: that is set further down (up to 0.5.73 this test read it
+# empty, "[: 1: unexpected operator/operand" in every ColorOS start, and IPerformance was never declared; A26 R3179).
+if [ -f "$STAGE/rootfs/system/framework/oplus-services.jar" ] && [ "${ONEOS_GUEST_PERF_STUB:-1}" = 1 ] &&
    ! $BB grep -qF "vendor.oplus.hardware.performance" /vendor/etc/vintf/manifest.xml /vendor/etc/vintf/manifest/*.xml /odm/etc/vintf/manifest.xml /odm/etc/vintf/manifest/*.xml 2>/dev/null; then
     PERF_VINTF=1
 fi

@@ -1507,9 +1507,14 @@ while [ $t -lt 60 ]; do
     # Two pids: a child system_server forked and has not exec'd yet; ask again.
     ss=$(pidof system_server); case "$ss" in *" "*) ss="" ;; esac
     [ -n "$ss" ] && break
+    # A zygote still "stopping" at the start above ignored ctl.start and then stayed stopped (E55 1f8f34ac 12-13: the
+    # failsafe rebooted the phone 60 s later): started again once init has it stopped.
+    case "$(getprop init.svc.zygote)" in
+        stopped|"") setprop ctl.start zygote; say "One UI's zygote was stopped after $t s: started again" ;;
+    esac
     sleep 1; t=$((t + 1))
 done
-[ -n "$ss" ] || failsafe "One UI's system_server did not start in 60 s"
+[ -n "$ss" ] || failsafe "One UI's system_server did not start in 60 s (zygote: $(getprop init.svc.zygote))"
 say "One UI's system_server $ss"
 t=0; up=0
 while :; do

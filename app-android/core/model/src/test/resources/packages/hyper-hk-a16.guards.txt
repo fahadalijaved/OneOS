@@ -28,8 +28,9 @@ f786400efceda164e04bb85c2ebe9477b6f688aeb06b724af06e95b57de2ebd5  service.increm
 # 0.5.72 hyperos_hk r9: services_patched.jar + patches/guest_seh_touch_refresh.py (OneOSSehTouch: /data/system/oneos_fp_bright while the finger holds the screen bright, A34; HIDL screen status 36) + patches/guest_fp_own_hidl.py (guest's own fingerprints in group 90 on Samsung's HIDL fingerprint HAL: S23 FE, S22s, F55/M55s, A52s; R2988)
 # 0.5.73 hyperos_hk_a16 r1 (owner 12-12: "Lets add hyperos for s22 series next"): HyperOS 4 Global on One UI 8 phones (Galaxy S22 series), made by scripts/make-a16-set.sh (A16_SKIP=guest_prox_hover.py) from overlays_hyperos_hk_r9 and the image's files pulled with scripts/image-pull.py
 1ea00f6bc4b558740f9048310f2649324d9581fbc5bf2c45ce8827aecbdcbe84  services_patched.jar
-002a7edb9bc6ded4ffbca6ca36775c45a9c0ad928cf22e852062ff8d184acd5e  framework_patched.jar
+ed64d8a4771644abbc9ded6dca844f2e98f73a8b41bab7a2a54fd9d0d1a067d7  framework_patched.jar
 d71dc4c89aa28aacfa86283659fbdc63871c0e345032cd3a33b56176aaf5a519  telephony-common_patched.jar
-d4068444ee35846d7d25305eb3a0c279b9b6cb9c3f6a336aedcf42bddec5bb72  framework_patched_oneui8.jar
-3d8e2fe7b99eef020ad644378968ea91150b56b8f8923d74ec831597d1c32c88  framework_patched_oneui85.jar
+2e75f79b70cbc9503dd6c57976afa09f221892da2b9fbb7c1f919a82d0934844  framework_patched_oneui8.jar
+dc763bf0221675f90632ec0ca851a80ec09bc6a01f65ec8b7c4c71b63bfcb435  framework_patched_oneui85.jar
 # hyperos_hk_a16 r1: nfcservices_payload.img from overlays_lineage_a16_r5 (AOSP, the same CP2A.260605.016 build; HyperOS's image has no NFC module and its SystemServiceRegistry calls NfcFrameworkInitializer, which One UI 8 lacks: as x9u_in_1105_a16 r2)
+# 0.5.74 hyperos_hk_a16_r2: framework_patched*.jar + patches/looper_thread_group_guard.py (Looper.getThreadGroup answers -1 when Process.getProcessGroup throws: system_server died on the first slow message, A56 HyperOS 13e7240b, OriginOS 67ab3849)

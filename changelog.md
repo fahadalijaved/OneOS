@@ -1386,3 +1386,13 @@ missing permission; fixed, **testing required**. **Fingerprint on the Galaxy A34
 draws the bright white circle under the finger that One UI draws to light the sensor; add your fingerprint again
 inside ColorOS, **testing required**. **Heat limiter**: it also watches the battery temperature now, not only the
 skin sensor (the Galaxy Z Flip5 ran hot without it stepping in), **testing required**.
+
+New in 0.5.74: **QR scanners and old-style camera apps in ColorOS and OxygenOS** showed a black viewfinder (the
+camera request lost the app's name and One UI's camera service refused it); fixed, confirmed on the Galaxy A36.
+**Fingerprint spot on phones with Samsung's older fingerprint service** (F55, S23 FE, S22s; ColorOS): ColorOS put
+the target about 580 px above the real sensor; it now uses the sensor's place, **testing required**. **ColorOS on
+MediaTek Galaxy As**: the location app's crash loop (a MediaTek geofence service, now off) and a black screen at the
+brightness slider, both fixed, **testing required**. **HyperOS on the Galaxy A56 and OriginOS on the S26 (Exynos)**
+stuck at the logo, fixed, **testing required**. **Sound in Pixel 18 on the S24 Ultra** and **Back to One UI on the
+Galaxy E55** (failsafe restart), fixed, **testing required**. The A26's first start compiles once instead of twice,
+and ColorOS's performance service is declared again.

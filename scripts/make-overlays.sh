@@ -375,6 +375,10 @@ DISPLAY_DIR="$(basename "$(dirname "$(dirname "$(dirname "$(dirname "$(dirname "
 # And never let the guest send user-key calls to the host's vold
 # (patches/guest_no_vold_keys.py).
 KEY_DIRS=$(python3 -I "$ROOT/switcher/patches/guest_no_vold_keys.py" "$WORK/services")
+# ColorOS forces every brightness through the composer; Android's own choice again (composer where it can, else
+# the lights HAL): MediaTek Galaxy As' composer refuses it (A16 4G R3168, black screen at the slider).
+# patches/coloros_sc_brightness_auto.py prints nothing for an image without the forced call.
+KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/coloros_sc_brightness_auto.py" "$WORK/services")"
 # Skip the host vendor's APEX system services (patches/skip_host_apex_services.py).
 KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/skip_host_apex_services.py" "$WORK/services")"
 # Never let the guest reboot or shut down the shared phone (patches/guest_power_guards.py).
@@ -444,7 +448,7 @@ KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/guest_local_lock.py" "$
 # sensor's place, Samsung's optical touch and its arming; after it the cleanup and the hover
 # proximity. Each patcher is a plain assignment, so a refusal stops the build.
 if [ "${ONEOS_GUEST_FP_CHAIN:-0}" = 1 ]; then
-    for g in guest_no_biometric_remove guest_udfps_location guest_seh_touch guest_seh_arm; do
+    for g in guest_no_biometric_remove guest_udfps_location guest_udfps_hidl_location guest_seh_touch guest_seh_arm; do
         NEW=$(python3 -I "$ROOT/switcher/patches/$g.py" "$WORK/services")
         KEY_DIRS="$KEY_DIRS $NEW"
     done
@@ -1318,6 +1322,19 @@ fi
 # it drops the only call inside a try block (run 26: Installer, system_server
 # died at boot). Fail the build instead.
 JARS=""
+# Looper.getThreadGroup answers -1 when Process.getProcessGroup throws (patches/looper_thread_group_guard.py: system_server
+# died on the first slow message, A56 HyperOS 13e7240b, OriginOS 67ab3849), on every framework_patched*.jar built above.
+for j in "$OUT"/framework_patched*.jar; do
+    [ -f "$j" ] || continue
+    APKTOOL="$APKTOOL" "$ROOT/scripts/patch-built-jar.sh" "$j" "$ROOT/switcher/patches/looper_thread_group_guard.py" "$j.lpg" &&
+        mv -f "$j.lpg" "$j" || { rm -f "$j.lpg"; echo "$(basename "$j"): Looper guard not applied (already there or another shape)"; }
+    # 0.5.74: ColorOS/OxygenOS frameworks only (ICameraExt.getComponentName in Camera.cameraInit; others are left as
+    # they are): old-API cameras keep the app's package name (patches/coloros_camera1_package.py, A34 R3219).
+    if unzip -p "$j" 'classes*.dex' 2>/dev/null | grep -a -q 'Landroid/hardware/ICameraExt;'; then
+        APKTOOL="$APKTOOL" "$ROOT/scripts/patch-built-jar.sh" "$j" "$ROOT/switcher/patches/coloros_camera1_package.py" "$j.cam1" &&
+            mv -f "$j.cam1" "$j" || { rm -f "$j.cam1"; echo "$(basename "$j"): camera package fix not applied"; exit 1; }
+    fi
+done
 for j in services_patched.jar oplus-services_patched.jar ims-ext-common_patched.jar oplus-telephony-common_patched.jar \
          oneos-telephony.jar miui-services_patched.jar apprecovery.proinstaller_patched.jar framework_patched.jar \
          miui-wifi-service_patched.jar miui-telephony-common_patched.jar telephony-common_patched.jar vivo-services_patched.jar \

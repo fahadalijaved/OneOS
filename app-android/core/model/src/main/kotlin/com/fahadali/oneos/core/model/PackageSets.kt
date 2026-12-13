@@ -272,7 +272,7 @@ object PackageSets {
         // 0.4.38: the Find N6 global image (CPH2765 EX01), on every Z Fold; the Z Fold8 too, whose
         // n6-f8 (pull request #1) patched the CN build's SystemUI. Its cell broadcast module, as the
         // other global build's (x9u-in-sultra).
-        sourceDir = "out/overlays_n6g_r24",
+        sourceDir = "out/overlays_n6g_r25",
         // 0.4.37: One UI's camera transaction codes (ColorOS's ICameraDeviceUser is one code off).
         files = COMMON + OPLUS_FRAMEWORK_IMS +
             PackageFile(WALLPAPER_GRID_RRO, FileRole.RRO) + PackageFile(CELLBROADCAST, FileRole.APEX_PAYLOAD) +
@@ -352,7 +352,7 @@ object PackageSets {
         // Samsung's touch request) and samcam_a.tar (the Galaxy A36's camera for this image, A and M phones).
         // 0.5.32 r8: OplusGestureUI_patched.apk, raise to wake from a Galaxy's pick-up sensor (coloros_lift_wake.py).
         // 0.5.33 r9: samcam.tar with fix_sensor_crop_tables.py (S24 FE front camera: no sensor crop table entry).
-        sourceDir = "out/overlays_x9u_in_1105_r28", // 0.5.64 r24: the fingerprint wave's wake glyph set on the optical UI thread (dea443e7; S24 Ultra 45d7688f5172266b-73ff8264: SystemUI restarted at a double power press). 0.5.62 r23: O-Haptics wired and Auto-select 60-120 Hz in oplus-services (PR #456), the PR's OneOSFpTouch/OneOSSehTouch. 0.5.60: back to r21 (r22 face pause failed verification on ColorOS: S25 Ultra b3e0be8f). 0.5.58 r21: no system_server crash when the face HAL gives no session. 0.5.57 r20: fingerprint spot armed early, no second finger down, all-day wallpaper AOD; r19: the guest deletes its own face, Samsung's vendor face enrolment hints dropped (guest_face_own); r18: guest-only face (guest_face_own), face countdown in ColorOS steps; r17: enrolment countdown in ColorOS steps (coloros_fp_enroll_steps), total 20; r16: fingerprint enrolment total 100 in oplus-services (coloros_fp_enroll_total); r15: OPPO's RED logger cannot kill system_server (coloros_redlog_safe); r14: the guest's own fingerprint in services_patched.jar (A36 test); 0.5.51 r13: vdcoolok's fingerprint wave in ColorPanoramicSystemUI (ultrasonic only); 0.5.21 r5: video rotation in samcam_a; 0.5.20 r4: OneOSFpTouch
+        sourceDir = "out/overlays_x9u_in_1105_r29", // 0.5.64 r24: the fingerprint wave's wake glyph set on the optical UI thread (dea443e7; S24 Ultra 45d7688f5172266b-73ff8264: SystemUI restarted at a double power press). 0.5.62 r23: O-Haptics wired and Auto-select 60-120 Hz in oplus-services (PR #456), the PR's OneOSFpTouch/OneOSSehTouch. 0.5.60: back to r21 (r22 face pause failed verification on ColorOS: S25 Ultra b3e0be8f). 0.5.58 r21: no system_server crash when the face HAL gives no session. 0.5.57 r20: fingerprint spot armed early, no second finger down, all-day wallpaper AOD; r19: the guest deletes its own face, Samsung's vendor face enrolment hints dropped (guest_face_own); r18: guest-only face (guest_face_own), face countdown in ColorOS steps; r17: enrolment countdown in ColorOS steps (coloros_fp_enroll_steps), total 20; r16: fingerprint enrolment total 100 in oplus-services (coloros_fp_enroll_total); r15: OPPO's RED logger cannot kill system_server (coloros_redlog_safe); r14: the guest's own fingerprint in services_patched.jar (A36 test); 0.5.51 r13: vdcoolok's fingerprint wave in ColorPanoramicSystemUI (ultrasonic only); 0.5.21 r5: video rotation in samcam_a; 0.5.20 r4: OneOSFpTouch
         // 0.5.05 (r2): oplus-framework_patched.jar right after the common files, as root's set_files lists it.
         files = COMMON + OPLUS_FRAMEWORK_IMS + X9U_IN_SULTRA.files.drop(COMMON.size) +
             PackageFile("samcam_a.tar", FileRole.GUEST_FIX) +
@@ -611,7 +611,7 @@ object PackageSets {
     val HYPER_HK = PackageSet(
         id = ID_HYPER_HK,
         imageId = Images.ID_HYPEROS_HONGKONG,
-        sourceDir = "out/overlays_hyperos_hk_r9", // 0.5.64 r8: PR #454 HyperOS 4 Global on One UI 9.5: privacy display regions in SurfaceFlinger, back-gesture edge, privacy panel, gaze-alert shield bridge, face-enrolled gate; the guest's own fingerprint and face (guest_fp_own, hyperos_face_own), HyperOS's launcher on One UI 9.5 (cci_oneui95_app_parcel)
+        sourceDir = "out/overlays_hyperos_hk_r10", // 0.5.64 r8: PR #454 HyperOS 4 Global on One UI 9.5: privacy display regions in SurfaceFlinger, back-gesture edge, privacy panel, gaze-alert shield bridge, face-enrolled gate; the guest's own fingerprint and face (guest_fp_own, hyperos_face_own), HyperOS's launcher on One UI 9.5 (cci_oneui95_app_parcel)
         files = listOf(
             PackageFile("services_patched.jar", FileRole.GUARD_JAR),
             PackageFile("miui-services_patched.jar", FileRole.GUARD_JAR),
@@ -829,7 +829,7 @@ object PackageSets {
     val OXYGEN17_PAD = PackageSet(
         id = ID_OXYGEN17_PAD,
         imageId = Images.ID_OXYGEN17_PAD,
-        sourceDir = "out/overlays_oxygen17pad_r3", // 0.5.65 r2: samcam.tar, the S26 Ultra's Samsung Camera for this image (OPPO's camera died at start on its SDK, Tab S11 Ultra 8237b690daaa7ff2)
+        sourceDir = "out/overlays_oxygen17pad_r4", // 0.5.65 r2: samcam.tar, the S26 Ultra's Samsung Camera for this image (OPPO's camera died at start on its SDK, Tab S11 Ultra 8237b690daaa7ff2)
         files = listOf(
             PackageFile("services_patched.jar", FileRole.GUARD_JAR),
             PackageFile("oplus-services_patched.jar", FileRole.GUARD_JAR),
@@ -865,7 +865,7 @@ object PackageSets {
     val ORIGINOS = PackageSet(
         id = ID_ORIGINOS,
         imageId = Images.ID_ORIGINOS7,
-        sourceDir = "out/overlays_originos_cn_r26",
+        sourceDir = "out/overlays_originos_cn_r27",
         files = listOf(
             PackageFile("services_patched.jar", FileRole.GUARD_JAR),
             PackageFile("vivo-services_patched.jar", FileRole.GUARD_JAR),
@@ -1104,11 +1104,11 @@ object PackageSets {
     private const val EVOX_A16_APPROX_BYTES = 892_972_163L + 8_388_608L + 470L + 1_928L // r4: telephonycore grown 8 MiB; r6: camera ID filter; r7: OneOSSehTouch refresh
 
     /** Filled in when the set is built (out/overlays_x9u_in_1105_a16_r7). */
-    private const val X9U_A16_APPROX_BYTES = 1_086_829_388L + 3_054L + 6_597L + 12_398L + 336L // r9: +32,668 B (O-Haptics, VRR); r10: OneOSSehTouch refresh; r11: guest fingerprint + HIDL screen status; r12: privacy password; r13: fp brightness flag
+    private const val X9U_A16_APPROX_BYTES = 1_086_829_388L + 3_054L + 6_597L + 12_398L + 336L - 16L // r9: +32,668 B (O-Haptics, VRR); r10: OneOSSehTouch refresh; r11: guest fingerprint + HIDL screen status; r12: privacy password; r13: fp brightness flag; r17: forced composer brightness off (-16 B)
 
     val X9U_IN_1105_A16 = X9U_IN_1105_SULTRA.copy(
         id = ID_X9U_IN_1105_A16,
-        sourceDir = "out/overlays_x9u_in_1105_a16_r16", // r9: O-Haptics and Auto-select 60-120 Hz in oplus-services (PR #456)
+        sourceDir = "out/overlays_x9u_in_1105_a16_r18", // r9: O-Haptics and Auto-select 60-120 Hz in oplus-services (PR #456)
         files = (X9U_IN_1105_SULTRA.files - CAM95.toSet()) +
             A16_EXTRA_PAYLOADS.map { PackageFile("${it}_payload.img", FileRole.APEX_PAYLOAD) } +
             PackageFile(A17_CONNECTIVITY_NATIVE, FileRole.GUEST_FIX) + PackageFile("framework_patched_oneui8.jar", FileRole.GUARD_JAR) +
@@ -1353,7 +1353,7 @@ object PackageSets {
 
     val HYPER_HK_A16 = HYPER_HK.copy(
         id = ID_HYPER_HK_A16,
-        sourceDir = "out/overlays_hyperos_hk_a16_r1",
+        sourceDir = "out/overlays_hyperos_hk_a16_r2",
         files = (HYPER_HK.files - CAM95.toSet()) +
             (A16_EXTRA_PAYLOADS + HYPER_HK_A16_OWN_PAYLOADS).map { PackageFile("${it}_payload.img", FileRole.APEX_PAYLOAD) }
                 .filter { it !in HYPER_HK.files } +

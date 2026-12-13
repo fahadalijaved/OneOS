@@ -22,7 +22,8 @@ be388808f9dce519350ccfe82999a7de2b10d491e932eddb50435c3ad2b161b4  services_patch
 2d9ee6309c7581f5d55a0ec9e89686413fe0c9c3c4971cbcda81ddc0e013d845  vold_patched
 e0c49883974c10f5601950c0f54c3da29658dda1ce17c08c5af1364bbd31bdd8  service.incremental_patched.so
 fae755c0225bb9cdd3553fc26a11092fd035984c8432adbf22c3c8d70275fa30  libcamera_client_patched.so
-5c8a8b5e4f473588c10a5bc6358f825ad41740702bcce2ea431f3477805e1407  framework_patched.jar
+cd94fcbe2cb7ab7d0952f41b468df756609b5ce7089af224be2ef936157db706  framework_patched.jar
 617e60543efd34a724106991a3b9418e4a57dbdd97f5fc0b4bc68663e167517c  telephony-common_patched.jar
 7bc8d7e815d755cccb3e1cc0addb1c3da6663f47a4086c98c990ebe75746b159  oplus-framework_patched.jar
 # 0.5.71 n6g r24: oplus-framework_patched.jar + patches/coloros_privacy_pass.py (OneOSPrivacyPass answers ColorOS's privacy password commands when OPPO's cryptoeng HAL is missing: App lock looped on 'set password', A36 + A34 12-12; live-tested on the A36)
+# 0.5.74 n6g_r25: framework_patched.jar + patches/coloros_camera1_package.py (old-API cameras keep the app's package name: WhatsApp/Telegram QR scanners were dropped by One UI's cameraserver, A34 R3219)

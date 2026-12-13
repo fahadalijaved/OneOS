@@ -1733,6 +1733,13 @@ if [ -f /data/guest_audio.flag ]; then
         alive() { grep -q audioserver /proc/$1/cmdline 2>/dev/null; }
         ours() { alive $1 && [ "$(readlink /proc/$1/ns/mnt 2>/dev/null)" = "$(readlink /proc/self/ns/mnt 2>/dev/null)" ]; }
         while [ "$(owner)" != "$as" ]; do
+            # 0.5.74 (S24 Ultra Pixel 18 R3173): One UI s audioserver, started again by init (the QTI audio HAL s
+            # "onrestart restart audioserver"), opened the speaker beside the guest one in the same second; the HAL
+            # crashed in StreamOut::updateSourceMetadata, took both with it, and the guest had no sound for 58 s.
+            case "$(getprop init.svc.audioserver)" in running|restarting)
+                setprop ctl.stop audioserver
+                echo "$(date +%T) One UI s audioserver was started by init before the guest one registered (${t}s): stopped" ;;
+            esac
             o=$(owner)
             if [ -n "$o" ] && [ "$o" != "$as" ] && ours $o; then
                 alive $as && kill -9 $as 2>/dev/null
@@ -2804,6 +2811,33 @@ if grep -q '^ro.build.version.oneui=' /system/build.prop 2>/dev/null && [ "${ONE
         done
     " </dev/null >> /data/oneos_suw.log 2>&1 &
     echo "[Pivoted Root] One UI setup watch: a missing US activation flow ends the setup at home (/data/oneos_suw.log)"
+fi
+# 0.5.74 (A16 4G R3221, A34 47ff7743): ColorOS's location service on a MediaTek Galaxy crash-looped all session
+# (every 20-40 s; 17861 crashes in one A34 day: CPU, heat, battery, launcher lag after start). OplusLocationService
+# takes the MediaTek geofence path when Build.HARDWARE matches mt[0-9]* (its ConfigUtil), and MtkGeofenceManager
+# binds AolExtraService, whose AolExtraJni loads libaol_jni.oplus.so: an OPPO MediaTek library no Snapdragon ColorOS
+# image ships ("dlopen failed ... not found" on its NetlinkThread). 0.5.70's ro.vendor.mtk_geofence_support=0 only
+# changes the fence type mask, not that bind. With the service off, bindService returns false and the rest of the
+# geofence keeps running. Off once the package manager answers; ONEOS_GUEST_MTK_AOL=1 leaves it on.
+if [ -e /system/framework/oplus-services.jar ] && [ "${ONEOS_GUEST_MTK_AOL:-0}" != 1 ] &&
+   getprop ro.hardware | grep -q '^mt[0-9]*$' &&
+   ! ls /system/system_ext/lib64/libaol_jni.oplus.so /system/lib64/libaol_jni.oplus.so >/dev/null 2>&1; then
+    $BB sh -c "
+        c=com.oplus.location/com.oplus.location.geofence.mtk.aol.AolExtraService
+        i=0
+        while [ \$i -lt 120 ]; do
+            sleep 2; i=\$((i + 1))
+            timeout 10 pm path com.oplus.location >/dev/null 2>&1 || continue
+            if timeout 10 pm disable \$c >/dev/null 2>&1; then
+                echo \"\$(date +%T) \$c turned off (MediaTek AOL geofence; libaol_jni.oplus.so not in this image)\"
+            else
+                echo \"\$(date +%T) \$c could not be turned off\"
+            fi
+            exit 0
+        done
+        echo \"\$(date +%T) the guest's package manager did not answer in 4 minutes\"
+    " </dev/null >> /data/oneos_aol.log 2>&1 &
+    echo "[Pivoted Root] ColorOS on MediaTek: AolExtraService off once the package manager answers (/data/oneos_aol.log)"
 fi
 # Test build 8 had an event-driven keeper (inotifyd on the guest's opens and
 # closes, the touchscreens held all session): the guest never showed a close
@@ -4022,7 +4056,15 @@ if [ "$ONEOS_GUEST_ODREFRESH" = 1 ] && [ "$ONEOS_GUEST_JIT_ZYGOTE" != 1 ] && [ -
                ls -lnL "$j" 2>/dev/null | awk '{ print $5, $6, $7, $NF }'
            done | cksum 2>/dev/null | awk '{ print $1 "-" $2 }')
     t0=$(date +%s)
-    nice -n 10 timeout 300 "$ODR" --compile > /data/odrefresh.log 2>&1; rc=$?
+    # What was there before this start (A26 R3179: boot.oat gone at a later start, the cause not in the report).
+    echo "--- before: boot.art $([ -f "$ADC/dalvik-cache/arm64/boot.art" ] && echo present || echo absent), $(ls "$ADC/dalvik-cache/arm64" 2>/dev/null | wc -l) arm64 files, cache-info.xml $([ -f "$ADC/cache-info.xml" ] && echo present || echo absent), oneos_gc '$(cat "$ADC/oneos_gc" 2>/dev/null)'" > /data/odrefresh.log
+    if [ -f "$ADC/dalvik-cache/arm64/boot.art" ]; then
+        nice -n 10 timeout 300 "$ODR" --compile >> /data/odrefresh.log 2>&1; rc=$?
+    else
+        # No boot image of the guest's own: --compile would build only part of it and the step below would compile all
+        # of it again (R3179: 69 s, the first pass wasted).
+        rc=none
+    fi
     # odrefresh takes the image's own primary boot image as usable and compiles only
     # the mainline extension on top of it, which dex2oat cannot load (OneOS's
     # framework.jar), and aborts in no time (thirteenth run: 0 files). Without a boot

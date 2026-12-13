@@ -10,7 +10,8 @@
 #   3. The source set's own guard jars (every patch they carry is kept) get, in one decode each
 #      (scripts/a16-patch-chain.py through scripts/patch-built-jar.sh):
 #        services_patched.jar: a16_connectivity_compat.py (ONEOS_A16CC_ABSENT_OK=1), a16_call_listener_stub.py,
-#          a16_bootphase_connectivity.py, then guest_prox_hover.py, guest_seh_touch_refresh.py, guest_face_own.py
+#          a16_bootphase_connectivity.py, then guest_prox_hover.py, guest_seh_touch_refresh.py, guest_face_own.py,
+#          coloros_sc_brightness_auto.py (prints nothing and changes nothing outside ColorOS)
 #        telephony-common_patched.jar: a16_connectivity_compat.py, then guest_signal_gate.py
 #        framework_patched.jar: a16_connectivity_compat.py
 #      A patcher that fails stops the script (nothing forced); one with nothing to do says so.
@@ -44,7 +45,7 @@ EXTRACT_EROFS=${EXTRACT_EROFS:-$ROOT/mysticgsi/tools/bin/Linux/x86_64/extract.er
 SDK="${ANDROID_HOME:-/opt/android-sdk}"
 BT=$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)
 P="$ROOT/switcher/patches"
-SERVICES_CHAIN="$P/a16_connectivity_compat.py $P/a16_call_listener_stub.py $P/a16_bootphase_connectivity.py $P/guest_prox_hover.py $P/guest_seh_touch_refresh.py $P/guest_face_own.py"
+SERVICES_CHAIN="$P/a16_connectivity_compat.py $P/a16_call_listener_stub.py $P/a16_bootphase_connectivity.py $P/guest_prox_hover.py $P/guest_seh_touch_refresh.py $P/guest_face_own.py $P/coloros_sc_brightness_auto.py $P/guest_udfps_hidl_location.py"
 TELEPHONY_CHAIN="$P/a16_connectivity_compat.py $P/guest_signal_gate.py"
 FRAMEWORK_CHAIN="$P/a16_connectivity_compat.py"
 # PackageSets.A16_EXTRA_PAYLOADS.

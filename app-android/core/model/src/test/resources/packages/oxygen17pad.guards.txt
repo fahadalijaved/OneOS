@@ -9,9 +9,10 @@
 5d6f073027a5996828262f272599d21c337e8cd42200227477a040ef97288922  oplus-services_patched.jar
 4914b29ee17919158b66c923ddff5a7995a9244da28f60b6c6fbf70762b0a52b  vold_patched
 e0c49883974c10f5601950c0f54c3da29658dda1ce17c08c5af1364bbd31bdd8  service.incremental_patched.so
-7d280fe8839e711d2c7852d73e028bdcc2c57e9d35962fc1ffd1ff7fd4d394a7  framework_patched.jar
+14d0cc8d02da324734c05b7944e0c197b6b7840994d892d279c680ba5e9d7f8d  framework_patched.jar
 19e921d368fafc456472795fbffc8f306734344549bf70fa83bc31c8f011a901  telephony-common_patched.jar
 fae755c0225bb9cdd3553fc26a11092fd035984c8432adbf22c3c8d70275fa30  libcamera_client_patched.so
 # oplus-framework_patched.jar: outgoing calls over IMS where the carrier asks for VoLTE provisioning (patches/oplus_ims_provision.py; Samsung's IMS answers 0), 0.5.05
 84f7fae666eaeb49e6ca13cfc1e8bc5bee012106648dffcfe4eb5ae33a3afa46  oplus-framework_patched.jar
 # 0.5.71 oxygen17pad r3: oplus-framework_patched.jar + patches/coloros_privacy_pass.py (OneOSPrivacyPass answers ColorOS's privacy password commands when OPPO's cryptoeng HAL is missing: App lock looped on 'set password', A36 + A34 12-12; live-tested on the A36)
+# 0.5.74 oxygen17pad_r4: framework_patched.jar + patches/coloros_camera1_package.py (old-API cameras keep the app's package name: WhatsApp/Telegram QR scanners were dropped by One UI's cameraserver, A34 R3219)

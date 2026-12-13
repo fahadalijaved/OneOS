@@ -43,7 +43,7 @@ class PackageSetsTest {
         assertEquals(43, pixel.files.size) // 0.4.59: OneOSFoldCutout.apk, yogi-services_patched.jar, libbootanimation_preapex_patched.so, OneOSPixelLauncher.apk, OneOSPixelDoze.apk; 0.4.24: framework_patched.jar (One UI's camera transaction codes); 0.4.45: telephony-common_patched.jar; 0.4.47: libcamera_client_patched.so, samcam.tar
         assertEquals(Images.ID_FIND_N6, n6.imageId)
         assertEquals(Images.ID_PIXEL_YOGI, pixel.imageId)
-        assertEquals("out/overlays_n6g_r24", n6.sourceDir)
+        assertEquals("out/overlays_n6g_r25", n6.sourceDir)
         assertEquals("out/overlays_x9u_in_r75", xin.sourceDir)
         assertEquals(Images.ID_FIND_X9U_IN, xin.imageId)
         assertEquals("out/overlays_pixel_f8u_r21", pixel.sourceDir)
@@ -56,7 +56,7 @@ class PackageSetsTest {
         // HyperOS 4 Global on One UI 8 (0.5.73): hyper-hk without the One UI 9.5 camera, with the One UI 8 / 8.5 camera
         // jars, the Android 17 modules (nfcservices too) and connectivity_native.
         val hk16 = PackageSets.HYPER_HK_A16
-        assertEquals("out/overlays_hyperos_hk_a16_r1", hk16.sourceDir)
+        assertEquals("out/overlays_hyperos_hk_a16_r2", hk16.sourceDir)
         assertEquals(Images.ID_HYPEROS_HONGKONG, hk16.imageId)
         val hk16Names = hk16.files.map { it.name }
         assertTrue(hk16Names.none { it.endsWith("_oneui95.jar") || it.endsWith("_oneui95.so") })
@@ -113,7 +113,7 @@ class PackageSetsTest {
         assertEquals(PackageSets.EVOX.omitted, evox16.omitted)
         // ColorOS 17 on One UI 8 (0.5.51, testers): the X9U IN files without the One UI 9.5 camera, plus One UI 8's.
         val cos16 = PackageSets.X9U_IN_1105_A16
-        assertEquals("out/overlays_x9u_in_1105_a16_r16", cos16.sourceDir)
+        assertEquals("out/overlays_x9u_in_1105_a16_r18", cos16.sourceDir)
         assertEquals(Images.ID_FIND_X9U_IN_1105, cos16.imageId)
         assertNull(cos16.file("framework_patched_oneui95.jar"))
         assertEquals(FileRole.GUARD_JAR, cos16.file("framework_patched_oneui8.jar")?.role)
@@ -200,7 +200,7 @@ class PackageSetsTest {
         // the 18 payloads with the GmsCore one (presented, as on One UI 9.5).
         val hk = PackageSets.HYPER_HK
         assertEquals(Images.ID_HYPEROS_HONGKONG, hk.imageId)
-        assertEquals("out/overlays_hyperos_hk_r9", hk.sourceDir)
+        assertEquals("out/overlays_hyperos_hk_r10", hk.sourceDir)
         assertEquals(46, hk.files.size) // r5: + the One UI 9.5 camera variants
         assertEquals(18, hk.files.count { it.role == FileRole.APEX_PAYLOAD })
         assertEquals(listOf(PackageSets.TETHERING), hk.omitted)

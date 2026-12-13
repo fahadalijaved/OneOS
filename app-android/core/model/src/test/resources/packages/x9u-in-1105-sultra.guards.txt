@@ -11,12 +11,12 @@
 93ad13b915c67004bae3c058dd3a08abb2619711e3f6b8445c83cc81dc458cdd  oplus-services_patched.jar
 9db563d25f5afd9a205e726da2e525933f6c86b1e5ca40fa0dfdc82350e01722  vold_patched
 e0c49883974c10f5601950c0f54c3da29658dda1ce17c08c5af1364bbd31bdd8  service.incremental_patched.so
-5d77770303ce3ec78bf5c035abc83222ca9b57a3471a298eacd79f9baa1d49c9  framework_patched.jar
+2b95a323f08a25cceed8207078079587a4ab1ad1b1fbacecc1cb8319fd8e1a4a  framework_patched.jar
 48f1c98d6bdd26249419047cc58aaa6683d270c65c30de83dd4e01dbbeed5bd1  telephony-common_patched.jar
 fae755c0225bb9cdd3553fc26a11092fd035984c8432adbf22c3c8d70275fa30  libcamera_client_patched.so
 003889f1f600d9670a8b3a778b09cf9a8ff98bc6dfa99afa70c0c37969ac7ea8  oplus-framework_patched.jar
 # 0.5.37 (x9u_in_1105_r10): One UI 9.5 phones' camera codes (host_camera_oneui95.txt; guest_prepare.sh binds these when ro.build.version.oneui >= 90500): framework_patched_oneui95.jar libcamera_client_patched_oneui95.so
-986fe053518453af9c41da8b880082017ebeb4fc1dab6e375d585879eda16c18  framework_patched_oneui95.jar
+f83cdc09cf6c6fb2cc46734d5a6d0d455c8003cabef5295ba23cd0913e39066b  framework_patched_oneui95.jar
 a3c3afda3cb8a8069d42150e810b3d80609edca92c732163b70159c033677957  libcamera_client_patched_oneui95.so
 # 0.5.49 (x9u_in_1105_r11): framework_patched_oneui95.jar writes One UI 9.5's sixth CameraCompatibilityInfo field (switcher/patches/cci_oneui95.py; HyperOS on the S26 Ultra died on the five-field one)
 # 0.5.51 (x9u_in_1105_r12): framework_patched_oneui95.jar also reads the sixth CameraCompatibilityInfo field (switcher/patches/cci_oneui95.py; S26 Ultra PixelOS 356d83de: six written, five read, no app started)
@@ -33,3 +33,4 @@ a3c3afda3cb8a8069d42150e810b3d80609edca92c732163b70159c033677957  libcamera_clie
 # 0.5.72 x9u_in_1105 r26: services_patched.jar + patches/guest_seh_touch_refresh.py (OneOSSehTouch: /data/system/oneos_fp_bright while the finger holds the screen bright, A34; HIDL screen status 36) + patches/guest_fp_own_hidl.py (guest's own fingerprints in group 90 on Samsung's HIDL fingerprint HAL: S23 FE, S22s, F55/M55s, A52s; R2988)
 # 0.5.73 x9u_in_1105 r27: services_patched.jar + patches/guest_seh_touch_refresh.py (OneOSSehTouch: the panel light circle fp_green_circle at each touch on self-mask panels without local HBM, S23 FE R3096)
 # 0.5.73 x9u_in_1105 r28: services_patched.jar + patches/guest_seh_touch_refresh.py (OneOSSehTouch: a white circle under the finger, as One UI draws, on panels without local HBM: A34 R3120, S23 FE R3122)
+# 0.5.74 x9u_in_1105_r29: framework_patched.jar framework_patched_oneui95.jar + patches/coloros_camera1_package.py (old-API cameras keep the app's package name: WhatsApp/Telegram QR scanners were dropped by One UI's cameraserver, A34 R3219)
