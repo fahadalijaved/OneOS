@@ -2384,33 +2384,30 @@ BTA_SEH=vendor.samsung.hardware.bluetooth.audio.ISehBluetoothAudioProviderFactor
 BT_WHY=""
 BT_FRAG=$(grep -l -s "vendor.samsung.hardware.bluetooth.audio" /vendor/etc/vintf/manifest/*.xml | head -n 1)
 [ -n "$BT_FRAG" ] || BT_FRAG=$(grep -l -s "vendor.samsung.hardware.bluetooth.audio" /vendor/etc/vintf/manifest.xml)
-# Pull request #416 (ItsJustJoshDev): the Galaxy S22 (SM8450, sku taro) declares Samsung's HAL in
-# /vendor/etc/vintf/manifest_taro.xml, its HIDL 2.1 factory only (reports/BLUETOOTH_HIDL_FINDINGS.md). Read only
-# to say so below; where the manifests above declare nothing the bridge stays off as before.
-BT_SKUFRAG=""
+# Also check SKU and ODM VINTF manifests (e.g. manifest_taro.xml on SM8450).
 if [ -z "$BT_FRAG" ]; then
     BT_SKU=$(getprop ro.boot.product.vendor.sku)
-    BT_SKUFRAG=$(grep -l -s "vendor.samsung.hardware.bluetooth.audio" ${BT_SKU:+"/vendor/etc/vintf/manifest_${BT_SKU}.xml"} \
+    BT_FRAG=$(grep -l -s "vendor.samsung.hardware.bluetooth.audio" ${BT_SKU:+"/vendor/etc/vintf/manifest_${BT_SKU}.xml"} \
         /odm/etc/vintf/manifest*.xml /odm/etc/vintf/manifest/*.xml 2>/dev/null | head -n 1)
 fi
+BT_HIDL=0
 if [ "${ONEOS_GUEST_BT_AUDIO_BRIDGE:-1}" != 1 ]; then
     BT_WHY="off (ONEOS_GUEST_BT_AUDIO_BRIDGE=$ONEOS_GUEST_BT_AUDIO_BRIDGE)"
 elif [ ! -f "$STAGE/oneos_btaudio" ] || [ -L "$STAGE/oneos_btaudio" ]; then
     BT_WHY="no oneos_btaudio in the stage"
-elif [ -z "$BT_FRAG" ] && [ -n "$BT_SKUFRAG" ] && ! grep -qs 'ISehBluetoothAudioProviderFactory' "$BT_SKUFRAG" &&
-     grep -qs 'ISehBluetoothAudioProvidersFactory' "$BT_SKUFRAG"; then
-    BT_WHY="not started: Samsung's Bluetooth audio HAL on this phone is the older HIDL one ($BT_SKUFRAG), which the bridge cannot serve (no Bluetooth audio in the guest)"
 elif [ -z "$BT_FRAG" ]; then
     BT_WHY="not needed (no vendor manifest declares Samsung's Bluetooth audio HAL)"
 elif chmod 755 "$STAGE/oneos_btaudio" && [ "$(timeout 5 "$STAGE/oneos_btaudio" --declared "$BTA_AOSP" 2>/dev/null)" = 1 ]; then
     BT_WHY="not needed (the vendor declares Android's factory itself)"
-elif ! grep -qs 'ISehBluetoothAudioProviderFactory' /vendor/etc/vintf/manifest/*.xml /vendor/etc/vintf/manifest.xml && grep -q 'ISehBluetoothAudioProvidersFactory' "$BT_FRAG"; then
-    # A25, A33, S23 FE: Samsung's older HIDL factory (...ProvidersFactory). The
-    # bridge speaks AIDL to Samsung's AIDL one, which never registers here: no
-    # 15 s wait for it.
-    BT_WHY="not started: Samsung's Bluetooth audio HAL on this phone is the older HIDL one, which the bridge cannot serve (no Bluetooth audio in the guest)"
 elif [ "$(grep -c '</manifest>' "$BT_FRAG")" != 1 ]; then
     BT_WHY="$BT_FRAG is not one manifest; not started"
+elif ! grep -qs 'ISehBluetoothAudioProviderFactory' /vendor/etc/vintf/manifest/*.xml /vendor/etc/vintf/manifest.xml "$BT_FRAG" 2>/dev/null && grep -q 'ISehBluetoothAudioProvidersFactory' "$BT_FRAG"; then
+    BT_HIDL=1
+    n=0
+    while [ $n -lt 30 ] && ! timeout 5 lshal 2>/dev/null | grep -q "ISehBluetoothAudioProvidersFactory/default"; do n=$((n + 1)); sleep 0.5; done
+    if ! timeout 5 lshal 2>/dev/null | grep -q "ISehBluetoothAudioProvidersFactory/default"; then
+        BT_WHY="Samsung's HIDL factory was not registered 15 s after the audio HAL restart; not started"
+    fi
 else
     n=0
     while [ $n -lt 30 ] && ! timeout 5 service check "$BTA_SEH" 2>/dev/null | grep -q ": found"; do n=$((n + 1)); sleep 0.5; done
@@ -2422,7 +2419,11 @@ BT_COPY="$STAGE/oneos_bt_vintf.xml"
 if [ -n "$BT_WHY" ]; then
     echo "Bluetooth audio bridge: $BT_WHY"
 else
-    echo "Bluetooth audio bridge: Samsung's factory registered after $((n / 2)) s"
+    if [ "$BT_HIDL" = 1 ]; then
+        echo "Bluetooth audio bridge: Samsung's HIDL factory registered after $((n / 2)) s"
+    else
+        echo "Bluetooth audio bridge: Samsung's factory registered after $((n / 2)) s"
+    fi
     $BB awk '/<\/manifest>/ {
         print "    <hal format=\"aidl\">"
         print "        <name>android.hardware.bluetooth.audio</name>"
@@ -2435,16 +2436,22 @@ else
     if grep -q "IBluetoothAudioProviderFactory/default" "$BT_COPY" && $BB mount -o bind,ro "$BT_COPY" "$BT_FRAG"; then
         echo "$BT_FRAG" > "$STAGE/bt_bridge_vintf"
         touch /apex/apex-info-list.xml
-        # The S24 Ultra with the images that play through the vendor's Bluetooth
-        # module (guest_prepare.sh, apm_s24u_module) takes the name back only when
-        # servicemanager says another process registered it (pull request #358).
-        BT_WATCH=""
-        case "$(getprop ro.product.model):$(getprop ro.soc.model)" in
-            SM-S928*:SM8650)
-                grep -q -E '^  "image": "(pixel9proxl-komodo|pixelos17-onyx|lineage24-infiniti|infinityx41-findx9u|evox17-garnet|pixel18-panther)",$' "$STAGE/.oneos_stage" 2>/dev/null &&
-                    BT_WATCH=--watch-replacements ;;
-        esac
-        (umask 027; $BB nohup "$STAGE/oneos_btaudio" $BT_WATCH > "$STAGE/oneos_btaudio.log" 2>&1 </dev/null &)
+        if [ "$BT_HIDL" = 1 ]; then
+            [ "$(getprop persist.bluetooth.a2dp_offload.disabled)" = true ] || $RP -n persist.bluetooth.a2dp_offload.disabled true 2>/dev/null || true
+            setprop log.tag.BTAudioProviderSession_2_1 SILENT 2>/dev/null || true
+            (umask 027; $BB nohup "$STAGE/oneos_btaudio" --hidl > "$STAGE/oneos_btaudio.log" 2>&1 </dev/null &)
+        else
+            # The S24 Ultra with the images that play through the vendor's Bluetooth
+            # module (guest_prepare.sh, apm_s24u_module) takes the name back only when
+            # servicemanager says another process registered it (pull request #358).
+            BT_WATCH=""
+            case "$(getprop ro.product.model):$(getprop ro.soc.model)" in
+                SM-S928*:SM8650)
+                    grep -q -E '^  "image": "(pixel9proxl-komodo|pixelos17-onyx|lineage24-infiniti|infinityx41-findx9u|evox17-garnet|pixel18-panther)",$' "$STAGE/.oneos_stage" 2>/dev/null &&
+                        BT_WATCH=--watch-replacements ;;
+            esac
+            (umask 027; $BB nohup "$STAGE/oneos_btaudio" $BT_WATCH > "$STAGE/oneos_btaudio.log" 2>&1 </dev/null &)
+        fi
         n=0
         while [ $n -lt 25 ] && ! timeout 5 service check "$BTA_AOSP" 2>/dev/null | grep -q ": found"; do n=$((n + 1)); sleep 0.2; done
         echo "Bluetooth audio bridge: $(timeout 5 "$STAGE/oneos_btaudio" --check 2>&1) (manifest: $BT_FRAG; $(head -n 1 "$STAGE/oneos_btaudio.log" 2>/dev/null))"
