@@ -281,12 +281,14 @@ runtime_bin_present() { # <relpath>
     [ -f "$rb" ] && [ ! -L "$rb" ] && [ -x "$rb" ] && mine "$rb" || return 1
     awk -v p="$1" '$2 == p { f = 1 } END { exit !f }' "$STAGE/runtime.sha256" 2>/dev/null
 }
-# Full hash check for bin/ikernel before persisting engine=ikernel or starting an ikernel session.
-ikernel_bin_ok() {
-    runtime_bin_present bin/ikernel || refuse "this runtime has no bin/ikernel: get a runtime built with iKernel"
-    ik_want=$(awk '$2 == "bin/ikernel" { print $1 }' "$STAGE/runtime.sha256" 2>/dev/null | head -n 1)
-    is_hex64 "$ik_want" && [ "$(sha "$STAGE/runtime/bin/ikernel")" = "$ik_want" ] ||
-        refuse "bin/ikernel is not the file that was staged: stage the runtime again"
+# Verify both native executables before enabling iKernel or starting a session.
+ikernel_bins_ok() {
+    for ik_bin in bin/ikernel bin/ikernel-gpuhost; do
+        runtime_bin_present "$ik_bin" || refuse "this runtime has no $ik_bin: get a runtime built with iKernel"
+        ik_want=$(awk -v p="$ik_bin" '$2 == p { print $1 }' "$STAGE/runtime.sha256" 2>/dev/null | head -n 1)
+        is_hex64 "$ik_want" && [ "$(sha "$STAGE/runtime/$ik_bin")" = "$ik_want" ] ||
+            refuse "$ik_bin is not the file that was staged: stage the runtime again"
+    done
 }
 find_bb() {
     BB=""
@@ -413,14 +415,17 @@ do_status() {
     ik_gpu=0
     runtime_bin_present bin/ikernel && ik_has=1
     runtime_bin_present bin/ikernel-gpuhost && ik_gpu=1
-    say "@@RESULT engine $(conf_engine_read) $ik_has $ik_gpu"
+    ik_engine=$(conf_engine_read)
+    say "@@RESULT engine $ik_engine $ik_has $ik_gpu"
     st=$(cat "$STAGE/control/state" 2>/dev/null)
     if session_open; then say "@@RESULT session open ${st:-running}"; else say "@@RESULT session none ${st:-never}"; fi
     o=$(head -n 1 "$STAGE/return.outcome" 2>/dev/null | cut -c1-200)
     case "$o" in inplace\ *|failsafe\ *|reboot\ *) say "@@RESULT outcome $o" ;; *) say "@@RESULT outcome none" ;; esac
     # Would a switch start now? The session script's own preflight, read only, by the files' ids (ONEIOS_CHECK_QUICK:
     # nothing hashed, an answer in a moment); the switch verb's preflight hashes every file as before.
-    if [ -f "$STAGE/oneios_switch.sh" ] && mine "$STAGE/oneios_switch.sh"; then
+    if [ "$ik_engine" = ikernel ] && { [ "$ik_has" = 0 ] || [ "$ik_gpu" = 0 ]; }; then
+        say "@@RESULT ready 0 iKernel needs a runtime with bin/ikernel and bin/ikernel-gpuhost"
+    elif [ -f "$STAGE/oneios_switch.sh" ] && mine "$STAGE/oneios_switch.sh"; then
         if [ -n "$T" ]; then
             exec 3>&1
             out=$(run_preflight env ONEIOS_CHECK_QUICK=1 ONEIOS_TEST_ROOT="$T" sh "$STAGE/oneios_switch.sh" --check)
@@ -1856,7 +1861,7 @@ do_switch() {
     if [ "$ENG_ARG" = ikernel ] || { [ -z "$ENG_ARG" ] && [ "$(conf_engine_read)" = ikernel ]; }; then
         ENGINE=ikernel
         SMODE=takeover
-        ikernel_bin_ok
+        ikernel_bins_ok
     fi
     # (Exported only for takeover / ikernel: a hosted XNU switch runs with exactly the environment it always had.)
     [ -z "$SMODE" ] || { ONEIOS_SESSION_MODE=$SMODE; export ONEIOS_SESSION_MODE; }
@@ -2178,7 +2183,7 @@ do_conf() {
                 *) refuse "engine '$c_eng' is not xnu or ikernel" ;;
             esac
             if [ "$c_eng" = ikernel ]; then
-                ikernel_bin_ok
+                ikernel_bins_ok
             fi
             if [ -f "$CONF_LIVE" ]; then
                 cp "$CONF_LIVE" "$CONF_W/engine.prev" || die "could not keep the file before"

@@ -1837,16 +1837,33 @@ class OneiosScriptTest {
         assertRefused(conf(f, "engine", "ikernel\n"), "no bin/ikernel")
         assertRefused(f.verb(OneiosRoot.Verb.SWITCH, listOf("100", "1", "takeover", "ikernel")), "no bin/ikernel")
 
-        // Stage bin/ikernel and bin/ikernel-gpuhost inside runtime/ and record them in runtime.sha256.
+        // A staged kernel without its GPU host may be inspected, but cannot start or become the selected engine.
         val ikBytes = ELF + "ikernel".toByteArray()
         val gpuBytes = ELF + "gpuhost".toByteArray()
         val ikFile = File(f.stage, "runtime/bin/ikernel").apply { writeBytes(ikBytes); setExecutable(true, true) }
+        File(f.stage, "runtime.sha256").appendText("${Hashes.sha256(ikBytes)}  bin/ikernel\n")
+        val stWithoutGpu = f.verb(OneiosRoot.Verb.STATUS).status
+        assertTrue(stWithoutGpu.ikernelAvailable)
+        assertFalse(stWithoutGpu.ikernelReady)
+        live.writeText("engine=ikernel\n")
+        val stSelectedWithoutGpu = f.verb(OneiosRoot.Verb.STATUS).status
+        assertFalse(stSelectedWithoutGpu.ready)
+        assertTrue(stSelectedWithoutGpu.notReady.orEmpty().contains("bin/ikernel-gpuhost"))
+        live.writeText("engine=xnu\n")
+        assertRefused(conf(f, "engine", "ikernel\n"), "no bin/ikernel-gpuhost")
+        assertRefused(f.verb(OneiosRoot.Verb.SWITCH, listOf("100", "1", "takeover", "ikernel")), "no bin/ikernel-gpuhost")
+
         val gpuFile = File(f.stage, "runtime/bin/ikernel-gpuhost").apply { writeBytes(gpuBytes); setExecutable(true, true) }
-        File(f.stage, "runtime.sha256").appendText("${Hashes.sha256(ikBytes)}  bin/ikernel\n${Hashes.sha256(gpuBytes)}  bin/ikernel-gpuhost\n")
+        File(f.stage, "runtime.sha256").appendText("${Hashes.sha256(gpuBytes)}  bin/ikernel-gpuhost\n")
+        gpuFile.appendText("corrupted")
+        assertRefused(conf(f, "engine", "ikernel\n"), "bin/ikernel-gpuhost is not the file that was staged")
+        assertRefused(f.verb(OneiosRoot.Verb.SWITCH, listOf("100", "1", "takeover", "ikernel")), "bin/ikernel-gpuhost is not the file that was staged")
+        gpuFile.writeBytes(gpuBytes)
         val stWithIk = f.verb(OneiosRoot.Verb.STATUS).status
         assertEquals(OneiosEngine.XNU, stWithIk.engine)
         assertTrue(stWithIk.ikernelAvailable)
         assertTrue(stWithIk.ikernelGpuHostAvailable)
+        assertTrue(stWithIk.ikernelReady)
 
         // Seed config/xnuhost.conf with hosted-XNU RAM reserve/cap overrides and unrelated user settings.
         val before = "# hosted config\npen=auto\nsession-mode=hosted\nram=6G\nram-percent=75\nram-session-reserve=1536M\nram-giveback=0\nboot-args-add=oneios-ubt=1\n"

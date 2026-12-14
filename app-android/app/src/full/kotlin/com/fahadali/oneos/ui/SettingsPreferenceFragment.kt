@@ -38,7 +38,7 @@ class SettingsPreferenceFragment : InsetPreferenceFragment() {
         }
         val b = AppUpdater.observe { if (isAdded) onCreatePreferences(null, null) }
         val c = UpdateCheck.observe { if (isAdded) onCreatePreferences(null, null) }
-        val d = OneiosJob.observeBy({ listOf(it.offered, it.status?.runtime?.version, it.status?.engine, it.status?.ikernelAvailable) }) {
+        val d = OneiosJob.observeBy({ listOf(it.offered, it.status?.runtime?.version, it.status?.engine, it.status?.ikernelReady) }) {
             if (isAdded) onCreatePreferences(null, null)
         }
         unsubscribe = { a(); b(); c(); d() }
@@ -111,7 +111,7 @@ class SettingsPreferenceFragment : InsetPreferenceFragment() {
                 key = "setting_oneios_engine"
                 setTitle(R.string.settings_oneios_engine_title)
                 summary = if (iosStatus?.runtime != null) {
-                    OneiosActions.engineSummary(ctx, iosStatus.engine, iosStatus.ikernelAvailable)
+                    OneiosActions.engineSummary(ctx, iosStatus.engine, iosStatus.ikernelReady)
                 } else {
                     getString(R.string.settings_oneios_engine_no_runtime)
                 }

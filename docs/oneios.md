@@ -178,11 +178,12 @@ Alongside the default **Hosted XNU** engine (`engine=xnu`), OneOS supports switc
   runtime-packaged `oneios_switch.sh`. All return-to-One-UI safeguards (volume-key chord, host watcher, wakelock,
   watchdog feeder, and `oneios_return.sh` in-place restore / reboot failsafe) stay active.
 - **Discovery prompt (`OneiosIkernelPrompt`, `OneiosIkernelPromptDialog`):** New users during initial OneiOS setup and
-  existing Hosted XNU users upgrading to this build are shown a one-time non-blocking prompt explaining **iKernel
-  (Alpha — Recommended)** (based on iDroid, native Linux-kernel execution for improved performance, responsiveness,
-  thermals, and hardware support, automatic takeover + full CPU/GPU/RAM). Tapping **Try iKernel (Recommended)** applies
-  `OneiosConfJob.setEngine(IKERNEL)` immediately when `bin/ikernel` is staged (or queues it to apply automatically once
-  a compatible runtime is staged); tapping **Keep Hosted XNU** / **Use Hosted XNU** records the dismissal without
+  existing Hosted XNU users upgrading to this build are shown a one-time prompt for **iKernel
+  (Alpha — Recommended)**. It uses automatic takeover and device-dependent GPU acceleration. Tapping
+  **Try iKernel (Recommended)** selects it when the staged runtime includes both `bin/ikernel` and
+  `bin/ikernel-gpuhost`, or queues the choice until a compatible runtime is staged. The root helper checks both
+  files against the staged SHA-256 list before selecting iKernel or starting a session.
+  Tapping **Keep Hosted XNU** / **Use Hosted XNU** records the dismissal without
   nagging again, while keeping the runtime selector (with an `Alpha · Recommended` badge) in Settings, the iOS page, and
   Switches.
 
@@ -201,9 +202,14 @@ reuses OneOS's One UI layouts and components:
   app upgrade when matching release notes are available.
 
 - **Systems card & iOS page (`OneiosActivity`):** Displays phone/stage status, runtime engine selector (**Hosted XNU**
-  vs **iKernel (Native)** with `bin/ikernel` availability), automatic hourly update banner for
+  vs **iKernel (Native)** with iKernel and GPU host availability), automatic hourly update banner for
   runtime, kernel, and app releases from `akshaynexus/OneiOS`, the unified setup checklist (**Get the runtime**,
   **Make iOS image**, **Update the kernel**), primary **Switch** (or **Back to One UI**) button, and overflow actions.
+- **Hardware options:** Open the iOS page and tap **Hardware options** below Runtime engine. The staged runtime's
+  catalog determines which controls appear for S Pen, motion, haptics, Wi-Fi, video encoding, and tap to wake.
+  **Use device default** removes the session override so the image and phone profile can choose. The other choices
+  write explicit overrides for the next iOS session, including **Automatic** for backend discovery. The controls
+  do not change Android's settings. Changes are unavailable during a session or while it returns to One UI.
 - **Switch confirm & progress (`OneiosSwitchConfirm`, `OneiosSwitchActivity`):** Shows the selected runtime engine, the
   ways back to One UI, required experimental and untested-device acknowledgement ticks, optional takeover toggle
   (automatically enabled for **iKernel (Native)**), and live preflight step

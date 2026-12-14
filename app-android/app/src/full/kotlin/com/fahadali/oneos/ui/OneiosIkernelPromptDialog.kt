@@ -36,7 +36,7 @@ internal object OneiosIkernelPromptDialog {
                 currentEngine = st?.engine ?: OneiosEngine.XNU,
                 hasStagedRuntime = st?.runtime != null,
                 hasStagedImage = st?.image != null,
-                ikernelAvailable = st?.ikernelAvailable == true,
+                ikernelAvailable = st?.ikernelReady == true,
                 savedChoice = OneiosIkernelPrefs.savedChoice(a),
                 sessionBusy = job.busy || OneiosToolJob.state.busy || OneiosConfJob.state.busy ||
                     st?.sessionOpen == true || st?.sessionReturning == true,
@@ -79,7 +79,7 @@ internal object OneiosIkernelPromptDialog {
         }
         root.addView(points, lp((10 * dp).toInt()))
 
-        val ikernelReady = st?.runtime != null && st.ikernelAvailable
+        val ikernelReady = st?.runtime != null && st.ikernelReady
         if (!ikernelReady) {
             val note = TextView(a).apply {
                 setText(
@@ -131,7 +131,7 @@ internal object OneiosIkernelPromptDialog {
             pendingIkernel = OneiosIkernelPrefs.pendingIkernel(a),
             currentEngine = st.engine,
             hasStagedRuntime = st.runtime != null,
-            ikernelAvailable = st.ikernelAvailable,
+            ikernelAvailable = st.ikernelReady,
             canWrite = OneiosConfJob.canWrite(),
             sessionOpen = st.sessionOpen || st.sessionReturning,
         )

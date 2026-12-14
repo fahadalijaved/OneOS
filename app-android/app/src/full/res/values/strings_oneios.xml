@@ -335,35 +335,48 @@
     <string name="oneios_step_again_kernel">Builds kernel.kc again from this runtime; Activate then puts it in, keeping the one before.</string>
 
     <string name="oneios_switches">Switches</string>
+    <string name="oneios_hardware_options">Hardware options</string>
+    <string name="oneios_hardware_options_line">S Pen on supported phones, motion sensors, vibration and other iOS hardware settings</string>
+    <string name="oneios_hardware_pen">S Pen digitizer</string>
+    <string name="oneios_hardware_motion">Motion sensors and rotation</string>
+    <string name="oneios_hardware_haptics">Haptics</string>
+    <string name="oneios_hardware_wifi">iOS Wi-Fi bridge</string>
+    <string name="oneios_hardware_encoder">iOS video encoder</string>
+    <string name="oneios_hardware_tap_wake">Tap to wake</string>
+    <string name="oneios_hardware_device_default">Use device default</string>
+    <string name="oneios_hardware_auto">Automatic</string>
+    <string name="oneios_hardware_on">On</string>
+    <string name="oneios_hardware_off">Off</string>
+    <string name="oneios_hardware_custom">Custom (%s)</string>
     <string name="oneios_switches_line">xnuhost\'s settings in config/xnuhost.conf</string>
     <string name="oneios_engine_title">Runtime engine</string>
     <string name="oneios_engine_xnu">Hosted XNU</string>
     <string name="oneios_engine_xnu_line">Default. Runs OneiOS\'s source-built XNU kernel in userspace.</string>
     <string name="oneios_engine_ikernel">iKernel (Native)</string>
     <string name="oneios_engine_ikernel_badge">iKernel (Native) · Alpha · Recommended</string>
-    <string name="oneios_engine_ikernel_line">Alpha · Recommended. Native iKernel engine (based on iDroid, xnuhost --mode ikernel) for better performance, responsiveness, thermals, and hardware support. Automatically uses takeover mode with full CPU, GPU, and RAM allocation (no reserved RAM limit).</string>
-    <string name="oneios_engine_ikernel_missing">Alpha · Recommended — not in this runtime yet (bin/ikernel missing). Update to a OneiOS runtime built with iKernel.</string>
+    <string name="oneios_engine_ikernel_line">The native iKernel runtime uses automatic takeover and supports GPU acceleration on compatible devices.</string>
+    <string name="oneios_engine_ikernel_missing">Update to a OneiOS runtime that includes both iKernel and its GPU host.</string>
     <string name="oneios_engine_state_xnu_avail">Hosted XNU · iKernel (Alpha · Recommended) available in this runtime</string>
     <string name="oneios_engine_state_xnu_missing">Hosted XNU · iKernel (Alpha · Recommended) requires a newer runtime</string>
-    <string name="oneios_engine_state_ikernel_avail">iKernel (Alpha · Recommended) · automatic takeover, full CPU, GPU and RAM (no RAM limit)</string>
-    <string name="oneios_engine_state_ikernel_missing">iKernel (Alpha · Recommended) selected, but bin/ikernel is missing in this runtime</string>
+    <string name="oneios_engine_state_ikernel_avail">iKernel (Alpha · Recommended) · automatic takeover</string>
+    <string name="oneios_engine_state_ikernel_missing">iKernel selected. Install a runtime with iKernel and its GPU host.</string>
     <string name="oneios_engine_state_ikernel_pending">iKernel (Alpha · Recommended) queued · activates once a compatible runtime is staged</string>
     <string name="oneios_engine_selected">%1$s (selected)</string>
-    <string name="oneios_engine_unavailable_toast">This runtime does not include bin/ikernel. Update to a runtime built with iKernel first.</string>
+    <string name="oneios_engine_unavailable_toast">Update to a runtime with iKernel and its GPU host first.</string>
     <string name="oneios_engine_switch_note">Runtime engine: %1$s</string>
     <string name="oneios_engine_takeover_auto">Android takeover (automatic for iKernel): iKernel runs in takeover mode with full CPU, GPU, and RAM allocation (no reserved RAM limit). Volume Up + Volume Down for 3 seconds still returns to One UI.</string>
 
     <!-- iKernel (Alpha — Recommended) one-time runtime discovery prompt for new and existing users. -->
     <string name="oneios_ikernel_prompt_title">Try iKernel (Alpha — Recommended)</string>
     <string name="oneios_ikernel_prompt_badge">ALPHA · RECOMMENDED</string>
-    <string name="oneios_ikernel_prompt_intro">iKernel (based on iDroid) runs iOS natively on Android\'s Linux kernel, significantly improving performance, responsiveness, thermals, and hardware support.</string>
-    <string name="oneios_ikernel_prompt_points">• Still in Alpha, and recommended for better performance and lower temperatures.\n• Automatically allocates full CPU, GPU, and RAM with automatic takeover (no reserved RAM limit).\n• You can switch back to Hosted XNU anytime in Settings (Runtime engine or Switches).</string>
+    <string name="oneios_ikernel_prompt_intro">iKernel is a native iOS runtime based on iDroid. It runs on Android\'s Linux kernel.</string>
+    <string name="oneios_ikernel_prompt_points">• Uses automatic takeover and supports GPU acceleration on compatible devices.\n• Hardware support and performance vary by device.\n• You can switch back to Hosted XNU in Settings under Runtime engine.</string>
     <string name="oneios_ikernel_prompt_new_note">Selecting iKernel now saves your choice and activates it automatically as soon as your OneiOS runtime is staged.</string>
-    <string name="oneios_ikernel_prompt_update_note">Your staged runtime does not include bin/ikernel yet. Selecting iKernel saves your choice and activates it automatically once you update the runtime.</string>
+    <string name="oneios_ikernel_prompt_update_note">Selecting iKernel saves your choice until you install a runtime with iKernel and its GPU host.</string>
     <string name="oneios_ikernel_prompt_try">Try iKernel (Recommended)</string>
     <string name="oneios_ikernel_prompt_keep_xnu">Keep Hosted XNU</string>
     <string name="oneios_ikernel_prompt_use_xnu">Use Hosted XNU</string>
-    <string name="oneios_ikernel_prompt_switched_toast">Switched to iKernel (Alpha — Recommended) with full CPU, GPU, RAM and takeover.</string>
+    <string name="oneios_ikernel_prompt_switched_toast">iKernel selected for the next iOS session.</string>
     <string name="oneios_ikernel_prompt_queued_toast">iKernel selected — it will activate automatically once a runtime with iKernel is staged.</string>
 
     <!-- In-app App Updater & Changelog Viewer (akshaynexus/OneiOS GitHub Releases). -->

@@ -47,6 +47,28 @@ class OneiosConfTest {
     private fun row(name: String) = OneiosConf.groups(catalog, show).flatMap { it.rows }.single { it.switch.name == name }
 
     @Test
+    fun hardwareOptionsRequireCatalogSupportAndDistinguishAnOverrideFromDeviceDefaults() {
+        val catalog = OneiosConf.parseCatalog(
+            """{"version":1,"switches":[
+              {"name":"sensors","where":"conf","kind":"choice","values":["auto","off","ssc"],"default":"auto"},
+              {"name":"touch-wake-gesture","where":"boot-arg","kind":"bool"}
+            ],"keys":[
+              {"name":"pen","kind":"choice","values":["off","auto"],"many":false},
+              {"name":"wifi","kind":"choice","values":["auto"],"many":false},
+              {"name":"encoder","kind":"choice","values":["auto","off"],"many":true}
+            ]}""",
+        ).getOrThrow()
+        val show = OneiosConf.Show.plain("").copy(set = mapOf("sensors" to "ssc"))
+        val (pen, sensors) = OneiosConf.hardwareSettings(catalog, show)
+        assertEquals(listOf(OneiosConf.HardwareFeature.PEN, OneiosConf.HardwareFeature.MOTION), catalog.hardware)
+        assertNull(pen.override)
+        assertEquals("ssc", sensors.override)
+        assertEquals(OneiosConf.Change.Put("sensors", "auto"), sensors.change("auto"))
+        assertEquals(OneiosConf.Change.Put("pen", "off"), pen.change("off"))
+        assertEquals(OneiosConf.Change.Unset("sensors"), sensors.change(null))
+    }
+
+    @Test
     fun theCatalogIsReadWithItsKindsAndValuesAndSkipsWhatItCannotShow() {
         assertEquals(1, catalog.version)
         assertEquals(

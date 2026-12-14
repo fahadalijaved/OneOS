@@ -153,7 +153,7 @@ internal object OneiosActions {
 
     /**
      * Runtime engine summary line for [OneiosActivity] and [OneiosSwitchesActivity], combining the active engine
-     * selection with whether the staged runtime includes `bin/ikernel`.
+     * selection with whether the staged runtime includes both native executables.
      */
     fun engineSummary(a: android.content.Context, engine: OneiosEngine, ikernelAvailable: Boolean): String = a.getString(
         when (engine) {
@@ -171,7 +171,7 @@ internal object OneiosActions {
         val st = OneiosJob.state.status
         if (st?.sessionOpen == true || !OneiosConfJob.canWrite()) return
         val active = current ?: OneiosConfJob.state.show?.let { OneiosConf.engineOf(it) } ?: st?.engine ?: OneiosEngine.XNU
-        val available = st?.ikernelAvailable == true
+        val available = st?.ikernelReady == true
         val xnuTitle = a.getString(R.string.oneios_engine_xnu).let {
             if (active == OneiosEngine.XNU) a.getString(R.string.oneios_engine_selected, it) else it
         }

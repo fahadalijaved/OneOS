@@ -266,10 +266,18 @@ class OneiosActivity : EdgeToEdgeActivity() {
             PrebootCards.row(
                 state,
                 getString(R.string.oneios_engine_title),
-                OneiosActions.engineSummary(this, st.engine, st.ikernelAvailable),
+                OneiosActions.engineSummary(this, st.engine, st.ikernelReady),
                 chevron = true,
                 enabled = engineCanChange,
             ) { OneiosActions.askEngine(this, st.engine) }
+            if (st.image != null) {
+                PrebootCards.row(
+                    state,
+                    getString(R.string.oneios_hardware_options),
+                    getString(R.string.oneios_hardware_options_line),
+                    chevron = true,
+                ) { startActivity(OneiosSwitchesActivity.intent(this)) }
+            }
         }
         PrebootCards.row(state, getString(R.string.oneios_page_image), flow.imageLine ?: getString(R.string.oneios_page_none))
         if (st?.runtime != null && st.image != null) {

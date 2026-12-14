@@ -932,8 +932,8 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
             if (engine == OneiosEngine.XNU && takeover && !OneiosSystem.takeoverOfferedOn(profile, hostRow)) {
                 throw Failed("${OneiosSystem.TAKEOVER_TITLE} is not offered on this phone.")
             }
-            if (engine == OneiosEngine.IKERNEL && state.status?.ikernelAvailable == false) {
-                throw Failed("this runtime has no bin/ikernel: get a runtime built with iKernel")
+            if (engine == OneiosEngine.IKERNEL && state.status?.ikernelReady == false) {
+                throw Failed("iKernel needs a runtime with bin/ikernel and bin/ikernel-gpuhost")
             }
             if (profile?.id == Profiles.ID_A55) {
                 OneiosSystem.a55ImageProblem(profile, readStatus(app).image?.build)?.let { throw Failed(it) }

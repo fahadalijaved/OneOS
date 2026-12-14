@@ -96,7 +96,20 @@ object OneiosConf {
         }
     }
 
-    data class Catalog(val version: Int, val switches: List<Switch>)
+    enum class HardwareFeature(val key: String, val onValue: String, val offValue: String) {
+        PEN("pen", "auto", "off"),
+        MOTION("sensors", "auto", "off"),
+        HAPTICS("haptics", "auto", "off"),
+        WIFI("wifi", "auto", "off"),
+        VIDEO_ENCODER("encoder", "auto", "off"),
+        TAP_TO_WAKE("touch-wake-gesture", "1", "0"),
+    }
+
+    data class HardwareSetting(val feature: HardwareFeature, val override: String?) {
+        fun change(value: String?): Change = if (value == null) Change.Unset(feature.key) else Change.Put(feature.key, value)
+    }
+
+    data class Catalog(val version: Int, val switches: List<Switch>, val hardware: List<HardwareFeature> = emptyList())
 
     data class LineError(val line: Int?, val message: String)
 
@@ -197,7 +210,18 @@ object OneiosConf {
                 restart = o["restart"] as? String,
             )
         }
-        Catalog(version, switches)
+        // Some runtime features are config keys, so they are absent from the general Switches list.
+        val hardwareRules = ((root["keys"] as? List<*>).orEmpty() + list).mapNotNull { it as? Map<*, *> }
+        val hardware = HardwareFeature.entries.filter { feature ->
+            hardwareRules.any { rule ->
+                rule["name"] == feature.key && rule["where"] != "boot-arg" && rule["many"] != true && when (rule["kind"]) {
+                    "bool" -> feature.onValue == "1" && feature.offValue == "0"
+                    "choice" -> (rule["values"] as? List<*>)?.containsAll(listOf(feature.onValue, feature.offValue)) == true
+                    else -> false
+                }
+            }
+        }
+        Catalog(version, switches, hardware)
     }
 
     fun parseShow(json: String): Result<Show> = runCatching {
@@ -271,6 +295,10 @@ object OneiosConf {
     }
 
     // --- The screen -------------------------------------------------------------------
+
+    /** Phone and image defaults depend on the target. Show only the saved override here. */
+    fun hardwareSettings(catalog: Catalog, show: Show): List<HardwareSetting> =
+        catalog.hardware.map { HardwareSetting(it, show.set[it.key]) }
 
     /** The rows grouped by the catalog's `group`, in the catalog's order of first appearance. */
     fun groups(catalog: Catalog, show: Show): List<Group> =

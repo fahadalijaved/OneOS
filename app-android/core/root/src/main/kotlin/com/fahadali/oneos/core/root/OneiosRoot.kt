@@ -420,9 +420,9 @@ data class OneiosStatus(
     val runtimeKbs: Map<String, OneiosKb> = emptyMap(),
     /** Effective configured runtime engine (`xnu` or `ikernel`, root's `engine` line). */
     val engine: OneiosEngine = OneiosEngine.XNU,
-    /** Whether the staged runtime carries a verified executable `bin/ikernel`. */
+    /** Whether the staged runtime lists and contains executable `bin/ikernel`. */
     val ikernelAvailable: Boolean = false,
-    /** Whether the staged runtime carries a verified executable `bin/ikernel-gpuhost`. */
+    /** Whether the staged runtime lists and contains executable `bin/ikernel-gpuhost`. */
     val ikernelGpuHostAvailable: Boolean = false,
     /** "inplace", "failsafe" or "reboot": how the last session came back; null = none yet. */
     val lastReturn: String? = null,
@@ -441,6 +441,9 @@ data class OneiosStatus(
      * "An iOS session is open" / "Back to One UI".
      */
     val sessionReturning: Boolean get() = sessionOpen && sessionState == "returning"
+
+    /** The engine change and switch verify both executables against the staged hashes. */
+    val ikernelReady: Boolean get() = ikernelAvailable && ikernelGpuHostAvailable
 
     data class Runtime(val version: String, val sessionAbi: String, val xnuhost: String, val imageFormats: String, val placeholder: Boolean = false)
 
