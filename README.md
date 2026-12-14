@@ -311,19 +311,9 @@ OneLineage-derived session scripts (published with WeWaffles' permission). See
   built on. OneOS's session scripts started from OneLineage's, published with WeWaffles' permission.
 - **[MysticGSI](https://github.com/MysticGSI/mysticgsi)** (Apache-2.0): builds the guest images OneOS runs,
   including TrebleDroid work by Pierre-Hugues Husson (phh) and contributors.
-- **[Project Infinity-X](https://github.com/ProjectInfinity-X)**, **[X9UInfinityX](https://github.com/X9UInfinityX)**
-  and **[LineageOS](https://github.com/LineageOS)**: systems OneOS runs with its own framework patches.
 - **[OneUIProject](https://github.com/OneUIProject)**: SESL, oneui-design and oneui-icons (MIT), the app's One UI look.
 - **[Josh Skinner (@thatjoshguy67)](https://github.com/thatjoshguy67)**: the app's One UI 9 design, One UI 9.5 and
   Galaxy Z Fold8 support ([#1](https://github.com/fahadalijaved/OneOS/pull/1)).
-- **[@vdcoolok](https://github.com/vdcoolok)**: the guest's own screen lock and fingerprint and face unlock
-  ([#152](https://github.com/fahadalijaved/OneOS/pull/152)), and many fixes.
-- **[@Energobro](https://github.com/Energobro)**: Exynos Galaxies and ColorOS 17 fixes
-  ([#355](https://github.com/fahadalijaved/OneOS/pull/355), [#456](https://github.com/fahadalijaved/OneOS/pull/456)).
-- **[@Sunehildeep](https://github.com/Sunehildeep)**: HyperOS 4 Global on One UI 9.5
-  ([#454](https://github.com/fahadalijaved/OneOS/pull/454)).
-- **[ducttape33](https://github.com/ducttape33)** and **[kett1m](https://github.com/kett1m)**:
-  [backdownload](https://github.com/kett1m/backdownload) (GPL-3.0), Download Mode with a screen lock set.
 
 **Everyone else who sent fixes, phone support and translations: [all contributors](docs/contributors.md).**
 Third-party libraries (smali/dexlib2, AndroidX, Kotlin, Guava, ZXing and others) and their licenses:
