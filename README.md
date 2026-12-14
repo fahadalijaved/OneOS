@@ -311,7 +311,6 @@ OneLineage-derived session scripts (published with WeWaffles' permission). See
   built on. OneOS's session scripts started from OneLineage's, published with WeWaffles' permission.
 - **[MysticGSI](https://github.com/MysticGSI/mysticgsi)** (Apache-2.0): builds the guest images OneOS runs,
   including TrebleDroid work by Pierre-Hugues Husson (phh) and contributors.
-- **[OneUIProject](https://github.com/OneUIProject)**: SESL, oneui-design and oneui-icons (MIT), the app's One UI look.
 - **[Josh Skinner (@thatjoshguy67)](https://github.com/thatjoshguy67)**: the app's One UI 9 design, One UI 9.5 and
   Galaxy Z Fold8 support ([#1](https://github.com/fahadalijaved/OneOS/pull/1)).
 
