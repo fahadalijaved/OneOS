@@ -3487,20 +3487,91 @@ apm_a2dp() {
         0) apm_mod=0 ;;
         1) apm_mod=1 ;;
         *) apm_mod=1
-           if [ "$(getprop ro.soc.manufacturer)" = QTI ] && [ "$(getprop ro.soc.model)" != SM8550 ]; then apm_mod=0; fi
+           case "$(getprop ro.soc.manufacturer):$(getprop ro.soc.model)" in
+               QTI:SM8550|QTI:SM8450) ;;
+               QTI:*) apm_mod=0 ;;
+           esac
            if apm_s24u_module; then apm_mod=1; apm_s24u=1; fi ;;
     esac
     if [ "$apm_mod" = 1 ]; then
         apm_bt=/vendor/etc/bluetooth_audio_policy_configuration.xml
-        case "$(apm_format "$2")" in
+        apm_fmt=$(apm_format "$2")
+        case "$apm_fmt" in
             7.*) if $BB grep -qs 'AUDIO_DEVICE_OUT_BLUETOOTH_A2DP"' "${apm_bt%.xml}_7_0.xml"; then apm_bt="${apm_bt%.xml}_7_0.xml"; fi ;;
         esac
         if $BB grep -qs 'AUDIO_DEVICE_OUT_BLUETOOTH_A2DP"' "$apm_bt" && apm_hw_lib bluetooth \
-           && $BB grep -rqs -E 'ISehBluetoothAudioProviderFactory|IBluetoothAudioProviderFactory' /vendor/etc/vintf/ \
-           && apm_include "$2" "$apm_bt" "Bluetooth A2DP through the vendor's own Bluetooth audio module"; then
-            APM_NOTE="Bluetooth A2DP outputs added with the vendor's Bluetooth module (${apm_bt##*/})"
-            APM_ADDED=1
-            return 0
+           && $BB grep -rqs -E 'ISehBluetoothAudioProviders?Factory|IBluetoothAudioProviderFactory' /vendor/etc/vintf/; then
+            case "$apm_fmt:$apm_bt" in
+                7.*:*_7_0.xml) ;;
+                7.*:*)
+                    if $BB grep -qE '(samplingRates|channelMasks|encodedFormats)="[^"]*,[^"]*"' "$apm_bt"; then
+                        rm -f "$2.bt7"
+                        if awk '
+                            function blank(n,  s) { s = ""; while (n-- > 0) s = s " "; return s }
+                            { doc = doc $0 "\n" }
+                            END {
+                                w = doc
+                                while ((i = index(w, "<!--")) > 0) {
+                                    j = index(substr(w, i), "-->"); if (!j) exit 1
+                                    w = substr(w, 1, i - 1) blank(j + 2) substr(w, i + j + 2)
+                                }
+                                p = index(w, "</modules>"); if (!p || index(substr(w, p + 1), "</modules>")) exit 1
+                                b = p; while (b > 1 && substr(doc, b - 1, 1) != "\n") b--
+                                ind = substr(doc, b, p - b); lead = ""
+                                if (ind !~ /^[ \t]*$/) { ind = "    "; lead = "\n" ind }
+                                printf "%s", substr(doc, 1, p - 1) lead "    <!-- OneOS: Bluetooth A2DP through the vendor'\''s own Bluetooth audio module (7.0 syntax) -->\n" \
+                                    ind "    <module name=\"bluetooth\" halVersion=\"2.0\">\n" \
+                                    ind "        <mixPorts>\n" \
+                                    ind "            <mixPort name=\"a2dp output\" role=\"source\"/>\n" \
+                                    ind "            <mixPort name=\"hearing aid output\" role=\"source\">\n" \
+                                    ind "                <profile name=\"\" format=\"AUDIO_FORMAT_PCM_16_BIT\"\n" \
+                                    ind "                         samplingRates=\"24000 16000\"\n" \
+                                    ind "                         channelMasks=\"AUDIO_CHANNEL_OUT_STEREO\"/>\n" \
+                                    ind "            </mixPort>\n" \
+                                    ind "        </mixPorts>\n" \
+                                    ind "        <devicePorts>\n" \
+                                    ind "            <devicePort tagName=\"BT A2DP Out\" type=\"AUDIO_DEVICE_OUT_BLUETOOTH_A2DP\" role=\"sink\">\n" \
+                                    ind "                <profile name=\"\" format=\"AUDIO_FORMAT_PCM_16_BIT\" samplingRates=\"48000\" channelMasks=\"AUDIO_CHANNEL_OUT_STEREO\"/>\n" \
+                                    ind "                <profile name=\"\" format=\"AUDIO_FORMAT_PCM_24_BIT_PACKED\" samplingRates=\"48000\" channelMasks=\"AUDIO_CHANNEL_OUT_STEREO\"/>\n" \
+                                    ind "                <profile name=\"\" format=\"AUDIO_FORMAT_PCM_8_24_BIT\" samplingRates=\"48000\" channelMasks=\"AUDIO_CHANNEL_OUT_STEREO\"/>\n" \
+                                    ind "                <profile name=\"\" format=\"AUDIO_FORMAT_PCM_32_BIT\" samplingRates=\"48000\" channelMasks=\"AUDIO_CHANNEL_OUT_STEREO\"/>\n" \
+                                    ind "            </devicePort>\n" \
+                                    ind "            <devicePort tagName=\"BT A2DP Headphones\" type=\"AUDIO_DEVICE_OUT_BLUETOOTH_A2DP_HEADPHONES\" role=\"sink\">\n" \
+                                    ind "                <profile name=\"\" format=\"AUDIO_FORMAT_PCM_16_BIT\" samplingRates=\"48000\" channelMasks=\"AUDIO_CHANNEL_OUT_STEREO\"/>\n" \
+                                    ind "                <profile name=\"\" format=\"AUDIO_FORMAT_PCM_24_BIT_PACKED\" samplingRates=\"48000\" channelMasks=\"AUDIO_CHANNEL_OUT_STEREO\"/>\n" \
+                                    ind "                <profile name=\"\" format=\"AUDIO_FORMAT_PCM_8_24_BIT\" samplingRates=\"48000\" channelMasks=\"AUDIO_CHANNEL_OUT_STEREO\"/>\n" \
+                                    ind "                <profile name=\"\" format=\"AUDIO_FORMAT_PCM_32_BIT\" samplingRates=\"48000\" channelMasks=\"AUDIO_CHANNEL_OUT_STEREO\"/>\n" \
+                                    ind "            </devicePort>\n" \
+                                    ind "            <devicePort tagName=\"BT A2DP Speaker\" type=\"AUDIO_DEVICE_OUT_BLUETOOTH_A2DP_SPEAKER\" role=\"sink\">\n" \
+                                    ind "                <profile name=\"\" format=\"AUDIO_FORMAT_PCM_16_BIT\" samplingRates=\"48000\" channelMasks=\"AUDIO_CHANNEL_OUT_STEREO\"/>\n" \
+                                    ind "                <profile name=\"\" format=\"AUDIO_FORMAT_PCM_24_BIT_PACKED\" samplingRates=\"48000\" channelMasks=\"AUDIO_CHANNEL_OUT_STEREO\"/>\n" \
+                                    ind "                <profile name=\"\" format=\"AUDIO_FORMAT_PCM_8_24_BIT\" samplingRates=\"48000\" channelMasks=\"AUDIO_CHANNEL_OUT_STEREO\"/>\n" \
+                                    ind "                <profile name=\"\" format=\"AUDIO_FORMAT_PCM_32_BIT\" samplingRates=\"48000\" channelMasks=\"AUDIO_CHANNEL_OUT_STEREO\"/>\n" \
+                                    ind "            </devicePort>\n" \
+                                    ind "            <devicePort tagName=\"BT Hearing Aid Out\" type=\"AUDIO_DEVICE_OUT_HEARING_AID\" role=\"sink\"/>\n" \
+                                    ind "        </devicePorts>\n" \
+                                    ind "        <routes>\n" \
+                                    ind "            <route type=\"mix\" sink=\"BT A2DP Out\" sources=\"a2dp output\"/>\n" \
+                                    ind "            <route type=\"mix\" sink=\"BT A2DP Headphones\" sources=\"a2dp output\"/>\n" \
+                                    ind "            <route type=\"mix\" sink=\"BT A2DP Speaker\" sources=\"a2dp output\"/>\n" \
+                                    ind "            <route type=\"mix\" sink=\"BT Hearing Aid Out\" sources=\"hearing aid output\"/>\n" \
+                                    ind "        </routes>\n" \
+                                    ind "    </module>\n" ind substr(doc, p)
+                            }' "$2" > "$2.bt7" && [ "$($BB grep -c 'AUDIO_DEVICE_OUT_BLUETOOTH_A2DP' "$2.bt7")" -ge 3 ]; then
+                            cat "$2.bt7" > "$2"
+                            rm -f "$2.bt7"
+                            APM_NOTE="Bluetooth A2DP outputs added with the vendor's Bluetooth module (inlined 7.0)"
+                            APM_ADDED=1
+                            return 0
+                        fi
+                        rm -f "$2.bt7"
+                    fi ;;
+            esac
+            if apm_include "$2" "$apm_bt" "Bluetooth A2DP through the vendor's own Bluetooth audio module"; then
+                APM_NOTE="Bluetooth A2DP outputs added with the vendor's Bluetooth module (${apm_bt##*/})"
+                APM_ADDED=1
+                return 0
+            fi
         fi
         if [ "$apm_s24u" = 1 ]; then
             APM_NOTE="no A2DP outputs added (S24 Ultra: the vendor's Bluetooth module is missing, and the primary module's play on the speaker)"; return 0
@@ -3783,12 +3854,79 @@ apm_speaker_deep_buffer() {
     return 0
 }
 
+# apm_sco <copy>: add AUDIO_DEVICE_OUT_BLUETOOTH_SCO (and _CARKIT) when the
+# vendor's plain policy file only declares _SCO_HEADSET.
+apm_sco() {
+    [ "${ONEOS_GUEST_APM_SCO:-1}" = 1 ] || return 0
+    apm_inc=$($BB grep -o 'href="/[^" ]*"' "$1" | $BB sed -e 's/^href="//' -e 's/"$//')
+    $BB grep -qs 'AUDIO_DEVICE_OUT_BLUETOOTH_SCO"' "$1" $apm_inc && return 0
+    $BB grep -qs 'AUDIO_DEVICE_OUT_BLUETOOTH_SCO_HEADSET"' "$1" || return 0
+    rm -f "$1.sco"
+    if awk '
+        function blank(n,  s) { s = ""; while (n-- > 0) s = s " "; return s }
+        function attr(tag, name,  v, q) {
+            if (!match(tag, "[ \t\n]" name "[ \t\n]*=[ \t\n]*\"[^\"]*\"")) return ""
+            v = substr(tag, RSTART, RLENGTH); q = index(v, "\"")
+            return substr(v, q + 1, length(v) - q - 1)
+        }
+        function tagwith(m, el, key, val, want,  p, i, j, tag) {
+            p = m
+            while ((i = index(p, "<" el)) > 0) {
+                p = substr(p, i); j = index(p, ">"); if (!j) return ""
+                tag = substr(p, 1, j)
+                if (attr(tag, key) == val) return attr(tag, want)
+                p = substr(p, j + 1)
+            }
+            return ""
+        }
+        { doc = doc $0 "\n" }
+        END {
+            w = doc
+            while ((i = index(w, "<!--")) > 0) {
+                j = index(substr(w, i), "-->"); if (!j) exit 1
+                w = substr(w, 1, i - 1) blank(j + 2) substr(w, i + j + 2)
+            }
+            if (index(w, "OneOS BT SCO")) exit 1
+            if (!match(w, "<module[^>]*[ \t\n]name[ \t\n]*=[ \t\n]*\"primary\"[^>]*>")) exit 1
+            ms = RSTART; me = index(substr(w, ms), "</module>"); if (!me) exit 1
+            m = substr(w, ms, me - 1)
+            if (index(m, "AUDIO_DEVICE_OUT_BLUETOOTH_SCO\"") > 0) exit 1
+            hs = tagwith(m, "devicePort", "type", "AUDIO_DEVICE_OUT_BLUETOOTH_SCO_HEADSET", "tagName")
+            if (hs == "") exit 1
+            src = tagwith(m, "route", "sink", hs, "sources")
+            if (src == "") exit 1
+            dp = index(m, "</devicePorts>"); rt = index(m, "</routes>")
+            if (!dp || rt < dp) exit 1
+            DP = ms + dp - 1; RT = ms + rt - 1
+            ind = "                "
+            ports = "<!-- OneOS BT SCO: add missing SCO output device types -->\n" ind \
+                "<devicePort role=\"sink\" tagName=\"OneOS BT SCO\" type=\"AUDIO_DEVICE_OUT_BLUETOOTH_SCO\">\n" \
+                ind "    <profile channelMasks=\"AUDIO_CHANNEL_OUT_STEREO\" format=\"AUDIO_FORMAT_PCM_16_BIT\" name=\"\" samplingRates=\"48000\" />\n" \
+                ind "</devicePort>\n" ind
+            routes = "<route sink=\"OneOS BT SCO\" sources=\"" src "\" type=\"mix\" />\n" ind
+            if (index(m, "AUDIO_DEVICE_OUT_BLUETOOTH_SCO_CARKIT\"") == 0) {
+                ports = ports "<devicePort role=\"sink\" tagName=\"OneOS BT SCO Car Kit\" type=\"AUDIO_DEVICE_OUT_BLUETOOTH_SCO_CARKIT\">\n" \
+                    ind "    <profile channelMasks=\"AUDIO_CHANNEL_OUT_STEREO\" format=\"AUDIO_FORMAT_PCM_16_BIT\" name=\"\" samplingRates=\"48000\" />\n" \
+                    ind "</devicePort>\n" "            "
+                routes = routes "<route sink=\"OneOS BT SCO Car Kit\" sources=\"" src "\" type=\"mix\" />\n" "            "
+            }
+            printf "%s", substr(doc, 1, DP - 1) ports substr(doc, DP, RT - DP) routes substr(doc, RT)
+        }' "$1" > "$1.sco" && [ "$($BB grep -c 'tagName="OneOS BT SCO' "$1.sco")" -ge 1 ]; then
+        cat "$1.sco" > "$1"
+        APM_SCO="Bluetooth SCO (0x10/0x40) outputs added on $($BB sed -n 's/.*sink="OneOS BT SCO" sources="\([^"]*\)".*/\1/p' "$1.sco")"
+        APM_ADDED=1
+    fi
+    rm -f "$1.sco"
+    return 0
+}
+
 apm_copy() {
     APM_NOTE=""
     APM_USB=""
     APM_DEEP=""
+    APM_SCO=""
     APM_ADDED=0
-    rm -f "$2" "$2.a2dp" "$2.inc" "$2.deep"
+    rm -f "$2" "$2.a2dp" "$2.inc" "$2.deep" "$2.sco"
     [ -f "$1" ] || return 1
     $BB sed -e "s#href=\"\([^/\"][^\"]*\)\"#href=\"${1%/*}/\1\"#g" "$1" > "$2" || return 1
     [ -s "$2" ] || return 1
@@ -3796,6 +3934,7 @@ apm_copy() {
     apm_a2dp "$1" "$2"
     apm_usb "$2"
     apm_speaker_deep_buffer "$2"
+    apm_sco "$2"
     [ -s "$2" ]
 }
 
@@ -4075,6 +4214,10 @@ if [ ! -e "$MIUI_FW/miui-services.jar" ] && [ ! -L "$MIUI_FW/miui-services.jar" 
                     GAPM_SAID="${GAPM_SAID:+$GAPM_SAID; }$APM_DEEP"
                     GAPM_LOST="${GAPM_LOST:+$GAPM_LOST, }Speaker stays 16-bit primary/fast"
                 fi
+                if [ -n "$APM_SCO" ]; then
+                    GAPM_SAID="${GAPM_SAID:+$GAPM_SAID; }$APM_SCO"
+                    GAPM_LOST="${GAPM_LOST:+$GAPM_LOST, }BT SCO calls unavailable"
+                fi
                 [ -n "$GAPM_SAID" ] || GAPM_SAID="${APM_NOTE}${APM_USB:+; $APM_USB}"
                 [ -n "$GAPM_LOST" ] || GAPM_LOST="custom audio routing"
                 chown 0:0 "$GAPM_OV/audio_policy_configuration.xml" && chmod 644 "$GAPM_OV/audio_policy_configuration.xml"
@@ -4089,7 +4232,11 @@ if [ ! -e "$MIUI_FW/miui-services.jar" ] && [ ! -L "$MIUI_FW/miui-services.jar" 
                             # and record guest_bt_mod on any SoC so guest_props.sh never overrides
                             # HIDL Exynos (e.g. S24 FE) into AIDL A2DP hardware offload mode.
                             echo module > "$STAGE/guest_bt_mod"
-                            [ "$(getprop ro.soc.manufacturer)" = QTI ] && echo module > "$STAGE/guest_bt_sw"
+                            if [ "$(getprop ro.soc.manufacturer)" = QTI ] ||
+                               { ! $BB grep -rqs -E 'ISehBluetoothAudioProviderFactory|IBluetoothAudioProviderFactory' /vendor/etc/vintf/ &&
+                                 $BB grep -rqs 'ISehBluetoothAudioProvidersFactory' /vendor/etc/vintf/; }; then
+                                echo module > "$STAGE/guest_bt_sw"
+                            fi
                             # ColorOS and OxygenOS (libaudiopolicycomponents) read
                             # /vendor/etc/audio/sku_<sku>_qssi/ before this file: every
                             # S23 ColorOS session loaded sku_kalama_qssi's (Config source

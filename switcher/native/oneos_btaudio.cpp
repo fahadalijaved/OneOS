@@ -32,6 +32,7 @@
 // device manifest (oneos_switch.sh, ONEOS_GUEST_BT_AUDIO_BRIDGE).
 //
 // Usage: oneos_btaudio            serve (until killed)
+//        oneos_btaudio --hidl     bridge Samsung's HIDL 2.0/2.1 factory (/dev/hwbinder) to AIDL v2
 //        oneos_btaudio --declared NAME   print 1 if servicemanager has NAME declared
 //        oneos_btaudio --check     print what this phone has
 //        oneos_btaudio --loop      a test bridge from Android's factory to itself (.../oneostest)
@@ -41,14 +42,24 @@
 #include <android/binder_status.h>
 #include <android/log.h>
 #include <dlfcn.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <linux/android/binder.h>
 #include <stdarg.h>
+#include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <sys/ioctl.h>
+#include <sys/mman.h>
 #include <unistd.h>
 
 #include <condition_variable>
 #include <memory>
 #include <mutex>
+#include <string>
+#include <thread>
+#include <unordered_map>
 #include <vector>
 
 namespace {
@@ -615,6 +626,1042 @@ int client(const char* name) {
     return 0;
 }
 
+namespace hidl_bridge {
+
+const char* kHidlSvcMgrDesc = "android.hidl.manager@1.0::IServiceManager";
+const char* kHidlBaseDesc = "android.hidl.base@1.0::IBase";
+const char* kSehHidlFactoryDesc = "vendor.samsung.hardware.bluetooth.audio@2.0::ISehBluetoothAudioProvidersFactory";
+const char* kSehHidlProviderDesc = "vendor.samsung.hardware.bluetooth.audio@2.0::ISehBluetoothAudioProvider";
+const char* kSehHidlPortDesc = "vendor.samsung.hardware.bluetooth.audio@2.0::ISehBluetoothAudioPort";
+
+inline size_t align8(size_t v) { return (v + 7) & ~size_t(7); }
+
+struct HidlStringWire {
+    uint64_t buffer;
+    uint32_t size;
+    uint32_t owns_buffer;
+};
+static_assert(sizeof(HidlStringWire) == 16, "HidlStringWire");
+
+struct HidlVecWire {
+    uint64_t buffer;
+    uint32_t size;
+    uint32_t owns_buffer;
+};
+static_assert(sizeof(HidlVecWire) == 16, "HidlVecWire");
+
+struct HidlHandleWire {
+    uint64_t native_handle;
+    uint64_t owns_handle;
+};
+static_assert(sizeof(HidlHandleWire) == 16, "HidlHandleWire");
+
+struct GrantorDescriptorHidl {
+    uint32_t flags;
+    uint32_t fdIndex;
+    uint32_t offset;
+    uint32_t _pad;
+    uint64_t extent;
+};
+static_assert(sizeof(GrantorDescriptorHidl) == 24, "GrantorDescriptorHidl");
+
+struct MQDescriptorHidl {
+    HidlVecWire grantors;
+    HidlHandleWire handle;
+};
+static_assert(sizeof(MQDescriptorHidl) == 32, "MQDescriptorHidl");
+
+struct NativeHandleHeader {
+    int32_t version;
+    int32_t numFds;
+    int32_t numInts;
+};
+static_assert(sizeof(NativeHandleHeader) == 12, "NativeHandleHeader");
+
+struct SehAudioConfigHidl {
+    uint8_t discriminator;
+    uint8_t pad0[3];
+    uint32_t pcmSampleRate;
+    uint8_t pcmChannelMode;
+    uint8_t pcmBitsPerSample;
+    uint8_t pad1[22];
+};
+static_assert(sizeof(SehAudioConfigHidl) == 32, "SehAudioConfigHidl");
+
+struct HidlTimeSpec {
+    uint64_t tvSec;
+    uint64_t tvNSec;
+};
+static_assert(sizeof(HidlTimeSpec) == 16, "HidlTimeSpec");
+
+class HwParcelOut {
+public:
+    std::vector<uint8_t> data;
+    std::vector<binder_size_t> offsets;
+    std::vector<std::unique_ptr<std::vector<uint8_t>>> storage;
+    binder_size_t buffers_size = 0;
+
+    void padTo4() {
+        while (data.size() & 3) data.push_back(0);
+    }
+
+    void writeRaw(const void* p, size_t n) {
+        const uint8_t* b = static_cast<const uint8_t*>(p);
+        data.insert(data.end(), b, b + n);
+        padTo4();
+    }
+
+    void writeInt32(int32_t v) { writeRaw(&v, sizeof(v)); }
+    void writeUint64(uint64_t v) { writeRaw(&v, sizeof(v)); }
+    void writeUint8(uint8_t v) {
+        uint8_t tmp[4] = {v, 0, 0, 0};
+        data.insert(data.end(), tmp, tmp + 4);
+    }
+
+    void writeInterfaceToken(const char* iface) { writeRaw(iface, strlen(iface) + 1); }
+
+    binder_size_t writeBufferObj(const void* buf, size_t len, bool has_parent = false,
+                                 binder_size_t parent = 0, binder_size_t parent_off = 0) {
+        auto copy = std::make_unique<std::vector<uint8_t>>(len);
+        if (len > 0 && buf) memcpy(copy->data(), buf, len);
+        binder_buffer_object obj{};
+        obj.hdr.type = BINDER_TYPE_PTR;
+        obj.flags = has_parent ? BINDER_BUFFER_FLAG_HAS_PARENT : 0;
+        obj.buffer = len > 0 ? reinterpret_cast<binder_uintptr_t>(copy->data()) : 0;
+        obj.length = len;
+        obj.parent = parent;
+        obj.parent_offset = parent_off;
+
+        storage.push_back(std::move(copy));
+        buffers_size += align8(len);
+
+        padTo4();
+        binder_size_t obj_idx = static_cast<binder_size_t>(offsets.size());
+        offsets.push_back(static_cast<binder_size_t>(data.size()));
+        const uint8_t* raw = reinterpret_cast<const uint8_t*>(&obj);
+        data.insert(data.end(), raw, raw + sizeof(obj));
+        return obj_idx;
+    }
+
+    void writeHidlString(const char* s) {
+        size_t slen = strlen(s);
+        HidlStringWire hdr{};
+        hdr.size = static_cast<uint32_t>(slen);
+        binder_size_t parent_idx = writeBufferObj(&hdr, sizeof(hdr));
+        writeBufferObj(s, slen + 1, true, parent_idx, 0);
+    }
+
+    void writeHidlStringVec(const std::vector<std::string>& items) {
+        HidlVecWire vec{};
+        vec.size = static_cast<uint32_t>(items.size());
+        binder_size_t vec_idx = writeBufferObj(&vec, sizeof(vec));
+
+        std::vector<HidlStringWire> elems(items.size());
+        for (size_t i = 0; i < items.size(); ++i) {
+            elems[i].size = static_cast<uint32_t>(items[i].size());
+        }
+        binder_size_t arr_idx = writeBufferObj(elems.data(), elems.size() * sizeof(HidlStringWire),
+                                               true, vec_idx, 0);
+        for (size_t i = 0; i < items.size(); ++i) {
+            writeBufferObj(items[i].c_str(), items[i].size() + 1, true, arr_idx,
+                           static_cast<binder_size_t>(i * sizeof(HidlStringWire)));
+        }
+    }
+
+    void writeLocalBinder(uintptr_t token) {
+        flat_binder_object obj{};
+        obj.hdr.type = BINDER_TYPE_BINDER;
+        obj.flags = 0x7f | FLAT_BINDER_FLAG_ACCEPTS_FDS;
+        obj.binder = static_cast<binder_uintptr_t>(token);
+        obj.cookie = static_cast<binder_uintptr_t>(token);
+        padTo4();
+        offsets.push_back(static_cast<binder_size_t>(data.size()));
+        const uint8_t* raw = reinterpret_cast<const uint8_t*>(&obj);
+        data.insert(data.end(), raw, raw + sizeof(obj));
+    }
+};
+
+struct SehPortCallback {
+    AIBinder* aidl_port = nullptr;
+    std::mutex mtx;
+    ~SehPortCallback() {
+        if (aidl_port) AIBinder_decStrong(aidl_port);
+    }
+};
+
+std::mutex g_port_map_mtx;
+std::unordered_map<uintptr_t, std::shared_ptr<SehPortCallback>> g_port_map;
+uintptr_t g_next_port_token = 1;
+
+uintptr_t registerPortCallback(const std::shared_ptr<SehPortCallback>& cb) {
+    std::lock_guard<std::mutex> lk(g_port_map_mtx);
+    uintptr_t token = g_next_port_token++;
+    g_port_map[token] = cb;
+    return token;
+}
+
+void unregisterPortCallback(uintptr_t token) {
+    if (!token) return;
+    std::lock_guard<std::mutex> lk(g_port_map_mtx);
+    g_port_map.erase(token);
+}
+
+std::shared_ptr<SehPortCallback> lookupPortCallback(uintptr_t token) {
+    std::lock_guard<std::mutex> lk(g_port_map_mtx);
+    auto it = g_port_map.find(token);
+    return it == g_port_map.end() ? nullptr : it->second;
+}
+
+class HwBinder {
+public:
+    bool init() {
+        fd_ = open("/dev/hwbinder", O_RDWR | O_CLOEXEC);
+        if (fd_ < 0) {
+            logf("open(/dev/hwbinder) failed: %s", strerror(errno));
+            return false;
+        }
+        int vers = 0;
+        if (ioctl(fd_, BINDER_VERSION, &vers) < 0 || vers != BINDER_CURRENT_PROTOCOL_VERSION) {
+            logf("BINDER_VERSION mismatch: got %d expected %d (%s)", vers,
+                 BINDER_CURRENT_PROTOCOL_VERSION, strerror(errno));
+            return false;
+        }
+        mmap_size_ = 1024 * 1024;
+        mmap_base_ = mmap(nullptr, mmap_size_, PROT_READ, MAP_PRIVATE, fd_, 0);
+        if (mmap_base_ == MAP_FAILED) {
+            logf("mmap(/dev/hwbinder) failed: %s", strerror(errno));
+            mmap_base_ = nullptr;
+            return false;
+        }
+        uint32_t max_threads = 4;
+        if (ioctl(fd_, BINDER_SET_MAX_THREADS, &max_threads) < 0) {
+            logf("BINDER_SET_MAX_THREADS failed: %s", strerror(errno));
+        }
+        return true;
+    }
+
+    void startLooperPool() {
+        for (int i = 0; i < 2; ++i) {
+            std::thread([this]() { looperThread(true); }).detach();
+        }
+    }
+
+    void acquireHandle(uint32_t handle) {
+        struct {
+            uint32_t cmd;
+            uint32_t target;
+        } __attribute__((packed)) msg = {BC_ACQUIRE, handle};
+        binder_write_read bwr{};
+        bwr.write_buffer = reinterpret_cast<binder_uintptr_t>(&msg);
+        bwr.write_size = sizeof(msg);
+        std::lock_guard<std::mutex> lk(io_mtx_);
+        ioctl(fd_, BINDER_WRITE_READ, &bwr);
+    }
+
+    void releaseHandle(uint32_t handle) {
+        struct {
+            uint32_t cmd;
+            uint32_t target;
+        } __attribute__((packed)) msg = {BC_RELEASE, handle};
+        binder_write_read bwr{};
+        bwr.write_buffer = reinterpret_cast<binder_uintptr_t>(&msg);
+        bwr.write_size = sizeof(msg);
+        std::lock_guard<std::mutex> lk(io_mtx_);
+        ioctl(fd_, BINDER_WRITE_READ, &bwr);
+    }
+
+    void freeBuffer(binder_uintptr_t ptr) {
+        if (!ptr) return;
+        struct {
+            uint32_t cmd;
+            binder_uintptr_t ptr;
+        } __attribute__((packed)) msg = {BC_FREE_BUFFER, ptr};
+        binder_write_read bwr{};
+        bwr.write_buffer = reinterpret_cast<binder_uintptr_t>(&msg);
+        bwr.write_size = sizeof(msg);
+        ioctl(fd_, BINDER_WRITE_READ, &bwr);
+    }
+
+    struct ReplyBuf {
+        HwBinder* owner = nullptr;
+        const binder_transaction_data* tr = nullptr;
+        std::vector<uint8_t> raw_read_buf;
+        binder_uintptr_t to_free = 0;
+        ~ReplyBuf() {
+            if (owner && to_free) owner->freeBuffer(to_free);
+        }
+    };
+
+    bool transact(uint32_t handle, uint32_t code, const HwParcelOut& in, ReplyBuf& reply_out) {
+        struct {
+            uint32_t cmd;
+            binder_transaction_data_sg sg;
+        } __attribute__((packed)) wmsg{};
+
+        wmsg.cmd = BC_TRANSACTION_SG;
+        wmsg.sg.transaction_data.target.handle = handle;
+        wmsg.sg.transaction_data.code = code;
+        wmsg.sg.transaction_data.flags = TF_ACCEPT_FDS;
+        wmsg.sg.transaction_data.data_size = in.data.size();
+        wmsg.sg.transaction_data.offsets_size = in.offsets.size() * sizeof(binder_size_t);
+        wmsg.sg.transaction_data.data.ptr.buffer =
+            in.data.empty() ? 0 : reinterpret_cast<binder_uintptr_t>(in.data.data());
+        wmsg.sg.transaction_data.data.ptr.offsets =
+            in.offsets.empty() ? 0 : reinterpret_cast<binder_uintptr_t>(in.offsets.data());
+        wmsg.sg.buffers_size = in.buffers_size;
+
+        reply_out.owner = this;
+        reply_out.raw_read_buf.resize(4096);
+
+        bool first = true;
+        while (true) {
+            binder_write_read bwr{};
+            if (first) {
+                bwr.write_buffer = reinterpret_cast<binder_uintptr_t>(&wmsg);
+                bwr.write_size = sizeof(wmsg);
+                first = false;
+            }
+            bwr.read_buffer = reinterpret_cast<binder_uintptr_t>(reply_out.raw_read_buf.data());
+            bwr.read_size = reply_out.raw_read_buf.size();
+
+            if (ioctl(fd_, BINDER_WRITE_READ, &bwr) < 0) {
+                if (errno == EINTR) continue;
+                logf("hwbinder transact ioctl failed: %s", strerror(errno));
+                return false;
+            }
+
+            size_t off = 0;
+            const uint8_t* rb = reply_out.raw_read_buf.data();
+            while (off + 4 <= bwr.read_consumed) {
+                uint32_t cmd;
+                memcpy(&cmd, rb + off, 4);
+                off += 4;
+                switch (cmd) {
+                    case BR_NOOP:
+                    case BR_TRANSACTION_COMPLETE:
+                        break;
+                    case BR_SPAWN_LOOPER:
+                        std::thread([this]() { looperThread(false); }).detach();
+                        break;
+                    case BR_INCREFS:
+                    case BR_ACQUIRE:
+                    case BR_RELEASE:
+                    case BR_DECREFS:
+                        off += sizeof(binder_ptr_cookie);
+                        break;
+                    case BR_DEAD_REPLY:
+                        logf("hwbinder BR_DEAD_REPLY handle=%u code=%u", handle, code);
+                        return false;
+                    case BR_FAILED_REPLY:
+                        logf("hwbinder BR_FAILED_REPLY handle=%u code=%u", handle, code);
+                        return false;
+                    case BR_REPLY: {
+                        if (off + sizeof(binder_transaction_data) > bwr.read_consumed) return false;
+                        const auto* tr = reinterpret_cast<const binder_transaction_data*>(rb + off);
+                        off += sizeof(binder_transaction_data);
+                        reply_out.tr = tr;
+                        reply_out.to_free = tr->data.ptr.buffer;
+                        return true;
+                    }
+                    case BR_TRANSACTION: {
+                        if (off + sizeof(binder_transaction_data) > bwr.read_consumed) return false;
+                        const auto* tr = reinterpret_cast<const binder_transaction_data*>(rb + off);
+                        off += sizeof(binder_transaction_data);
+                        handleIncomingTransaction(tr);
+                        break;
+                    }
+                    default:
+                        logf("hwbinder unexpected cmd=0x%08x while waiting reply", cmd);
+                        return false;
+                }
+            }
+        }
+    }
+
+private:
+    void looperThread(bool first_reg) {
+        uint32_t reg_cmd = first_reg ? BC_ENTER_LOOPER : BC_REGISTER_LOOPER;
+        std::vector<uint8_t> rbuf(4096);
+        bool send_reg = true;
+        while (true) {
+            binder_write_read bwr{};
+            if (send_reg) {
+                bwr.write_buffer = reinterpret_cast<binder_uintptr_t>(&reg_cmd);
+                bwr.write_size = sizeof(reg_cmd);
+                send_reg = false;
+            }
+            bwr.read_buffer = reinterpret_cast<binder_uintptr_t>(rbuf.data());
+            bwr.read_size = rbuf.size();
+            if (ioctl(fd_, BINDER_WRITE_READ, &bwr) < 0) {
+                if (errno == EINTR) continue;
+                logf("hwbinder looper ioctl failed: %s", strerror(errno));
+                break;
+            }
+            size_t off = 0;
+            while (off + 4 <= bwr.read_consumed) {
+                uint32_t cmd;
+                memcpy(&cmd, rbuf.data() + off, 4);
+                off += 4;
+                switch (cmd) {
+                    case BR_NOOP:
+                    case BR_TRANSACTION_COMPLETE:
+                        break;
+                    case BR_SPAWN_LOOPER:
+                        std::thread([this]() { looperThread(false); }).detach();
+                        break;
+                    case BR_INCREFS:
+                    case BR_ACQUIRE:
+                    case BR_RELEASE:
+                    case BR_DECREFS:
+                        off += sizeof(binder_ptr_cookie);
+                        break;
+                    case BR_TRANSACTION: {
+                        if (off + sizeof(binder_transaction_data) > bwr.read_consumed) break;
+                        const auto* tr = reinterpret_cast<const binder_transaction_data*>(rbuf.data() + off);
+                        off += sizeof(binder_transaction_data);
+                        handleIncomingTransaction(tr);
+                        break;
+                    }
+                    default:
+                        logf("hwbinder looper unhandled cmd=0x%08x", cmd);
+                        break;
+                }
+            }
+        }
+    }
+
+    void sendReply(const HwParcelOut& out) {
+        struct {
+            uint32_t cmd;
+            binder_transaction_data_sg sg;
+        } __attribute__((packed)) msg{};
+        msg.cmd = BC_REPLY_SG;
+        msg.sg.transaction_data.flags = TF_ACCEPT_FDS;
+        msg.sg.transaction_data.data_size = out.data.size();
+        msg.sg.transaction_data.offsets_size = out.offsets.size() * sizeof(binder_size_t);
+        msg.sg.transaction_data.data.ptr.buffer =
+            out.data.empty() ? 0 : reinterpret_cast<binder_uintptr_t>(out.data.data());
+        msg.sg.transaction_data.data.ptr.offsets =
+            out.offsets.empty() ? 0 : reinterpret_cast<binder_uintptr_t>(out.offsets.data());
+        msg.sg.buffers_size = out.buffers_size;
+
+        binder_write_read bwr{};
+        bwr.write_buffer = reinterpret_cast<binder_uintptr_t>(&msg);
+        bwr.write_size = sizeof(msg);
+        ioctl(fd_, BINDER_WRITE_READ, &bwr);
+    }
+
+    void handleIncomingTransaction(const binder_transaction_data* tr) {
+        std::shared_ptr<SehPortCallback> cb = lookupPortCallback(static_cast<uintptr_t>(tr->cookie));
+        HwParcelOut reply;
+        bool oneway = (tr->flags & TF_ONE_WAY) != 0;
+
+        if (tr->code == 256067662u) {  // interfaceChain
+            reply.writeInt32(0);
+            reply.writeHidlStringVec({kSehHidlPortDesc, kHidlBaseDesc});
+        } else if (tr->code == 2561360039u) {  // interfaceDescriptor
+            reply.writeInt32(0);
+            reply.writeHidlString(kSehHidlPortDesc);
+        } else if (tr->code == 256921159u) {  // ping
+            reply.writeInt32(0);
+        } else if (tr->code == 1) {  // sehStartStream
+            int32_t st = callAidlPortSimple(cb.get(), 2 /* startStream */, true, false);
+            logf("ISehBluetoothAudioPort::sehStartStream -> %d", st);
+            reply.writeInt32(st == 0 ? 0 : -1);
+        } else if (tr->code == 2) {  // sehSuspendStream
+            int32_t st = callAidlPortSimple(cb.get(), 4 /* suspendStream */, false, false);
+            logf("ISehBluetoothAudioPort::sehSuspendStream -> %d", st);
+            reply.writeInt32(st == 0 ? 0 : -1);
+        } else if (tr->code == 3) {  // sehStopStream
+            int32_t st = callAidlPortSimple(cb.get(), 3 /* stopStream */, false, false);
+            logf("ISehBluetoothAudioPort::sehStopStream -> %d", st);
+            reply.writeInt32(st == 0 ? 0 : -1);
+        } else if (tr->code == 4) {  // sehGetPresentationPosition
+            uint64_t delayNs = 0, octets = 0;
+            HidlTimeSpec ts{0, 0};
+            uint8_t btStatus = 0;
+            callAidlGetPresentationPosition(cb.get(), btStatus, delayNs, octets, ts);
+            reply.writeInt32(0);
+            reply.writeUint8(btStatus);
+            reply.writeUint64(delayNs);
+            reply.writeUint64(octets);
+            reply.writeBufferObj(&ts, sizeof(ts));
+        } else if (tr->code == 5) {  // sehUpdateMetadata
+            reply.writeInt32(0);
+        } else {
+            reply.writeInt32(-38);
+        }
+
+        freeBuffer(tr->data.ptr.buffer);
+        if (!oneway) sendReply(reply);
+    }
+
+    int32_t callAidlPortSimple(SehPortCallback* cb, uint32_t code, bool has_bool, bool bool_val) {
+        if (!cb) return -1;
+        AIBinder* port = nullptr;
+        {
+            std::lock_guard<std::mutex> lk(cb->mtx);
+            if (!cb->aidl_port) return -1;
+            port = cb->aidl_port;
+            AIBinder_incStrong(port);
+        }
+        AParcel *in = nullptr, *out = nullptr;
+        binder_status_t st = AIBinder_prepareTransaction(port, &in);
+        if (st == STATUS_OK && has_bool) st = AParcel_writeBool(in, bool_val);
+        if (st == STATUS_OK) st = AIBinder_transact(port, code, &in, &out, 0);
+        int32_t ex = -1;
+        if (st == STATUS_OK && out) {
+            if (AParcel_readInt32(out, &ex) != STATUS_OK) ex = -1;
+        }
+        if (st != STATUS_OK || ex != 0) {
+            logf("callAidlPortSimple(code=%u) failed st=%d ex=%d", code, st, ex);
+        }
+        if (out) AParcel_delete(out);
+        AIBinder_decStrong(port);
+        return ex;
+    }
+
+    void callAidlGetPresentationPosition(SehPortCallback* cb, uint8_t& btStatus,
+                                         uint64_t& delayNs, uint64_t& octets, HidlTimeSpec& ts) {
+        btStatus = 2;  // FAILURE
+        delayNs = 0;
+        octets = 0;
+        ts = {0, 0};
+        if (!cb) return;
+        AIBinder* port = nullptr;
+        {
+            std::lock_guard<std::mutex> lk(cb->mtx);
+            if (!cb->aidl_port) return;
+            port = cb->aidl_port;
+            AIBinder_incStrong(port);
+        }
+        AParcel *in = nullptr, *out = nullptr;
+        binder_status_t st = AIBinder_prepareTransaction(port, &in);
+        if (st == STATUS_OK) {
+            st = AIBinder_transact(port, 1 /* getPresentationPosition */, &in, &out, 0);
+        }
+        if (st == STATUS_OK && out) {
+            int32_t ex = -1, nonNull = 0, psize = 0;
+            if (AParcel_readInt32(out, &ex) == STATUS_OK && ex == 0 &&
+                AParcel_readInt32(out, &nonNull) == STATUS_OK && nonNull == 1 &&
+                AParcel_readInt32(out, &psize) == STATUS_OK) {
+                int64_t d = 0, b = 0;
+                AParcel_readInt64(out, &d);
+                AParcel_readInt64(out, &b);
+                int32_t tsNonNull = 0, tsSize = 0;
+                int64_t sec = 0, nsec = 0;
+                if (AParcel_readInt32(out, &tsNonNull) == STATUS_OK && tsNonNull == 1 &&
+                    AParcel_readInt32(out, &tsSize) == STATUS_OK) {
+                    AParcel_readInt64(out, &sec);
+                    AParcel_readInt64(out, &nsec);
+                }
+                delayNs = static_cast<uint64_t>(d > 0 ? d : 0);
+                octets = static_cast<uint64_t>(b > 0 ? b : 0);
+                ts.tvSec = static_cast<uint64_t>(sec > 0 ? sec : 0);
+                ts.tvNSec = static_cast<uint64_t>(nsec > 0 ? nsec : 0);
+                btStatus = 0;  // SUCCESS
+            } else {
+                logf("callAidlGetPresentationPosition read failed ex=%d nonNull=%d", ex, nonNull);
+            }
+        } else {
+            logf("callAidlGetPresentationPosition transact failed st=%d", st);
+        }
+        if (out) AParcel_delete(out);
+        AIBinder_decStrong(port);
+    }
+
+    int fd_ = -1;
+    void* mmap_base_ = nullptr;
+    size_t mmap_size_ = 0;
+    std::mutex io_mtx_;
+};
+
+HwBinder g_hw;
+uint32_t g_seh_factory_handle = 0;
+std::mutex g_factory_mtx;
+
+bool lookupSehFactory(bool force = false) {
+    std::lock_guard<std::mutex> lk(g_factory_mtx);
+    if (g_seh_factory_handle != 0 && !force) return true;
+    if (g_seh_factory_handle != 0) {
+        g_hw.releaseHandle(g_seh_factory_handle);
+        g_seh_factory_handle = 0;
+    }
+
+    HwParcelOut in;
+    in.writeInterfaceToken(kHidlSvcMgrDesc);
+    in.writeHidlString(kSehHidlFactoryDesc);
+    in.writeHidlString("default");
+
+    HwBinder::ReplyBuf rep;
+    if (!g_hw.transact(0, 1 /* IServiceManager::get */, in, rep)) return false;
+    const auto* tr = rep.tr;
+    const uint8_t* buf = reinterpret_cast<const uint8_t*>(static_cast<uintptr_t>(tr->data.ptr.buffer));
+    if (!buf || tr->data_size < 4 + sizeof(flat_binder_object)) return false;
+    int32_t ex = 0;
+    memcpy(&ex, buf, 4);
+    if (ex != 0) return false;
+    const auto* fbo = reinterpret_cast<const flat_binder_object*>(buf + 4);
+    if (fbo->hdr.type != BINDER_TYPE_HANDLE) return false;
+    g_seh_factory_handle = fbo->handle;
+    g_hw.acquireHandle(g_seh_factory_handle);
+    return true;
+}
+
+bool sehOpenProvider(uint8_t sessionType, uint32_t& outProviderHandle, uint8_t& outBtStatus) {
+    outProviderHandle = 0;
+    outBtStatus = 2;
+    if (!lookupSehFactory()) return false;
+
+    HwParcelOut in;
+    in.writeInterfaceToken(kSehHidlFactoryDesc);
+    in.writeUint8(sessionType);
+
+    HwBinder::ReplyBuf rep;
+    if (!g_hw.transact(g_seh_factory_handle, 1 /* sehOpenProvider */, in, rep)) {
+        if (!lookupSehFactory(true) || !g_hw.transact(g_seh_factory_handle, 1, in, rep)) return false;
+    }
+    const auto* tr = rep.tr;
+    const uint8_t* buf = reinterpret_cast<const uint8_t*>(static_cast<uintptr_t>(tr->data.ptr.buffer));
+    if (!buf || tr->data_size < 8) return false;
+    int32_t ex = 0;
+    memcpy(&ex, buf, 4);
+    outBtStatus = buf[4];
+    if (ex != 0 || tr->data_size < 8 + sizeof(flat_binder_object)) return false;
+    const auto* fbo = reinterpret_cast<const flat_binder_object*>(buf + 8);
+    if (fbo->hdr.type != BINDER_TYPE_HANDLE || outBtStatus != 0) return false;
+    outProviderHandle = fbo->handle;
+    g_hw.acquireHandle(outProviderHandle);
+    return true;
+}
+
+struct ParsedMQDescriptor {
+    struct Grantor {
+        int32_t fdIndex;
+        int32_t offset;
+        int64_t extent;
+    };
+    std::vector<Grantor> grantors;
+    std::vector<int> dupFds;
+    std::vector<int32_t> ints;
+    int32_t quantum = 0;
+    int32_t flags = 0;
+};
+
+bool sehStartSession(uint32_t providerHandle, uintptr_t portToken,
+                     const SehAudioConfigHidl& cfg, uint8_t& outBtStatus,
+                     ParsedMQDescriptor& outMq) {
+    outBtStatus = 2;
+    HwParcelOut in;
+    in.writeInterfaceToken(kSehHidlProviderDesc);
+    in.writeLocalBinder(portToken);
+    in.writeBufferObj(&cfg, sizeof(cfg));
+
+    HwBinder::ReplyBuf rep;
+    if (!g_hw.transact(providerHandle, 1 /* sehStartSession */, in, rep)) return false;
+    const auto* tr = rep.tr;
+    const uint8_t* buf = reinterpret_cast<const uint8_t*>(static_cast<uintptr_t>(tr->data.ptr.buffer));
+    if (!buf || tr->data_size < 8) return false;
+    int32_t ex = 0;
+    memcpy(&ex, buf, 4);
+    outBtStatus = buf[4];
+    if (ex != 0 || outBtStatus != 0 || tr->data_size < 8 + sizeof(binder_buffer_object)) {
+        logf("sehStartSession failed ex=%d btStatus=%u", ex, outBtStatus);
+        return false;
+    }
+    const auto* bbo = reinterpret_cast<const binder_buffer_object*>(buf + 8);
+    if (bbo->hdr.type != BINDER_TYPE_PTR || bbo->buffer == 0 || bbo->length < sizeof(MQDescriptorHidl)) {
+        return false;
+    }
+    const auto* mq = reinterpret_cast<const MQDescriptorHidl*>(static_cast<uintptr_t>(bbo->buffer));
+    outMq.quantum = 1;  // sizeof(uint8_t)
+    outMq.flags = 1;    // SynchronizedReadWrite
+
+    if (mq->grantors.size > 0 && mq->grantors.buffer != 0 && mq->grantors.size <= 16) {
+        const auto* gs = reinterpret_cast<const GrantorDescriptorHidl*>(
+            static_cast<uintptr_t>(mq->grantors.buffer));
+        for (uint32_t i = 0; i < mq->grantors.size; ++i) {
+            outMq.grantors.push_back({static_cast<int32_t>(gs[i].fdIndex),
+                                      static_cast<int32_t>(gs[i].offset),
+                                      static_cast<int64_t>(gs[i].extent)});
+        }
+    }
+    if (mq->handle.native_handle != 0) {
+        const auto* nh = reinterpret_cast<const NativeHandleHeader*>(
+            static_cast<uintptr_t>(mq->handle.native_handle));
+        if (nh->numFds < 0 || nh->numFds > 16 || nh->numInts < 0 || nh->numInts > 64) {
+            return false;
+        }
+        const int32_t* data = reinterpret_cast<const int32_t*>(nh + 1);
+        for (int i = 0; i < nh->numFds; ++i) {
+            int dfd = dup(data[i]);
+            if (dfd < 0) {
+                for (int fd : outMq.dupFds) close(fd);
+                outMq.dupFds.clear();
+                return false;
+            }
+            outMq.dupFds.push_back(dfd);
+        }
+        for (int i = 0; i < nh->numInts; ++i) {
+            outMq.ints.push_back(data[nh->numFds + i]);
+        }
+    }
+    return true;
+}
+
+void sehSimpleStatusCall(uint32_t providerHandle, uint32_t code, bool hasStatus, uint8_t stVal) {
+    HwParcelOut in;
+    in.writeInterfaceToken(kSehHidlProviderDesc);
+    if (hasStatus) in.writeUint8(stVal);
+    HwBinder::ReplyBuf rep;
+    g_hw.transact(providerHandle, code, in, rep);
+}
+
+uint32_t mapSampleRateToHidlMask(int32_t hz) {
+    switch (hz) {
+        case 44100: return 0x01;
+        case 48000: return 0x02;
+        case 88200: return 0x04;
+        case 96000: return 0x08;
+        case 176400: return 0x10;
+        case 192000: return 0x20;
+        case 16000: return 0x40;
+        case 24000: return 0x80;
+        default: return 0x02;
+    }
+}
+
+uint8_t mapBitsToHidlMask(int32_t bits) {
+    switch (bits) {
+        case 16: return 0x01;
+        case 24: return 0x02;
+        case 32: return 0x04;
+        default: return 0x01;
+    }
+}
+
+uint8_t mapChannelToHidlMask(int8_t ch) {
+    return ch == 1 ? 0x01 : 0x02;
+}
+
+uint8_t mapAidlBtStatusToHidl(int32_t s) {
+    if (s == 1) return 0;  // SUCCESS
+    if (s == 2) return 1;  // UNSUPPORTED_CODEC_CONFIGURATION
+    return 2;              // FAILURE
+}
+
+struct ParcelSpan {
+    int32_t start = 0;
+    void begin(AParcel* p) {
+        AParcel_writeInt32(p, 1);
+        start = AParcel_getDataPosition(p);
+        AParcel_writeInt32(p, 0);
+    }
+    void end(AParcel* p) {
+        int32_t endPos = AParcel_getDataPosition(p);
+        AParcel_setDataPosition(p, start);
+        AParcel_writeInt32(p, endPos - start);
+        AParcel_setDataPosition(p, endPos);
+    }
+};
+
+void writeAidlError(AParcel* out, binder_exception_t ex, const char* msg, int32_t serviceSpecific = 0) {
+    AStatus* st = (ex == EX_SERVICE_SPECIFIC)
+                      ? AStatus_fromServiceSpecificErrorWithMessage(serviceSpecific, msg)
+                      : AStatus_fromExceptionCodeWithMessage(ex, msg);
+    AParcel_writeStatusHeader(out, st);
+    AStatus_delete(st);
+}
+
+void writePcmCapabilitiesAidl(AParcel* out, int32_t sessionType) {
+    AParcel_writeInt32(out, 1);
+    AParcel_writeInt32(out, 0);
+    ParcelSpan pcm;
+    pcm.begin(out);
+    // Match primary-out 48 kHz so AudioFlinger duplicating threads do not play ringtones at 2x speed.
+    const int32_t a2dp_rates[] = {48000};
+    const int32_t ha_rates[] = {16000, 24000};
+    const uint8_t channels[] = {1, 2};
+    const uint8_t a2dp_bits[] = {16, 24, 32};
+    const uint8_t ha_bits[] = {16};
+    const int32_t intervals[] = {0};
+    if (sessionType == 3) {
+        AParcel_writeInt32Array(out, ha_rates, 2);
+        AParcel_writeByteArray(out, reinterpret_cast<const int8_t*>(channels), 2);
+        AParcel_writeByteArray(out, reinterpret_cast<const int8_t*>(ha_bits), 1);
+    } else {
+        AParcel_writeInt32Array(out, a2dp_rates, 1);
+        AParcel_writeByteArray(out, reinterpret_cast<const int8_t*>(channels), 2);
+        AParcel_writeByteArray(out, reinterpret_cast<const int8_t*>(a2dp_bits), 3);
+    }
+    AParcel_writeInt32Array(out, intervals, 1);
+    pcm.end(out);
+}
+
+binder_status_t writeGrantorElement(AParcel* out, const void* arr, size_t idx) {
+    const auto* vec = static_cast<const std::vector<ParsedMQDescriptor::Grantor>*>(arr);
+    const auto& g = (*vec)[idx];
+    ParcelSpan span;
+    span.begin(out);
+    AParcel_writeInt32(out, g.fdIndex);
+    AParcel_writeInt32(out, g.offset);
+    AParcel_writeInt64(out, g.extent);
+    span.end(out);
+    return STATUS_OK;
+}
+
+binder_status_t writePfdElement(AParcel* out, const void* arr, size_t idx) {
+    const auto* fds = static_cast<const std::vector<int>*>(arr);
+    return AParcel_writeParcelFileDescriptor(out, (*fds)[idx]);
+}
+
+void writeMQDescriptorAidl(AParcel* out, const ParsedMQDescriptor& mq) {
+    ParcelSpan mqSpan;
+    mqSpan.begin(out);
+    AParcel_writeParcelableArray(out, &mq.grantors,
+                                 static_cast<int32_t>(mq.grantors.size()),
+                                 writeGrantorElement);
+    ParcelSpan nhSpan;
+    nhSpan.begin(out);
+    AParcel_writeParcelableArray(out, &mq.dupFds,
+                                 static_cast<int32_t>(mq.dupFds.size()),
+                                 writePfdElement);
+    AParcel_writeInt32Array(out, mq.ints.empty() ? nullptr : mq.ints.data(),
+                            static_cast<int32_t>(mq.ints.size()));
+    nhSpan.end(out);
+    AParcel_writeInt32(out, mq.quantum);
+    AParcel_writeInt32(out, mq.flags);
+    mqSpan.end(out);
+}
+
+struct AidlProviderCtx {
+    uint32_t sehHandle = 0;
+    uint8_t sessionType = 1;
+    std::shared_ptr<SehPortCallback> portCb = std::make_shared<SehPortCallback>();
+    uintptr_t portToken = 0;
+};
+
+AIBinder_Class* gFactoryCls = nullptr;
+AIBinder_Class* gProviderCls = nullptr;
+AIBinder_Class* gPortCls = nullptr;
+
+void providerOnDestroy(void* userData) {
+    auto* ctx = static_cast<AidlProviderCtx*>(userData);
+    if (!ctx) return;
+    if (ctx->sehHandle) {
+        sehSimpleStatusCall(ctx->sehHandle, 4 /* sehEndSession */, false, 0);
+        g_hw.releaseHandle(ctx->sehHandle);
+    }
+    unregisterPortCallback(ctx->portToken);
+    {
+        std::lock_guard<std::mutex> lk(ctx->portCb->mtx);
+        if (ctx->portCb->aidl_port) {
+            AIBinder_decStrong(ctx->portCb->aidl_port);
+            ctx->portCb->aidl_port = nullptr;
+        }
+    }
+    delete ctx;
+}
+
+binder_status_t providerOnTransact(AIBinder* binder, transaction_code_t code,
+                                   const AParcel* in, AParcel* out) {
+    auto* ctx = static_cast<AidlProviderCtx*>(AIBinder_getUserData(binder));
+    if (!ctx) return STATUS_UNEXPECTED_NULL;
+
+    if (code == kGetInterfaceVersion || code == kGetInterfaceHash)
+        return answerMeta(code, out, kAospVersion, kAospHash);
+
+    switch (code) {
+        case 1: {  // endSession
+            logf("AIDL endSession(session=%u)", ctx->sessionType);
+            sehSimpleStatusCall(ctx->sehHandle, 4 /* sehEndSession */, false, 0);
+            unregisterPortCallback(ctx->portToken);
+            ctx->portToken = 0;
+            {
+                std::lock_guard<std::mutex> lk(ctx->portCb->mtx);
+                if (ctx->portCb->aidl_port) {
+                    AIBinder_decStrong(ctx->portCb->aidl_port);
+                    ctx->portCb->aidl_port = nullptr;
+                }
+            }
+            AParcel_writeInt32(out, 0);
+            return STATUS_OK;
+        }
+        case 2: {  // startSession
+            AIBinder* hostIf = nullptr;
+            if (AParcel_readStrongBinder(in, &hostIf) != STATUS_OK || !hostIf) {
+                writeAidlError(out, EX_ILLEGAL_ARGUMENT, "null hostIf");
+                return STATUS_OK;
+            }
+            if (!AIBinder_associateClass(hostIf, gPortCls)) {
+                logf("AIBinder_associateClass(%s) failed", kAospPort);
+            }
+            int32_t cfgNonNull = 0, cfgTag = -1;
+            AParcel_readInt32(in, &cfgNonNull);
+            if (cfgNonNull == 1) AParcel_readInt32(in, &cfgTag);
+
+            int32_t sampleRate = 48000, intervalUs = 0;
+            int8_t chMode = 2, bitsByte = 16;
+            if (cfgTag == 0) {
+                int32_t pNonNull = 0, pSize = 0;
+                AParcel_readInt32(in, &pNonNull);
+                if (pNonNull == 1 && AParcel_readInt32(in, &pSize) == STATUS_OK) {
+                    int32_t startPos = AParcel_getDataPosition(in) - 4;
+                    AParcel_readInt32(in, &sampleRate);
+                    AParcel_readByte(in, &chMode);
+                    AParcel_readByte(in, &bitsByte);
+                    AParcel_readInt32(in, &intervalUs);
+                    AParcel_setDataPosition(in, startPos + pSize);
+                }
+            }
+            int32_t bits = static_cast<uint8_t>(bitsByte);
+
+            {
+                std::lock_guard<std::mutex> lk(ctx->portCb->mtx);
+                if (ctx->portCb->aidl_port) AIBinder_decStrong(ctx->portCb->aidl_port);
+                ctx->portCb->aidl_port = hostIf;
+            }
+            unregisterPortCallback(ctx->portToken);
+            ctx->portToken = registerPortCallback(ctx->portCb);
+
+            SehAudioConfigHidl hcfg{};
+            hcfg.discriminator = 0;
+            hcfg.pcmSampleRate = mapSampleRateToHidlMask(sampleRate);
+            hcfg.pcmBitsPerSample = mapBitsToHidlMask(bits);
+            hcfg.pcmChannelMode = mapChannelToHidlMask(chMode);
+
+            uint8_t btStatus = 0;
+            ParsedMQDescriptor mq;
+            bool ok = sehStartSession(ctx->sehHandle, ctx->portToken, hcfg, btStatus, mq);
+            logf("AIDL startSession(session=%u, %dHz/%dbit/ch=%d) -> ok=%d btStatus=%u",
+                 ctx->sessionType, sampleRate, bits, static_cast<int>(chMode),
+                 static_cast<int>(ok), btStatus);
+            if (!ok) {
+                unregisterPortCallback(ctx->portToken);
+                ctx->portToken = 0;
+                writeAidlError(out, EX_SERVICE_SPECIFIC, "sehStartSession failed", -1);
+                return STATUS_OK;
+            }
+
+            AParcel_writeInt32(out, 0);
+            writeMQDescriptorAidl(out, mq);
+            for (int fd : mq.dupFds) close(fd);
+            return STATUS_OK;
+        }
+        case 3: {  // streamStarted
+            int32_t st = 0;
+            AParcel_readInt32(in, &st);
+            uint8_t hst = mapAidlBtStatusToHidl(st);
+            logf("AIDL streamStarted(%d -> %u)", st, hst);
+            sehSimpleStatusCall(ctx->sehHandle, 2 /* sehStreamStarted */, true, hst);
+            AParcel_writeInt32(out, 0);
+            return STATUS_OK;
+        }
+        case 4: {  // streamSuspended
+            int32_t st = 0;
+            AParcel_readInt32(in, &st);
+            uint8_t hst = mapAidlBtStatusToHidl(st);
+            logf("AIDL streamSuspended(%d -> %u)", st, hst);
+            sehSimpleStatusCall(ctx->sehHandle, 3 /* sehStreamSuspended */, true, hst);
+            AParcel_writeInt32(out, 0);
+            return STATUS_OK;
+        }
+        case 5:
+        case 6:
+            AParcel_writeInt32(out, 0);
+            return STATUS_OK;
+        default:
+            return STATUS_UNKNOWN_TRANSACTION;
+    }
+}
+
+binder_status_t factoryOnTransact(AIBinder*, transaction_code_t code,
+                                  const AParcel* in, AParcel* out) {
+    if (code == kGetInterfaceVersion || code == kGetInterfaceHash)
+        return answerMeta(code, out, kAospVersion, kAospHash);
+
+    switch (code) {
+        case 1: {  // getProviderCapabilities
+            int32_t sessionType = 0;
+            AParcel_readInt32(in, &sessionType);
+            AParcel_writeInt32(out, 0);
+            if (sessionType == 1 || sessionType == 3) {
+                AParcel_writeInt32(out, 1);
+                writePcmCapabilitiesAidl(out, sessionType);
+            } else {
+                AParcel_writeInt32(out, 0);
+            }
+            return STATUS_OK;
+        }
+        case 2: {  // openProvider
+            int32_t sessionType = 0;
+            AParcel_readInt32(in, &sessionType);
+            if (sessionType != 1 && sessionType != 3) {
+                writeAidlError(out, EX_ILLEGAL_ARGUMENT, "unsupported sessionType");
+                return STATUS_OK;
+            }
+            uint32_t sehHandle = 0;
+            uint8_t btStatus = 2;
+            if (!sehOpenProvider(static_cast<uint8_t>(sessionType), sehHandle, btStatus)) {
+                logf("openProvider(session=%d): Samsung HIDL factory refused (status=%u)",
+                     sessionType, btStatus);
+                writeAidlError(out, EX_SERVICE_SPECIFIC, "sehOpenProvider failed", -1);
+                return STATUS_OK;
+            }
+            auto* ctx = new AidlProviderCtx();
+            ctx->sehHandle = sehHandle;
+            ctx->sessionType = static_cast<uint8_t>(sessionType);
+            AIBinder* prov = AIBinder_new(gProviderCls, ctx);
+            logf("openProvider(session=%d) -> ok (sehHandle=%u)", sessionType, sehHandle);
+            AParcel_writeInt32(out, 0);
+            AParcel_writeStrongBinder(out, prov);
+            AIBinder_decStrong(prov);
+            return STATUS_OK;
+        }
+        default:
+            return STATUS_UNKNOWN_TRANSACTION;
+    }
+}
+
+int run() {
+    if (!g_hw.init()) return 1;
+    g_hw.startLooperPool();
+    bool found = false;
+    for (int i = 0; i < 100; ++i) {
+        if (lookupSehFactory()) {
+            found = true;
+            break;
+        }
+        usleep(100 * 1000);
+    }
+    if (!found) {
+        logf("no %s: nothing to bridge", kSehHidlFactoryDesc);
+        return 1;
+    }
+    gFactoryCls = AIBinder_Class_define(kAospFactory, onCreatePass, onDestroyNothing, factoryOnTransact);
+    gProviderCls = AIBinder_Class_define(kAospProvider, onCreatePass, providerOnDestroy, providerOnTransact);
+    gPortCls = AIBinder_Class_define(kAospPort, onCreatePass, onDestroyNothing, onTransactNone);
+    if (!gFactoryCls || !gProviderCls || !gPortCls) {
+        logf("AIBinder_Class_define failed");
+        return 1;
+    }
+    P.setThreads(4);
+    P.startPool();
+    AIBinder* factory = AIBinder_new(gFactoryCls, nullptr);
+    binder_exception_t ex = P.addService(factory, kAospFactoryName);
+    AIBinder_decStrong(factory);
+    if (ex != EX_NONE) {
+        logf("could not register %s: exception %d", kAospFactoryName, ex);
+        return 1;
+    }
+    logf("serving %s for Samsung's HIDL factory (declared: %d)", kAospFactoryName,
+         P.isDeclared(kAospFactoryName) ? 1 : 0);
+    P.joinPool();
+    return 0;
+}
+
+}  // namespace hidl_bridge
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -627,6 +1674,7 @@ int main(int argc, char** argv) {
         return 0;
     }
     if (argc == 3 && !strcmp(argv[1], "--client")) return client(argv[2]);
+    if (argc == 2 && !strcmp(argv[1], "--hidl")) return hidl_bridge::run();
     for (int i = 1; i < argc; ++i) {
         if (!strcmp(argv[i], "--watch-replacements")) gWatchReplacements = true;
     }
