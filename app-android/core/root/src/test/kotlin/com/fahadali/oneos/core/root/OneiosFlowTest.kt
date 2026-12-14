@@ -63,8 +63,12 @@ class OneiosFlowTest {
                 .replace(Regex("""\$\{f##\*/\}"""), "os.img")
                 .replace(Regex("""\$\{to%/\*\}"""), "/data/local/tmp/oneios")
                 .replace(Regex("""\$\{([A-Za-z_0-9]+)(:-[^}]*)?\}""")) { samples[it.groupValues[1]] ?: "x" }
-            for (kind in listOf("runtime", "image")) {
-                out += t.replace("\$kind", kind).replace(Regex("""\$([A-Za-z_][A-Za-z_0-9]*|[0-9])""")) { samples[it.groupValues[1]] ?: "x" }
+            // ikernel_bins_ok reports the actual path for both missing and mismatched executables.
+            val variants = if ("\$ik_bin" in t) {
+                listOf("bin/ikernel", "bin/ikernel-gpuhost").map { t.replace("\$ik_bin", it) }
+            } else listOf(t)
+            for (variant in variants) for (kind in listOf("runtime", "image")) {
+                out += variant.replace("\$kind", kind).replace(Regex("""\$([A-Za-z_][A-Za-z_0-9]*|[0-9])""")) { samples[it.groupValues[1]] ?: "x" }
             }
         }
         return out.distinct()
