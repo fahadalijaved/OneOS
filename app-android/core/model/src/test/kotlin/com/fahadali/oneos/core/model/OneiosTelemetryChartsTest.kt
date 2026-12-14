@@ -31,20 +31,31 @@ class OneiosTelemetryChartsTest {
 
     @Test fun validatesOnlyNumericAttestedPerformanceMetrics() {
         val metrics = """{"duration_s":30,"runtime_version":"0.1.82","fps":{"avg":100,"samples":[{"t":30,"v":100}]}}"""
-        assertEquals("0.1.82", OneiosTelemetryCharts.performanceRuntime(metrics))
+        assertEquals(OneiosTelemetryCharts.Runtime("0.1.82", null), OneiosTelemetryCharts.performanceRuntime(metrics))
         assertNull(OneiosTelemetryCharts.performanceRuntime(metrics.replace("100}]", "\"log text\"}]")))
         assertNull(OneiosTelemetryCharts.performanceRuntime(metrics.dropLast(1) + ""","config":[]}"""))
         assertNull(OneiosTelemetryCharts.performanceRuntime(metrics.replace("0.1.82", "serial number")))
+    }
+
+    @Test fun runtimeEngineAcceptsOnlyAttestedKnownValues() {
+        val metrics = """{"runtime_version":"0.1.82","duration_s":30,"fps":{"avg":100}"""
+        for (engine in listOf("xnu", "gunyah", "ikernel")) {
+            assertEquals(OneiosTelemetryCharts.Runtime("0.1.82", engine), OneiosTelemetryCharts.performanceRuntime("""$metrics,"runtime_engine":"$engine"}"""))
+        }
+        assertNull(OneiosTelemetryCharts.performanceRuntime("""$metrics,"runtime_engine":"unknown text"}"""))
+        assertNull(OneiosTelemetryCharts.performanceRuntime("""$metrics,"runtime_engine":null}"""))
     }
 
     @Test fun historicalSessionSelectionNeverAcceptsArbitraryPathsAndPreservesChallengeFields() {
         val hash = "a".repeat(64)
         val list = OneiosTool.telemetrySessions(mapOf("sessions" to listOf(
             mapOf("id" to "session", "runtime_version" to "0.1.82", "fingerprint" to hash),
-            mapOf("id" to "logs/xnuhost-42.log", "runtime_version" to "0.1.80"),
+            mapOf("id" to "logs/xnuhost-42.log", "runtime_version" to "0.1.80", "runtime_engine" to "gunyah"),
+            mapOf("id" to "logs/xnuhost-43.log", "runtime_version" to "0.1.80", "runtime_engine" to "invalid"),
             mapOf("id" to "../../private", "runtime_version" to "0.1.80"),
         )))
         assertEquals(listOf("session", "logs/xnuhost-42.log"), list?.map { it.id })
+        assertEquals(listOf(null, "gunyah"), list?.map { it.runtimeEngine })
         val challenge = OneiosTrackerReport.Challenge("nonce", "sig", "expiry", 16)
         val legacy = OneiosTool.reportAttestRequest(challenge).second
         assertFalse(legacy.containsKey("performance_only"))
@@ -58,7 +69,7 @@ class OneiosTelemetryChartsTest {
         val fps = (0 until 300).joinToString(",") { """{"t":$it,"v":120}""" }
         val temp = (0 until 300).joinToString(",") { """{"t":$it,"soc":70,"case":40,"bat":35}""" }
         val metrics = """{"runtime_version":"0.1.82","duration_s":300,"fps":{"samples":[$fps]},"temp":{"samples":[$temp]},"faults":{"host_call_faults":2,"host_thread_faults":1}}"""
-        assertEquals("0.1.82", OneiosTelemetryCharts.performanceRuntime(metrics))
+        assertEquals(OneiosTelemetryCharts.Runtime("0.1.82", null), OneiosTelemetryCharts.performanceRuntime(metrics))
         val charts = requireNotNull(OneiosTelemetryCharts.fromMetrics(metrics))
         assertEquals(listOf(300, 300, 300, 300), listOf(charts.fps, charts.soc, charts.case, charts.battery).map { it.size })
         assertEquals(charts, OneiosTelemetryCharts.fromCache(charts.encode()))

@@ -54,7 +54,7 @@ object OneiosReporting {
 
     internal fun prefs(ctx: Context) = ctx.getSharedPreferences("oneios_reporting", Context.MODE_PRIVATE)
 
-    /** Only OneiosActivity calls this after its window gains focus. No report is sent here. */
+    /** Only OneiosActivity calls this after its window gains focus. Sending history requires its own explicit button. */
     fun offerTelemetryConsent(a: EdgeToEdgeActivity): AlertDialog? {
         if (a.isFinishing || a.isDestroyed) return null
         val job = OneiosJob.state
@@ -62,8 +62,18 @@ object OneiosReporting {
         if (!OneiosTelemetry.shouldOfferConsent(a, trackerAvailable, sessionBusy)) return null
         return AlertDialog.Builder(a)
             .setTitle(R.string.oneios_telemetry_consent_title)
-            .setMessage(a.getString(R.string.oneios_reporting_telemetry_explain) + "\n\n" + a.getString(R.string.oneios_telemetry_consent_settings))
+            .setMessage(
+                listOf(
+                    R.string.oneios_reporting_telemetry_explain,
+                    R.string.oneios_telemetry_consent_history_explain,
+                    R.string.oneios_telemetry_consent_settings,
+                ).joinToString("\n\n") { a.getString(it) },
+            )
             .setPositiveButton(R.string.oneios_telemetry_consent_share) { _, _ -> OneiosTelemetry.setEnabled(a, true) }
+            .setNeutralButton(R.string.oneios_telemetry_consent_history) { _, _ ->
+                OneiosTelemetry.setEnabled(a, true, includeHistory = true)
+                startTelemetry(a, all = true, resumeHistory = true)
+            }
             .setNegativeButton(R.string.oneios_telemetry_consent_off) { _, _ -> OneiosTelemetry.setEnabled(a, false) }
             .setOnCancelListener { OneiosTelemetry.setEnabled(a, false) }
             .show()
@@ -104,9 +114,9 @@ object OneiosReporting {
             .show()
     }
 
-    private fun startTelemetry(a: EdgeToEdgeActivity, all: Boolean) {
+    private fun startTelemetry(a: EdgeToEdgeActivity, all: Boolean, resumeHistory: Boolean = false) {
         Toast.makeText(a, R.string.oneios_reporting_uploading, Toast.LENGTH_SHORT).show()
-        OneiosTelemetry.sendNow(a, all) { words ->
+        OneiosTelemetry.sendNow(a, all, resumeHistory) { words ->
             if (!a.isFinishing && !a.isDestroyed) Toast.makeText(a, words, Toast.LENGTH_LONG).show()
         }
     }

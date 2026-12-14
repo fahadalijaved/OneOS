@@ -239,6 +239,7 @@ object OneiosTrackerReport {
 
     /** What the tracker stored for one session: its row id, and whether it already had these exact metrics. */
     data class TelemetrySent(val sessionId: Int, val duplicate: Boolean)
+    class TelemetryHttpError(val status: Int, message: String) : IllegalStateException(message)
 
     /**
      * True when `oneios-tool serve report-attest`'s metrics describe a session worth sending: it ran
@@ -285,7 +286,7 @@ object OneiosTrackerReport {
     fun parseTelemetryResponse(statusCode: Int, body: String): Result<TelemetrySent> {
         val root = runCatching { JsonRead.parse(body) as? Map<*, *> }.getOrNull()
         if (statusCode != 200 && statusCode != 201) {
-            return Result.failure(IllegalStateException(httpError(statusCode, body)))
+            return Result.failure(TelemetryHttpError(statusCode, httpError(statusCode, body)))
         }
         val session = root?.get("session") as? Map<*, *>
             ?: return Result.failure(IllegalStateException("Tracker response did not include the session."))

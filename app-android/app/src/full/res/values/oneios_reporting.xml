@@ -71,11 +71,13 @@
     <string name="oneios_reporting_report_loading">Checking tracker…</string>
     <string name="oneios_reporting_report_fetch_failed">Could not load Report #%1$d from the tracker.</string>
     <string name="oneios_telemetry_consent_title">Share OneiOS performance data?</string>
-    <string name="oneios_telemetry_consent_share">Share performance data</string>
+    <string name="oneios_telemetry_consent_share">Enable automatic sharing</string>
+    <string name="oneios_telemetry_consent_history">Enable and send history</string>
     <string name="oneios_telemetry_consent_off">Keep sharing off</string>
+    <string name="oneios_telemetry_consent_history_explain">Enable and send history also sends a one-time batch of up to 32 finished sessions still on this phone. If interrupted, this batch can resume when you return to OneOS. Turning sharing off cancels the remaining uploads.</string>
     <string name="oneios_telemetry_consent_settings">You can change this at any time in Reports and issue progress → Log sharing settings.</string>
     <string name="oneios_reporting_opt_telemetry">Share performance telemetry after each session</string>
-    <string name="oneios_reporting_telemetry_explain">Share a numeric summary of the latest finished OneiOS session when you return to OneOS. It includes frame rate, temperature, other performance measurements, runtime version, and phone model. No log files, notes, account details, or raw serial numbers are sent. The tracker uses a pseudonymous device proof to reject duplicate uploads. Older sessions and diagnostic logs are never sent automatically.</string>
+    <string name="oneios_reporting_telemetry_explain">Share a numeric summary of the latest finished OneiOS session when you return to OneOS. It includes frame rate, temperature, other performance measurements, runtime engine and version when known, and phone model. No log files, notes, account details, or raw serial numbers are sent. The tracker uses a pseudonymous device proof to reject duplicate uploads. Sending older sessions requires a separate choice.</string>
     <string name="oneios_reporting_send_telemetry">Send performance telemetry now</string>
     <string name="oneios_reporting_no_tracker">This build of the app cannot send to the iOSOnAnd tracker (it was built without the tracker key), so reports can only be copied to GitHub.</string>
     <string name="oneios_telemetry_sent">Performance telemetry sent (session #%1$d). Thank you.</string>
@@ -101,6 +103,8 @@
     <string name="oneios_telemetry_offline">The tracker is offline from this phone. Try again after reconnecting.</string>
     <string name="oneios_telemetry_batch_done">Performance telemetry: %1$d sent, %2$d already sent, %3$d unavailable.</string>
     <string name="oneios_telemetry_batch_partial">Stopped before finishing %4$d retained sessions. %1$d sent, %2$d already sent, %3$d unavailable. Try again later to resume.</string>
+    <string name="oneios_telemetry_rate_limited">Tracker upload limit reached. %s</string>
+    <string name="oneios_telemetry_stopped">Performance sharing was turned off. No further sessions will be sent.</string>
     <string name="oneios_telemetry_compare">Compare runtime versions</string>
     <string name="oneios_telemetry_compare_intro">Local sampled results. FPS is the mean of session sample averages; temperatures are the highest sampled sensor readings. Different workloads and room temperatures can change these numbers.</string>
     <string name="oneios_telemetry_compare_row">%1$s · %2$d sessions\nFPS %3$s · SoC %4$s · Case %5$s · Battery %6$s</string>

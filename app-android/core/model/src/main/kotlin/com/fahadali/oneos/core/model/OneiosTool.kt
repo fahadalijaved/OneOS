@@ -98,7 +98,9 @@ object OneiosTool {
         }
     }
 
-    data class TelemetrySession(val id: String, val runtimeVersion: String?, val fingerprint: String?)
+    data class TelemetrySession(val id: String, val runtimeVersion: String?, val fingerprint: String?, val runtimeEngine: String? = null)
+
+    fun telemetryFingerprint(value: Any?): String? = (value as? String)?.takeIf { it.matches(Regex("[a-f0-9]{64}")) }
 
     /** Accept only the runtime's own assigned slot names, never arbitrary paths. */
     fun telemetrySessions(raw: Map<String, Any?>): List<TelemetrySession>? {
@@ -108,8 +110,10 @@ object OneiosTool {
             val id = (row["id"] as? String)?.takeIf { it == "session" || it.matches(Regex("""logs/xnuhost-[0-9]{1,20}\.log""")) }
                 ?: return@mapNotNull null
             val version = OneiosTelemetryCharts.validVersion(row["runtime_version"])
-            val fingerprint = (row["fingerprint"] as? String)?.takeIf { it.matches(Regex("[a-f0-9]{64}")) }
-            TelemetrySession(id, version, fingerprint)
+            val fingerprint = telemetryFingerprint(row["fingerprint"])
+            val engine = OneiosTelemetryCharts.validEngine(row["runtime_engine"])
+            if (row.containsKey("runtime_engine") && engine == null) return@mapNotNull null
+            TelemetrySession(id, version, fingerprint, engine)
         }.distinctBy { it.id }
     }
 

@@ -124,6 +124,7 @@ class OneiosTrackerReportTest {
         assertTrue(dup.duplicate)
         val err = OneiosTrackerReport.parseTelemetryResponse(429, """{"error":"rate limited","hint":"later"}""")
         assertEquals("rate limited: later", err.exceptionOrNull()?.message)
+        assertEquals(429, (err.exceptionOrNull() as? OneiosTrackerReport.TelemetryHttpError)?.status)
         assertTrue(OneiosTrackerReport.parseTelemetryResponse(201, "{}").isFailure)
     }
 

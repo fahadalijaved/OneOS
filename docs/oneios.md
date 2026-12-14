@@ -245,12 +245,17 @@ reuses OneOS's One UI layouts and components:
   Manual **Copy & open GitHub** and the separately labelled, unredacted **Private ZIP** stay available as fallbacks; a build
   without the key says so in the report preview and the settings (OneiOS's `scripts/release/release.sh` refuses to
   build a release APK without it). **Performance telemetry** (`OneiosTelemetry`, opt-in, off by default: the first-run
-  offer and the report settings): after a status check that finds no session open, at most every 30 minutes, the app
+  offer and the report settings): after a status check that finds no session open, with at least 30 seconds between attempts, the app
   asks `oneios-tool serve report-attest` for the last session's summary (duration, FPS avg/min/max, temperatures,
-  battery discharge, numeric fault counts including host call and thread faults, and up to 300 samples per series) and its
+  battery discharge, numeric fault counts including host call and thread faults, up to 300 samples per series, and the
+  runtime engine and version from that session when recorded) and its
   proof-of-work, and posts it to `POST /api/telemetry` with the same key (no free text, no log file, no GitHub issue;
-  a summary already sent is skipped here and answered as a duplicate by the tracker). **Send performance telemetry
-  now** in the report menu sends it at once and shows the result. OneOS's
+  a summary already sent is skipped here and answered as a duplicate by the tracker). **Enable and send history**
+  on the first opt-in also starts a one-time send of up to 32 retained sessions. Existing choices keep their original
+  scope. Only this initial opt-in can resume a history batch on later status checks. The app waits an hour after a
+  tracker rate-limit response before automatically retrying that batch. **Send performance telemetry now** in the
+  report menu offers the latest session or all retained sessions without changing automatic sharing. Turning sharing
+  off clears the pending batch and stops further sends. OneOS's
   redacted *Collect logs* (`assets/logs/collect.list`) also collects `oneios/` logs.
 - **Switches & config editor (`OneiosSwitchesActivity`, `OneiosConfEditActivity`):** Dedicated **Runtime engine**
   selector (**Hosted XNU** vs **iKernel (Native)**), graphical toggle list driven by
