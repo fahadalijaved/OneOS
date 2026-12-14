@@ -251,10 +251,10 @@ fi
 # times; the phone's Exynos Codec2 service logged nothing, it was never asked. Rank the software
 # video encoders after every other one in this namespace only, so MediaCodecList offers the
 # phone's hardware encoders first; the software ones stay for anything only they can do.
-# Only where the phone's own lists name an Exynos video encoder. ONEOS_GUEST_SW_VENC=keep: as is.
+# Only where the phone's own lists name a hardware Exynos or Qualcomm (c2.qti) video encoder. ONEOS_GUEST_SW_VENC=keep: as is.
 VPERF=/vendor/etc/media_codecs_performance.xml
 if [ "${ONEOS_GUEST_SW_VENC:-last}" != keep ] && [ -f "$VPERF" ] && grep -q '</MediaCodecs>' "$VPERF" && \
-   cat /vendor/etc/media_codecs*.xml 2>/dev/null | grep -qE 'name="c2\.exynos\.(h264|avc|hevc|h265)\.encoder"'; then
+   cat /vendor/etc/media_codecs*.xml 2>/dev/null | grep -qE 'name="c2\.(exynos|qti)\.(h264|avc|hevc|h265)\.encoder"'; then
     VADD=''
     for c in avc:video/avc hevc:video/hevc; do
         VADD="$VADD    <MediaCodec name=\"c2.android.${c%%:*}.encoder\" type=\"${c#*:}\" update=\"true\" rank=\"4096\" />\n"
@@ -265,7 +265,7 @@ if [ "${ONEOS_GUEST_SW_VENC:-last}" != keep ] && [ -f "$VPERF" ] && grep -q '</M
         chmod 644 /data/oneos_media_codecs_performance.xml
         chcon u:object_r:vendor_configs_file:s0 /data/oneos_media_codecs_performance.xml 2>/dev/null
         $BB mount --bind /data/oneos_media_codecs_performance.xml "$VPERF" && \
-            echo "[Pivoted Root] Video encoders: the guest's software AVC/HEVC encoders ranked after the phone's Exynos ones"
+            echo "[Pivoted Root] Video encoders: the guest's software AVC/HEVC encoders ranked after the phone's hardware ones"
     else
         echo "[Pivoted Root] Video encoders: $VPERF not rewritten, left as it is"
     fi
@@ -1218,6 +1218,36 @@ BLEOF
     elif [ -n "$BLCOVER" ]; then echo "[Pivoted Root] Backlight: dual-panel brightness bridge started for inner $BL and cover $BL2; see backlight.log"
     else echo "[Pivoted Root] Backlight: brightness bridge started for $BL (it runs only if the composer refuses brightness and the system does not use the lights HAL; see backlight.log)"; fi
 fi
+# 0.5.75: the fingerprint's full brightness where no bridge runs (Galaxy F55 ColorOS, panel0-backlight, Harsh 12-14: "only
+# reads when screen brightness is set to full", in AOD, with the screen on and in enrolment; R3321: no backlight.log).
+# OneOSSehTouch's temporary brightness never reaches this panel either, and its flag file
+# (/data/system/oneos_fp_bright, present while the finger is down) had only the bridge to read it. Here: the panel node
+# at its maximum while the flag is there (a flag older than 15 s is a leftover), then back to the value it had, unless
+# the system wrote another one meanwhile. Only with persist.oneos.fp_bright=1 (guest_props.sh: an in-display sensor
+# that is not ultrasonic, on a panel without local HBM). ONEOS_GUEST_FP_BOOST=0: off.
+if [ $BRIDGE = 0 ] && [ $LEDBL != 1 ] && [ "${ONEOS_GUEST_FP_BOOST:-1}" = 1 ] && [ -w "$BL/brightness" ] &&
+   [ -n "$(head -n 1 /sys/class/fingerprint/fingerprint/position 2>/dev/null)" ] &&
+   case "$BLMAX" in ''|*[!0-9]*) false ;; *) [ "$BLMAX" -gt 0 ] ;; esac; then
+    $BB sh -c 'BL=$1; MAX=$2; F=/data/system/oneos_fp_bright
+        i=0; while [ "$(getprop service.bootanim.exit)" != 1 ] && [ $i -lt 600 ]; do sleep 1; i=$((i + 1)); done
+        [ "$(getprop persist.oneos.fp_bright)" = 1 ] || { echo "$(date +%T) fingerprint boost: persist.oneos.fp_bright is not 1, not started"; exit 0; }
+        echo "$(date +%T) fingerprint boost: $BL to $MAX while the finger is down"
+        saved=""
+        while :; do
+            if [ -f $F ] && [ $(( $(date +%s) - $(stat -c %Y $F 2>/dev/null || echo 0) )) -le 15 ]; then
+                if [ -z "$saved" ]; then
+                    saved=$(cat $BL/brightness 2>/dev/null)
+                    case "$saved" in ""|*[!0-9]*) saved=$MAX ;; esac
+                    echo $MAX > $BL/brightness && echo "$(date +%T) finger down: $saved -> $MAX"
+                fi
+            elif [ -n "$saved" ]; then
+                [ "$(cat $BL/brightness 2>/dev/null)" = "$MAX" ] && echo $saved > $BL/brightness
+                echo "$(date +%T) finger up: $saved"; saved=""
+            fi
+            sleep 0.2
+        done' oneos_fp_boost "$BL" "$BLMAX" </dev/null >> /data/backlight.log 2>&1 &
+    echo "[Pivoted Root] Backlight: fingerprint boost watcher for $BL (max $BLMAX; see backlight.log)"
+fi
 
 # aconfig flag storage. init/aconfigd normally build /metadata/aconfig from
 # every partition's and APEX's etc/{package.map,flag.map,flag.val,flag.info};
@@ -1556,7 +1586,31 @@ if [ -f /data/guest_audio.flag ]; then
     case "$A2F" in ""|*[!0-9]*) A2F=0 ;; esac
     if [ "$A2F" != 0 ]; then
         echo "=== $(date '+%F %T') session: l_a2dp_format=$A2F to the audio HAL" >> /data/oneos_a2dp.log
-        $BB sh -c 'v=$1; bb=$2
+        # S23 uses HIDL 7.1. Send through guest AudioSystem once AudioFlinger is ready.
+        if [ "$(getprop ro.product.vendor.device)" = dm1q ] &&
+           [ "$(getprop ro.soc.manufacturer)" = QTI ] &&
+           ! service check android.hardware.audio.core.IModule/default | grep -q ": found"; then
+            (
+                # ART may compile for minutes before system_server publishes activity.
+                remaining=120
+                while ! service check media.audio_flinger 2>/dev/null | grep -q ": found"; do
+                    if [ "$remaining" -le 0 ]; then
+                        echo "S23 HIDL: timed out waiting for AudioFlinger"
+                        exit 1
+                    fi
+                    remaining=$((remaining - 1))
+                    sleep 3
+                done
+                for delay in 0 5 10; do
+                    sleep "$delay"
+                    service check media.audio_flinger | grep -q ": found" || continue
+                    echo "S23 HIDL: sending l_a2dp_format=$A2F through AudioSystem"
+                    /system/bin/sh /data/oneos_genv.sh /system/bin/env CLASSPATH=/data/oneos_edm_stub.dex /system/bin/app_process /system/bin OneOSAudioParam "l_a2dp_format=$A2F" && exit 0
+                done
+                echo "S23 HIDL: AudioSystem unavailable or parameter rejected"
+            ) >> /data/oneos_a2dp.log 2>&1 &
+        else
+            $BB sh -c 'v=$1; bb=$2
             s16() { echo $((4 + (${#1} * 2 + 5) / 4 * 4)); }
             vs=$((4 + $(s16 "$v"))); hs=$(($(s16 qti.audio.core.VString) + vs)); ps=$((4 + $(s16 l_a2dp_format) + 12 + hs))
             # The HAL (pid h) line for the key, the last one; empty if none.
@@ -1578,7 +1632,8 @@ if [ -f /data/guest_audio.flag ]; then
                 fi
                 sleep 10
             done' oneos_a2dp "$A2F" "$BB" >> /data/oneos_a2dp.log 2>&1 &
-        echo "[Pivoted Root] A2DP offload: l_a2dp_format=$A2F to the audio HAL, again on every HAL restart, each send checked in the HAL log (/data/oneos_a2dp.log)"
+            echo "[Pivoted Root] A2DP offload: l_a2dp_format=$A2F to the audio HAL, again on every HAL restart, each send checked in the HAL log (/data/oneos_a2dp.log)"
+        fi
     else
         echo "[Pivoted Root] A2DP offload: l_a2dp_format not sent (${ONEOS_GUEST_A2DP_FORMAT:+ONEOS_GUEST_A2DP_FORMAT=$ONEOS_GUEST_A2DP_FORMAT}${ONEOS_GUEST_A2DP_FORMAT:-$(getprop ro.soc.manufacturer) is not a Qualcomm SoC})"
     fi

@@ -83,7 +83,7 @@
     <string name="setup_expanded">Развёрнут</string>
     <string name="setup_collapsed">Свёрнут</string>
     <string name="systems_mirror_title">Источник загрузки %1$s</string>
-    <string name="systems_pick_on_phone">Уже скачали? Выберите файл на устройстве</string>
+    <string name="systems_pick_on_phone">Уже скачали? Выберите файл на телефоне</string>
     <string name="systems_mirror_sourceforge">SourceForge: ближайшее зеркало, с докачкой</string>
     <string name="systems_mirror_drive">Google Drive: папка OneOS (часто быстрее)</string>
     <string name="systems_mirror_gofile">Gofile: папка OneOS</string>

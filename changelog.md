@@ -1396,3 +1396,19 @@ brightness slider, both fixed, **testing required**. **HyperOS on the Galaxy A56
 stuck at the logo, fixed, **testing required**. **Sound in Pixel 18 on the S24 Ultra** and **Back to One UI on the
 Galaxy E55** (failsafe restart), fixed, **testing required**. The A26's first start compiles once instead of twice,
 and ColorOS's performance service is declared again.
+
+New in 0.5.75: **Fingerprint on phones with Samsung's older fingerprint service** (F55/E55, S23 FE, S22s): OneOS
+now tells the sensor about the finger the way One UI does, so it captures; confirmed in ColorOS on the F55, and the
+same fix is in HyperOS, Pixel 18, Evolution X, LineageOS, PixelOS and Nothing OS on these phones, **testing
+required**. On the F55 the screen also goes to full brightness while the finger is on the sensor (it only read at
+full brightness before), **testing required**. On the S23 FE the white circle is drawn at the sensor's measured
+place and lights again, **testing required**. **HyperOS 4 Global on the Galaxy S23 FE** (One UI 8), **testing
+required**. **Screen lock in the Pixel systems on the Galaxy Z Fold8 and S Ultra**: every PIN was refused; fixed,
+**testing required**. **"Update" after every return** (Galaxy A26 and other Exynos phones, and some Pixel 18 and
+ColorOS sessions): files OneOS writes during a session made the app think its files had changed; fixed. **ColorOS on
+the Galaxy S23**: apps you remove stay removed, and Bluetooth audio, from AurelioMo's pull request, **testing
+required**. **One UI systems**: Samsung's sound engine when the system's own differs from the phone's, and Motion
+smoothness set to Standard stays at 60 Hz, from nafta121's pull requests, **testing required**. Back to One UI
+finishes faster. **ColorOS on Snapdragon Galaxies** shows the right chip name in About device. **Languages**:
+Simplified and Traditional Chinese (CuteCatGYH) and Turkish (kyoyacchi), and an updated Russian translation. Free up
+space lists the old copies again after another OneOS job ends.

@@ -19,8 +19,8 @@
     <string name="home_tile_space">Память</string>
     <string name="home_tile_battery">Батарея</string>
     <string name="home_tile_lock">Блокировка экрана</string>
-    <string name="home_value_root_app">Разрешено: %1$s</string>
-    <string name="home_value_root_ok">Разрешено</string>
+    <string name="home_value_root_app">Предоставлен: %1$s</string>
+    <string name="home_value_root_ok">Предоставлен</string>
     <string name="home_value_root_denied">Запрещено</string>
     <string name="home_value_root_missing">Не найдено</string>
     <string name="home_value_space_free">Свободно: %1$s</string>
@@ -69,7 +69,7 @@
     <string name="home_sheet_back_app">Нажмите «Назад в OneUI»</string>
     <string name="home_sheet_back_app_line">В приложении OneOS внутри %1$s или в его плитке быстрых настроек</string>
     <string name="home_sheet_back_keys">Удерживайте кнопки «Громкость +» и «Громкость −»</string>
-    <string name="home_sheet_back_keys_line">Обе кнопки одновременно в течение 3 секунд</string>
+    <string name="home_sheet_back_keys_line">Обе кнопки одновременно в течение трёх секунд</string>
     <string name="home_sheet_back_stuck">Застряли на логотипе?</string>
     <string name="home_sheet_back_stuck_line">Удерживайте кнопку питания и «Громкость −», чтобы перезагрузиться в OneUI</string>
     <string name="home_other_switch">Переключиться на %1$s</string>
@@ -84,7 +84,7 @@
     <string name="home_other_failed">Не удалось восстановить систему</string>
     <string name="home_update_title">Обновить OneOS до %1$s</string>
     <string name="home_update_downloading">Загрузка… %1$d%%</string>
-    <string name="home_update_confirm">OneOS %1$s загрузит %3$d МБ и установит %2$s с помощью root или установщика Android, если root отключён (там потребуется подтверждение). Приложение закроется и откроется снова. После этого настройте систему заново: будут загружены только изменившиеся файлы.</string>
+    <string name="home_update_confirm">OneOS %1$s загрузит %3$d МБ и установит %2$s с правами root или через установщик Android, если root-доступ отключён (там потребуется подтверждение). Приложение закроется и откроется снова. После этого настройте систему заново: будут загружены только изменившиеся файлы.</string>
     <string name="home_update_run">Обновить</string>
     <string name="home_app_update_title">Доступна OneOS %1$s</string>
     <string name="home_app_update_for_system">Обновление для %1$s</string>

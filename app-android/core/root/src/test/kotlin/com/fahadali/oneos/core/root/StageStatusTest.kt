@@ -342,7 +342,8 @@ class StageStatusTest {
         // The session's own watchdog feeder is not another set's file.
         assertFalse(problems(Images.FIND_N6, PackageSets.N6_F8U, "f 0 700 10 oneos_wdog_feeder.sh\n").any { "oneos_wdog_feeder.sh" in it })
         // Nor are the Bring apps watcher and the camera hole helper the session writes (0.5.56: "Update" after every return).
-        for (n in listOf("bring_watch.sh", "guest_panel_fit.sh")) {
+        // 0.5.75: nor the five scripts oneos_switch.sh writes at every switch (A26: "Update" on every start).
+        for (n in listOf("bring_watch.sh", "guest_panel_fit.sh", "oneos_exynos_steady.sh", "oneos_uxboost.sh", "oneos_colormode.sh", "oneos_aodfp.sh", "oneos_aodzone.sh")) {
             assertFalse(n, problems(Images.FIND_N6, PackageSets.N6_F8U, "f 0 755 10 $n\n").any { n in it })
         }
         // Any other script is still a leftover.

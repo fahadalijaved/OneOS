@@ -336,6 +336,8 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy A15 (SM-A155, MT6789)
   - Galaxy A24 (SM-A245, MT6789), not tested yet
   - Galaxy A34 5G (SM-A346, MT6877)
+  - Galaxy S23 FE (SM-S711, s5e9925), not tested yet
+  - Galaxy S23 FE (Snapdragon) (SM-S711, SM8450), not tested yet
   - Galaxy S22+ (SM-S906, s5e9925), not tested yet
   - Galaxy S22 Ultra (SM-S908, s5e9925), not tested yet
   - Galaxy S22 Ultra (Snapdragon) (SM-S908, SM8450), not tested yet

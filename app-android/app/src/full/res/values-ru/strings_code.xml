@@ -196,13 +196,13 @@
     <string name="guest_modules_none">Модулей гостевой системы пока нет</string>
     <string name="guest_modules_import_hint">Импортируйте ZIP-файл модуля, чтобы добавить его в систему.</string>
     <string name="guest_modules_update_hint">Обновите систему на экране перед запуском для поддержки модулей гостевой системы.</string>
-    <string name="guest_modules_uninstall_pending">Ожидает удаления · При следующей перезагрузке гостевой системы</string>
-    <string name="guest_modules_staged_status">Подготовлено к следующей перезагрузке гостевой системы</string>
+    <string name="guest_modules_uninstall_pending">Ожидает удаления · При следующем перезапуске гостевой системы</string>
+    <string name="guest_modules_staged_status">Подготовлено к следующему перезапуску гостевой системы</string>
     <string name="guest_modules_webui">WebUI · Открыть в гостевой системе</string>
     <string name="guest_modules_webui_hint">Откройте WebUI этого модуля из OneOS в гостевой системе.</string>
     <string name="guest_modules_action">Действие · Выполнить в гостевой системе</string>
     <string name="guest_modules_action_hint">Выполните действие этого модуля из OneOS в гостевой системе.</string>
-    <string name="guest_modules_uninstall_msg">Изменение вступит в силу при следующей перезагрузке гостевой системы. Скрипты очистки модулей выполняются только в гостевой системе.</string>
+    <string name="guest_modules_uninstall_msg">Изменение вступит в силу при следующем перезапуске гостевой системы. Скрипты очистки модулей выполняются только в гостевой системе.</string>
     <string name="guest_modules_title">Модули гостевой системы</string>
     <string name="manage_saved_name">Сохранено: %1$s</string>
     <string name="manage_deleting_copy">Удаление копии %1$s из %2$s…</string>

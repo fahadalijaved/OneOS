@@ -1678,8 +1678,14 @@ object Profiles {
      * Global with its One UI 8 set ([PackageSets.HYPER_HK_A16]), after Nothing OS 5 (else at the end); a phone that
      * already lists that image keeps its own choice. Root's a17_on_a16_set routes the same pairs.
      */
+    /**
+     * The phones that get HyperOS 4 Global with its One UI 8 set (root's HYPEROS_A16_PROFILES): the S22s and the A24
+     * (0.5.73), and from 0.5.75 the S23 FE (owner 12-14: "Yeah offer hyperOS4 to s23FE"), untested there.
+     */
+    val HYPEROS_A16_PROFILES: Set<String> = S22_A16_PROFILES + setOf(ID_S_FE_9925, ID_S_FE_8450)
+
     fun withHyperOsOnA16(profiles: List<PhoneProfile>): List<PhoneProfile> = profiles.map { p ->
-        if (!p.enabled || p.id !in S22_A16_PROFILES || p.choices.any { it.imageId == Images.ID_HYPEROS_HONGKONG }) p
+        if (!p.enabled || p.id !in HYPEROS_A16_PROFILES || p.choices.any { it.imageId == Images.ID_HYPEROS_HONGKONG }) p
         else {
             val at = p.choices.indexOfFirst { it.packageSetId == PackageSets.ID_NOTHING_A_A16 }.let { if (it < 0) p.choices.size else it + 1 }
             p.copy(choices = p.choices.subList(0, at) + HYPER_HK_A16_CHOICE + p.choices.subList(at, p.choices.size))

@@ -9,16 +9,16 @@
     <string name="root_loading">Получение списка приложений гостевой системы…</string>
     <string name="root_no_matches">Нет приложений, подходящих под поиск или фильтры.</string>
     <string name="root_none">Нет приложений, для которых можно настроить root-доступ.</string>
-    <string name="root_allowed">Root-доступ разрешён</string>
-    <string name="root_denied">Root-доступ запрещён</string>
+    <string name="root_allowed">Root-доступ предоставлен</string>
+    <string name="root_denied">Root-доступ не предоставлен</string>
     <string name="root_saving">Сохранение…</string>
     <string name="root_toggle">Root-доступ для %1$s</string>
-    <string name="root_counts">Показано: %1$d · разрешено в этой гостевой системе: %2$d</string>
+    <string name="root_counts">Показано: %1$d · с root-доступом в этой гостевой системе: %2$d</string>
     <string name="root_shared">Общий UID · приложений: %1$d</string>
-    <string name="root_shared_details">Эти приложения используют общий UID %1$d. Разрешение root-доступа распространяется на все эти приложения.</string>
+    <string name="root_shared_details">Эти приложения используют общий UID %1$d. Предоставленный root-доступ распространяется на все эти приложения.</string>
     <string-array name="root_access_options">
-        <item>Любой доступ</item>
-        <item>Разрешён</item>
+        <item>Все</item>
+        <item>Предоставлен</item>
         <item>Запрещён</item>
     </string-array>
     <string-array name="root_kind_options">

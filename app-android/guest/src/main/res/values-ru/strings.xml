@@ -5,7 +5,7 @@
     <string name="title_in_other">Вы в другой системе</string>
     <string name="body">через OneOS. OneUI ждёт вас без изменений.</string>
     <string name="back">Вернуться в OneUI</string>
-    <string name="back_caption">OneUI вернётся примерно через минуту, обычно без перезагрузки. Открытые здесь приложения закроются, поэтому сначала сохраните работу.</string>
+    <string name="back_caption">OneUI вернётся примерно через минуту, обычно без перезагрузки. Открытые здесь приложения закроются, поэтому сначала сохраните все изменения.</string>
     <string name="confirm_title">Вернуться в OneUI</string>
     <string name="confirm_message">Вернуться в OneUI сейчас? Несохранённые данные в приложениях будут потеряны.</string>
     <string name="confirm_return">Вернуться</string>

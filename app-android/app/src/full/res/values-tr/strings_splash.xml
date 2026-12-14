@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<resources>
+    <string name="splash_starting">%1$s başlatılıyor</string>
+    <string name="splash_test_run">Test çalıştırması: %1$s kontrol ediliyor</string>
+    <string name="splash_shutdown">One UI kapatılıyor</string>
+    <string name="splash_test_status">Test çalıştırması: sistem kontrol ediliyor</string>
+</resources>

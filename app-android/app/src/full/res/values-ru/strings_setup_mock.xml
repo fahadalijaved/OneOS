@@ -3,12 +3,12 @@
     <string name="setup_mock_title">Настроить %1$s</string>
     <string name="setup_installing">Установка</string>
     <string name="setup_preview_badge">Предпросмотр · симуляция настройки</string>
-    <string name="setup_check_phone">Проверка телефона</string>
+    <string name="setup_check_phone">Проверка вашего телефона</string>
     <string name="setup_check_files">Проверка загруженных файлов</string>
     <string name="setup_image">Установка системы</string>
     <string name="setup_files_patches">Установка исправлений OneOS</string>
     <string name="setup_download_files">Загрузка исправлений OneOS</string>
-    <string name="setup_table">Подготовка установки приложений</string>
+    <string name="setup_table">Подготовка к установке приложений</string>
     <string name="setup_session">Сохранение параметров переключения</string>
     <string name="setup_cleanup">Очистка</string>
     <string name="setup_download_question">Вы скачали файл?</string>
@@ -19,7 +19,7 @@
     <string name="setup_preview_cancelled_title">Предпросмотр отменён</string>
     <string name="setup_update_title">Обновить %1$s</string>
     <string name="setup_updating">Обновление</string>
-    <string name="setup_check_update">Проверьте свой телефон на обновления</string>
+    <string name="setup_check_update">Проверка наличия обновления на вашем телефоне</string>
     <string name="setup_verify_existing_image">Проверка установленного образа системы</string>
     <string name="setup_notification_title">Настройка %1$s</string>
     <string name="setup_notification_channel">Настройка системы</string>

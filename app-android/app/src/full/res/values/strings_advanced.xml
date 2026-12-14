@@ -110,6 +110,7 @@
     <string name="space_card_old">Old copies</string>
     <string name="space_old_line">When setup starts a system fresh, it keeps the one before as an old copy. Delete one to free its space.</string>
     <string name="space_listing">Looking for old copies…</string>
+    <string name="space_waiting">Waiting for the other OneOS task to finish…</string>
     <string name="space_not_read">Couldn\'t read the old copies</string>
     <string name="space_not_read_line">Try Check again. The reason is under Details.</string>
     <string name="space_none">No old copies</string>

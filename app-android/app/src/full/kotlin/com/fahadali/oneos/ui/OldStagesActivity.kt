@@ -9,6 +9,9 @@ import com.fahadali.oneos.core.model.Level
 import com.fahadali.oneos.core.model.Units
 import com.fahadali.oneos.core.root.OldStage
 import com.fahadali.oneos.session.OldStagesJob
+import com.fahadali.oneos.session.LaunchJob
+import com.fahadali.oneos.session.LogJob
+import com.fahadali.oneos.session.PrepareJob
 import com.fahadali.oneos.session.StageCheck
 import dev.oneuiproject.oneui.R as OuiIcons
 
@@ -34,8 +37,22 @@ class OldStagesFragment : CardsFragment() {
     override fun onStart() {
         super.onStart()
         subs += OldStagesJob.observe { redraw() }
-        subs += StageCheck.observe { redraw() }
-        if (!OldStagesJob.state.busy) OldStagesJob.refresh(requireContext())
+        subs += StageCheck.observe { redraw(); listWhenFree() }
+        // 0.5.75 (A56 findings-454fb853: "Couldn't read the old copies" with no reason under Details): refresh
+        // skips the listing while another OneOS job holds root, and the page never listed again after it ended.
+        // Every job that can hold it now brings the listing back here once it is done.
+        subs += PrepareJob.observe { redraw(); listWhenFree() }
+        subs += LaunchJob.observe { redraw(); listWhenFree() }
+        subs += LogJob.observe { redraw(); listWhenFree() }
+        listWhenFree()
+    }
+
+    /** Lists the old copies when they have not been read and no other job holds root (no repeat after a failure). */
+    private fun listWhenFree() {
+        val st = OldStagesJob.state
+        if (st.stages == null && st.message == null && !st.busy && !OldStagesJob.othersBusy()) {
+            context?.let { OldStagesJob.refresh(it) }
+        }
     }
 
     override fun onStop() {
@@ -93,6 +110,10 @@ class OldStagesFragment : CardsFragment() {
         }
         when {
             st.phase == OldStagesJob.Phase.LISTING ->
+                CardRows.tint(Cards.row(list, OuiIcons.drawable.ic_oui_refresh, getString(R.string.space_listing), null), Level.INFO)
+            stages == null && st.message == null && OldStagesJob.othersBusy() ->
+                CardRows.tint(Cards.row(list, OuiIcons.drawable.ic_oui_refresh, getString(R.string.space_waiting), null), Level.INFO)
+            stages == null && st.message == null ->
                 CardRows.tint(Cards.row(list, OuiIcons.drawable.ic_oui_refresh, getString(R.string.space_listing), null), Level.INFO)
             stages == null -> CardRows.status(list, Level.WARN, getString(R.string.space_not_read), getString(R.string.space_not_read_line))
             stages.isEmpty() -> CardRows.status(list, Level.OK, getString(R.string.space_none), getString(R.string.space_none_summary))

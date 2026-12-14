@@ -57,6 +57,15 @@ public final class OneOSSehTouch implements Runnable {
     private static final int HIDL_SEH_REQUEST = 11;
     private static final int HIDL_REQUEST_SCREEN_STATUS = 36;
     private static final int HIDL_SCREEN_ON = 2;
+    /**
+     * 0.5.75: the finger itself (S23 FE R3293, F55 R3309: the HAL took 36 and started the capture, then waited for the
+     * finger, "check_opcode ... opcode = 4, timeout = -1", and never scanned). One UI 8's S711B services.jar sends it as
+     * request 22 with 2 at the down and 1 at the up: FingerprintProvider.onPointerDown/onPointerUp on a phone without
+     * local HBM, SemFpLocalHbmOpticalController.handleTouchEventInLhbm on one whose panel is not the in-house kind; the
+     * HIDL adapter (SemHidlToAidlSehFingerprintAdapter.sehRequest) passes it on unchanged. 43 is the in-house LHBM form,
+     * which this HAL does not know.
+     */
+    private static final int HIDL_REQUEST_FINGER = 22;
     private static Object sHidl;
 
     private static int sOn = -1;
@@ -298,8 +307,30 @@ public final class OneOSSehTouch implements Runnable {
         }
     }
 
-    /** The sensor's centre x, y and radius from the guest's fingerprint sensor properties. */
+    /**
+     * The sensor's centre x, y and radius: the place guest_prepare.sh measured from Samsung's sysfs
+     * (/data/system/oneos_udfps, native pixels), else the guest's fingerprint sensor properties. 0.5.75 (S23 FE ColorOS
+     * R3285): the first sensor ColorOS listed still had the Find X9 Ultra's place (540,1636 r130 for 540,2082 r118), so
+     * the circle lit the middle of the screen while ColorOS's own icon sat over the sensor.
+     */
     private static int[] spot(android.content.Context ctx) {
+        try {
+            java.io.File f = new java.io.File("/data/system/oneos_udfps");
+            if (f.isFile() && f.length() <= 64) {
+                String line;
+                try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader(f))) { line = r.readLine(); }
+                String[] p = line == null ? new String[0] : line.trim().split(" +");
+                if (p.length == 3) {
+                    int x = Integer.parseInt(p[0]), y = Integer.parseInt(p[1]), r = Integer.parseInt(p[2]);
+                    if (x > 0 && y > 0 && r > 0 && x <= 10000 && y <= 10000 && r <= 1000) {
+                        Log.i(TAG, "sensor at " + x + "," + y + " radius " + r + " (oneos_udfps)");
+                        return new int[] {x, y, r};
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "oneos_udfps not read", t);
+        }
         try {
             Object fm = ctx.getSystemService("fingerprint");
             java.util.List<?> props = (java.util.List<?>) fm.getClass().getMethod("getSensorPropertiesInternal").invoke(fm);
@@ -450,9 +481,13 @@ public final class OneOSSehTouch implements Runnable {
         }
     }
 
-    /** The finger down (2) / up (1) through Samsung's HIDL HAL: "screen on" at the down; false when there is none. */
+    /** The finger down (2) / up (1) through Samsung's HIDL HAL: "screen on" and the finger at the down, the finger at the up; false when there is none. */
     private static boolean hidl(int state) {
-        if (state != 2) return true;
+        if (state == 2 && !hidlRequest(HIDL_REQUEST_SCREEN_STATUS, HIDL_SCREEN_ON)) return false;
+        return hidlRequest(HIDL_REQUEST_FINGER, state);
+    }
+
+    private static boolean hidlRequest(int cmd, int param) {
         Object req = null;
         Object reply = null;
         try {
@@ -466,8 +501,8 @@ public final class OneOSSehTouch implements Runnable {
             req = parcel.getConstructor().newInstance();
             parcel.getMethod("writeInterfaceToken", String.class).invoke(req, HIDL_DESC);
             Method i32 = parcel.getMethod("writeInt32", int.class);
-            i32.invoke(req, HIDL_REQUEST_SCREEN_STATUS);
-            i32.invoke(req, HIDL_SCREEN_ON);
+            i32.invoke(req, cmd);
+            i32.invoke(req, param);
             parcel.getMethod("writeInt8Vector", java.util.ArrayList.class).invoke(req, new java.util.ArrayList<Byte>());
             reply = parcel.getConstructor().newInstance();
             Class.forName("android.os.IHwBinder").getMethod("transact", int.class, parcel, parcel, int.class)
@@ -478,7 +513,7 @@ public final class OneOSSehTouch implements Runnable {
         } catch (Throwable t) {
             boolean had = sHidl != null;
             sHidl = null;
-            if (had) Log.w(TAG, "screen status request over HIDL failed", t);
+            if (had) Log.w(TAG, "request " + cmd + " over HIDL failed", t);
             return had;
         } finally {
             try {

@@ -67,7 +67,7 @@
     <string name="manage_progress_hide">Скрыть</string>
     <string name="tool_app_unknown">OneOS не удалось определить приложение. Отправьте отчёт со страницы системы.</string>
     <string name="tool_app_off_title">Отключить %1$s?</string>
-    <string name="tool_app_off_message">%1$s запускает инструмент в ядре телефона, из-за которого телефоны Galaxy S24 аварийно завершали работу во время сеансов OneOS. OneOS отключит приложение (оно останется установленным вместе с данными); здесь его можно будет снова включить в любое время. Остановка инструмента может один раз перезагрузить телефон.</string>
+    <string name="tool_app_off_message">%1$s запускает инструмент в ядре телефона, который вызывал сбои в работе телефонов Galaxy S24 во время сеансов OneOS. OneOS отключит приложение (оно останется установленным вместе с данными); здесь его можно будет снова включить в любое время. Остановка инструмента может один раз перезагрузить телефон.</string>
     <string name="tool_app_off_run">Отключить</string>
     <string name="tool_app_off_running">Отключение %1$s. Если телефон перезагрузится, откройте OneOS и повторите переключение.</string>
     <string name="tool_app_section">Отключено для OneOS</string>
@@ -78,11 +78,11 @@
     <string name="manage_busy">OneOS выполняет другую операцию. Повторите попытку через минуту.</string>
     <string name="team_title">Для команды OneOS</string>
     <string name="team_note">Диагностические разделы. Открывайте их по просьбе команды OneOS.</string>
-    <string name="team_card_checks">Проверки и тесты</string>
+    <string name="team_card_checks">Проверки и тест</string>
     <string name="team_switch_summary">Подробности всех проверок, затем тестовый запуск или переключение</string>
     <string name="team_phone_summary">Модель, процессор, ПО и root-доступ</string>
-    <string name="team_tests_summary">Тесты в режиме чтения. Помогут команде OneOS добавить поддержку вашего телефона.</string>
-    <string name="tests_title">Тесты телефона</string>
+    <string name="team_tests_summary">Тест в режиме чтения. Поможет команде OneOS добавить поддержку вашего телефона.</string>
+    <string name="tests_title">Тест телефона</string>
     <string name="team_card_setup">Настройка и файлы</string>
     <string name="team_setup_summary">Страница настройки со всеми проверками, папкой и каждым этапом</string>
     <string name="team_file_summary">Имена и размеры файлов, проверка файла и система на телефоне</string>
@@ -98,6 +98,7 @@
     <string name="space_card_old">Старые копии</string>
     <string name="space_old_line">При новой настройке системы предыдущая сохраняется как старая копия. Удалите её, чтобы освободить место.</string>
     <string name="space_listing">Поиск старых копий…</string>
+    <string name="space_waiting">Ждём, пока закончится другая задача OneOS…</string>
     <string name="space_not_read">Не удалось прочитать список старых копий</string>
     <string name="space_not_read_line">Попробуйте нажать «Проверить снова». Причина указана в разделе «Подробнее».</string>
     <string name="space_none">Старых копий нет</string>
@@ -210,7 +211,7 @@
     <string name="image_on_phone_aside_summary">Приложения и данные относятся к другой системе или более старой версии, поэтому они будут сохранены как старая копия, а для настройки потребуется загрузка. Выберите файл выше.</string>
     <string name="image_takes_title">Системы для устройства %1$s</string>
     <string name="image_takes_summary">Выберите систему в разделе «Выбрать систему» (кнопка «Скачать»), затем укажите файл выше.</string>
-    <string name="image_choice_sizes">Загрузка %1$s · после настройки %2$s</string>
+    <string name="image_choice_sizes">Загружает %1$s · после настройки %2$s</string>
     <string name="image_details_summary">Имена файлов, размеры и результаты проверок</string>
     <string name="image_details_file">%1$s\n%2$s, распаковывается до %3$s. %4$s.</string>
     <string name="image_details_check">Проверка файла сравнивает SHA-256 всего файла со значением, встроенным в OneOS. Поиск системы на этом телефоне читает папку OneOS с правами root, только чтение.</string>
@@ -301,7 +302,7 @@
     <string name="switch_go_dialog_back_app">Чтобы вернуться, нажмите «Назад в OneUI» в %1$s или удерживайте кнопки «Громкость +» и «Громкость −» 3 секунды. Если телефон завис на логотипе OneOS, удерживайте кнопку питания и «Громкость −».</string>
     <string name="before_experimental_summary">Переключает телефон на другую систему без прошивки. Возможны сбои.</string>
     <string name="before_lock_summary">Перед переключением отключите PIN-код, графический ключ, пароль, отпечаток пальца и распознавание лица. Если телефон зависнет при перезагрузке, блокировка может помешать восстановлению.</string>
-    <string name="before_apps_summary">Приложения в другой системе могут получить те же права root, что и OneUI. Такое приложение сможет получить доступ к данным OneUI: устанавливайте только те приложения, которым доверяете, и никогда не предоставляйте root неизвестным приложениям.</string>
+    <string name="before_apps_summary">Приложения в другой системе могут получить те же права root, что и OneUI. Такое приложение сможет получить доступ к данным OneUI: устанавливайте только те приложения, которым доверяете, и никогда не предоставляйте root-доступ неизвестным приложениям.</string>
     <string name="tested_scope">Протестировано на Z Fold (F8U), S26 Ultra, S25 Ultra и S25.</string>
     <string name="about_what_summary">Запускает другую систему Android рядом с OneUI на телефоне с root-доступом и возвращает OneUI — обычно без перезагрузки. Прошивка не выполняется.</string>
     <string name="about_version_scope_summary">Настраивает скачанную вами систему в отдельной папке и переключается на неё. Кнопка «Вернуться в OneUI» или одновременное нажатие «Громкость +» и «Громкость −» позволяет вернуться обратно. OneOS ничего не скачивает самостоятельно и не удаляет данные за пределами своей папки без запроса.</string>
@@ -334,7 +335,7 @@
     <string name="bring_none_summary">Можно перенести только приложения, установленные вами. Системные приложения OneUI останутся в OneUI; в %1$s будут собственные системные приложения.</string>
     <string name="bring_app_summary">%1$s · %2$s</string>
     <string name="bring_stage_checking">Проверка текущей подготовленной системы…</string>
-    <string name="bring_stage_not_read">Не удалось проверить текущую подготовленную систему</string>
+    <string name="bring_stage_not_read">Не удалось проверить подготовленную систему</string>
     <string name="bring_stage_not_read_summary">Для переноса нужно знать, какая система настроена. Нажмите «Проверить снова».</string>
     <string name="bring_stage_check_again">Проверить снова</string>
     <string name="bring_no_stage">Сначала настройте систему</string>

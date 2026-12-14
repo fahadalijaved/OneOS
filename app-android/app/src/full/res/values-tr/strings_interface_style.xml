@@ -1,0 +1,11 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<resources>
+    <string name="settings_appearance">Görünüm</string>
+    <string name="settings_interface_style_title">Arayüz stili</string>
+    <string name="settings_interface_style_dialog">Arayüz stili</string>
+    <string name="settings_interface_style_summary">%1$s. Ekranlar bir sonraki açılışlarında güncellenir.</string>
+    <string-array name="settings_interface_style_entries">
+        <item>Klasik</item>
+        <item>Yeni görünüm</item>
+    </string-array>
+</resources>

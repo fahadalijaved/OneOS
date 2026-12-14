@@ -15,7 +15,7 @@
     <string name="module_update_https_zip">Для обновления модуля требуется HTTPS-ссылка на ZIP-файл</string>
     <string name="module_update_bad_sha">Некорректный хеш SHA-256 обновления</string>
     <string name="module_update_q">Обновить %1$s?</string>
-    <string name="module_update_msg">%1$s\n\nОбновление будет скачано с %2$s и подготовлено к следующей перезагрузке гостевой системы.</string>
+    <string name="module_update_msg">%1$s\n\nОбновление будет скачано с %2$s и подготовлено к следующему перезапуску гостевой системы.</string>
     <string name="module_changelog">Список изменений</string>
     <string name="module_details">Подробнее</string>
     <string name="module_no_browser">Нет браузера для открытия списка изменений</string>

@@ -46,7 +46,7 @@ class PackageSetsTest {
         assertEquals("out/overlays_n6g_r25", n6.sourceDir)
         assertEquals("out/overlays_x9u_in_r75", xin.sourceDir)
         assertEquals(Images.ID_FIND_X9U_IN, xin.imageId)
-        assertEquals("out/overlays_pixel_f8u_r21", pixel.sourceDir)
+        assertEquals("out/overlays_pixel_f8u_r22", pixel.sourceDir)
         assertEquals(
             listOf(PackageSets.N6_GLOBAL_F8, n6, PackageSets.X9U_IN_1105_SULTRA, pixel, PackageSets.PIXEL_SULTRA, PackageSets.PIXEL_F8, PackageSets.PIXEL9_SULTRA,
                 PackageSets.INFINITYX, PackageSets.HYPER_F8U, PackageSets.HYPER_HK, PackageSets.NOTHING_F8U, PackageSets.NOTHING_A, PackageSets.OXYGEN16, PackageSets.OXYGEN17_PAD, PackageSets.ORIGINOS, PackageSets.LINEAGE, PackageSets.ONEUI95, PackageSets.ONEUI95_F8, PackageSets.ONEUI95_A16, PackageSets.X9U_IN_1105_A16, PackageSets.NOTHING_A_A16, PackageSets.PIXELOS, PackageSets.EVOX, PackageSets.ANDROID18, PackageSets.PIXEL18, PackageSets.EVOX_A16, PackageSets.PIXEL18_A16,
@@ -56,7 +56,7 @@ class PackageSetsTest {
         // HyperOS 4 Global on One UI 8 (0.5.73): hyper-hk without the One UI 9.5 camera, with the One UI 8 / 8.5 camera
         // jars, the Android 17 modules (nfcservices too) and connectivity_native.
         val hk16 = PackageSets.HYPER_HK_A16
-        assertEquals("out/overlays_hyperos_hk_a16_r2", hk16.sourceDir)
+        assertEquals("out/overlays_hyperos_hk_a16_r3", hk16.sourceDir)
         assertEquals(Images.ID_HYPEROS_HONGKONG, hk16.imageId)
         val hk16Names = hk16.files.map { it.name }
         assertTrue(hk16Names.none { it.endsWith("_oneui95.jar") || it.endsWith("_oneui95.so") })
@@ -66,7 +66,7 @@ class PackageSetsTest {
         // Nothing OS 5 on One UI 8 (0.5.59, pull request #416): the nothing-a files plus the image's Android 17 modules,
         // connectivity_native and qti-telephony-utils with ims-ext-common's classes; no One UI 8 camera jars.
         val nt16 = PackageSets.NOTHING_A_A16
-        assertEquals("out/overlays_nothing_a_a16_r6", nt16.sourceDir)
+        assertEquals("out/overlays_nothing_a_a16_r7", nt16.sourceDir)
         assertEquals(Images.ID_NOTHING_ASTEROIDS, nt16.imageId)
         assertTrue(PackageSets.ID_NOTHING_A_A16 in PackageSets.TESTER_ONLY)
         assertTrue(PackageSets.NOTHING_A.files.all { it in nt16.files })
@@ -83,8 +83,8 @@ class PackageSetsTest {
         // camera jars, the image's Android 17 modules and connectivity_native (scripts/make-a16-set.sh).
         // 0.5.69 (owner 12-11): LineageOS, PixelOS and Infinity-X on One UI 8, made as evox-a16 from their own sets.
         for ((set, base, dir) in listOf(
-            Triple(PackageSets.LINEAGE_A16, PackageSets.LINEAGE, "out/overlays_lineage_a16_r5"),
-            Triple(PackageSets.PIXELOS_A16, PackageSets.PIXELOS, "out/overlays_pixelos_a16_r5"),
+            Triple(PackageSets.LINEAGE_A16, PackageSets.LINEAGE, "out/overlays_lineage_a16_r6"),
+            Triple(PackageSets.PIXELOS_A16, PackageSets.PIXELOS, "out/overlays_pixelos_a16_r6"),
             Triple(PackageSets.INFINITYX_A16, PackageSets.INFINITYX, "out/overlays_infinityx_a16_r2"),
         )) {
             assertEquals(dir, set.sourceDir)
@@ -99,7 +99,7 @@ class PackageSetsTest {
             assertEquals(set.names.size, set.names.toSet().size)
         }
         val evox16 = PackageSets.EVOX_A16
-        assertEquals("out/overlays_evox_a16_r9", evox16.sourceDir)
+        assertEquals("out/overlays_evox_a16_r10", evox16.sourceDir)
         assertEquals(Images.ID_EVOX_GARNET, evox16.imageId)
         assertTrue(PackageSets.ID_EVOX_A16 in PackageSets.TESTER_ONLY)
         assertNull(evox16.file("framework_patched_oneui95.jar"))
@@ -113,7 +113,7 @@ class PackageSetsTest {
         assertEquals(PackageSets.EVOX.omitted, evox16.omitted)
         // ColorOS 17 on One UI 8 (0.5.51, testers): the X9U IN files without the One UI 9.5 camera, plus One UI 8's.
         val cos16 = PackageSets.X9U_IN_1105_A16
-        assertEquals("out/overlays_x9u_in_1105_a16_r18", cos16.sourceDir)
+        assertEquals("out/overlays_x9u_in_1105_a16_r20", cos16.sourceDir)
         assertEquals(Images.ID_FIND_X9U_IN_1105, cos16.imageId)
         assertNull(cos16.file("framework_patched_oneui95.jar"))
         assertEquals(FileRole.GUARD_JAR, cos16.file("framework_patched_oneui8.jar")?.role)

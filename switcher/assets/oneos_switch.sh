@@ -1872,8 +1872,17 @@ fi
 # 0.5.73: the guest's system_server (OneOSSehTouch, uid 1000) lights the spot. One UI 9 makes the node system:system 660
 # (A36); on the S23 FE (One UI 8) it is not the system user's, every write failed (EACCES), the spot never lit and the
 # optical sensor never read a finger (R3037). Given to system for the session; return_to_oneui.sh puts it back.
+# 0.5.75: only where the panel has local HBM (SEC_FLOATING_FEATURE_LCD_CONFIG_LOCAL_HBM 1, as guest_prepare.sh decides).
+# The S23 FE's panel has the node but no local HBM: with the node the system user's, OneOSSehTouch's write of 2 was
+# accepted, it took the spot as lit and skipped the white circle (S23 FE 0.5.74 R3281 and 0.5.73 R3166: no circle in
+# either session, every enrolment touch in the dark). Left as One UI has it there, the write fails and the white circle
+# and full brightness take over, as on the A34. ONEOS_LHBM_HANDOVER=1 gives it over anyway.
 rm -f "$STAGE/host_lhbm_owner"
-if [ -f "$LHBM" ] && [ ! -L "$LHBM" ]; then
+LHBM_PANEL=0
+grep -q '<SEC_FLOATING_FEATURE_LCD_CONFIG_LOCAL_HBM>1</SEC_FLOATING_FEATURE_LCD_CONFIG_LOCAL_HBM>' /system/etc/floating_feature.xml 2>/dev/null && LHBM_PANEL=1
+[ "${ONEOS_LHBM_HANDOVER:-0}" = 1 ] && LHBM_PANEL=1
+[ "$LHBM_PANEL" = 0 ] && [ -f "$LHBM" ] && echo "Panel local HBM: node present but the panel has no local HBM, left to One UI's owner (the white circle lights the sensor)"
+if [ "$LHBM_PANEL" = 1 ] && [ -f "$LHBM" ] && [ ! -L "$LHBM" ]; then
     o=$($BB stat -L -c '%u:%g %a' "$LHBM" 2>/dev/null)
     case "$o" in
         1000:*|'') ;;
@@ -3951,6 +3960,19 @@ while true; do
                         $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings put system peak_refresh_rate $GUEST_REFRESH
                         $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings put system min_refresh_rate 0
                         echo \"[UI Activator] refresh rate: default High set (oplus_customize_screen_refresh_rate=\${ORR:-unset} -> $GUEST_HIGH_ORR, peak $GUEST_REFRESH)\" ;;
+                esac
+            elif [ $GUEST_ONEUI = 1 ]; then
+                # One UI guests keep Motion Smoothness in secure refresh_rate_mode (0 Standard 60 Hz, 1 Adaptive).
+                RRM=\$($BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings get secure refresh_rate_mode 2>/dev/null)
+                case \"\$RRM\" in
+                    0)
+                        $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings put system peak_refresh_rate 60.0
+                        $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings put system min_refresh_rate 0
+                        echo '[UI Activator] refresh rate: One UI guest keeping user Standard 60 Hz (refresh_rate_mode=0)' ;;
+                    *)
+                        $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings put system peak_refresh_rate $GUEST_REFRESH
+                        $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings put system min_refresh_rate 0
+                        echo \"[UI Activator] refresh rate: One UI guest adaptive (refresh_rate_mode=\${RRM:-unset}, peak $GUEST_REFRESH, min 0)\" ;;
                 esac
             elif [ -f $STAGE/data/oneos_dm_refresh ]; then
                 # 0.5.56: the panel is the guest DisplayManager's (oneos_dm_refresh): its Screen refresh rate settings

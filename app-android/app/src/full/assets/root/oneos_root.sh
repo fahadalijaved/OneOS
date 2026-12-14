@@ -994,6 +994,8 @@ S22_A16_PROFILES="s-9925 s-8450 s-plus-9925 s-plus-8450 s-ultra-9925 s-ultra-845
 # ColorOS 17 (Find X9 Ultra IN) and Pixel 18 with their One UI 8 sets on the phones held on One UI 8.0/8.5 (0.5.51 the S22s,
 # 0.5.64 the S23 FE, A06, A07 5G, A25, A33, A53 and E55 too), as Profiles.withColorOsOnA16 and Profiles.withPixel18OnA16.
 COLOROS_A16_PROFILES="s-9925 s-8450 s-plus-9925 s-plus-8450 s-ultra-9925 s-ultra-8450 s-ultra-8450-jp s-8450-jp s-8450-dcm s-ultra-8450-dcm a24 s-fe-9925 s-fe-8450 a06 a07-5g a25 a33 a53 e55 m55s gta9 gta9wifi"
+# HyperOS 4 Global with its One UI 8 set (Profiles.HYPEROS_A16_PROFILES): the S22s and the A24, and from 0.5.75 the S23 FE.
+HYPEROS_A16_PROFILES="$S22_A16_PROFILES s-fe-9925 s-fe-8450"
 # 0.5.69: the same phones without the Tab A9s, for the AOSP-family systems' One UI 8 sets (Profiles.AOSP_A16_PROFILES).
 AOSP_A16_PROFILES="s-9925 s-8450 s-plus-9925 s-plus-8450 s-ultra-9925 s-ultra-8450 s-ultra-8450-jp s-8450-jp s-8450-dcm s-ultra-8450-dcm a24 s-fe-9925 s-fe-8450 a06 a07-5g a25 a33 a53 e55 m55s"
 a17_on_a16_set() { # <profile> <image>
@@ -1025,7 +1027,7 @@ a17_on_a16_set() { # <profile> <image>
     fi
     # 0.5.73 (owner 12-12: "Lets add hyperos for s22 series next"): HyperOS 4 Global with its One UI 8 set on the same
     # S22s (Profiles.withHyperOsOnA16).
-    if [ "$ONEOS_A17_ON_A16" = 1 ] && [ "$2" = hyperos-hongkong ] && in_list "$1" "$S22_A16_PROFILES"; then
+    if [ "$ONEOS_A17_ON_A16" = 1 ] && [ "$2" = hyperos-hongkong ] && in_list "$1" "$HYPEROS_A16_PROFILES"; then
         echo hyper-hk-a16; return 0
     fi
     [ "$ONEOS_A17_ON_A16" = 1 ] && [ "$2" = oneui95-s948b ] && in_list "$1" "$A17_ON_A16_PROFILES" || return 1
@@ -1476,7 +1478,7 @@ a17_on_a16() {
         # 0.5.59 (pull request #416): Nothing OS 5 on the same S22s; its set reads the codes at runtime too.
         nothingos5-asteroids) in_list "${M_PROFILE:-${P_PROFILE:-}}" "$S22_A16_PROFILES" ;;
         # 0.5.73: HyperOS 4 Global with its One UI 8 set (hyper-hk-a16) on the same S22s; it reads the codes at runtime too.
-        hyperos-hongkong) in_list "${M_PROFILE:-${P_PROFILE:-}}" "$S22_A16_PROFILES" ;;
+        hyperos-hongkong) in_list "${M_PROFILE:-${P_PROFILE:-}}" "$HYPEROS_A16_PROFILES" ;;
         *) return 1 ;;
     esac
 }
@@ -1541,6 +1543,8 @@ check_files() { # <names>
             oneos_wdog_feeder.sh|bring_watch.sh) ;;
             # oneos_switch.sh writes it for the guest panel's own shape at every switch
             guest_panel_fit.sh) ;;
+            # 0.5.75 (A26 Exynos: "Update" on every start): oneos_switch.sh writes these at every switch as well
+            oneos_exynos_steady.sh|oneos_uxboost.sh|oneos_colormode.sh|oneos_aodfp.sh|oneos_aodzone.sh) ;;
             *_patched*|*_payload.img|*.apk|*.jar|*.so|*.sh|*.tar|Fold8AngleRelay.dex|zygote_exec|oneos_btaudio|oneos_essential_key|socket_exec|clean_apex_info_list.xml|oneui_floating_add.txt|oneos-*)
                 in_list "$n" "$1" || refuse "$n is in the stage but was not prepared (left from an older stage)" ;;
         esac

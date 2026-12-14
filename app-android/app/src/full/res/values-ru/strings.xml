@@ -6,10 +6,10 @@
     <string name="before_backup_title">Сначала создайте резервную копию</string>
     <string name="before_backup_summary">Создайте резервную копию учётных записей и данных с помощью Samsung Cloud, Google или Smart Switch.</string>
     <string name="before_lock_title">Отключите блокировку экрана</string>
-    <string name="before_apps_title">Приложения, которые вы запускаете внутри другой системы</string>
+    <string name="before_apps_title">Приложения, запускаемые в другой системе</string>
     <string name="before_tested_title">Протестировано на одном телефоне</string>
     <string name="before_ack">Я создал резервную копию и отключил блокировку экрана</string>
-    <string name="home_subtitle">Другая система наряду с OneUI</string>
+    <string name="home_subtitle">Другая система рядом с OneUI</string>
     <string name="home_about_title">О OneOS</string>
     <string name="home_checking">Проверка вашего телефона…</string>
     <string name="home_choose">Выберите систему</string>
@@ -67,7 +67,7 @@
     <string name="switch_starting">Запуск…</string>
     <string name="switch_launched">Запущено</string>
     <string name="switch_not_started">Не запущено</string>
-    <string name="switch_dry_dialog_message">OneUI закроется примерно на минуту, пока root настраивает %1$s и проверяет её. Затем OneUI обычно возвращается без перезагрузки. OneOS закроется вместе с OneUI.</string>
+    <string name="switch_dry_dialog_message">OneUI закроется примерно на минуту, пока выполняется настройка и проверка %1$s с правами root. Затем OneUI вернётся, обычно без перезагрузки. OneOS закроется вместе с OneUI.</string>
     <string name="switch_go_dialog_title">Переключиться на %1$s сейчас?</string>
     <string name="last_title">Последний сеанс</string>
     <string name="last_id">Сеанс %1$s</string>
@@ -103,7 +103,7 @@
     <string name="confirm_setup_aside">Приложения и данные %1$s сохраняются в старой копии. Позже её можно удалить в разделе «Настройки › Освободить место».</string>
     <string name="confirm_setup_aside_unknown">Текущая система сохраняется как старая копия. Позже её можно удалить в разделе «Настройки › Освободить место».</string>
     <string name="confirm_choose_download">Выберите источник загрузки %1$s</string>
-    <string name="fix_open_root_app">Откройте root manager и дайте root-доступ OneOS.</string>
+    <string name="fix_open_root_app">Откройте root manager и предоставьте OneOS root-доступ.</string>
     <string name="fix_no_app">Нет приложения для выполнения этого действия</string>
     <string name="environment_what_stops">Что мешает переключению</string>
 </resources>

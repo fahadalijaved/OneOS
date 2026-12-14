@@ -1267,7 +1267,8 @@ samcam_prepare() {
     SAMCAM_FF=/system/etc/floating_feature.xml
     rm -f "$SAMCAM_SRC/oneos-samcam-floating_feature.xml"
     ff_drop=""
-    for pair in ai_clear_zoom:libdtsr_wrapper_v1.camera.samsung.so; do
+    for pair in ai_clear_zoom:libdtsr_wrapper_v1.camera.samsung.so \
+                super_night.mpi:libAIQSolution_MPI.camera.samsung.so; do
         [ -e "/system/lib64/${pair#*:}" ] || [ -e "$SAMCAM_SRC/${pair#*:}" ] || ff_drop="$ff_drop ${pair%%:*}"
     done
     # 0.5.51 (S22 Ultra Exynos One UI 8 e24e6495): One UI 8 lists image_codec.samsung.v1; the S26 Ultra camera
@@ -1287,8 +1288,9 @@ samcam_prepare() {
                     v = substr($0, s + length(k), e - s - length(k)); m = split(v, a, ","); out = ""; cut = ""
                     for (i = 1; i <= m; i++) {
                         x = a[i]; gsub(/^[ \t]+|[ \t]+$/, "", x); f = x; sub(/\..*/, "", f)
+                        f2 = x; sub(/\.v[0-9]+$/, "", f2)
                         if (x == "") continue
-                        if (f in gone) { cut = cut (cut == "" ? "" : ",") x; continue }
+                        if ((f in gone) || (f2 in gone) || (x in gone)) { cut = cut (cut == "" ? "" : ",") x; continue }
                         if (x in to) { cut = cut (cut == "" ? "" : ",") x "->" to[x]; x = to[x] }
                         out = out (out == "" ? "" : ",") x
                     }
@@ -1441,19 +1443,40 @@ farm_dir() {
     $BB mount -o remount,ro "$fd_f" 2>/dev/null
     return 0
 }
+# unfarm_dir <target> <work dir>: take back a completed farm_dir mount and every bind under <target>.
+unfarm_dir() {
+    uf_t=$1; uf_w=$2
+    awk -v r="$uf_t/" 'index($2, r) == 1 {print $2}' /proc/mounts | sort -r | while read -r m; do $BB umount -l "$m" 2>/dev/null || true; done
+    grep -q " $uf_t tmpfs " /proc/mounts && $BB umount -l "$uf_t" 2>/dev/null || true
+    $BB umount -l "$uf_w/orig" 2>/dev/null || true
+    $BB umount -l "$uf_w/farm" 2>/dev/null || true
+}
 # merge_up <layer> <target> <work dir>: what a read-only overlay "lowerdir=<layer>:<target>" would show, for the
 # android12-5.10 kernels (S22 series, S23 FE, A25, A33, A53) that refuse overlayfs on the guest's /system and
 # system_ext ("Operation not supported on transport endpoint"). Every entry of <layer> that <target> lacks gets
 # its mount point: the deepest folder of <target> that exists is made a farm (farm_dir) with the missing names in
 # it, shallow folders first. Files of <layer> with content (feature lists) are then bound onto theirs; empty ones
-# are mount points for later binds (Samsung Camera). Status 1 when anything failed; the caller takes back what
-# is mounted under <target>. 0.5.51 (owner: Samsung Camera for ColorOS on the S22s; abhera's S22 Ultra:
+# are mount points for later binds (Samsung Camera). Status 1 when anything failed; what it mounted is taken
+# back by mu_rollback (the caller still takes back anything under <target>). 0.5.51 (owner: Samsung Camera for ColorOS on the S22s; abhera's S22 Ultra:
 # "Samsung Camera in the guest: off (overlay on .../system refused)").
 merge_up() {
     mu_u=$1 mu_t=$2 mu_w=$3
     $BB mkdir -p "$mu_w" || return 1
     ( cd "$mu_u" && find . -mindepth 1 \( -type f -o -type d \) ) | sed 's|^\./||' > "$mu_w/layer" || return 1
-    : > "$mu_w/groups"; : > "$mu_w/made"
+    : > "$mu_w/groups"; : > "$mu_w/made"; : > "$mu_w/farmed"; : > "$mu_w/bound"
+    # Takes back what this call mounted (file binds, then the farms, newest first).
+    mu_rollback() {
+        if [ -s "$mu_w/bound" ]; then
+            awk '{ a[NR] = $0 } END { for (i = NR; i >= 1; i--) print a[i] }' "$mu_w/bound" | while read -r uf_b; do
+                $BB umount -l "$uf_b" 2>/dev/null || true
+            done
+        fi
+        if [ -s "$mu_w/farmed" ]; then
+            awk '{ a[NR] = $0 } END { for (i = NR; i >= 1; i--) print a[i] }' "$mu_w/farmed" | while IFS='|' read -r uf_p uf_d; do
+                unfarm_dir "$uf_p" "$uf_d"
+            done
+        fi
+    }
     while read -r mu_r; do
         [ -n "$mu_r" ] || continue
         [ -e "$mu_t/$mu_r" ] && continue
@@ -1470,11 +1493,21 @@ merge_up() {
         mu_i=$((mu_i + 1))
         if [ "$mu_d" = . ]; then mu_p=$mu_t; else mu_p=$mu_t/$mu_d; fi
         # shellcheck disable=SC2046
-        farm_dir "$mu_p" "$mu_w/f$mu_i" $(awk -v d="$mu_d" '$1 == d {print $2}' "$mu_w/groups") || return 1
+        if farm_dir "$mu_p" "$mu_w/f$mu_i" $(awk -v d="$mu_d" '$1 == d {print $2}' "$mu_w/groups"); then
+            echo "$mu_p|$mu_w/f$mu_i" >> "$mu_w/farmed"
+        else
+            mu_rollback; return 1
+        fi
     done
     while read -r mu_r; do
         [ -s "$mu_u/$mu_r" ] || continue
-        $BB mount --bind "$mu_u/$mu_r" "$mu_t/$mu_r" || return 1
+        if $BB mount --bind "$mu_u/$mu_r" "$mu_t/$mu_r"; then
+            $BB mount --make-rslave "$mu_t/$mu_r" 2>/dev/null || true
+            $BB mount -o remount,bind,ro "$mu_t/$mu_r" 2>/dev/null || true
+            echo "$mu_t/$mu_r" >> "$mu_w/bound"
+        else
+            mu_rollback; return 1
+        fi
     done < "$mu_w/made"
     echo "$mu_i"
     return 0
@@ -1587,6 +1620,7 @@ elif [ -d "$SAMCAM_SRC" ] && [ "${ONEOS_GUEST_SAMSUNG_CAMERA:-1}" = 1 ]; then
         SOV="$STAGE/system_ov"
         mkdir -p "$SOV"
         mount | grep -q " $SOV " || $BB mount -t tmpfs -o size=4m,mode=755 tmpfs "$SOV"
+        $BB mount --make-private "$SOV" 2>/dev/null || true
         rm -rf "$SOV/up" && mkdir -p "$SOV/up" && bio_features_into "$SOV/up"
         echo "Samsung Camera: overlay $(date +%T)"
         if samcam_mountpoints "$SOV/up" sys && guest_root_mountpoint "$SOV/up" &&
@@ -1679,10 +1713,12 @@ if [ "$BIO_FEATURES" = 1 ] && [ ! -e "$ROOTFS/system/etc/permissions/android.har
         if [ -L "$BFO" ]; then echo 'ERROR: biometric features overlay is a symlink'; exit 3; fi
         mkdir -p "$BFO"
         mount | grep -q " $BFO " || $BB mount -t tmpfs -o size=1m,mode=755 tmpfs "$BFO"
+        $BB mount --make-private "$BFO" 2>/dev/null || true
         if rm -rf "$BFO/up" && mkdir -p "$BFO/up" && bio_features_into "$BFO/up" &&
            $BB mount -t overlay overlay -o "ro,lowerdir=$BFO/up:$ROOTFS/system" "$ROOTFS/system"; then
             echo "Biometric features: fingerprint and face declared in a private /system layer"
-        elif [ "${ONEOS_MERGE_UP:-0}" = 1 ] && [ -d "$BFO/up/etc/permissions" ] && BFN=$(merge_up "$BFO/up" "$ROOTFS/system" "$STAGE/bio_features_merge"); then
+        elif [ "${ONEOS_MERGE_UP:-0}" = 1 ] && [ -d "$BFO/up/etc/permissions" ] && [ -d "$ROOTFS/system/etc/permissions" ] &&
+             BFN=$(merge_up "$BFO/up/etc/permissions" "$ROOTFS/system/etc/permissions" "$STAGE/bio_features_merge"); then
             # 0.5.51: android12-5.10 kernels (the S22 series on One UI 8) refuse that overlay; the two feature
             # files bound into a copy of etc/permissions instead.
             echo "Biometric features: fingerprint and face declared in a bound copy of $BFN folder(s) (no overlayfs on this kernel)"
@@ -1713,8 +1749,10 @@ NEED_VK=0
 NEED_SB=0
 SB_HIDE_EQ=0
 HSB_VER=""
-if [ "$TAB_S9_FE_HOST" = 1 ] && grep -q '^ro.build.version.oneui=' "$ROOTFS/system/build.prop" 2>/dev/null; then
-    if [ "${ONEOS_ONEUI_HOST_VKMANAGER:-1}" = 1 ] &&
+if grep -q '^ro.build.version.oneui=' "$ROOTFS/system/build.prop" 2>/dev/null; then
+    # VaultKeeper stays Tab S9 FE only; the SoundBooster libraries below go to any One UI guest whose engine version
+    # differs from the host's (a One UI 9.5 guest on a One UI 8 phone; nafta121, pull request #451).
+    if [ "$TAB_S9_FE_HOST" = 1 ] && [ "${ONEOS_ONEUI_HOST_VKMANAGER:-1}" = 1 ] &&
        [ -f "$ROOTFS/system/lib64/libvkmanager.so" ] && [ -f /system/lib64/libvkmanager.so ] &&
        [ -f /system/lib64/vendor.samsung.hardware.security.vaultkeeper@2.0.so ] &&
        grep -q 'ISehVaultKeeper/default' "$ROOTFS/system/lib64/libvkmanager.so" 2>/dev/null &&
@@ -1743,7 +1781,7 @@ if [ "$NEED_VK" = 1 ] || [ "$NEED_SB" = 1 ]; then
     VKO="$STAGE/vk_lib64_ov"
     if [ ! -L "$VKO" ]; then
         mkdir -p "$VKO"
-        mount | grep -q " $VKO " || { $BB mount -t tmpfs -o size=4m,mode=755 tmpfs "$VKO" && $BB mount --make-private "$VKO" 2>/dev/null; }
+        mount | grep -q " $VKO " || { $BB mount -t tmpfs -o size=8m,mode=755 tmpfs "$VKO" && $BB mount --make-private "$VKO" 2>/dev/null; }
         if rm -rf "$VKO/up" && mkdir -p "$VKO/up" &&
            { [ "$NEED_VK" = 0 ] || cp /system/lib64/libvkmanager.so /system/lib64/vendor.samsung.hardware.security.vaultkeeper@2.0.so "$VKO/up/"; } &&
            { [ "$NEED_SB" = 0 ] || cp /system/lib64/libsamsungSoundbooster_plus_legacy.so "$HSB_VER" "$VKO/up/"; } &&
@@ -5208,8 +5246,13 @@ PANO
     <processor model_name="s5e8835" name_cn="三星 Exynos 1380 八核" name_en="Samsung Exynos 1380 Octa-core"/>
     <processor model_name="s5e8825" name_cn="三星 Exynos 1280 八核" name_en="Samsung Exynos 1280 Octa-core"/>
     <processor model_name="s5e9925" name_cn="三星 Exynos 2200 八核" name_en="Samsung Exynos 2200 Octa-core"/>
-</settings_device_processor_config>
 EXCPU
+                grep -q 'model_name="SM8450"' "$PCFG" || echo '    <processor model_name="SM8450" name_cn="骁龙 8 Gen 1 移动平台" name_en="Qualcomm Snapdragon 8 Gen 1"/>'
+                grep -q 'model_name="SM8475"' "$PCFG" || echo '    <processor model_name="SM8475" name_cn="骁龙 8+ Gen 1 移动平台" name_en="Qualcomm Snapdragon 8+ Gen 1"/>'
+                grep -q 'model_name="SM8550"' "$PCFG" || echo '    <processor model_name="SM8550" name_cn="骁龙 8 Gen 2 移动平台" name_en="Qualcomm Snapdragon 8 Gen 2"/>'
+                grep -q 'model_name="SM8650"' "$PCFG" || echo '    <processor model_name="SM8650" name_cn="骁龙 8 Gen 3 移动平台" name_en="Qualcomm Snapdragon 8 Gen 3"/>'
+                grep -q 'model_name="SM8750"' "$PCFG" || echo '    <processor model_name="SM8750" name_cn="骁龙 8 至尊版移动平台" name_en="Qualcomm Snapdragon 8 Elite"/>'
+                echo '</settings_device_processor_config>'
             } > "$STAGE/oneos_config_processor.xml" &&
                 chmod 644 "$STAGE/oneos_config_processor.xml" &&
                 { $BB chcon u:object_r:system_file:s0 "$STAGE/oneos_config_processor.xml" 2>/dev/null || true; } &&
@@ -8454,14 +8497,29 @@ if [ -s "$PL" ] && [ ! -L "$PL" ] && [ -d "$STAGE/data/app" ] && [ ! -L "$STAGE/
     # Each package record's code path. Not while a packages-backup.xml says the last write did
     # not finish, and only when every listed package has its record (the two files of one moment).
     CPS="$STAGE/guest_code_paths.txt"; rm -f "$CPS"; recs=0
-    if [ -s "$PX" ] && [ ! -L "$PX" ] && [ ! -e "$STAGE/data/system/packages-backup.xml" ] &&
-       [ "$(head -c 5 "$PX" 2>/dev/null)" = "<?xml" ] && tail -c 64 "$PX" 2>/dev/null | grep -q "</packages>"; then
-        awk '/^[ \t]*<package / { n = ""; c = ""
-                 if (match($0, / name="[^"]*"/)) n = substr($0, RSTART + 7, RLENGTH - 8)
-                 if (match($0, / codePath="[^"]*"/)) c = substr($0, RSTART + 11, RLENGTH - 12)
-                 if (n == "" || c == "") bad++; else print n " " c }
-             END { exit bad > 0 }' "$PX" > "$CPS" 2>/dev/null && recs=$(wc -l < "$CPS")
-        [ "$recs" -ge "$(wc -l < "$PL")" ] || recs=0
+    if [ -s "$PX" ] && [ ! -L "$PX" ] && [ ! -e "$STAGE/data/system/packages-backup.xml" ]; then
+        pkg_tmp=""
+        if [ "$(head -c 3 "$PX")" = ABX ]; then
+            pkg_tmp=$($BB mktemp -d "$STAGE/.packages.XXXXXX") || pkg_tmp=""
+            if [ -n "$pkg_tmp" ] && abx2xml "$PX" "$pkg_tmp/packages.xml" 2>/dev/null; then
+                PX="$pkg_tmp/packages.xml"
+            fi
+        fi
+        if [ "$(head -c 5 "$PX" 2>/dev/null)" = "<?xml" ] && tail -c 64 "$PX" 2>/dev/null | grep -q "</packages>"; then
+            awk '/^[ \t]*<package / { n = ""; c = ""
+                     if (match($0, / name="[^"]*"/)) n = substr($0, RSTART + 7, RLENGTH - 8)
+                     if (match($0, / codePath="[^"]*"/)) c = substr($0, RSTART + 11, RLENGTH - 12)
+                     if (n == "" || c == "") bad++; else print n " " c }
+                 END { exit bad > 0 }' "$PX" > "$CPS" 2>/dev/null && recs=$(wc -l < "$CPS")
+            [ "$recs" -ge "$(wc -l < "$PL")" ] || recs=0
+            # Require every listed package, not just a matching count.
+            awk 'NR==FNR { seen[$1]=1; next } !($1 in seen) { exit 1 }' "$CPS" "$PL" || recs=0
+        fi
+        if [ -n "$pkg_tmp" ]; then
+            rm -f "$pkg_tmp/packages.xml"
+            rmdir "$pkg_tmp"
+        fi
+        PX="$STAGE/data/system/packages.xml"
     fi
     in_use() { [ "$recs" -gt 0 ] && awk -v c="$1" '$2 == c { f = 1 } END { exit !f }' "$CPS"; }
     gone=""; old=0; pre=0; stg=0
@@ -8494,7 +8552,12 @@ if [ -s "$PL" ] && [ ! -L "$PL" ] && [ -d "$STAGE/data/app" ] && [ ! -L "$STAGE/
             esac
             rm -rf "${d:?}" && old=$((old + 1))
         elif [ "$recs" -gt 0 ]; then
-            rm -rf "${d:?}" && pre=$((pre + 1))
+            # Preserve unregistered preload folders for recovery outside the scan path.
+            [ "$p" = "$STAGE/data/app" ] || continue
+            saved="$STAGE/app-quarantine"
+            [ ! -L "$saved" ] && mkdir -p -m 700 "$saved" || continue
+            [ ! -e "$saved/$n" ] && [ ! -L "$saved/$n" ] || continue
+            mv "$d" "$saved/$n" && pre=$((pre + 1))
         else
             continue
         fi
@@ -8503,7 +8566,7 @@ if [ -s "$PL" ] && [ ! -L "$PL" ] && [ -d "$STAGE/data/app" ] && [ ! -L "$STAGE/
     rm -f "$CPS"
     [ -z "$gone" ] || echo "Uninstalled apps' code folders removed:$gone"
     [ "$old" = 0 ] || echo "Code folders of older versions of installed apps removed: $old"
-    [ "$pre" = 0 ] || echo "Copies of preinstalled apps that no package uses removed: $pre"
+    [ "$pre" = 0 ] || echo "Unused preload folders moved to app-quarantine: $pre"
     [ "$stg" = 0 ] || echo "Install staging folders older than three days removed: $stg"
 fi
 
@@ -12944,9 +13007,9 @@ debloat_real_dirs() { # <folder>: every part of $ROOTFS<folder> is a folder, non
     return 0
 }
 DB_PKGS=''
+DB_N=0; DB_LISTED=0; DB_ABSENT=0
 if [ -s "$STAGE/debloat.list" ] && [ ! -L "$STAGE/debloat.list" ] && [ "${ONEOS_DEBLOAT:-1}" = 1 ]; then
     DB_TAB=$(printf '\t')
-    DB_N=0; DB_LISTED=0; DB_ABSENT=0
     while IFS="$DB_TAB" read -r db_pkg db_path || [ -n "$db_pkg" ]; do
         [ -n "$db_pkg" ] || continue
         DB_LISTED=$((DB_LISTED + 1))
@@ -12976,6 +13039,32 @@ if [ -s "$STAGE/debloat.list" ] && [ ! -L "$STAGE/debloat.list" ] && [ "${ONEOS_
     done < "$STAGE/debloat.list"
     echo "Debloat: hid $DB_N app folders ($(echo $DB_PKGS | wc -w) apps) of $DB_LISTED listed; $DB_ABSENT not in this image"
     [ -z "$DB_PKGS" ] || echo "Debloat: hidden:$DB_PKGS"
+fi
+# ColorOS's com.oplus.apprecover (the MDSService app in /my_stock) restores system apps the user
+# uninstalled. Keep its image folder hidden for every ColorOS session, including soft restarts, so its
+# recovery service cannot put those apps back. This path is present only in the supported ColorOS images.
+# Preserve the user's existing debloat behavior and data/app update handling by recording the package in
+# DB_PKGS, the same list used for other hidden apps below.
+DB_RECOVER="$ROOTFS/my_stock/priv-app/MDSService"
+if [ -d "$DB_RECOVER" ] && [ ! -L "$DB_RECOVER" ] && debloat_real_dirs /my_stock/priv-app/MDSService; then
+    DB_APKS=$($BB find "$DB_RECOVER" -maxdepth 2 -name '*.apk' -type f 2>/dev/null | wc -l)
+    if [ "$DB_APKS" -ge 1 ] && [ "$DB_APKS" -le 4 ]; then
+        if awk -v m="$DB_RECOVER" '$5 == m { f = 1 } END { exit !f }' /proc/self/mountinfo; then
+            DB_RECOVER_HIDDEN=1
+        elif $BB mount -t tmpfs -o ro,size=4k,mode=755 tmpfs "$DB_RECOVER"; then
+            DB_RECOVER_HIDDEN=1
+            DB_N=$((DB_N + 1))
+            echo "Debloat: hid ColorOS app recovery service (com.oplus.apprecover)"
+        else
+            DB_RECOVER_HIDDEN=0
+            echo "Debloat: could not hide ColorOS app recovery service (com.oplus.apprecover)"
+        fi
+        if [ "$DB_RECOVER_HIDDEN" = 1 ]; then
+            case " $DB_PKGS " in *" com.oplus.apprecover "*) ;; *) DB_PKGS="$DB_PKGS com.oplus.apprecover" ;; esac
+        fi
+    else
+        echo "Debloat: ColorOS app recovery folder holds $DB_APKS APKs, left visible"
+    fi
 fi
 # 0.5.69 (Tab A9 Wi-Fi, One UI 9.5, report 2d8ae3a4): an app updated from a store keeps its newer copy in
 # data/app (~~<random>/<package>-<random>), which the system folder's hiding above leaves installed: Interpreter's

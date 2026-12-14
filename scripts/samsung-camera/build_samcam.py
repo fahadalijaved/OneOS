@@ -31,7 +31,15 @@ def index(roots):
                 for f in files:
                     if f.endswith(".smali"):
                         p = os.path.join(root, f)
-                        idx.setdefault("L" + os.path.relpath(p, sd)[:-6] + ";", (r, sd, p))
+                        desc = None
+                        with open(p, errors="replace") as fh:
+                            for line in fh:
+                                if line.startswith(".class "):
+                                    desc = line.split()[-1]
+                                    break
+                        if not desc:
+                            desc = "L" + os.path.relpath(p, sd)[:-6] + ";"
+                        idx.setdefault(desc, (r, sd, p))
     return idx
 
 

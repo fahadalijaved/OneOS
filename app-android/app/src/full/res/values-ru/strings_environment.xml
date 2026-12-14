@@ -12,7 +12,7 @@
     <string name="environment_lock_on">Включена</string>
     <string name="environment_unknown">Не проверено</string>
     <string name="environment_free">Свободно: %1$s</string>
-    <string name="environment_active">Активно: %1$s</string>
+    <string name="environment_active">Предоставлен: %1$s</string>
     <string name="environment_apps">Приложения</string>
     <string name="environment_bring_summary">Перенести приложения из OneUI вместе с данными и учётными записями</string>
     <string name="environment_report">Сообщить о проблеме команде OneOS</string>
