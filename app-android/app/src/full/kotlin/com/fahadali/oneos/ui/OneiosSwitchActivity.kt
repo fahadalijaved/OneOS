@@ -1,5 +1,7 @@
 package com.fahadali.oneos.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -106,9 +108,20 @@ class OneiosSwitchActivity : EdgeToEdgeActivity() {
         val problem = s.flow.problem?.takeIf { s.failure != null }
         if (problem != null) {
             shownResult = true
+            // Show root's exact refusal under the plain words, and let the user copy it: the plain
+            // title alone ("Couldn't finish") does not say what failed when reporting the problem.
+            val detail = problem.detail.trim()
+            val message = buildString {
+                append(problem.line)
+                if (detail.isNotBlank() && detail != problem.line) {
+                    append("\n\n").append(getString(R.string.oneios_switch_error_label)).append("\n").append(detail)
+                }
+                append("\n\n").append(getString(R.string.oneios_switch_refused_tail))
+            }
             val b = AlertDialog.Builder(this).setTitle(problem.title)
-                .setMessage(problem.line + "\n\n" + getString(R.string.oneios_switch_refused_tail))
+                .setMessage(message)
                 .setNegativeButton(R.string.setup_close) { _, _ -> finish() }
+                .setNeutralButton(R.string.oneios_switch_copy_error) { _, _ -> copyError(problem.title, problem.line, detail) }
                 .setOnCancelListener { finish() }
             // The fix runs on iOS 27's page (a session to end, the files to get again, a check to run).
             if (problem.fix != OneiosFix.NONE) b.setPositiveButton(problem.fixLabel) { _, _ ->
@@ -118,6 +131,17 @@ class OneiosSwitchActivity : EdgeToEdgeActivity() {
             b.show()
         }
         // Started: One UI's framework stops in a moment and ends this app; nothing more to do here.
+    }
+
+    /** Copy the plain words plus root's exact refusal, so a screenshot or paste shows what failed. */
+    private fun copyError(title: String, line: String, detail: String) {
+        val text = buildString {
+            append("OneiOS switch failed: ").append(title).append("\n").append(line)
+            if (detail.isNotBlank()) append("\n\nError from root:\n").append(detail)
+        }
+        getSystemService(ClipboardManager::class.java)
+            ?.setPrimaryClip(ClipData.newPlainText(getString(R.string.oneios_switch_copy_error), text))
+        android.widget.Toast.makeText(this, R.string.oneios_switch_error_copied, android.widget.Toast.LENGTH_LONG).show()
     }
 
     private fun leave() {

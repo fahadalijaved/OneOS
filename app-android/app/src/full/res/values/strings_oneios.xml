@@ -228,6 +228,9 @@
     <string name="oneios_back_stuck_line">Hold Power + Volume Down for about 7 seconds. The phone restarts into One UI.</string>
     <string name="oneios_switching_back">To come back, hold Volume Up + Volume Down for 3 seconds. Still stuck? Hold Power + Volume Down.</string>
     <string name="oneios_switch_refused_tail">Nothing changed. One UI keeps running.</string>
+    <string name="oneios_switch_copy_error">Copy error</string>
+    <string name="oneios_switch_error_copied">Error copied. Paste it into a report so the exact failure is visible.</string>
+    <string name="oneios_switch_error_label">Error from root:</string>
     <!-- Session logs (docs/oneios.md): what the iOS sessions left in the stage, read as root. -->
     <string name="oneios_logs">Session logs</string>
     <string name="oneios_logs_line">Read what the last iOS sessions logged: how far the boot got, a kernel panic, processes that died, how the session ended</string>

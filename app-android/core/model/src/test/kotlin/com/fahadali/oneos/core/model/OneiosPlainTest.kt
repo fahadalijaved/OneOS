@@ -145,12 +145,29 @@ class OneiosPlainTest {
     }
 
     @Test
-    fun anythingElseIsCouldntFinishWithTheScriptsWords() {
+    fun anythingElseKeepsTheScriptsWordsAsACopyableDetail() {
         val m = of("something nobody wrote yet")
-        assertEquals("Couldn't finish", m.title)
-        assertEquals(OneiosFix.CHECK_AGAIN, m.fix)
+        assertEquals("OneiOS reported an error", m.title)
+        assertEquals(OneiosFix.SESSION_LOGS, m.fix)
+        assertTrue(m.unrecognized)
         assertEquals("something nobody wrote yet", m.detail)
-        assertEquals("Couldn't finish", of("").title)
+        assertTrue(m.line, "Copy it" in m.line)
+        assertEquals("Root returned no reason", of("").title)
+    }
+
+    @Test
+    fun nativeRefusalsNameThePartThatFailed() {
+        val space = of("iKernel needs 12 GiB free on /data (3 GiB available)")
+        assertEquals("Not enough space for iKernel", space.title)
+        assertTrue(space.line, "12 GiB" in space.line && "3 GiB" in space.line)
+        assertEquals("iKernel installation is incomplete", of("incomplete iKernel root: dyld cache missing").title)
+        assertEquals("iKernel guest files are incomplete", of("incomplete iKernel guest kit: empty guest file").title)
+        assertEquals("iKernel setup tool unavailable", of("iKernel root check returned an unexpected result").title)
+        val unknown = of("iKernel frobnicate failed (os error 28)")
+        assertEquals("iKernel check failed", unknown.title)
+        assertTrue(unknown.unrecognized)
+        assertTrue(unknown.line, unknown.line.startsWith("System error 28."))
+        assertEquals("iKernel frobnicate failed (os error 28)", unknown.detail)
     }
 
     @Test

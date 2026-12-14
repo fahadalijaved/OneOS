@@ -502,6 +502,12 @@ internal object OneiosScreens {
             setText(text)
         }
         val scroll = android.widget.ScrollView(a).apply { addView(view) }
-        AlertDialog.Builder(a).setTitle(title).setView(scroll).setPositiveButton(android.R.string.ok, null).show()
+        AlertDialog.Builder(a).setTitle(title).setView(scroll)
+            .setNeutralButton(R.string.oneios_checks_copy) { _, _ ->
+                a.getSystemService(android.content.ClipboardManager::class.java)
+                    ?.setPrimaryClip(android.content.ClipData.newPlainText(title, text.toString()))
+                android.widget.Toast.makeText(a, R.string.oneios_checks_copied, android.widget.Toast.LENGTH_SHORT).show()
+            }
+            .setPositiveButton(android.R.string.ok, null).show()
     }
 }

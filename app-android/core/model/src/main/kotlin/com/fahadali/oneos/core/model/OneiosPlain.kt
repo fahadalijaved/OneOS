@@ -27,6 +27,8 @@ data class OneiosMessage(
     val part: OneiosPart,
     val level: Level = Level.BLOCK,
     val detail: String = "",
+    /** The app has no specific interpretation. Offer the local reply instead of guessing at a fix. */
+    val unrecognized: Boolean = false,
 ) {
     val fixLabel: String? get() = OneiosPlain.label(fix)
     val isNextStep: Boolean get() = level == Level.INFO
@@ -56,13 +58,64 @@ object OneiosPlain {
     private val BYTE_SIZE = Regex(" is [0-9]+ bytes, ")
     private val NOT_IN = Regex("^[^ ]+ is not in ")
     private val WARN_CODES = setOf("network", "changed", "heat", "battery")
+    private val REFUSAL_PREFIX = Regex("""^(?:(?:PREFLIGHT REFUSED|root refused):\s*)+""", RegexOption.IGNORE_CASE)
+    private val NATIVE_SPACE = Regex("""ikernel needs ([0-9]{1,4}) gib free on /data \(([0-9]{1,4}) gib available\)""")
+    private val OS_ERROR = Regex("""\bos error ([0-9]{1,3})\b""")
+
+    // Native checks run before the switch, often before there's a session log. Keep the short card
+    // plain; the exact reply stays in [OneiosMessage.detail], which the failure dialog shows and
+    // its Copy error button puts on the clipboard so the user can share what actually failed.
+    private fun nativeRefusal(p: String, raw: String): OneiosMessage? {
+        fun problem(title: String, line: String, fix: OneiosFix = OneiosFix.CHECK_AGAIN, part: OneiosPart = OneiosPart.SWITCH) =
+            OneiosMessage(title, line, fix, part, detail = raw)
+        fun runtime(title: String, line: String) = problem(title, line, OneiosFix.GET_RUNTIME, OneiosPart.RUNTIME)
+        NATIVE_SPACE.find(p)?.let {
+            val (need, available) = it.destructured
+            return problem("Not enough space for iKernel", "iKernel needs $need GiB free. You have $available GiB. Free up space in One UI, then check again.")
+        }
+        return when {
+            "ikernel needs a runtime with bin/ikernel" in p ->
+                runtime("iKernel components are missing", "iKernel and its GPU host must both be installed. Get the full runtime again, or select Hosted XNU.")
+            "ikernel needs the matching runtime" in p || "ikernel root check returned an unexpected result" in p ||
+                "running ikernel's native root check" in p || ("prepare-v54" in p && "unrecognized" in p) ->
+                runtime("iKernel setup tool unavailable", "Get the latest runtime for the matching iKernel setup tool, then check again.")
+            "incomplete ikernel guest kit" in p || "empty guest file" in p || "unverified runtime file" in p ||
+                "missing native reims files" in p || "empty reims " in p ->
+                runtime("iKernel guest files are incomplete", "Get the full runtime again to replace missing or unverified guest files. Keep your iOS data.")
+            "no cached v54 tree" in p || "wrong v54 firmware profile" in p || "wrong 24b156 device tree" in p ->
+                runtime("iKernel firmware profile unavailable", "Get the latest runtime with the 24B156 firmware profile, then check again.")
+            "automatic ikernel preparation needs" in p ->
+                problem("iKernel needs iOS build 24B156", "Select Hosted XNU under Runtime engine to keep this image, or prepare the 24B156 image for iKernel.")
+            "unexpected os.img size" in p || "unexpected systemos.img size" in p ||
+                ("unexpected 24b156" in p && "sha-256" in p) -> {
+                val file = if ("systemos.img" in p) "systemos.img" else "os.img"
+                val check = if ("sha-256" in p) "checksum" else "size"
+                problem("iOS image failed the $check check", "The $check of $file doesn't match build 24B156. Make or import the original 24B156 image again.",
+                    OneiosFix.IMPORT_IMAGE, OneiosPart.IMAGE)
+            }
+            "another ikernel preparation is running" in p ->
+                problem("iKernel setup is already running", "Keep One UI running until setup finishes, then check again.")
+            "previous native disks directory exists" in p ->
+                problem("Earlier iKernel data found", "Existing disks have no matching iKernel installation. Keep them and restore the original installation before retrying.")
+            "interrupted .ikernel-" in p || "rollback failed" in p && ".ikernel-" in p ->
+                problem("iKernel setup was interrupted", "Keep the existing iOS files. Review the switch log before repairing the installation.", OneiosFix.SESSION_LOGS)
+            "custom ikernel-root" in p || "ikernel-root must be" in p || "linked or non-directory ikernel root" in p ->
+                problem("Invalid iKernel folder", "In Switches, correct or clear the ikernel-root override. It must point to an existing, prepared folder.")
+            "incomplete ikernel root" in p || "ikernel root is still missing" in p ||
+                "missing native launchd cache" in p || "unexpected ikernel devicetree" in p ->
+                problem("iKernel installation is incomplete", "Keep your iOS files. Repair the existing installation or select Hosted XNU under Runtime engine.")
+            "ikernel preparation failed" in p ->
+                problem("iKernel setup failed", "Open Session logs and choose Switch to see which preparation step failed. Keep your iOS files.", OneiosFix.SESSION_LOGS)
+            else -> null
+        }
+    }
 
     /**
      * [problem] in plain words. [kind] names the package being staged (download/import) so damaged-file
      * messages name the right one; null for preflight, switch, return and remove.
      */
     fun refused(problem: String, kind: OneiosKind? = null): OneiosMessage {
-        val raw = problem.trim().removePrefix("PREFLIGHT REFUSED:").removePrefix("root refused:").trim()
+        val raw = problem.trim().replaceFirst(REFUSAL_PREFIX, "")
         val p = raw.lowercase()
         val label = kind?.label ?: "file"
         val part = when (kind) {
@@ -79,17 +132,18 @@ object OneiosPlain {
         fun m(title: String, line: String, fix: OneiosFix, at: OneiosPart, level: Level = Level.BLOCK) =
             OneiosMessage(title, line, fix, at, level, raw)
         val listCheck = LIST_CHECK.find(p)?.groupValues?.get(1)
+        nativeRefusal(p, raw)?.let { return it }
         return when {
-            p.isEmpty() -> m("Couldn't finish", "Root gave no reason. Check again; if it stays, open Session logs.", OneiosFix.CHECK_AGAIN, OneiosPart.OTHER)
+            p.isEmpty() -> m("Root returned no reason", "Check again. If no reason appears, open Session logs.", OneiosFix.CHECK_AGAIN, OneiosPart.OTHER)
             p.startsWith("usage:") || "for tests" in p || p.startsWith("test root") ->
-                m("Couldn't finish", "OneOS asked root something it doesn't take. Check again; if it stays, open Session logs.", OneiosFix.CHECK_AGAIN, OneiosPart.OTHER)
+                m("Root rejected the command", "Check that OneOS and the runtime are up to date, then check again.", OneiosFix.CHECK_AGAIN, OneiosPart.OTHER)
             "preflight gave no answer" in p ->
                 m("The last check gave no answer", "Check again. If it stays, open Session logs and look at the switch log.", OneiosFix.CHECK_AGAIN, OneiosPart.OTHER)
             p == "stopped" -> m("Stopped", "Nothing set up before was changed. Start again whenever you like.", again, part, Level.WARN)
 
             // su timeout / refusal (OneiosJob.readStatus).
-            p.startsWith("root did not answer within") -> m("Root didn't answer", raw.substringAfter(". ").ifBlank { raw }, OneiosFix.CHECK_AGAIN, OneiosPart.PHONE)
-            p.startsWith("root was refused") -> m("Root isn't allowed for OneOS", raw.substringAfter(". ").ifBlank { raw }, OneiosFix.CHECK_AGAIN, OneiosPart.PHONE)
+            p.startsWith("root did not answer within") -> m("Root didn't answer", "Open your root manager (KernelSU, Magisk or APatch), allow root for OneOS, then check again.", OneiosFix.CHECK_AGAIN, OneiosPart.PHONE)
+            p.startsWith("root was refused") -> m("Root isn't allowed for OneOS", "Allow root for OneOS in your root manager (KernelSU, Magisk or APatch), then check again.", OneiosFix.CHECK_AGAIN, OneiosPart.PHONE)
 
             // Android takeover preflight (session-mode=takeover).
             p.startsWith("session-mode") && "not supported on this phone" in p ->
@@ -255,7 +309,21 @@ object OneiosPlain {
                 "run update the kernel" in p ->
                 m("The phone-built kernel isn't ready", "Tap Update the kernel: it gets Apple's kernelcache from Apple and builds the kernel. Then activate it.", OneiosFix.CHECK_AGAIN, OneiosPart.OTHER)
 
-            else -> m("Couldn't finish", "Something didn't check out. Check again; if it stays, open Session logs.", OneiosFix.CHECK_AGAIN, OneiosPart.OTHER)
+            "no space left on device" in p -> m("Storage is full", "Free up space in One UI, then try again.", OneiosFix.CHECK_AGAIN, part)
+            "permission denied" in p || "operation not permitted" in p ->
+                m("Access denied", "Check OneOS root access and the installed files' permissions before trying again.", OneiosFix.CHECK_AGAIN, part)
+            "read-only file system" in p -> m("Storage is read-only", "The phone couldn't write the files. Check the storage and root setup before retrying.", OneiosFix.CHECK_AGAIN, part)
+            else -> {
+                val title = when {
+                    "ikernel" in p -> "iKernel check failed"
+                    kind == OneiosKind.RUNTIME -> "Runtime setup failed"
+                    kind == OneiosKind.IMAGE -> "iOS image setup failed"
+                    else -> "OneiOS reported an error"
+                }
+                val code = OS_ERROR.find(p)?.groupValues?.get(1)?.let { "System error $it. " }.orEmpty()
+                m(title, code + "The exact error from root is shown with this message. Copy it if you report this.", OneiosFix.SESSION_LOGS, part)
+                    .copy(unrecognized = true)
+            }
         }
     }
 
