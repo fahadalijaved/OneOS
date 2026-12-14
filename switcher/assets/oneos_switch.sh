@@ -5963,6 +5963,24 @@ while true; do
                         echo \"[UI Activator] Settings: Smooth display (refresh rate) shown (config_show_smooth_display was false)\"
                 fi
             fi
+            # 0.5.76 (Galaxy A15 SM-A155F, LineageOS 24 built for the OnePlus 15, rust10l R3365): wired 3.5 mm headphones
+            # never detected. The MediaTek jack is an input device ('mt6789-mt6366 Headset Jack'; getevent in the guest:
+            # SW_MICROPHONE_INSERT 1/0 on every plug) and there is no h2w switch, but the image's framework-res has
+            # config_useDevInputEventForAudioJack false (One UI: true), so WiredAccessoryManager only watched the absent
+            # h2w uevent. Set true where the kernel has a jack input device and no h2w; read at system_server start, so
+            # from the next session. ONEOS_GUEST_JACK_INPUT=0 leaves it.
+            if [ \"${ONEOS_GUEST_JACK_INPUT:-1}\" = 1 ] && [ ! -e /sys/class/switch/h2w ] &&
+               grep -q '^N: Name=.*Jack' /proc/bus/input/devices 2>/dev/null; then
+                UDJ=\$(timeout 20 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/cmd overlay lookup android android:bool/config_useDevInputEventForAudioJack 2>/dev/null | tr -d '\r' | head -n 1)
+                if [ \"\$UDJ\" = false ]; then
+                    if gxo fabricate --target android --name OneOSJackInput android:bool/config_useDevInputEventForAudioJack 0x12 0xffffffff &&
+                       gxo enable --user 0 com.android.shell:OneOSJackInput; then
+                        echo \"[UI Activator] wired headphones: the jack's input events used (config_useDevInputEventForAudioJack was false; from the next session)\"
+                    else
+                        echo \"[UI Activator] wired headphones: jack overlay not made\"
+                    fi
+                fi
+            fi
             # AOD (Pixel on the Z Fold8 Ultra, 0.4.59 test): a Pixel names its doze
             # service and \"AOD available\" in its vendor overlay, and a guest runs on
             # One UI's vendor, so the guest's dream manager had getDozeComponent()=null

@@ -64,6 +64,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy A24 (SM-A245, MT6789)
   - Galaxy A25 (SM-A256, s5e8825), not tested yet
   - Galaxy A33 5G (SM-A336, s5e8825), not tested yet
+  - Galaxy M33 5G (SM-M336, s5e8825), not tested yet
   - Galaxy A34 5G (SM-A346, MT6877), not tested yet
   - Galaxy A53 5G (SM-A536, s5e8825), not tested yet
   - Galaxy F55/E55 (SM-E556, SM7450), not tested yet
@@ -201,6 +202,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy A24 (SM-A245, MT6789), not tested yet
   - Galaxy A25 (SM-A256, s5e8825), not tested yet
   - Galaxy A33 5G (SM-A336, s5e8825), not tested yet
+  - Galaxy M33 5G (SM-M336, s5e8825), not tested yet
   - Galaxy A34 5G (SM-A346, MT6877), not tested yet
   - Galaxy A53 5G (SM-A536, s5e8825), not tested yet
   - Galaxy F55/E55 (SM-E556, SM7450), not tested yet
@@ -460,6 +462,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy A24 (SM-A245, MT6789), not tested yet
   - Galaxy A25 (SM-A256, s5e8825), not tested yet
   - Galaxy A33 5G (SM-A336, s5e8825), not tested yet
+  - Galaxy M33 5G (SM-M336, s5e8825), not tested yet
   - Galaxy A34 5G (SM-A346, MT6877), not tested yet
   - Galaxy A53 5G (SM-A536, s5e8825), not tested yet
   - Galaxy F55/E55 (SM-E556, SM7450), not tested yet
@@ -594,6 +597,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy A24 (SM-A245, MT6789), not tested yet
   - Galaxy A25 (SM-A256, s5e8825), not tested yet
   - Galaxy A33 5G (SM-A336, s5e8825), not tested yet
+  - Galaxy M33 5G (SM-M336, s5e8825), not tested yet
   - Galaxy A34 5G (SM-A346, MT6877), not tested yet
   - Galaxy A53 5G (SM-A536, s5e8825), not tested yet
   - Galaxy F55/E55 (SM-E556, SM7450), not tested yet
@@ -676,6 +680,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy A24 (SM-A245, MT6789)
   - Galaxy A25 (SM-A256, s5e8825)
   - Galaxy A33 5G (SM-A336, s5e8825)
+  - Galaxy M33 5G (SM-M336, s5e8825)
   - Galaxy A34 5G (SM-A346, MT6877), not tested yet
   - Galaxy A53 5G (SM-A536, s5e8825)
   - Galaxy F55/E55 (SM-E556, SM7450)
@@ -766,6 +771,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy A24 (SM-A245, MT6789), not tested yet
   - Galaxy A25 (SM-A256, s5e8825), not tested yet
   - Galaxy A33 5G (SM-A336, s5e8825), not tested yet
+  - Galaxy M33 5G (SM-M336, s5e8825), not tested yet
   - Galaxy A34 5G (SM-A346, MT6877), not tested yet
   - Galaxy A53 5G (SM-A536, s5e8825), not tested yet
   - Galaxy F55/E55 (SM-E556, SM7450), not tested yet
@@ -847,6 +853,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy A24 (SM-A245, MT6789), not tested yet
   - Galaxy A25 (SM-A256, s5e8825), not tested yet
   - Galaxy A33 5G (SM-A336, s5e8825), not tested yet
+  - Galaxy M33 5G (SM-M336, s5e8825), not tested yet
   - Galaxy A34 5G (SM-A346, MT6877), not tested yet
   - Galaxy A53 5G (SM-A536, s5e8825), not tested yet
   - Galaxy F55/E55 (SM-E556, SM7450), not tested yet
@@ -927,6 +934,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy A24 (SM-A245, MT6789), not tested yet
   - Galaxy A25 (SM-A256, s5e8825), not tested yet
   - Galaxy A33 5G (SM-A336, s5e8825), not tested yet
+  - Galaxy M33 5G (SM-M336, s5e8825), not tested yet
   - Galaxy A34 5G (SM-A346, MT6877), not tested yet
   - Galaxy A53 5G (SM-A536, s5e8825), not tested yet
   - Galaxy F55/E55 (SM-E556, SM7450), not tested yet

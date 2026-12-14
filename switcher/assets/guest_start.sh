@@ -905,6 +905,44 @@ fi
 # lit, never counts as a dead one), and when the lights HAL drives the inner
 # panel the bridge stays for the cover alone, copying the guest's brightness to
 # whichever panel is in use.
+# 0.5.75: the fingerprint's full brightness where the brightness bridge does not drive the panel. OneOSSehTouch's
+# temporary brightness never reaches these panels, and its flag file (/data/system/oneos_fp_bright, present while the
+# finger is down) had only the bridge's own loop to read it:
+# - no bridge at all (Galaxy F55 ColorOS, panel0-backlight; Harsh 12-14: "only reads when screen brightness is set
+#   to full", R3321 had no backlight.log);
+# - a bridge that leaves the node to the system's lights HAL and ends (Galaxy S23 FE ColorOS, R3293: "inner node
+#   moved on its own ... leaving it to the lights HAL"; Zeydush 12-14: fingerprint still not read).
+# /data/oneos_fp_boost.sh puts the panel node at its maximum while the flag is there (a flag older than 15 s is a
+# leftover), then back to the value it had unless the system wrote another one meanwhile. Started here without a
+# bridge, by the bridge when it leaves the node. Only with persist.oneos.fp_bright=1 (guest_props.sh: an in-display
+# sensor that is not ultrasonic, on a panel without local HBM). ONEOS_GUEST_FP_BOOST=0: off.
+FPBOOST=0
+rm -f /data/oneos_fp_boost.sh
+if [ $LEDBL != 1 ] && [ "${ONEOS_GUEST_FP_BOOST:-1}" = 1 ] && [ -w "$BL/brightness" ] &&
+   [ -n "$(head -n 1 /sys/class/fingerprint/fingerprint/position 2>/dev/null)" ] &&
+   case "$BLMAX" in ''|*[!0-9]*) false ;; *) [ "$BLMAX" -gt 0 ] ;; esac; then
+    FPBOOST=1
+    cat > /data/oneos_fp_boost.sh <<'FPBEOF'
+BL=$1; MAX=$2; F=/data/system/oneos_fp_bright
+i=0; while [ "$(getprop service.bootanim.exit)" != 1 ] && [ $i -lt 600 ]; do sleep 1; i=$((i + 1)); done
+[ "$(getprop persist.oneos.fp_bright)" = 1 ] || { echo "$(date +%T) fingerprint boost: persist.oneos.fp_bright is not 1, not started"; exit 0; }
+echo "$(date +%T) fingerprint boost: $BL to $MAX while the finger is down"
+saved=""
+while :; do
+    if [ -f $F ] && [ $(( $(date +%s) - $(stat -c %Y $F 2>/dev/null || echo 0) )) -le 15 ]; then
+        if [ -z "$saved" ]; then
+            saved=$(cat $BL/brightness 2>/dev/null)
+            case "$saved" in ""|*[!0-9]*) saved=$MAX ;; esac
+            echo $MAX > $BL/brightness && echo "$(date +%T) finger down: $saved -> $MAX"
+        fi
+    elif [ -n "$saved" ]; then
+        [ "$(cat $BL/brightness 2>/dev/null)" = "$MAX" ] && echo $saved > $BL/brightness
+        echo "$(date +%T) finger up: $saved"; saved=""
+    fi
+    sleep 0.2
+done
+FPBEOF
+fi
 # ONEOS_GUEST_LED_BRIDGE=0 / ONEOS_GUEST_BL_BRIDGE=0: off.
 BRIDGE=0
 case "${ONEOS_GUEST_BL_BRIDGE:-1}" in force) BLFORCE=1 ;; *) BLFORCE=0 ;; esac
@@ -1010,7 +1048,8 @@ elif [ "$LED" != 1 ] && { [ "$usc" != false ] || [ "$force" != true ]; }; then
     if [ $n -lt 15 ]; then
         echo "$(date +%T) brightness bridge: inner node moved on its own after $i s (moved=$moved); leaving it to the lights HAL"
         TAKE_BL=0
-        [ "$DUAL" = 1 ] || exit 0
+        # 0.5.75: the fingerprint boost goes on where the bridge leaves the node (S23 FE ColorOS, R3293).
+        [ "$DUAL" = 1 ] || { [ -s /data/oneos_fp_boost.sh ] && exec /system/bin/sh /data/oneos_fp_boost.sh "$BL" "$MAX"; exit 0; }
     else
         if [ "${refused:-0}" = 1 ]; then
             echo "$(date +%T) brightness bridge: the lights HAL refuses the guest's brightness (3x Failed issuing setLightState after $i s); taking the node over"
@@ -1218,35 +1257,11 @@ BLEOF
     elif [ -n "$BLCOVER" ]; then echo "[Pivoted Root] Backlight: dual-panel brightness bridge started for inner $BL and cover $BL2; see backlight.log"
     else echo "[Pivoted Root] Backlight: brightness bridge started for $BL (it runs only if the composer refuses brightness and the system does not use the lights HAL; see backlight.log)"; fi
 fi
-# 0.5.75: the fingerprint's full brightness where no bridge runs (Galaxy F55 ColorOS, panel0-backlight, Harsh 12-14: "only
-# reads when screen brightness is set to full", in AOD, with the screen on and in enrolment; R3321: no backlight.log).
-# OneOSSehTouch's temporary brightness never reaches this panel either, and its flag file
-# (/data/system/oneos_fp_bright, present while the finger is down) had only the bridge to read it. Here: the panel node
-# at its maximum while the flag is there (a flag older than 15 s is a leftover), then back to the value it had, unless
-# the system wrote another one meanwhile. Only with persist.oneos.fp_bright=1 (guest_props.sh: an in-display sensor
-# that is not ultrasonic, on a panel without local HBM). ONEOS_GUEST_FP_BOOST=0: off.
-if [ $BRIDGE = 0 ] && [ $LEDBL != 1 ] && [ "${ONEOS_GUEST_FP_BOOST:-1}" = 1 ] && [ -w "$BL/brightness" ] &&
-   [ -n "$(head -n 1 /sys/class/fingerprint/fingerprint/position 2>/dev/null)" ] &&
-   case "$BLMAX" in ''|*[!0-9]*) false ;; *) [ "$BLMAX" -gt 0 ] ;; esac; then
-    $BB sh -c 'BL=$1; MAX=$2; F=/data/system/oneos_fp_bright
-        i=0; while [ "$(getprop service.bootanim.exit)" != 1 ] && [ $i -lt 600 ]; do sleep 1; i=$((i + 1)); done
-        [ "$(getprop persist.oneos.fp_bright)" = 1 ] || { echo "$(date +%T) fingerprint boost: persist.oneos.fp_bright is not 1, not started"; exit 0; }
-        echo "$(date +%T) fingerprint boost: $BL to $MAX while the finger is down"
-        saved=""
-        while :; do
-            if [ -f $F ] && [ $(( $(date +%s) - $(stat -c %Y $F 2>/dev/null || echo 0) )) -le 15 ]; then
-                if [ -z "$saved" ]; then
-                    saved=$(cat $BL/brightness 2>/dev/null)
-                    case "$saved" in ""|*[!0-9]*) saved=$MAX ;; esac
-                    echo $MAX > $BL/brightness && echo "$(date +%T) finger down: $saved -> $MAX"
-                fi
-            elif [ -n "$saved" ]; then
-                [ "$(cat $BL/brightness 2>/dev/null)" = "$MAX" ] && echo $saved > $BL/brightness
-                echo "$(date +%T) finger up: $saved"; saved=""
-            fi
-            sleep 0.2
-        done' oneos_fp_boost "$BL" "$BLMAX" </dev/null >> /data/backlight.log 2>&1 &
+if [ $FPBOOST = 1 ] && [ $BRIDGE = 0 ]; then
+    $BB sh /data/oneos_fp_boost.sh "$BL" "$BLMAX" </dev/null >> /data/backlight.log 2>&1 &
     echo "[Pivoted Root] Backlight: fingerprint boost watcher for $BL (max $BLMAX; see backlight.log)"
+elif [ $FPBOOST = 1 ]; then
+    echo "[Pivoted Root] Backlight: fingerprint boost by the brightness bridge for $BL (its own loop, or this watcher if it leaves the node)"
 fi
 
 # aconfig flag storage. init/aconfigd normally build /metadata/aconfig from

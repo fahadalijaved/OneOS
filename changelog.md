@@ -1412,3 +1412,11 @@ smoothness set to Standard stays at 60 Hz, from nafta121's pull requests, **test
 finishes faster. **ColorOS on Snapdragon Galaxies** shows the right chip name in About device. **Languages**:
 Simplified and Traditional Chinese (CuteCatGYH) and Turkish (kyoyacchi), and an updated Russian translation. Free up
 space lists the old copies again after another OneOS job ends.
+
+New in 0.5.76: **ColorOS lag after updating** (S23 FE and others): after an update OneOS re-optimizes ColorOS's
+launcher, SystemUI and Settings once; on some phones that ran before the system could list its apps, found nothing,
+and still counted as done, so apps opened and closed slowly. It now waits for the system and runs once more on every
+phone where it was skipped. **Wired headphones in LineageOS and other AOSP systems on MediaTek Galaxies** (A15 and
+similar): the 3.5 mm jack was never detected; fixed from the second start after updating, **testing required**.
+**Fingerprint brightness on the S23 FE** where the brightness bridge hands the screen to the system, **testing
+required**. **Galaxy M33 5G** (One UI 8): the A33's systems, **testing required**.

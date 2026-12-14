@@ -10071,17 +10071,32 @@ while true; do
     # package compile -m speed" made both speed).
     if [ $up -eq 6 ] && [ ! -f /data/oneos_dexopt_ui.disable ] &&
         [ ! -f /data/oneos_dexopt.enable ]; then
+        # 0.5.76: the mark is "<framework.jar md5> ui2". 0.5.75 (S23 FE ColorOS, Zeydush R3361 14:05:18; F55
+        # Harsh 12-12 18:46:53): the package manager had not answered yet, the list was empty, and the old mark
+        # (md5 only) was written anyway, so the UI apps ran uncompiled for that framework ("laggy again, back
+        # to how it was"). The new mark makes every phone marked that way compile once more; the list is asked
+        # for up to 5 minutes, and the mark is written only after a run that compiled something.
         uikey=$(cat /system/framework/framework.jar 2>/dev/null | md5sum | cut -d' ' -f1)
-        if [ -n "$uikey" ] && [ "$(cat /data/oneos_dexopt_ui.done 2>/dev/null)" != "$uikey" ]; then
-            ( ime=$(settings get secure default_input_method 2>/dev/null | cut -d/ -f1)
-              uipkgs=$(pm list packages -f 2>/dev/null | grep -E '/(OplusLauncher|SystemUI|ColorPanoramicSystemUI|Settings|WirelessSettings|OplusGestureUI|Aod|AssistantScreen|SmartSideBar|VariUIEngine|OplusSecurityKeyboard|KeKeThemeSpace|Wallpapers|SystemUIGoogle|SettingsGoogle|NexusLauncherRelease|Launcher3QuickStep|Launcher3|TrebuchetQuickStep|Trebuchet|Lawnchair|ParanoidLauncher|WallpaperPickerGoogleRelease|ThemePicker)/[^/=]*\.apk=' | sed 's/.*=//')
-              case "$ime" in ''|null) ;; *) uipkgs="$uipkgs $ime" ;; esac
-              echo "$(date) dexopt-ui: compiling the UI apps:" $uipkgs >> /data/app_storage.log
-              for p in $uipkgs; do
-                  cmd package compile -m speed "$p" >> /data/oneos_dexopt_ui.log 2>&1
+        if [ -n "$uikey" ] && [ "$(cat /data/oneos_dexopt_ui.done 2>/dev/null)" != "$uikey ui2" ]; then
+            ( n=0; uipkgs=""
+              while [ $n -lt 30 ]; do
+                  uipkgs=$(pm list packages -f 2>/dev/null | grep -E '/(OplusLauncher|SystemUI|ColorPanoramicSystemUI|Settings|WirelessSettings|OplusGestureUI|Aod|AssistantScreen|SmartSideBar|VariUIEngine|OplusSecurityKeyboard|KeKeThemeSpace|Wallpapers|SystemUIGoogle|SettingsGoogle|NexusLauncherRelease|Launcher3QuickStep|Launcher3|TrebuchetQuickStep|Trebuchet|Lawnchair|ParanoidLauncher|WallpaperPickerGoogleRelease|ThemePicker)/[^/=]*\.apk=' | sed 's/.*=//')
+                  [ -n "$uipkgs" ] && break
+                  n=$((n + 1)); sleep 10
               done
-              echo "$uikey" > /data/oneos_dexopt_ui.done
-              echo "$(date) dexopt-ui: done" >> /data/app_storage.log ) < /dev/null > /dev/null 2>&1 &
+              ime=$(settings get secure default_input_method 2>/dev/null | cut -d/ -f1)
+              if [ -z "$uipkgs" ]; then
+                  echo "$(date) dexopt-ui: the package manager gave no UI apps in 5 minutes, next start tries again" >> /data/app_storage.log
+              else
+                  case "$ime" in ''|null) ;; *) uipkgs="$uipkgs $ime" ;; esac
+                  echo "$(date) dexopt-ui: compiling the UI apps:" $uipkgs >> /data/app_storage.log
+                  ok=0
+                  for p in $uipkgs; do
+                      cmd package compile -m speed "$p" >> /data/oneos_dexopt_ui.log 2>&1 && ok=$((ok + 1))
+                  done
+                  [ $ok -gt 0 ] && echo "$uikey ui2" > /data/oneos_dexopt_ui.done
+                  echo "$(date) dexopt-ui: done ($ok compiled)" >> /data/app_storage.log
+              fi ) < /dev/null > /dev/null 2>&1 &
         fi
     fi
     netout=$(/system/bin/sh /data/local/tmp/net_fix.sh 2>/dev/null)
