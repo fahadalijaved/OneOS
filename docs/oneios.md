@@ -215,7 +215,9 @@ reuses OneOS's One UI layouts and components:
   ways back to One UI, required experimental and untested-device acknowledgement ticks, optional takeover toggle
   (automatically enabled for **iKernel (Native)**), and live preflight step
   progress (`CHECKING: ...` streamed as `@@STEP` lines with elapsed timer). Read-only iOS status checks run
-  independently of Android's `StageCheck`.
+  independently of Android's `StageCheck`. A refused switch shows the plain-language reason plus root's exact
+  refusal (at most 400 characters from the script's one `PREFLIGHT REFUSED` line) and a **Copy error** button
+  that copies both, so the failure can be pasted into a report; the root-answer dialog has a Copy button too.
 - **Make iOS image (`OneiosToolActivity`, `OneiosMakeImage`):** Runs `oneios-tool serve make-image` directly on the
   phone with live step progress, byte rates, pause/resume/cancel, and build selection (`24B156` recommended or `24A446` on iOS 27
   devices; `20F66` on Galaxy A55 and A56). Also supports importing a prebuilt `.tar.zst` image set.
