@@ -111,6 +111,10 @@
     <string name="oneios_tool_end_failed">Failed</string>
     <string name="oneios_tool_end_cancelled">Stopped: what it made for this was removed</string>
     <string name="oneios_tool_end_lost">oneios-tool stopped before it finished</string>
+    <string name="oneios_running_repair_ikernel">Repairing iKernel</string>
+    <string name="oneios_repair_ikernel_title">Repair iKernel?</string>
+    <string name="oneios_repair_ikernel_about">Restore a missing or damaged shared cache from the original iOS 24B156 image on this phone. You need 10 GiB free. Your iOS data and the old firmware are kept. Stay in One UI until verification finishes.</string>
+    <string name="oneios_repair_ikernel_busy">Another task is running. Let it finish, then try Repair iKernel again.</string>
     <string name="oneios_running_check">Checking this phone</string>
     <string name="oneios_running_download">Downloading the OneiOS runtime</string>
     <string name="oneios_running_import_runtime">Importing the OneiOS runtime</string>

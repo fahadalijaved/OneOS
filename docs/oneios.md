@@ -178,6 +178,14 @@ Alongside the default **Hosted XNU** engine (`engine=xnu`), OneOS supports switc
   automatically forces takeover mode (`ONEIOS_SESSION_MODE=takeover`), and exports `ONEIOS_ENGINE=ikernel` to the
   runtime-packaged `oneios_switch.sh`. All return-to-One-UI safeguards (volume-key chord, host watcher, wakelock,
   watchdog feeder, and `oneios_return.sh` in-place restore / reboot failsafe) stay active.
+- **Repair iKernel:** Tap **iKernel installation is incomplete** and review the failure before confirming
+  **Repair iKernel**. **What root said** shows the copyable reason. The app stays in One UI and uses the verified
+  runtime's `oneios-tool phone ikernel prepare-v54 --local "$STAGE" --repair` to restore a missing or truncated
+  shared cache in the standard 24B156 installation from the staged image. Keep 10 GiB free. The matching runtime
+  retains the previous firmware and leaves iOS data in place; OneOS never removes the stage or resets a custom
+  root. A separate `--check` must report `iKernel root ready` before normal preflight runs again. No automatic
+  switch. For an older tool, update the runtime. For unsupported damage, copy the exact reason and use
+  **Runtime engine → Hosted XNU** instead of deleting iOS files.
 - **Discovery prompt (`OneiosIkernelPrompt`, `OneiosIkernelPromptDialog`):** New users during initial OneiOS setup and
   existing Hosted XNU users upgrading to this build are shown a one-time prompt for **iKernel
   (Alpha — Recommended)**. It uses automatic takeover and device-dependent GPU acceleration. Tapping

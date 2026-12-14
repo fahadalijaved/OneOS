@@ -84,6 +84,8 @@
 #                               the image's set again (owner-trust.json and the
 #                               GPU addon as it kept them), with its own receipt.
 #                               Refuses with no fallback or during a session.
+#   repair-ikernel
+#     Restore supported cache files with the verified runtime tool, then verify; never start a session.
 #   switch <versionCode> <ack> [hosted|takeover] [xnu|ikernel]
 #                               the preflight, then the session, detached, in
 #                               init's mount namespace (ack 1 = the
@@ -1843,6 +1845,55 @@ do_restore_kernel() {
     say "@@OK restore kernel $bid (receipt logs/$name.log)"
 }
 
+require_unmounted_stage() {
+    for m in "$T/proc/1/mountinfo" "$T/proc/self/mountinfo"; do
+        [ -r "$m" ] || refuse "could not read $m"
+        mounted=$(awk -v s="${STAGE#$T}" '$5 == s || index($5, s "/") == 1 { print "mounted"; exit }' "$m") ||
+            refuse "could not read $m"
+        [ -z "$mounted" ] || refuse "something is mounted in the stage: restart the phone first"
+    done
+}
+
+# Tool output is data, not launcher protocol. Preserve the failing step and the
+# tool's own reason on one bounded line, even for a multiline error.
+repair_failed() {
+    reason=$(printf '%s\n' "$repair_log" | awk '
+        /^WARNING: linker: / { next }
+        /^error:|^oneios-tool phone ikernel:/ { text = "" }
+        NF { gsub(/[[:cntrl:]]/, " "); text = substr(text (text ? " " : "") $0, 1, 440) }
+        END { print text }
+    ')
+    printf '@@REFUSED iKernel repair (%s): %s\n' "$1" "${reason:-no answer (exit $2)}"
+    exit "$EXIT_REFUSED"
+}
+
+do_repair_ikernel() {
+    [ $# -eq 0 ] || usage "repair-ikernel"
+    stage_ok
+    session_open && refuse "an iOS session is running: return to One UI first"
+    require_unmounted_stage
+    say "@@STEP Checking the staged runtime and image…"
+    [ "$(conf_engine_read)" = ikernel ] || refuse "iKernel repair (check): select iKernel first"
+    mine "$STAGE/runtime/bin" && runtime_bin_present bin/oneios-tool ||
+        refuse "iKernel needs the matching runtime's bin/oneios-tool"
+    tool_check
+    ikernel_bins_ok
+    image_check
+    mine "$STAGE/image" && mine "$STAGE/image.conf" && [ "$(conf "$STAGE/image.conf" build)" = 24B156 ] ||
+        refuse "iKernel repair (check): this needs the original 24B156 image"
+
+    say "@@STEP Restoring supported firmware files…"
+    repair_log=$("$TOOL_BIN" phone ikernel prepare-v54 --local "$STAGE" --repair </dev/null 2>&1) ||
+        repair_failed restore "$?"
+    say "@@STEP Verifying the repaired iKernel files…"
+    repair_log=$("$TOOL_BIN" phone ikernel prepare-v54 --local "$STAGE" --check </dev/null 2>&1) ||
+        repair_failed verify "$?"
+    # A successful --check can also mean "needs preparation". Only accept ready.
+    checked=$(printf '%s\n' "$repair_log" | sed '/^WARNING: linker: /d')
+    [ "$checked" = "iKernel root ready" ] || repair_failed verify 0
+    say "@@OK repair-ikernel"
+}
+
 do_switch() {
     [ $# -eq 2 ] || [ $# -eq 3 ] || [ $# -eq 4 ] || usage "switch <versionCode> <ack> [hosted|takeover] [xnu|ikernel]"
     # The Android takeover's toggle (docs/oneios.md, "Android takeover"): only takeover is passed on; hosted, or no
@@ -1920,11 +1971,7 @@ do_remove() {
     [ -e "$STAGE" ] || [ -L "$STAGE" ] || { say "@@OK remove nothing"; return; }
     stage_ok
     session_open && refuse "an iOS session is running: return to One UI first"
-    for m in "$T/proc/1/mountinfo" "$T/proc/self/mountinfo"; do
-        [ -r "$m" ] || refuse "could not read $m"
-        awk -v s="${STAGE#$T}" '$5 == s || index($5, s "/") == 1 { f = 1 } END { exit !f }' "$m" &&
-            refuse "something is mounted in the stage: restart the phone first"
-    done
+    require_unmounted_stage
     trash="$STAGE.trash-$(date +%s)"
     mv "$STAGE" "$trash" || die "could not move the stage aside"
     rm -rf "$trash" || die "could not delete $trash"
@@ -2643,6 +2690,7 @@ case "$verb" in
     kbclean) do_kbclean "$@" ;;
     finish) do_finish "$@" ;;
     restore) do_restore_kernel "$@" ;;
+    repair-ikernel) do_repair_ikernel "$@" ;;
     switch) do_switch "$@" ;;
     return) do_return "$@" ;;
     remove) do_remove "$@" ;;
@@ -2660,5 +2708,5 @@ case "$verb" in
     sapd-place) do_sapd_place "$@" ;;
     sapd-kit) do_sapd_kit "$@" ;;
     corefetch) do_corefetch "$@" ;;
-    *) usage "oneios_root.sh status|begin|receive|script|kbinput|kbcache|kbclean|finish|restore|switch|return|remove|check|uncheck|checkfile|logs|logfile|tool|untool|conf|corefp-place|patches|addon-merge|sapd-place|sapd-kit|corefetch" ;;
+    *) usage "oneios_root.sh status|begin|receive|script|kbinput|kbcache|kbclean|finish|restore|repair-ikernel|switch|return|remove|check|uncheck|checkfile|logs|logfile|tool|untool|conf|corefp-place|patches|addon-merge|sapd-place|sapd-kit|corefetch" ;;
 esac

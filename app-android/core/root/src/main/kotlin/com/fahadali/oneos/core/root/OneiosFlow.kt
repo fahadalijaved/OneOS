@@ -35,7 +35,7 @@ object OneiosFlow {
     /** The one thing to do now: the screen's main button. */
     enum class Next {
         WAIT, NOT_THIS_PHONE, CHECK_AGAIN, GET_RUNTIME, DOWNLOAD_RUNTIME, IMPORT_RUNTIME, IMPORT_IMAGE,
-        BACK_TO_ONE_UI, REMOVE, SESSION_LOGS, SWITCH;
+        BACK_TO_ONE_UI, REMOVE, SESSION_LOGS, REPAIR_IKERNEL, RUNTIME_ENGINE, SWITCH;
 
         companion object {
             fun of(fix: OneiosFix): Next = when (fix) {
@@ -47,13 +47,15 @@ object OneiosFlow {
                 OneiosFix.BACK_TO_ONE_UI -> BACK_TO_ONE_UI
                 OneiosFix.REMOVE -> REMOVE
                 OneiosFix.SESSION_LOGS -> SESSION_LOGS
+                OneiosFix.REPAIR_IKERNEL -> REPAIR_IKERNEL
+                OneiosFix.RUNTIME_ENGINE -> RUNTIME_ENGINE
             }
         }
     }
 
     /** What the app runs for the iOS system (one at a time). */
     enum class Job(val kind: OneiosKind? = null) {
-        CHECK, DOWNLOAD_RUNTIME(OneiosKind.RUNTIME), IMPORT_RUNTIME(OneiosKind.RUNTIME), IMPORT_IMAGE(OneiosKind.IMAGE), SWITCH, RETURN, REMOVE,
+        CHECK, REPAIR_IKERNEL, DOWNLOAD_RUNTIME(OneiosKind.RUNTIME), IMPORT_RUNTIME(OneiosKind.RUNTIME), IMPORT_IMAGE(OneiosKind.IMAGE), SWITCH, RETURN, REMOVE,
 
         /** The prelink inputs into the stage: the app's kb/ assets and the Apple kernelcache the user hands over. */
         STAGE_KB,
@@ -183,9 +185,10 @@ object OneiosFlow {
         val dataLine = st?.let { dataLine(it) }
         val data = Row(Step.DATA, if (filesDone) Mark.DONE else Mark.PENDING, if (filesDone) dataLine else null)
         val lastCheck = when {
+            i.running == Job.REPAIR_IKERNEL -> Row(Step.READY, Mark.RUNNING, "Repairing iKernel…")
             i.running == Job.SWITCH -> Row(Step.READY, Mark.RUNNING, "Checking every file and the phone once more…")
             i.running == Job.CHECK && filesDone -> Row(Step.READY, Mark.RUNNING, "Root checks the staged files and the phone…")
-            failedBy(Job.SWITCH) != null && filesDone -> Row(Step.READY, Mark.FAILED, failure!!.line)
+            failedBy(Job.SWITCH, Job.REPAIR_IKERNEL) != null && filesDone -> Row(Step.READY, Mark.FAILED, failure!!.line)
             !filesDone -> Row(Step.READY, Mark.PENDING, null)
             st?.ready == true -> Row(Step.READY, Mark.DONE, "Ready to switch")
             refusal != null && refusal.part != OneiosPart.PHONE -> Row(Step.READY, Mark.FAILED, refusal.line)

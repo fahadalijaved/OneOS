@@ -67,7 +67,7 @@ class OneiosActivity : EdgeToEdgeActivity() {
         override fun run() {
             if (isDestroyed) return
             val s = OneiosJob.state
-            val checkBusy = s.job == OneiosFlow.Job.CHECK || s.waitingFor != null
+            val checkBusy = s.job == OneiosFlow.Job.CHECK || s.job == OneiosFlow.Job.REPAIR_IKERNEL || s.waitingFor != null
             val toolBusy = OneiosToolJob.state.busy
             if (!checkBusy && !toolBusy) return
             if (checkBusy) busyRow?.summary = busyLine(s)
@@ -229,8 +229,8 @@ class OneiosActivity : EdgeToEdgeActivity() {
 
         // On this phone: the one place for the phone's iOS state, and what stops the switch with its fix.
         val state = PrebootCards.section(column, getString(R.string.oneios_page_state))
-        if (s.job == OneiosFlow.Job.CHECK || (s.job == null && s.waitingFor != null)) {
-            busyRow = PrebootCards.row(state, getString(if (s.job == null) R.string.oneios_waiting_title else R.string.oneios_running_check), busyLine(s))
+        if (s.job == OneiosFlow.Job.CHECK || s.job == OneiosFlow.Job.REPAIR_IKERNEL || (s.job == null && s.waitingFor != null)) {
+            busyRow = PrebootCards.row(state, s.job?.let { OneiosActions.runningTitle(this, it) } ?: getString(R.string.oneios_waiting_title), busyLine(s))
                 as dev.oneuiproject.oneui.widget.CardItemView
             ticker.postDelayed(tick, 1000)
             if (s.job == OneiosFlow.Job.CHECK) PrebootCards.row(state, getString(R.string.oneios_stop), getString(R.string.oneios_check_stop_line)) { OneiosJob.cancel() }
@@ -256,6 +256,10 @@ class OneiosActivity : EdgeToEdgeActivity() {
                     OneiosActions.run(this, OneiosFlow.Next.of(problem.fix), picker)
                 }
             flow.ready && s.job == null -> PrebootCards.row(state, getString(R.string.oneios_ready), getString(R.string.oneios_ready_line))
+        }
+        if (idle && problem != null && (problem.fix == OneiosFix.REPAIR_IKERNEL ||
+                problem.fix == OneiosFix.RUNTIME_ENGINE || s.last == OneiosFlow.Job.REPAIR_IKERNEL)) {
+            PrebootCards.row(state, getString(R.string.oneios_page_root_answer), problem.detail, chevron = true) { rootAnswer() }
         }
         // This phone: only when it is not the one OneiOS is tested on (the Galaxy A56), or root refused it.
         val phone = flow.row(OneiosFlow.Step.PHONE)

@@ -253,6 +253,39 @@ class OneiosFlowTest {
     }
 
     @Test
+    fun incompleteNativeRootOffersARealRepairAndKeepsAnyFailure() {
+        val why = "incomplete iKernel root /data/local/tmp/oneios/ikernel-root: dyld_shared_cache_arm64e missing"
+        fun native(session: String, ready: String) = status(
+            "stage present", runtime, "image 1 27.2.1 24B156 12345", "engine ikernel 1 1", session, ready,
+        )
+        val st = native("session none never", "ready 0 $why")
+        val v = flow(st)
+        assertEquals(OneiosFlow.Next.REPAIR_IKERNEL, v.next)
+        assertEquals("Repair iKernel", v.problem!!.fixLabel)
+        assertEquals(why, v.problem!!.detail)
+        val missing = native("session none never", "ready 0 iKernel root is still missing after preparation")
+        assertEquals(OneiosFlow.Next.RUNTIME_ENGINE, flow(missing).next)
+        val job = OneiosFlow.Job.REPAIR_IKERNEL
+        val busy = flow(st, running = job)
+        assertEquals(OneiosFlow.Next.WAIT, busy.next)
+        assertEquals(OneiosFlow.Mark.RUNNING, busy.mark(OneiosFlow.Step.READY))
+        assertEquals(OneiosFlow.Next.BACK_TO_ONE_UI, flow(native("session open running", "ready 0 $why")).next)
+
+        val ready = native("session none never", "ready 1")
+        val refusal = "iKernel repair (restore): $why. This repair restores the dyld cache only"
+        val failed = flow(ready, last = job, failure = refusal)
+        assertFalse(failed.ready)
+        assertEquals(OneiosFlow.Mark.FAILED, failed.mark(OneiosFlow.Step.READY))
+        assertEquals(OneiosFlow.Next.RUNTIME_ENGINE, failed.next)
+        assertEquals(refusal, failed.problem!!.detail)
+        val old = flow(st, last = job, failure = "iKernel repair (restore): error: unexpected argument '--repair' found")
+        assertEquals(OneiosFlow.Next.GET_RUNTIME, old.next)
+        val lowSpace = flow(st, last = job, failure = "iKernel repair (restore): iKernel needs 10 GiB free on /data (7 GiB available)")
+        assertEquals("Not enough space for iKernel", lowSpace.problem!!.title)
+        assertEquals(OneiosFlow.Next.SWITCH, flow(ready, last = job).next)
+    }
+
+    @Test
     fun aRefusedSwitchIsTheLastChecksFailure() {
         val st = status("stage present", runtime, image, "session none returned", "outcome none", "ready 1")
         val v = flow(st, last = OneiosFlow.Job.SWITCH, failure = "battery too warm (44 C)")

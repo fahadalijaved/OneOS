@@ -117,14 +117,18 @@ class OneiosSwitchActivity : EdgeToEdgeActivity() {
                     append("\n\n").append(getString(R.string.oneios_switch_error_label)).append("\n").append(detail)
                 }
                 append("\n\n").append(getString(R.string.oneios_switch_refused_tail))
+                if (problem.fix == OneiosFix.REPAIR_IKERNEL) {
+                    append("\n\n").append(getString(R.string.oneios_repair_ikernel_about))
+                }
             }
             val b = AlertDialog.Builder(this).setTitle(problem.title)
                 .setMessage(message)
                 .setNegativeButton(R.string.setup_close) { _, _ -> finish() }
                 .setNeutralButton(R.string.oneios_switch_copy_error) { _, _ -> copyError(problem.title, problem.line, detail) }
                 .setOnCancelListener { finish() }
-            // The fix runs on iOS 27's page (a session to end, the files to get again, a check to run).
+            // The repair is confirmed here; watch its progress on the OneiOS page.
             if (problem.fix != OneiosFix.NONE) b.setPositiveButton(problem.fixLabel) { _, _ ->
+                if (problem.fix == OneiosFix.REPAIR_IKERNEL) OneiosActions.startRepairIkernel(this)
                 startActivity(OneiosActivity.intent(this).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
                 finish()
             }

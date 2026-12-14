@@ -84,6 +84,8 @@ internal object OneiosActions {
         OneiosFlow.Next.WAIT, OneiosFlow.Next.NOT_THIS_PHONE -> null
         OneiosFlow.Next.SWITCH -> a.getString(R.string.oneios_switch)
         OneiosFlow.Next.CHECK_AGAIN -> OneiosPlain.label(OneiosFix.CHECK_AGAIN)
+        OneiosFlow.Next.REPAIR_IKERNEL -> OneiosPlain.label(OneiosFix.REPAIR_IKERNEL)
+        OneiosFlow.Next.RUNTIME_ENGINE -> a.getString(R.string.oneios_engine_title)
         OneiosFlow.Next.GET_RUNTIME -> OneiosPlain.label(OneiosFix.GET_RUNTIME)
         OneiosFlow.Next.DOWNLOAD_RUNTIME -> OneiosPlain.label(OneiosFix.DOWNLOAD_RUNTIME)
         OneiosFlow.Next.IMPORT_RUNTIME -> OneiosPlain.label(OneiosFix.IMPORT_RUNTIME)
@@ -98,6 +100,8 @@ internal object OneiosActions {
         when (next) {
             OneiosFlow.Next.WAIT, OneiosFlow.Next.NOT_THIS_PHONE -> Unit
             OneiosFlow.Next.CHECK_AGAIN -> OneiosJob.refresh(a)
+            OneiosFlow.Next.REPAIR_IKERNEL -> askRepairIkernel(a)
+            OneiosFlow.Next.RUNTIME_ENGINE -> askEngine(a)
             OneiosFlow.Next.GET_RUNTIME -> askRuntime(a, picker)
             OneiosFlow.Next.DOWNLOAD_RUNTIME -> download(a, null)
             OneiosFlow.Next.IMPORT_RUNTIME -> picker.pick(OneiosKind.RUNTIME)
@@ -165,6 +169,22 @@ internal object OneiosActions {
             }
         },
     )
+
+    private fun askRepairIkernel(a: AppCompatActivity) {
+        val detail = OneiosJob.state.flow.problem?.detail.orEmpty()
+        AlertDialog.Builder(a)
+            .setTitle(R.string.oneios_repair_ikernel_title)
+            .setMessage(a.getString(R.string.oneios_repair_ikernel_about) + "\n\n" + detail)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setNeutralButton(R.string.oneios_engine_title) { _, _ -> askEngine(a) }
+            .setPositiveButton(OneiosPlain.label(OneiosFix.REPAIR_IKERNEL)) { _, _ -> startRepairIkernel(a) }
+            .show()
+    }
+
+    fun startRepairIkernel(a: AppCompatActivity) {
+        if (OneiosJob.canStart()) OneiosJob.repairIkernel(a)
+        else Toast.makeText(a, R.string.oneios_repair_ikernel_busy, Toast.LENGTH_LONG).show()
+    }
 
     /** Picker for switching between Hosted XNU (`xnu`) and iKernel (Native) (`ikernel`) in `config/xnuhost.conf`. */
     fun askEngine(a: AppCompatActivity, current: OneiosEngine? = null) {
@@ -363,6 +383,7 @@ internal object OneiosActions {
     fun runningTitle(a: AppCompatActivity, job: OneiosFlow.Job): String = a.getString(
         when (job) {
             OneiosFlow.Job.CHECK -> R.string.oneios_running_check
+            OneiosFlow.Job.REPAIR_IKERNEL -> R.string.oneios_running_repair_ikernel
             OneiosFlow.Job.DOWNLOAD_RUNTIME -> R.string.oneios_running_download
             OneiosFlow.Job.IMPORT_RUNTIME -> R.string.oneios_running_import_runtime
             OneiosFlow.Job.IMPORT_IMAGE -> R.string.oneios_running_import_image

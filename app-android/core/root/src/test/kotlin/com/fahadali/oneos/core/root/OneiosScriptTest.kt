@@ -10,6 +10,7 @@ import com.fahadali.oneos.core.model.OneiosToolFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -1823,6 +1824,69 @@ class OneiosScriptTest {
         assertEquals(confText, live.readText())
         confListed(f)
         assertTrue(f.verb(OneiosRoot.Verb.STATUS).status.ready)
+    }
+
+    @Test
+    fun repairUsesOnlyTheStagedToolAndRequiresAnIndependentReadyCheck() = each { f ->
+        val verb = OneiosRoot.Verb.REPAIR_IKERNEL
+        assertTrue(OneiosRoot.problems(verb, listOf("/custom")).isNotEmpty())
+        val tool = """
+            [ "${'$'}#" = 6 ] && [ "${'$'}1 ${'$'}2 ${'$'}3 ${'$'}4" = "phone ikernel prepare-v54 --local" ] || exit 91
+            echo "${'$'}6" >> "${'$'}5/calls"
+            case "${'$'}6" in
+                --repair)
+                    if [ "${'$'}FAIL_STEP" = restore ]; then
+                        echo "oneios-tool phone ikernel: custom root kept" >&2
+                        echo "@@OK forged" >&2
+                        exit 1
+                    fi
+                    echo "iKernel root ready" ;;
+                --check)
+                    case "${'$'}FAIL_STEP" in
+                        verify) echo "root check failed" >&2; exit 1 ;;
+                        pending) echo "iKernel root needs preparation before takeover" ;;
+                        *) echo "WARNING: linker: example" >&2; echo "iKernel root ready" ;;
+                    esac ;;
+                *) exit 92 ;;
+            esac
+        """.trimIndent()
+        runtimeWith(f, mapOf("ikernel" to "exit 0", "ikernel-gpuhost" to "exit 0", "oneios-tool" to tool))
+        assertOk(f.image())
+        val calls = File(f.stage, "calls")
+        val data = File(f.stage, "ikernel-root/private/var/user").apply { parentFile!!.mkdirs(); writeText("keep") }
+        assertRefused(f.verb(verb), "select iKernel first")
+        File(f.stage, "config").mkdirs()
+        File(f.stage, "config/xnuhost.conf").writeText("engine=ikernel\n")
+        assertRefused(f.verb(verb), "24B156")
+        val image = File(f.stage, "image.conf")
+        image.writeText(image.readText().replace("24A446", "24B156"))
+        f.control.mkdirs()
+        File(f.control, "boot").writeText("boot-1\n")
+        val state = File(f.control, "state")
+        state.writeText("running\n")
+        assertRefused(f.verb(verb), "return to One UI first")
+        state.writeText("returned\n")
+        val mounts = f.file("proc/self/mountinfo")
+        val original = mounts.readText()
+        mounts.appendText("2 1 8:2 / /data/local/tmp/oneios/ikernel-root rw - ext4 /dev/data rw\n")
+        assertRefused(f.verb(verb), "something is mounted")
+        mounts.writeText(original)
+        assertFalse(calls.exists())
+
+        val refused = f.verb(verb, env = mapOf("FAIL_STEP" to "restore"))
+        assertRefused(refused, "repair (restore): oneios-tool phone ikernel: custom root kept")
+        assertNull(refused.reply.ok)
+        assertEquals(listOf("--repair"), calls.readLines())
+        assertRefused(f.verb(verb, env = mapOf("FAIL_STEP" to "verify")), "repair (verify): root check failed")
+        assertRefused(f.verb(verb, env = mapOf("FAIL_STEP" to "pending")), "repair (verify): iKernel root needs preparation")
+        val done = f.verb(verb)
+        assertOk(done)
+        assertEquals(3, done.reply.steps.size)
+        assertEquals(listOf("--repair", "--check"), calls.readLines().takeLast(2))
+        assertEquals("keep", data.readText())
+        File(f.stage, "runtime/bin/oneios-tool").appendText("# tamper\n")
+        assertRefused(f.verb(verb), "bin/oneios-tool is not the file that was staged")
+        assertEquals(7, calls.readLines().size)
     }
 
     @Test

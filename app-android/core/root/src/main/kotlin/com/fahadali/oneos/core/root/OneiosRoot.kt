@@ -42,6 +42,7 @@ object OneiosRoot {
         RECEIVE("receive", Stdin.DATA),
         SCRIPT("script", Stdin.DATA),
         FINISH("finish", Stdin.NONE),
+        REPAIR_IKERNEL("repair-ikernel", Stdin.NONE),
         SWITCH("switch", Stdin.NONE),
 
         /** Back to One UI: runs oneios_return.sh; nothing happens without an open session. */
@@ -190,7 +191,7 @@ object OneiosRoot {
             args.getOrNull(i)?.let { if (!OneiosManifests.validPath(it)) p += "${verb.word}: '${it.take(40)}' is not a plain relative path" }
         }
         when (verb) {
-            Verb.STATUS, Verb.REMOVE, Verb.RETURN, Verb.LOGS, Verb.UNTOOL, Verb.KBCLEAN -> need(0)
+            Verb.STATUS, Verb.REMOVE, Verb.RETURN, Verb.LOGS, Verb.UNTOOL, Verb.KBCLEAN, Verb.REPAIR_IKERNEL -> need(0)
             Verb.LOGFILE -> {
                 need(3)
                 args.getOrNull(0)?.let { if (!OneiosLogs.validId(it)) p += "logfile: '${it.take(40)}' is not a session log" }

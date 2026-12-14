@@ -391,7 +391,9 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
             // (Not a partial answer: a status that failed keeps the one from before the job.)
             val status = read.getOrNull() ?: before
             fun words(e: Throwable) = e.message ?: e.javaClass.simpleName
-            val why = result.exceptionOrNull()?.let(::words) ?: read.exceptionOrNull()?.takeIf { kind == OneiosFlow.Job.CHECK }?.let(::words)
+            val why = result.exceptionOrNull()?.let(::words) ?: read.exceptionOrNull()?.takeIf {
+                kind == OneiosFlow.Job.CHECK || kind == OneiosFlow.Job.REPAIR_IKERNEL
+            }?.let(::words)
             update(
                 State(
                     Phase.IDLE, status, offered, why ?: result.getOrNull(), failed = why != null,
@@ -710,6 +712,20 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
     /** Root's last word for another build's pairing files (`kb-24B156`); none for 24A446's `kb/`, as before. */
     private fun kbDirArg(kernelBuild: String): List<String> =
         if (kernelBuild == OneiosImageChoice.IOS_27.build) emptyList() else listOf(OneiosImageChoice.kbDirOf(kernelBuild))
+
+    /** Local repair, not a switch: leave the phone in One UI and refresh preflight afterwards. */
+    fun repairIkernel(ctx: Context) =
+        job(ctx, Phase.STAGING, OneiosFlow.Job.REPAIR_IKERNEL, "Checking the staged runtime and image…") { app ->
+            must(
+                root(
+                    app, OneiosRoot.Verb.REPAIR_IKERNEL,
+                    // Local image hashing and unpacking can take minutes without an output line.
+                    silenceMs = 30 * 60_000L, firstLineMs = ROOT_FIRST_LINE_MS,
+                    onLine = { reply -> reply.steps.lastOrNull()?.takeIf { it != state.message }?.let(::say) },
+                ),
+            )
+            "iKernel files verified."
+        }
 
     /** Back to the kept kernel set after a kernel update, with its own receipt. */
     fun restoreKernel(ctx: Context) =

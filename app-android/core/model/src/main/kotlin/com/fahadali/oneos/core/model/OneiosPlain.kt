@@ -4,6 +4,8 @@ package com.fahadali.oneos.core.model
 enum class OneiosFix {
     NONE,
     CHECK_AGAIN,
+    REPAIR_IKERNEL,
+    RUNTIME_ENGINE,
     GET_RUNTIME,
     DOWNLOAD_RUNTIME,
     IMPORT_RUNTIME,
@@ -42,6 +44,8 @@ object OneiosPlain {
     fun label(fix: OneiosFix): String? = when (fix) {
         OneiosFix.NONE -> null
         OneiosFix.CHECK_AGAIN -> "Check again"
+        OneiosFix.REPAIR_IKERNEL -> "Repair iKernel"
+        OneiosFix.RUNTIME_ENGINE -> "Runtime engine"
         OneiosFix.GET_RUNTIME -> "Get the runtime"
         OneiosFix.DOWNLOAD_RUNTIME -> "Download again"
         OneiosFix.IMPORT_RUNTIME -> "Choose the runtime file"
@@ -74,6 +78,8 @@ object OneiosPlain {
             return problem("Not enough space for iKernel", "iKernel needs $need GiB free. You have $available GiB. Free up space in One UI, then check again.")
         }
         return when {
+            "--repair" in p && ("unexpected argument" in p || "unrecognized" in p || "unknown option" in p) ->
+                runtime("Update the runtime to repair iKernel", "Get the latest OneiOS runtime, then tap Repair iKernel again. Keep your iOS data.")
             "ikernel needs a runtime with bin/ikernel" in p ->
                 runtime("iKernel components are missing", "iKernel and its GPU host must both be installed. Get the full runtime again, or select Hosted XNU.")
             "ikernel needs the matching runtime" in p || "ikernel root check returned an unexpected result" in p ||
@@ -101,9 +107,12 @@ object OneiosPlain {
                 problem("iKernel setup was interrupted", "Keep the existing iOS files. Review the switch log before repairing the installation.", OneiosFix.SESSION_LOGS)
             "custom ikernel-root" in p || "ikernel-root must be" in p || "linked or non-directory ikernel root" in p ->
                 problem("Invalid iKernel folder", "In Switches, correct or clear the ikernel-root override. It must point to an existing, prepared folder.")
-            "incomplete ikernel root" in p || "ikernel root is still missing" in p ||
-                "missing native launchd cache" in p || "unexpected ikernel devicetree" in p ->
-                problem("iKernel installation is incomplete", "Keep your iOS files. Repair the existing installation or select Hosted XNU under Runtime engine.")
+            p.startsWith("ikernel repair (") ->
+                problem("iKernel repair stopped", "Open What root said for the exact reason. You can choose Hosted XNU under Runtime engine.", OneiosFix.RUNTIME_ENGINE)
+            "incomplete ikernel root" in p ->
+                problem("iKernel installation is incomplete", "Tap to repair supported firmware files without erasing iOS data, or choose Hosted XNU under Runtime engine.", OneiosFix.REPAIR_IKERNEL)
+            "ikernel root is still missing" in p || "missing native launchd cache" in p || "unexpected ikernel devicetree" in p ->
+                problem("iKernel installation is incomplete", "Keep your iOS files. Open What root said for details or choose Hosted XNU under Runtime engine.", OneiosFix.RUNTIME_ENGINE)
             "ikernel preparation failed" in p ->
                 problem("iKernel setup failed", "Open Session logs and choose Switch to see which preparation step failed. Keep your iOS files.", OneiosFix.SESSION_LOGS)
             else -> null
