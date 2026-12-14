@@ -74,7 +74,7 @@
   {
     "login": "Energobro",
     "name": "Energobro",
-    "description": "Galaxy S24 FE (Exynos) and ColorOS fixes: screen recording, rounded corners and the camera cutout, audio with an EQ screen, camera, proximity, charging and fingerprint.",
+    "description": "Galaxy S24 FE (Exynos) and ColorOS fixes: screen recording, rounded corners and the camera cutout, audio with an EQ screen, camera, proximity, charging and fingerprint (0.5.37); ColorOS 17 on Exynos Galaxies: Auto-select 60-120 Hz, O-Haptics, 5G and more (0.5.63).",
     "url": "https://github.com/Energobro"
   },
   {
@@ -86,7 +86,7 @@
   {
     "login": "jinkun1998",
     "name": "jinkun1998",
-    "description": "Galaxy Z Fold4 support with OxygenOS 16 and the dual-panel backlight bridge.",
+    "description": "Galaxy Z Fold4 support with OxygenOS 16 and the dual-panel backlight bridge; Samsung Camera build fixes for One UI 8.",
     "url": "https://github.com/jinkun1998"
   },
   {
@@ -148,5 +148,35 @@
     "name": "Shantanu Nautiyal",
     "description": "Galaxy Tab A9 and Tab A9 Wi-Fi: Pixel 18 and ColorOS 17 Pad, with tablet layout, Bluetooth audio and performance tuning.",
     "url": "https://github.com/shantanunautiyal"
+  },
+  {
+    "login": "nafta121",
+    "name": "nafta121",
+    "description": "Data usage stats on One UI 8 phones running Android 17 systems.",
+    "url": "https://github.com/nafta121"
+  },
+  {
+    "login": "dvplay973",
+    "name": "dvplay973",
+    "description": "ColorOS 17, Nothing OS 5 and Evolution X on the Galaxy A24.",
+    "url": "https://github.com/dvplay973"
+  },
+  {
+    "login": "CuteCatGYH",
+    "name": "CuteCatGYH",
+    "description": "The Simplified and Traditional Chinese translations of the app.",
+    "url": "https://github.com/CuteCatGYH"
+  },
+  {
+    "login": "kyoyacchi",
+    "name": "kyoyacchi",
+    "description": "The Turkish translation of the app.",
+    "url": "https://github.com/kyoyacchi"
+  },
+  {
+    "login": "AurelioMo",
+    "name": "AurelioMo",
+    "description": "ColorOS 17 on the Galaxy S23: removed apps stay removed, and Bluetooth audio.",
+    "url": "https://github.com/AurelioMo"
   }
 ]

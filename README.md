@@ -307,60 +307,27 @@ OneLineage-derived session scripts (published with WeWaffles' permission). See
 
 ## Credits
 
-- **[OneLineage](https://github.com/WeWaffles/OneLineage)** by **WeWaffles**:
-  the container hot-switch OneOS is built on. OneOS's session scripts started
-  from OneLineage's, and WeWaffles gave permission to publish this work on top
-  of it, with credit here and in the app.
-- **[MysticGSI](https://github.com/MysticGSI/mysticgsi)** (The MysticGSI
-  Authors, Apache-2.0): builds the guest images OneOS runs (not part of this
-  repository). MysticGSI includes TrebleDroid work by Pierre-Hugues Husson
-  (phh) and contributors.
-- **[Project Infinity-X](https://github.com/ProjectInfinity-X)** and its Find X9
-  Ultra build ([X9UInfinityX](https://github.com/X9UInfinityX)): the Infinity-X
-  system OneOS runs from 0.4.27, unchanged, with OneOS's own framework patches.
-- **[OneUIProject](https://github.com/OneUIProject)**: SESL, oneui-design and
-  oneui-icons (MIT) give the app its One UI look.
-- **[Josh Skinner (@thatjoshguy67)](https://github.com/thatjoshguy67)**: the OneOS app's One UI 9
-  look, its cards and screen design; One UI 9.5 on the Fold8 (its SystemUI, Settings and Home, and the
-  Headline switch); and Galaxy Z Fold8 support ([pull request #1](https://github.com/fahadalijaved/OneOS/pull/1)):
-  the Fold8's Find N6 ColorOS set, its cover display, Quick Settings, AOD, widgets,
-  Pocket Studio and Google fixes, and Samsung's hinge sensor for half-folded
-  postures and the open/close animations in ColorOS and Pixel, which the Z Fold8
-  Ultra uses too. Also provided base style for OneOS website.
-- **[@vdcoolok](https://github.com/vdcoolok)**: the screen lock kept inside the guest
-  ([pull request #152](https://github.com/fahadalijaved/OneOS/pull/152)), which the guest's own
-  PIN, pattern or password of 0.4.95 follows, and its enrolment handle (0.5.17); fingerprint and
-  face unlock with One UI's own enrolments: the guest reaching the phone's fingerprint sensor and
-  One UI's enrolment lists carried into the guest (0.5.17, Nothing OS first); and earlier the
-  guest SMS fixes (#58), faster starts and returns (#107) and live wallpapers kept (#133).
-- **[@Sa12008s](https://github.com/Sa12008s)**: ColorOS's stable display size on QHD Galaxies left at
-  FHD+ (0.5.35), found, fixed and tested on the phone.
-- **[@syedarhamraza](https://github.com/syedarhamraza)**: Wireless debugging inside a system accepting
-  devices paired there ([pull request #298](https://github.com/fahadalijaved/OneOS/pull/298)).
-- **[@bidaighrissi1-stack](https://github.com/bidaighrissi1-stack)**: the Galaxy M36 5G profile
-  ([pull request #327](https://github.com/fahadalijaved/OneOS/pull/327)).
-- **[@Energobro](https://github.com/Energobro)**: Galaxy S24 FE (Exynos) and ColorOS fixes: screen
-  recording, rounded corners and the camera cutout, audio with an EQ screen, camera, proximity, charging and
-  fingerprint ([pull request #355](https://github.com/fahadalijaved/OneOS/pull/355), 0.5.37).
-- **[@ankaserdev](https://github.com/ankaserdev)**: Bluetooth audio on the Galaxy S24 Ultra with the Pixel,
-  PixelOS, LineageOS and Infinity-X systems ([pull request #358](https://github.com/fahadalijaved/OneOS/pull/358), 0.5.38).
-- **[@jinkun1998](https://github.com/jinkun1998)**: Galaxy Z Fold4 support with OxygenOS 16 and the dual-panel
-  backlight bridge ([pull request #361](https://github.com/fahadalijaved/OneOS/pull/361), 0.5.38).
-- **[@crisazas](https://github.com/crisazas)**: the return keys no longer keep a core busy after a keyboard
-  cover is detached ([pull request #362](https://github.com/fahadalijaved/OneOS/pull/362), 0.5.38).
-- **[@asarr22](https://github.com/asarr22)**: Galaxy Tab S9 FE support with One UI 9.5
-  ([pull request #371](https://github.com/fahadalijaved/OneOS/pull/371)).
+- **[OneLineage](https://github.com/WeWaffles/OneLineage)** by **WeWaffles**: the container hot-switch OneOS is
+  built on. OneOS's session scripts started from OneLineage's, published with WeWaffles' permission.
+- **[MysticGSI](https://github.com/MysticGSI/mysticgsi)** (Apache-2.0): builds the guest images OneOS runs,
+  including TrebleDroid work by Pierre-Hugues Husson (phh) and contributors.
+- **[Project Infinity-X](https://github.com/ProjectInfinity-X)**, **[X9UInfinityX](https://github.com/X9UInfinityX)**
+  and **[LineageOS](https://github.com/LineageOS)**: systems OneOS runs with its own framework patches.
+- **[OneUIProject](https://github.com/OneUIProject)**: SESL, oneui-design and oneui-icons (MIT), the app's One UI look.
+- **[Josh Skinner (@thatjoshguy67)](https://github.com/thatjoshguy67)**: the app's One UI 9 design, One UI 9.5 and
+  Galaxy Z Fold8 support ([#1](https://github.com/fahadalijaved/OneOS/pull/1)).
+- **[@vdcoolok](https://github.com/vdcoolok)**: the guest's own screen lock and fingerprint and face unlock
+  ([#152](https://github.com/fahadalijaved/OneOS/pull/152)), and many fixes.
+- **[@Energobro](https://github.com/Energobro)**: Exynos Galaxies and ColorOS 17 fixes
+  ([#355](https://github.com/fahadalijaved/OneOS/pull/355), [#456](https://github.com/fahadalijaved/OneOS/pull/456)).
+- **[@Sunehildeep](https://github.com/Sunehildeep)**: HyperOS 4 Global on One UI 9.5
+  ([#454](https://github.com/fahadalijaved/OneOS/pull/454)).
 - **[ducttape33](https://github.com/ducttape33)** and **[kett1m](https://github.com/kett1m)**:
-  [backdownload](https://github.com/kett1m/backdownload) (GPL-3.0), which keeps Samsung's Download
-  Mode reachable with a screen lock set and returns there when a switch fails.
-- **[@ItsJustJoshDev](https://github.com/ItsJustJoshDev)**: Nothing OS 5 on the Galaxy S22 series with One UI 8
-  ([pull request #416](https://github.com/fahadalijaved/OneOS/pull/416)), tested on the S22.
-- **[@wr3cckl3ss](https://github.com/wr3cckl3ss)**: the New look interface: the turning systems carousel, the setup
-  screen and the system page ([pull request #449](https://github.com/fahadalijaved/OneOS/pull/449)).
-- **[fouadd](https://github.com/fouadd123)**: the OneOS website
-  ([pull request #237](https://github.com/fahadalijaved/OneOS/pull/237)).
-- smali/dexlib2, AndroidX, Kotlin, Guava, ZXing and others: the full list with
-  licenses is in [CREDITS.md](CREDITS.md).
+  [backdownload](https://github.com/kett1m/backdownload) (GPL-3.0), Download Mode with a screen lock set.
+
+**Everyone else who sent fixes, phone support and translations: [all contributors](docs/contributors.md).**
+Third-party libraries (smali/dexlib2, AndroidX, Kotlin, Guava, ZXing and others) and their licenses:
+[CREDITS.md](CREDITS.md).
 
 Not affiliated with Samsung, Google, OPPO, OnePlus, Project Infinity-X or the LineageOS project.
 Galaxy and One UI are trademarks of Samsung Electronics; Android and Pixel of Google LLC; ColorOS of
