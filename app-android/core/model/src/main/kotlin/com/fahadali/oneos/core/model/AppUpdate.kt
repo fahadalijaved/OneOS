@@ -46,6 +46,21 @@ data class AppUpdate(
     fun changes(imageId: String): Boolean = "*" in systems || imageId in systems
 
     companion object {
+        /** Bounded UTF-8 release metadata, including on Android 12 without InputStream.readNBytes. */
+        fun readMetadata(input: java.io.InputStream, maxBytes: Int): String {
+            require(maxBytes in 1..(1 shl 20))
+            val bytes = ByteArray(maxBytes)
+            var used = 0
+            while (used < maxBytes) {
+                val n = input.read(bytes, used, maxBytes - used)
+                if (n < 0) break
+                if (n == 0) throw java.io.IOException("No progress reading the update response")
+                used += n
+            }
+            if (used == maxBytes && input.read() != -1) throw java.io.IOException("Update response exceeds $maxBytes bytes")
+            return String(bytes, 0, used, Charsets.UTF_8)
+        }
+
         const val URL = "https://github.com/fahadalijaved/OneOS/releases/latest/download/update.json"
         const val APK_PREFIX = "https://github.com/fahadalijaved/OneOS/releases/download/"
 

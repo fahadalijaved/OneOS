@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="oneios_conf_location">Line %1$d · %2$s</string>
+    <string name="oneios_conf_line_number">Line %1$d</string>
+    <string name="oneios_conf_file_issue">xnuhost.conf · %1$s</string>
+    <string name="oneios_conf_error_count">Errors (%1$d)</string>
+    <string name="oneios_conf_warning_count">Warnings (%1$d)</string>
+    <string name="oneios_conf_warning_info">Warnings do not block saving.</string>
+    <string name="oneios_conf_missing">Missing value</string>
+    <string name="oneios_conf_invalid">Invalid value</string>
+    <string name="oneios_conf_boolean_hint">%1$s. Choose 1 (On) or 0 (Off).</string>
+    <string name="oneios_conf_boolean">Use %1$s=1 (On) or %1$s=0 (Off).</string>
+    <string name="oneios_conf_bool_option">%1$s (%2$s)</string>
+    <string name="oneios_conf_choice">Choose one of %1$s.</string>
+    <string name="oneios_conf_number">Enter a whole number from %1$d to %2$d.</string>
+    <string name="oneios_conf_integer">Enter a whole number.</string>
+    <string name="oneios_conf_size">Enter the size in bytes (%1$d–%2$d). You can use K, M or G.</string>
+    <string name="oneios_conf_text_limit">The text length in bytes must be less than %1$d.</string>
+    <string name="oneios_conf_items">Use a comma-separated list of %1$s.</string>
+    <string name="oneios_conf_unique">Use each item only once.</string>
+    <string name="oneios_conf_also">Also accepted · %1$s</string>
+    <string name="oneios_conf_unknown">Unrecognized setting</string>
+    <string name="oneios_conf_check_name">Check the spelling against the installed runtime. Remove the line or start it with # to leave it out.</string>
+    <string name="oneios_conf_format">Expected name=value</string>
+    <string name="oneios_conf_format_hint">Put one setting on each line. Use name=value without spaces around = and put comments on separate lines starting with #.</string>
+    <string name="oneios_conf_boot_key">This is a kernel switch</string>
+    <string name="oneios_conf_boot_hint">Put this switch in boot-args-add= alongside the other boot arguments.</string>
+    <string name="oneios_conf_boot_invalid">Invalid value in boot-args-add</string>
+    <string name="oneios_conf_duplicate">This setting appears more than once. The last line wins.</string>
+    <string name="oneios_conf_duplicate_word">This boot argument appears more than once. The first occurrence wins.</string>
+    <string name="oneios_conf_shadowed">An entry in boot-args overrides this boot argument.</string>
+    <string name="oneios_conf_conf_word">Move this setting to its own line outside boot-args-add.</string>
+    <string name="oneios_conf_warning_generic">Check this line against your runtime settings.</string>
+    <string name="oneios_conf_go">Go to line</string>
+    <string name="oneios_conf_fix">Fix</string>
+    <string name="oneios_conf_review">Review</string>
+    <string name="oneios_conf_details">Details</string>
+    <string name="oneios_conf_editor_hint">xnuhost.conf · One name=value per line</string>
+    <string name="oneios_conf_draft_hint">%1$s\nOnly this line will change. Tap Save when you are ready.</string>
+    <string name="oneios_conf_unsaved">Draft · Tap Save to apply</string>
+    <string name="oneios_conf_checking">Checking draft…</string>
+    <string name="oneios_conf_changed">The draft changed. Check it again before choosing a fix.</string>
+    <string name="oneios_conf_force_prompt">Saving a file with errors can prevent iOS from starting. Save even if the runtime finds errors?</string>
+    <string name="oneios_conf_check_failed">Could not check the draft</string>
+    <string name="oneios_conf_load_failed">Could not read xnuhost.conf</string>
+    <string name="oneios_conf_restore_failed">Could not restore xnuhost.conf</string>
+    <string name="oneios_conf_save_failed">Could not save xnuhost.conf</string>
+    <string name="oneios_conf_rejected">The runtime rejected the setting.</string>
+    <string name="oneios_conf_root_hint">Check root access for OneOS, then tap Read again. Check the installed runtime if this continues.</string>
+    <string name="oneios_conf_write_hint">Return to One UI and check root access and free space. Review the file before trying again.</string>
+    <string name="oneios_conf_check_hint">Check root access and the installed runtime. Your draft is still here. Use Check to try again.</string>
+    <string name="oneios_conf_restore_hint">Restore needs a backup from an earlier save. Read the file again to check for one.</string>
+    <string name="oneios_conf_rejected_hint">Check the setting name and value in Edit file, then try again.</string>
+    <string name="oneios_conf_limit_hint">Shorten the draft to 64 KiB or less, then check it again.</string>
+    <string name="oneios_conf_no_rules">This runtime can check the file but has no switch catalog. Edit the values manually.</string>
+</resources>

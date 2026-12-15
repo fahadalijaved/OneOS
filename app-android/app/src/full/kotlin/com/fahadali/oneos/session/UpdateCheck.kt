@@ -220,9 +220,7 @@ object UpdateCheck {
             val code = c.responseCode
             if (code == 403 || code == 429) throw IOException("GitHub rate limit reached (HTTP $code). Try again later.")
             if (code != HttpURLConnection.HTTP_OK) throw IOException("GitHub answered HTTP $code")
-            val bytes = c.inputStream.use { it.readNBytes(max + 1) }
-            if (bytes.size > max) throw IOException("GitHub response exceeds $max bytes")
-            return bytes.toString(Charsets.UTF_8)
+            return c.inputStream.use { AppUpdate.readMetadata(it, max) }
         } finally {
             c.disconnect()
         }

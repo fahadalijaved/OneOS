@@ -61,6 +61,9 @@ object OneiosRoot {
         /** Read only: the session logs in the stage ([OneiosLogs]), each with its size, time and last lines. */
         LOGS("logs", Stdin.NONE),
 
+        /** Read-only stream. After @@OK switchlog, all lines are untrusted text, never RootReply. */
+        SWITCHLOG("switchlog", Stdin.NONE),
+
         /** Read only: up to 1 MiB of one log, whole lines, ending at a byte offset (0 = the file's end). */
         LOGFILE("logfile", Stdin.NONE),
 
@@ -192,6 +195,7 @@ object OneiosRoot {
         }
         when (verb) {
             Verb.STATUS, Verb.REMOVE, Verb.RETURN, Verb.LOGS, Verb.UNTOOL, Verb.KBCLEAN, Verb.REPAIR_IKERNEL -> need(0)
+            Verb.SWITCHLOG -> { need(1); arg(0, DEC, "a byte offset") }
             Verb.LOGFILE -> {
                 need(3)
                 args.getOrNull(0)?.let { if (!OneiosLogs.validId(it)) p += "logfile: '${it.take(40)}' is not a session log" }

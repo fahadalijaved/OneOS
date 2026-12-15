@@ -1,19 +1,19 @@
 package com.fahadali.oneos.ui
 
+import android.app.Activity
 import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.widget.LinearLayout
-import android.widget.Toast
 import androidx.core.content.FileProvider
 import androidx.core.widget.NestedScrollView
 import com.fahadali.oneos.BuildConfig
 import com.fahadali.oneos.R
 import com.fahadali.oneos.core.model.OneiosBugReport
+import com.fahadali.oneos.core.model.OneiosFailure
 import com.fahadali.oneos.core.model.OneiosLogFile
 import com.fahadali.oneos.core.model.OneiosLogs
 import com.fahadali.oneos.core.model.Units
@@ -69,14 +69,7 @@ class OneiosLogsActivity : EdgeToEdgeActivity() {
 
     private fun render() {
         val s = OneiosLogsJob.state
-        s.shared?.let { shared ->
-            OneiosLogsJob.taken()
-            share(this, shared)
-        }
-        s.shareProblem?.let {
-            OneiosLogsJob.taken()
-            Toast.makeText(this, getString(R.string.oneios_logs_share_failed, it), Toast.LENGTH_LONG).show()
-        }
+        showShareResult(this, s)
         val list = findViewById<LinearLayout>(R.id.oneios_logs_list)
         val scroll = findViewById<NestedScrollView>(R.id.oneios_logs_scroll)
         val at = scroll.scrollY
@@ -110,7 +103,11 @@ class OneiosLogsActivity : EdgeToEdgeActivity() {
             }
             logRow(sessions, f, title, OneiosLogs.endLine(f.tail))
         }
-        s.problem?.let { PrebootCards.row(sessions, getString(R.string.oneios_checks_problem), it) }
+        s.problem?.let {
+            val failure = OneiosFailure(getString(R.string.oneios_error_log_list), it, getString(R.string.oneios_error_log_hint))
+            val refresh = if (idle) OneiosErrors.Action(getString(R.string.oneios_logs_refresh)) { OneiosLogsJob.refresh(this) } else null
+            OneiosErrors.row(this, sessions, failure, refresh)
+        }
 
         if (found != null && found.others.isNotEmpty()) {
             val others = PrebootCards.section(list, getString(R.string.oneios_logs_others))
@@ -185,31 +182,36 @@ class OneiosLogsActivity : EdgeToEdgeActivity() {
             )
         }
 
-        fun copyIssueText(ctx: Context) {
+        fun copyIssueText(ctx: Activity) {
             OneiosLogsJob.buildIssueText(ctx, versions(ctx)) { res ->
                 res.onSuccess { text ->
-                    val cm = ctx.getSystemService(ClipboardManager::class.java)
-                    cm?.setPrimaryClip(ClipData.newPlainText("OneiOS bug report", text))
-                    Toast.makeText(ctx, R.string.oneios_logs_issue_copied, Toast.LENGTH_LONG).show()
+                    OneiosErrors.copyContent(ctx, "OneiOS bug report", text, R.string.oneios_logs_issue_copied)
                 }.onFailure { err ->
-                    Toast.makeText(ctx, ctx.getString(R.string.oneios_logs_share_failed, err.message ?: err.javaClass.simpleName), Toast.LENGTH_LONG).show()
+                    OneiosErrors.show(ctx, R.string.oneios_error_export, OneiosFailure.cause(err), R.string.oneios_error_export_hint)
                 }
             }
         }
 
+        fun showShareResult(a: Activity, s: OneiosLogsJob.State) {
+            if (a.isFinishing || a.isDestroyed || (s.shared == null && s.shareProblem == null)) return
+            OneiosLogsJob.taken()
+            s.shared?.let { share(a, it) }
+            s.shareProblem?.let { OneiosErrors.show(a, R.string.oneios_error_export, it, R.string.oneios_error_export_hint) }
+        }
+
         /** Hands a file under files/logs to the share sheet, readable by the app that takes it and no other. */
-        fun share(ctx: Context, shared: OneiosLogsJob.Shared) {
-            val uri = FileProvider.getUriForFile(ctx, "${BuildConfig.APPLICATION_ID}.findings", shared.file)
-            val send = Intent(Intent.ACTION_SEND).setType(shared.mime)
-                .putExtra(Intent.EXTRA_STREAM, uri)
-                .putExtra(Intent.EXTRA_SUBJECT, "OneiOS: ${shared.subject}")
-                .putExtra(Intent.EXTRA_TEXT, shared.text.take(20_000))
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            send.clipData = ClipData.newRawUri(shared.file.name, uri)
+        fun share(ctx: Activity, shared: OneiosLogsJob.Shared) {
             try {
+                val uri = FileProvider.getUriForFile(ctx, "${BuildConfig.APPLICATION_ID}.findings", shared.file)
+                val send = Intent(Intent.ACTION_SEND).setType(shared.mime)
+                    .putExtra(Intent.EXTRA_STREAM, uri)
+                    .putExtra(Intent.EXTRA_SUBJECT, "OneiOS: ${shared.subject}")
+                    .putExtra(Intent.EXTRA_TEXT, shared.text.take(20_000))
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                send.clipData = ClipData.newRawUri(shared.file.name, uri)
                 ctx.startActivity(Intent.createChooser(send, ctx.getString(R.string.oneios_checks_share)))
-            } catch (_: android.content.ActivityNotFoundException) {
-                Toast.makeText(ctx, R.string.fix_no_app, Toast.LENGTH_LONG).show()
+            } catch (e: RuntimeException) {
+                OneiosErrors.show(ctx, R.string.oneios_error_share, OneiosFailure.cause(e), R.string.oneios_error_share_hint)
             }
         }
     }

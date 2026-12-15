@@ -11,6 +11,7 @@ import android.widget.TextView
 import androidx.appcompat.content.res.AppCompatResources
 import androidx.appcompat.widget.SeslProgressBar
 import com.fahadali.oneos.R
+import com.fahadali.oneos.core.model.OneiosPlain
 import com.fahadali.oneos.core.model.OneiosTool
 import com.fahadali.oneos.core.root.OneiosSteps
 import com.fahadali.oneos.session.OneiosJob
@@ -22,32 +23,34 @@ import com.fahadali.oneos.session.OneiosToolJob
  */
 internal object OneiosStepRow {
     /** A row of [card]; [onTap] when the row can be pressed (its step's action), [onCancel] and [onLog] for its buttons. */
-    fun add(card: LinearLayout, step: OneiosSteps.Step, title: CharSequence, onTap: (() -> Unit)?, onCancel: (() -> Unit)?, onLog: (() -> Unit)?): View {
+    fun add(card: LinearLayout, step: OneiosSteps.Step, title: CharSequence, onTap: (() -> Unit)?, onCancel: (() -> Unit)?, onLog: (() -> Unit)?, onCopy: (() -> Unit)? = null): View {
         val v = LayoutInflater.from(card.context).inflate(R.layout.oneios_step, card, false)
         if (card.childCount > 1) divider(card)
         card.addView(v, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        bind(v, step, title, onTap, onCancel, onLog)
+        bind(v, step, title, onTap, onCancel, onLog, onCopy)
         return v
     }
 
-    fun bind(v: View, step: OneiosSteps.Step, title: CharSequence, onTap: (() -> Unit)?, onCancel: (() -> Unit)?, onLog: (() -> Unit)?) =
-        bindParts(v, step.state, title, step.line, step.progress, step.reason, if (step.cancel != null) onCancel else null, if (step.log != null) onLog else null, onTap)
+    fun bind(v: View, step: OneiosSteps.Step, title: CharSequence, onTap: (() -> Unit)?, onCancel: (() -> Unit)?, onLog: (() -> Unit)?, onCopy: (() -> Unit)? = null) =
+        bindParts(v, step.state, title, step.line, step.progress, step.reason, if (step.cancel != null) onCancel else null, if (step.log != null) onLog else null, onTap, onCopy)
 
     /** A row of the checklist's look for anything with a state (an oneios-tool flow and its steps). */
     fun addParts(
         card: LinearLayout, state: OneiosSteps.State, title: CharSequence, line: String? = null, progress: OneiosSteps.Progress? = null,
         reason: String? = null, onCancel: (() -> Unit)? = null, onLog: (() -> Unit)? = null, onTap: (() -> Unit)? = null,
+        onCopy: (() -> Unit)? = null, actionLabel: CharSequence? = null,
     ): View {
         val v = LayoutInflater.from(card.context).inflate(R.layout.oneios_step, card, false)
         if (card.childCount > 1) divider(card)
         card.addView(v, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        bindParts(v, state, title, line, progress, reason, onCancel, onLog, onTap)
+        bindParts(v, state, title, line, progress, reason, onCancel, onLog, onTap, onCopy, actionLabel)
         return v
     }
 
     fun bindParts(
         v: View, state: OneiosSteps.State, title: CharSequence, lineText: String?, p: OneiosSteps.Progress?, reasonText: String?,
         onCancel: (() -> Unit)?, onLog: (() -> Unit)?, onTap: (() -> Unit)?,
+        onCopy: (() -> Unit)? = null, actionLabel: CharSequence? = null,
     ) {
         val step = Parts(state, lineText, p, reasonText)
         val ctx = v.context
@@ -78,14 +81,20 @@ internal object OneiosStepRow {
         }
 
         val failed = v.findViewById<View>(R.id.oneios_step_failed)
-        failed.visibility = if (step.state == OneiosSteps.State.FAILED && (step.reason != null || onLog != null)) View.VISIBLE else View.GONE
+        failed.visibility = if (step.state == OneiosSteps.State.FAILED && (step.reason != null || onLog != null || onCopy != null)) View.VISIBLE else View.GONE
         v.findViewById<TextView>(R.id.oneios_step_reason).apply {
             text = step.reason
             visibility = if (step.reason.isNullOrBlank()) View.GONE else View.VISIBLE
         }
         v.findViewById<Button>(R.id.oneios_step_log).apply {
             visibility = if (onLog != null) View.VISIBLE else View.GONE
+            text = actionLabel ?: ctx.getString(R.string.oneios_step_show_log)
             setOnClickListener { onLog?.invoke() }
+        }
+        v.findViewById<Button>(R.id.oneios_step_copy_error).apply {
+            visibility = if (onCopy != null) View.VISIBLE else View.GONE
+            contentDescription = "$text · $title"
+            setOnClickListener { onCopy?.invoke() }
         }
 
         val chevron = v.findViewById<ImageView>(R.id.oneios_step_chevron)
@@ -162,10 +171,7 @@ internal object OneiosStepRow {
         val phase = t.kernelPhase?.words ?: t.makePhase?.words
         // Make iOS image's runtime download is OneiosJob's: its file and bytes are the step's.
         val runtimeDownload = t.makePhase == com.fahadali.oneos.core.root.OneiosMakeImage.Phase.RUNTIME && j.copying
-        val failure = t.plain ?: t.problem?.let { com.fahadali.oneos.core.model.OneiosMessage(ctx.getString(R.string.oneios_tool_not_started), it, com.fahadali.oneos.core.model.OneiosFix.NONE, com.fahadali.oneos.core.model.OneiosPart.OTHER) }
-            ?: v.end?.takeIf { it != com.fahadali.oneos.core.model.OneiosToolFlow.End.OK }?.let { end ->
-                com.fahadali.oneos.core.model.OneiosMessage(OneiosToolActivity.endTitle(ctx, end), listOfNotNull(v.code, v.text).joinToString(": "), com.fahadali.oneos.core.model.OneiosFix.NONE, com.fahadali.oneos.core.model.OneiosPart.OTHER)
-            }
+        val failure = if (t.busy) null else t.plain ?: OneiosPlain.tool(v, t.problem)
         val tool = OneiosSteps.Tool(
             running = kind(t.flow),
             last = kind(t.last),
@@ -177,7 +183,7 @@ internal object OneiosStepRow {
             starting = t.starting,
             stopping = t.stopping,
             held = held,
-            failure = if (t.busy) null else failure,
+            failure = failure,
             builtKc = t.builtKc?.takeIf { it.matches(Regex("^[0-9a-f]{64}$")) },
         )
         // While Make iOS image downloads its runtime, OneiosJob's own job is that flow's, not Get the runtime's.

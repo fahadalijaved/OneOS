@@ -34,7 +34,7 @@ import com.fahadali.oneos.session.OneiosJob
 internal object OneiosSwitchConfirm {
     fun show(a: AppCompatActivity) {
         val s = OneiosJob.state
-        if (s.busy) return
+        if (s.busy) return OneiosErrors.busy(a, R.string.oneios_running_switch)
         if (!s.flow.ready) {
             // Root's last check no longer passes (the page shows why): check again instead of asking.
             OneiosJob.refresh(a)
@@ -132,7 +132,10 @@ internal object OneiosSwitchConfirm {
         view.findViewById<Button>(R.id.switch_cancel).setOnClickListener { dialog.dismiss() }
         go.setOnClickListener {
             if (!readBox.isChecked || !experimentalBox.isChecked || deviceBox?.isChecked == false) return@setOnClickListener
-            if (OneiosJob.state.busy) return@setOnClickListener
+            if (OneiosJob.state.busy) {
+                OneiosErrors.busy(a, R.string.oneios_running_switch)
+                return@setOnClickListener
+            }
             dialog.dismiss()
             // The experimental tick is what root's switch verb takes; the read box only gates this button.
             val useTakeover = engine == OneiosEngine.IKERNEL || takeoverBox?.isChecked == true

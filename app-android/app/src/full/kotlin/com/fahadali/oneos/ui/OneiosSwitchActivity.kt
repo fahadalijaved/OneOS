@@ -1,22 +1,18 @@
 package com.fahadali.oneos.ui
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.os.SystemClock
 import android.view.View
 import android.view.WindowInsets
 import android.widget.Button
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.Toolbar
 import com.fahadali.oneos.R
 import com.fahadali.oneos.core.model.OneiosFix
+import com.fahadali.oneos.core.model.OneiosPlain
 import com.fahadali.oneos.core.root.OneiosFlow
-import com.fahadali.oneos.core.root.OneiosSteps
 import com.fahadali.oneos.session.OneiosJob
 
 /**
@@ -24,20 +20,18 @@ import com.fahadali.oneos.session.OneiosJob
  * (activity_boot_progress) while [OneiosJob.switch] runs: this build's session scripts staged, then
  * root's `switch` with its preflight. It says what happens and, once more before One UI closes, how
  * to come back. Once root has started the switch One UI's framework stops and this app with it; a
- * refusal comes back here in plain words with its fix (nothing was changed, One UI keeps running).
- * There is no Cancel while it runs (the button says "Can't cancel now", as the boot screen does past
- * its point of no return): the switch is one root call, and its preflight refuses before any change.
+ * refusal comes back here in plain words with its fix. After launch the script runs independently.
+ * The live log follows its second preflight, native preparation and handoff until One UI stops.
  */
 class OneiosSwitchActivity : EdgeToEdgeActivity() {
     private var unsubscribe: (() -> Unit)? = null
     private var shownResult = false
+    private val console = OneiosSwitchConsole(this)
+    private lateinit var logMenu: android.view.MenuItem
     private val ticker = android.os.Handler(android.os.Looper.getMainLooper())
     private val tick = object : Runnable {
         override fun run() {
-            val s = OneiosJob.state
-            if (isDestroyed || s.job != OneiosFlow.Job.SWITCH) return
-            findViewById<TextView>(R.id.boot_status).text = switchStatusLine(s)
-            ticker.postDelayed(this, 1000)
+            if (!isDestroyed && console.render()) ticker.postDelayed(this, 1000)
         }
     }
 
@@ -61,8 +55,20 @@ class OneiosSwitchActivity : EdgeToEdgeActivity() {
             setNavigationContentDescription(androidx.appcompat.R.string.abc_action_bar_up_description)
             if (!resources.getBoolean(R.bool.home_two_pane)) setTitle(R.string.oneios_title)
             setNavigationOnClickListener { leave() }
+            logMenu = menu.add(R.string.oneios_console_full).setOnMenuItemClickListener {
+                console.fullLog()
+                true
+            }
+            logMenu.isVisible = false
         }
-        findViewById<Button>(R.id.boot_cancel).setOnClickListener { leave() }
+        findViewById<Button>(R.id.boot_cancel).setOnClickListener {
+            if (OneiosJob.state.failure != null) leave() else {
+                console.reconnectIfPaused()
+                console.show()
+                ticker.removeCallbacks(tick)
+                ticker.post(tick)
+            }
+        }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() = leave()
         })
@@ -75,30 +81,30 @@ class OneiosSwitchActivity : EdgeToEdgeActivity() {
 
     override fun onStop() {
         ticker.removeCallbacks(tick)
+        console.stop()
         unsubscribe?.invoke()
         unsubscribe = null
         super.onStop()
     }
 
-    private fun switchStatusLine(s: OneiosJob.State): String {
-        val base = s.message ?: getString(R.string.oneios_running_switch)
-        val elapsed = s.since.takeIf { it > 0 }?.let { ((SystemClock.elapsedRealtime() - it) / 1000).toInt().coerceAtLeast(0) }
-        return if (elapsed != null && elapsed > 0) "$base · ${OneiosSteps.elapsedWords(elapsed)}" else base
+    override fun onDestroy() {
+        console.close()
+        super.onDestroy()
     }
 
     private fun bind(s: OneiosJob.State) {
         val switching = s.job == OneiosFlow.Job.SWITCH
         ticker.removeCallbacks(tick)
-        if (switching) ticker.postDelayed(tick, 1000)
-        findViewById<TextView>(R.id.boot_status).text = when {
-            switching -> switchStatusLine(s)
-            s.last == OneiosFlow.Job.SWITCH && s.failure == null -> getString(R.string.splash_shutdown)
-            else -> s.message ?: getString(R.string.oneios_running_switch)
-        }
-        findViewById<Button>(R.id.boot_cancel).apply {
-            // Root's switch is one call: once it runs, it cannot be taken back from here.
-            isEnabled = !switching
-            setText(if (switching) R.string.boot_cannot_cancel else R.string.setup_close)
+        logMenu.isVisible = s.switchAttempt != null
+        val live = switching || (s.last == OneiosFlow.Job.SWITCH && s.failure == null)
+        findViewById<Button>(R.id.boot_cancel).setText(if (live) R.string.oneios_console_title else R.string.setup_close)
+        if (live) {
+            console.bind(s)
+            ticker.postDelayed(tick, 1000)
+        } else if (s.failure != null) {
+            console.close()
+            findViewById<View>(R.id.boot_spinner).visibility = View.GONE
+            findViewById<TextView>(R.id.boot_status).text = s.flow.problem?.title ?: getString(R.string.oneios_step_state_failed)
         }
         if (s.busy || shownResult) return
         if (s.last != OneiosFlow.Job.SWITCH) {
@@ -108,44 +114,40 @@ class OneiosSwitchActivity : EdgeToEdgeActivity() {
         val problem = s.flow.problem?.takeIf { s.failure != null }
         if (problem != null) {
             shownResult = true
-            // Show root's exact refusal under the plain words, and let the user copy it: the plain
-            // title alone ("Couldn't finish") does not say what failed when reporting the problem.
-            val detail = problem.detail.trim()
-            val message = buildString {
-                append(problem.line)
-                if (detail.isNotBlank() && detail != problem.line) {
-                    append("\n\n").append(getString(R.string.oneios_switch_error_label)).append("\n").append(detail)
+            // Only advertise a direct action when it can actually run here. Pickers, engine
+            // changes and removal keep the OneiOS page's own prompts and confirmations.
+            val action = when (problem.fix) {
+                OneiosFix.NONE -> null
+                OneiosFix.SESSION_LOGS -> OneiosErrors.Action(getString(R.string.oneios_logs)) {
+                    startActivity(OneiosLogsActivity.intent(this))
+                    finish()
                 }
-                append("\n\n").append(getString(R.string.oneios_switch_refused_tail))
-                if (problem.fix == OneiosFix.REPAIR_IKERNEL) {
-                    append("\n\n").append(getString(R.string.oneios_repair_ikernel_about))
+                OneiosFix.CHECK_AGAIN -> OneiosPlain.editableLine(problem.detail)?.takeIf {
+                    s.status?.sessionOpen != true && s.status?.sessionReturning != true
+                }?.let { line ->
+                    OneiosErrors.Action(getString(R.string.oneios_switches_edit)) {
+                        startActivity(OneiosConfEditActivity.intent(this, line))
+                        finish()
+                    }
+                } ?: OneiosErrors.Action(getString(R.string.oneios_menu_check_again)) {
+                    OneiosJob.refresh(this)
+                    finish()
+                }
+                OneiosFix.REPAIR_IKERNEL -> OneiosErrors.Action(requireNotNull(problem.fixLabel)) {
+                    OneiosJob.repairIkernel(this)
+                    finish()
+                }
+                else -> OneiosErrors.Action(getString(R.string.oneios_error_open)) {
+                    startActivity(OneiosActivity.intent(this).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+                    finish()
                 }
             }
-            val b = AlertDialog.Builder(this).setTitle(problem.title)
-                .setMessage(message)
-                .setNegativeButton(R.string.setup_close) { _, _ -> finish() }
-                .setNeutralButton(R.string.oneios_switch_copy_error) { _, _ -> copyError(problem.title, problem.line, detail) }
-                .setOnCancelListener { finish() }
-            // The repair is confirmed here; watch its progress on the OneiOS page.
-            if (problem.fix != OneiosFix.NONE) b.setPositiveButton(problem.fixLabel) { _, _ ->
-                if (problem.fix == OneiosFix.REPAIR_IKERNEL) OneiosActions.startRepairIkernel(this)
-                startActivity(OneiosActivity.intent(this).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
-                finish()
-            }
-            b.show()
+            val extra = listOfNotNull(
+                getString(R.string.oneios_switch_refused_tail),
+                getString(R.string.oneios_repair_ikernel_about).takeIf { problem.fix == OneiosFix.REPAIR_IKERNEL },
+            ).joinToString("\n\n")
+            OneiosErrors.show(this, OneiosErrors.root(this, s, problem), action, extra, onClose = { finish() })
         }
-        // Started: One UI's framework stops in a moment and ends this app; nothing more to do here.
-    }
-
-    /** Copy the plain words plus root's exact refusal, so a screenshot or paste shows what failed. */
-    private fun copyError(title: String, line: String, detail: String) {
-        val text = buildString {
-            append("OneiOS switch failed: ").append(title).append("\n").append(line)
-            if (detail.isNotBlank()) append("\n\nError from root:\n").append(detail)
-        }
-        getSystemService(ClipboardManager::class.java)
-            ?.setPrimaryClip(ClipData.newPlainText(getString(R.string.oneios_switch_copy_error), text))
-        android.widget.Toast.makeText(this, R.string.oneios_switch_error_copied, android.widget.Toast.LENGTH_LONG).show()
     }
 
     private fun leave() {

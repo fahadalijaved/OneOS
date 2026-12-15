@@ -5,6 +5,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import com.fahadali.oneos.BuildConfig
 import com.fahadali.oneos.R
+import com.fahadali.oneos.core.model.OneiosFailure
 import com.fahadali.oneos.core.model.OneiosTelemetryCharts
 import com.fahadali.oneos.core.model.OneiosTelemetryConsent
 import com.fahadali.oneos.core.model.OneiosTool
@@ -31,6 +32,7 @@ object OneiosTelemetry {
     private const val COMPARISON = "telemetryVersionComparison"
     private const val SENT = "telemetrySentFingerprints"
     private const val LAST_RESULT = "telemetryLastResult"
+    private const val LAST_FAILED = "telemetryLastFailed"
     private const val MAX_SENT = 96
     private const val MIN_ATTEMPT_MS = 30_000L
     private const val TRACKER_RATE_LIMIT_MS = 60 * 60 * 1_000L
@@ -100,7 +102,18 @@ object OneiosTelemetry {
         }.apply()
     }
 
-    fun lastResult(ctx: Context): String? = OneiosReporting.prefs(ctx).getString(LAST_RESULT, null)
+    fun lastResult(ctx: Context): String? = OneiosReporting.prefs(ctx).getString(LAST_RESULT, null)?.let {
+        // Older versions stored the exception as-is.
+        OneiosErrors.preview(OneiosFailure("", it, "")).reason
+    }
+
+    fun lastFailure(ctx: Context): OneiosFailure? = lastResult(ctx)?.takeIf {
+        OneiosReporting.prefs(ctx).getBoolean(LAST_FAILED, false)
+    }?.let { failure(ctx, it) }
+
+    private fun failure(ctx: Context, reason: String) = OneiosFailure(
+        ctx.getString(R.string.oneios_reporting_send_telemetry), reason, ctx.getString(R.string.oneios_error_telemetry_hint),
+    )
 
     fun maybeSend(ctx: Context, status: OneiosStatus?) {
         val app = ctx.applicationContext
@@ -117,7 +130,7 @@ object OneiosTelemetry {
         send(app, all = scope == OneiosTelemetryConsent.AutomaticScope.PENDING_HISTORY, onDone = null)
     }
 
-    fun sendNow(ctx: Context, all: Boolean, resumeHistory: Boolean, onDone: (String) -> Unit) {
+    fun sendNow(ctx: Context, all: Boolean, resumeHistory: Boolean, onDone: (String, OneiosFailure?) -> Unit) {
         send(ctx.applicationContext, all, onDone, resumeHistory)
     }
 
@@ -127,9 +140,9 @@ object OneiosTelemetry {
             ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
     }
 
-    private fun send(app: Context, all: Boolean, onDone: ((String) -> Unit)?, resumeHistory: Boolean = false) {
+    private fun send(app: Context, all: Boolean, onDone: ((String, OneiosFailure?) -> Unit)?, resumeHistory: Boolean = false) {
         if (!running.compareAndSet(false, true)) {
-            onDone?.let { main { it(app.getString(R.string.oneios_telemetry_busy)) } }
+            onDone?.let { main { it(app.getString(R.string.oneios_telemetry_busy), null) } }
             return
         }
         val automatic = onDone == null || resumeHistory
@@ -137,14 +150,17 @@ object OneiosTelemetry {
         if (automatic) lastAutoAttempt = android.os.SystemClock.elapsedRealtime()
         Thread({
             try {
+                var problem: OneiosFailure? = null
                 val words = try {
                     run(app, all, automatic, quiet = onDone == null, consentAtStart = consentAtStart)
                 } catch (e: Exception) {
-                    app.getString(R.string.oneios_telemetry_failed, e.message ?: e.javaClass.simpleName)
+                    val issue = OneiosErrors.preview(failure(app, OneiosFailure.cause(e)))
+                    problem = issue
+                    issue.reason
                 }
                 if (words != null) {
-                    OneiosReporting.prefs(app).edit().putString(LAST_RESULT, words).apply()
-                    onDone?.let { main { it(words) } }
+                    OneiosReporting.prefs(app).edit().putString(LAST_RESULT, words).putBoolean(LAST_FAILED, problem != null).apply()
+                    onDone?.let { main { it(words, problem) } }
                 }
             } finally {
                 running.set(false)
@@ -173,10 +189,10 @@ object OneiosTelemetry {
             (!automatic || !all || prefs.getBoolean(HISTORY_PENDING, false))
         val stopped = if (quiet) null else app.getString(R.string.oneios_telemetry_stopped)
         if (!maySend()) return stopped
-        if (!OneiosReporting.trackerAvailable) return app.getString(R.string.oneios_telemetry_no_tracker)
-        if (!online(app)) return app.getString(R.string.oneios_telemetry_offline)
-        if (OneiosJob.state.status?.sessionOpen == true) return app.getString(R.string.oneios_telemetry_no_session)
-        val sessions = OneiosLogsJob.performanceSessions() ?: return app.getString(R.string.oneios_telemetry_history_tool)
+        check(OneiosReporting.trackerAvailable) { app.getString(R.string.oneios_telemetry_no_tracker) }
+        check(online(app)) { app.getString(R.string.oneios_telemetry_offline) }
+        check(OneiosJob.state.status?.sessionOpen != true) { app.getString(R.string.oneios_error_session_open) }
+        val sessions = OneiosLogsJob.performanceSessions()
         val selected = if (all) sessions else sessions.take(1)
         if (selected.isEmpty()) {
             if (all) finishHistory(app, consentAtStart)
@@ -186,7 +202,7 @@ object OneiosTelemetry {
         var sentCount = 0
         var skipped = 0
         var unavailable = 0
-        var unfinished = false
+        var unfinished: Exception? = null
         var lastSessionId: Int? = null
         for ((index, entry) in selected.withIndex()) {
             if (!maySend()) return stopped
@@ -197,12 +213,18 @@ object OneiosTelemetry {
             try {
                 val challenge = OneiosReporting.fetchTrackerChallenge().getOrThrow()
                 if (!maySend()) return stopped
-                val att = OneiosLogsJob.attestTextReport(challenge, entry)
-                if (att == null) unfinished = true
-                val metrics = att?.metricsJson
-                val proof = att?.attestationJson
+                val att = try {
+                    OneiosLogsJob.attestTextReport(challenge, entry)
+                } catch (e: Exception) {
+                    if (!all) throw e
+                    if (unfinished == null) unfinished = e
+                    unavailable++
+                    continue
+                }
+                val metrics = att.metricsJson
+                val proof = att.attestationJson
                 val runtime = OneiosTelemetryCharts.performanceRuntime(metrics)
-                val fingerprint = OneiosTool.telemetryFingerprint(att?.fingerprint)
+                val fingerprint = OneiosTool.telemetryFingerprint(att.fingerprint)
                 val charts = OneiosTelemetryCharts.fromMetrics(metrics)
                 if (runtime == null || (entry.runtimeVersion != null && runtime.version != entry.runtimeVersion) ||
                     (entry.runtimeEngine != null && runtime.engine != entry.runtimeEngine) || proof.isNullOrBlank() || metrics == null ||
@@ -251,14 +273,18 @@ object OneiosTelemetry {
                 // Accepted fingerprints stay recorded. A separately approved backfill can resume
                 // at a later eligible status check; a one-time send started in the menu stays manual.
                 val partial = app.getString(R.string.oneios_telemetry_batch_partial, sentCount, skipped, unavailable, selected.size)
-                return if (e is OneiosTrackerReport.TelemetryHttpError && e.status == 429) {
+                val progress = if (e is OneiosTrackerReport.TelemetryHttpError && e.status == 429) {
                     delayHistory(app, consentAtStart)
                     app.getString(R.string.oneios_telemetry_rate_limited, partial)
                 } else partial
+                throw IllegalStateException(progress, e)
             }
         }
         if (all) {
-            if (!unfinished) finishHistory(app, consentAtStart)
+            if (unfinished != null) throw IllegalStateException(
+                app.getString(R.string.oneios_telemetry_batch_partial, sentCount, skipped, unavailable, selected.size), unfinished,
+            )
+            finishHistory(app, consentAtStart)
             return app.getString(R.string.oneios_telemetry_batch_done, sentCount, skipped, unavailable)
         }
         return when {

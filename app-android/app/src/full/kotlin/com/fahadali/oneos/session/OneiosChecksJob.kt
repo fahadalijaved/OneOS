@@ -6,6 +6,7 @@ import com.fahadali.oneos.core.model.OneiosCheck
 import com.fahadali.oneos.core.model.OneiosCheckOutcome
 import com.fahadali.oneos.core.model.OneiosCheckResult
 import com.fahadali.oneos.core.model.OneiosChecks
+import com.fahadali.oneos.core.model.OneiosFailure
 import com.fahadali.oneos.core.root.OneiosRoot
 import com.fahadali.oneos.core.root.OneiosStatus
 import com.fahadali.oneos.core.root.RootShell
@@ -28,6 +29,7 @@ object OneiosChecksJob : BackgroundJob<OneiosChecksJob.State>(State(), "oneos-on
         val output: List<String> = emptyList(),
         /** The picture a camera check wrote, copied into the app's cache. */
         val picture: File? = null,
+        val pictureProblem: String? = null,
     )
 
     data class State(
@@ -78,7 +80,7 @@ object OneiosChecksJob : BackgroundJob<OneiosChecksJob.State>(State(), "oneos-on
         val a = OneiosRootRunner.run(app, OneiosRoot.Verb.STATUS, limitMs = 180_000, trackShell = { shell = it })
         if (a.ok) OneiosStatus.parse(a.reply.results) to null else null to a.problem
     } catch (e: Exception) {
-        null to (e.message ?: e.javaClass.simpleName)
+        null to OneiosFailure.cause(e)
     }
 
     /**
@@ -96,8 +98,8 @@ object OneiosChecksJob : BackgroundJob<OneiosChecksJob.State>(State(), "oneos-on
         executor.execute {
             // The staged script is this build's after a status (which may install it), and the runtime is known.
             val (status, problem) = readStatus(app)
-            if (status == null || status.runtime == null || status.sessionOpen) {
-                val why = problem ?: if (status?.sessionOpen == true) "An iOS session is open: the checks only run beside One UI." else "No OneiOS runtime is staged."
+            if (status == null || status.runtime == null || status.sessionOpen || status.sessionReturning) {
+                val why = problem ?: if (status?.sessionOpen == true || status?.sessionReturning == true) "An iOS session is open: the checks only run beside One UI." else "No OneiOS runtime is staged."
                 update(state.copy(running = null, queued = emptyList(), status = status ?: state.status, problem = why))
                 return@execute
             }
@@ -141,50 +143,54 @@ object OneiosChecksJob : BackgroundJob<OneiosChecksJob.State>(State(), "oneos-on
                 },
             ) ?: return Row(OneiosChecks.skipped("OneiOS is not set up on this phone."))
         } catch (e: Exception) {
-            return Row(OneiosCheckResult(OneiosCheckOutcome.FAIL, e.message ?: e.javaClass.simpleName))
+            return Row(OneiosCheckResult(OneiosCheckOutcome.FAIL, OneiosFailure.cause(e)))
         }
         val run = if (a.ok) OneiosChecks.parseRun(check.id, a.reply.results, a.lines) else null
         val output = run?.output ?: a.lines.map { it.removePrefix("| ") }
         if (run == null) {
             // Root's command ended without a result: stopped here, killed by the backstop, or refused.
             val refused = a.reply.refused
-            if (refused == null) putBack(app, check)
+            val restoreIssue = if (refused == null) putBack(app, check) else null
             val result = when {
                 refused != null -> OneiosChecks.skipped(refused)
+                restoreIssue != null -> {
+                    cancelled = true // Do not continue the batch after a failed restore.
+                    OneiosCheckResult(OneiosCheckOutcome.FAIL, "${a.problem}\nRestoring the phone failed: $restoreIssue",
+                        "Check the phone settings in One UI before running another check.")
+                }
                 a.end.cancelled || cancelled -> OneiosChecks.skipped("Stopped by you; what the tool changed was put back")
                 a.end.killed -> OneiosCheckResult(OneiosCheckOutcome.FAIL, "Root did not answer within ${limitMs / 1000} s; the tool was ended and what it changed was put back")
+                a.ok -> OneiosCheckResult(OneiosCheckOutcome.FAIL, "Root returned no result for ${check.title}.")
                 else -> OneiosCheckResult(OneiosCheckOutcome.FAIL, a.problem)
             }
             return Row(result, output)
         }
         val result = OneiosChecks.classify(check, run)
-        val picture = if (check.picture && result.outcome == OneiosCheckOutcome.PASS) runCatching { picture(app, check) }.getOrNull() else null
-        return Row(result, output + a.reply.infos, picture)
+        val picture = if (check.picture && result.outcome == OneiosCheckOutcome.PASS) runCatching { picture(app, check) } else null
+        return Row(result, output + a.reply.infos, picture?.getOrNull(), picture?.exceptionOrNull()?.let(OneiosFailure::cause))
     }
 
-    private fun putBack(app: Context, check: OneiosCheck) {
-        runCatching {
-            // Not this run's shell: a stop must not end the put-back step too.
-            val was = cancelled
-            cancelled = false
-            OneiosRootRunner.run(app, OneiosRoot.Verb.UNCHECK, listOf(check.id), limitMs = 30_000)
-            cancelled = was
-        }
+    private fun putBack(app: Context, check: OneiosCheck): String? = try {
+        // This shell is separate from the cancellable check. Never clear a pending Stop.
+        val restore = OneiosRootRunner.run(app, OneiosRoot.Verb.UNCHECK, listOf(check.id), limitMs = 30_000)
+        if (restore.ok) null else restore.problem
+    } catch (e: Exception) {
+        OneiosFailure.cause(e)
     }
 
     /** The PNG of a camera check: base64 from root, checked by size, SHA-256 and its first bytes. */
-    private fun picture(app: Context, check: OneiosCheck): File? {
+    private fun picture(app: Context, check: OneiosCheck): File {
         val a = OneiosRootRunner.runWithStageRefresh(
             app = app, verb = OneiosRoot.Verb.CHECKFILE, args = listOf(check.id), limitMs = 60_000,
             maxLines = MAX_LINES, maxLine = MAX_LINE, trackShell = { shell = it },
-        ) ?: return null
-        if (!a.ok) return null
-        val w = a.reply.results.firstOrNull { it.startsWith("file ${check.id} ") }?.split(' ') ?: return null
+        ) ?: error("OneiOS is not set up on this phone.")
+        check(a.ok) { a.problem }
+        val w = a.reply.results.firstOrNull { it.startsWith("file ${check.id} ") }?.split(' ') ?: error("No camera preview was returned.")
         val text = a.lines.filter { it.startsWith("| ") }.joinToString("") { it.removePrefix("| ").trim() }
         val bytes = android.util.Base64.decode(text, android.util.Base64.DEFAULT)
-        if (bytes.size.toString() != w.getOrNull(2) || Hashes.sha256(bytes) != w.getOrNull(3)) return null
+        check(bytes.size.toString() == w.getOrNull(2) && Hashes.sha256(bytes) == w.getOrNull(3)) { "The preview size or checksum did not match." }
         val png = byteArrayOf(0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte())
-        if (bytes.size < 8 || !bytes.copyOfRange(0, 4).contentEquals(png)) return null
+        check(bytes.size >= 8 && bytes.copyOfRange(0, 4).contentEquals(png)) { "Invalid camera preview format." }
         val dir = File(app.cacheDir, "oneios-checks").apply { mkdirs() }
         return File(dir, "${check.id}.png").also { it.writeBytes(bytes) }
     }

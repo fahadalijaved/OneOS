@@ -3,7 +3,6 @@ package com.fahadali.oneos.ui
 import android.os.Bundle
 import android.widget.EditText
 import android.widget.FrameLayout
-import android.widget.Toast
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
@@ -11,6 +10,7 @@ import androidx.appcompat.app.AppCompatActivity
 import com.fahadali.oneos.R
 import com.fahadali.oneos.core.model.OneiosConf
 import com.fahadali.oneos.core.model.OneiosEngine
+import com.fahadali.oneos.core.model.OneiosFailure
 import com.fahadali.oneos.core.model.OneiosFix
 import com.fahadali.oneos.core.model.OneiosImageChoice
 import com.fahadali.oneos.core.model.OneiosKind
@@ -35,6 +35,10 @@ internal class OneiosPicker(private val a: AppCompatActivity, saved: Bundle?) {
     private val launcher: ActivityResultLauncher<Array<String>> =
         a.registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) {
+                if (!OneiosJob.canStart()) {
+                    OneiosErrors.busy(a, step())
+                    return@registerForActivityResult
+                }
                 if (kernelcache) OneiosJob.importKernelcache(a, uri) else OneiosJob.importFile(a, kind, uri)
                 OneiosActions.showProgress(a)
             }
@@ -46,24 +50,31 @@ internal class OneiosPicker(private val a: AppCompatActivity, saved: Bundle?) {
     }
 
     fun pick(what: OneiosKind) {
-        if (OneiosJob.state.busy) return
+        if (OneiosJob.state.busy) return OneiosErrors.busy(a,
+            if (what == OneiosKind.RUNTIME) R.string.oneios_running_import_runtime else R.string.oneios_running_import_image)
         kind = what
         kernelcache = false
-        try {
-            launcher.launch(arrayOf("application/zstd", "application/octet-stream", "*/*"))
-        } catch (_: android.content.ActivityNotFoundException) {
-            Toast.makeText(a, R.string.fix_no_app, Toast.LENGTH_LONG).show()
-        }
+        launch(arrayOf("application/zstd", "application/octet-stream", "*/*"))
     }
 
     /** Apple's decoded kernelcache for a phone-built kernel (any file: it is checked against the profile's pin). */
     fun pickKernelcache() {
-        if (OneiosJob.state.busy) return
+        if (OneiosJob.state.busy) return OneiosErrors.busy(a, R.string.oneios_running_stage_kb)
         kernelcache = true
+        launch(arrayOf("application/octet-stream", "*/*"))
+    }
+
+    private fun step(): Int = when {
+        kernelcache -> R.string.oneios_running_stage_kb
+        kind == OneiosKind.RUNTIME -> R.string.oneios_running_import_runtime
+        else -> R.string.oneios_running_import_image
+    }
+
+    private fun launch(types: Array<String>) {
         try {
-            launcher.launch(arrayOf("application/octet-stream", "*/*"))
-        } catch (_: android.content.ActivityNotFoundException) {
-            Toast.makeText(a, R.string.fix_no_app, Toast.LENGTH_LONG).show()
+            launcher.launch(types)
+        } catch (e: RuntimeException) {
+            OneiosErrors.show(a, step(), OneiosFailure.cause(e), R.string.oneios_error_picker_hint)
         }
     }
 
@@ -96,7 +107,10 @@ internal object OneiosActions {
     }
 
     fun run(a: AppCompatActivity, next: OneiosFlow.Next, picker: OneiosPicker) {
-        if (OneiosJob.state.busy && next != OneiosFlow.Next.SESSION_LOGS) return
+        if (OneiosJob.state.busy && next != OneiosFlow.Next.SESSION_LOGS) {
+            return OneiosErrors.show(a, OneiosFailure(label(a, next) ?: a.getString(R.string.oneios_title),
+                a.getString(R.string.oneios_error_busy), a.getString(R.string.oneios_error_check)))
+        }
         when (next) {
             OneiosFlow.Next.WAIT, OneiosFlow.Next.NOT_THIS_PHONE -> Unit
             OneiosFlow.Next.CHECK_AGAIN -> OneiosJob.refresh(a)
@@ -171,7 +185,7 @@ internal object OneiosActions {
     )
 
     private fun askRepairIkernel(a: AppCompatActivity) {
-        val detail = OneiosJob.state.flow.problem?.detail.orEmpty()
+        val detail = OneiosJob.state.flow.problem?.let { OneiosErrors.preview(OneiosFailure.of("", it)).detail }.orEmpty()
         AlertDialog.Builder(a)
             .setTitle(R.string.oneios_repair_ikernel_title)
             .setMessage(a.getString(R.string.oneios_repair_ikernel_about) + "\n\n" + detail)
@@ -183,13 +197,16 @@ internal object OneiosActions {
 
     fun startRepairIkernel(a: AppCompatActivity) {
         if (OneiosJob.canStart()) OneiosJob.repairIkernel(a)
-        else Toast.makeText(a, R.string.oneios_repair_ikernel_busy, Toast.LENGTH_LONG).show()
+        else OneiosErrors.show(a, R.string.oneios_running_repair_ikernel, a.getString(R.string.oneios_repair_ikernel_busy), R.string.oneios_error_check)
     }
 
     /** Picker for switching between Hosted XNU (`xnu`) and iKernel (Native) (`ikernel`) in `config/xnuhost.conf`. */
     fun askEngine(a: AppCompatActivity, current: OneiosEngine? = null) {
         val st = OneiosJob.state.status
-        if (st?.sessionOpen == true || !OneiosConfJob.canWrite()) return
+        if (st?.sessionOpen == true || st?.sessionReturning == true || !OneiosConfJob.canWrite()) {
+            OneiosErrors.show(a, R.string.oneios_error_engine, a.getString(R.string.oneios_error_busy), R.string.oneios_error_engine_hint)
+            return
+        }
         val active = current ?: OneiosConfJob.state.show?.let { OneiosConf.engineOf(it) } ?: st?.engine ?: OneiosEngine.XNU
         val available = st?.ikernelReady == true
         val xnuTitle = a.getString(R.string.oneios_engine_xnu).let {
@@ -209,7 +226,7 @@ internal object OneiosActions {
                 },
                 pair(a, ikernelTitle, ikernelLine) to {
                     if (!available) {
-                        Toast.makeText(a, R.string.oneios_engine_unavailable_toast, Toast.LENGTH_LONG).show()
+                        OneiosErrors.show(a, R.string.oneios_error_engine, a.getString(R.string.oneios_engine_ikernel_missing), R.string.oneios_engine_unavailable_toast)
                     } else {
                         OneiosConfJob.setEngine(a, OneiosEngine.IKERNEL)
                     }
@@ -302,7 +319,7 @@ internal object OneiosActions {
 
     /** A release by its tag (empty: the latest). */
     fun askTag(a: AppCompatActivity) {
-        if (OneiosJob.state.busy) return
+        if (OneiosJob.state.busy) return OneiosErrors.busy(a, R.string.oneios_runtime_download)
         val input = EditText(a).apply {
             hint = a.getString(R.string.oneios_tag_hint)
             isSingleLine = true
@@ -337,14 +354,17 @@ internal object OneiosActions {
      * consent to download the APK from APKPure (never installed), extract only `libCoreFP.so`, and delete the APK.
      */
     fun confirmCorefp(a: AppCompatActivity) {
-        if (OneiosJob.state.busy || OneiosToolJob.state.busy) return
+        if (OneiosJob.state.busy || OneiosToolJob.state.busy) return OneiosErrors.busy(a, R.string.oneios_corefp)
         val installed = OneiosCorefp.installed(a.applicationContext.packageManager)
         val problem = OneiosCorefp.problem(installed)
         if (problem != null) {
-            AlertDialog.Builder(a).setTitle(R.string.oneios_corefp_fetch_title)
-                .setMessage(R.string.oneios_corefp_fetch_confirm)
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(R.string.oneios_corefp_fetch_run) { _, _ -> OneiosJob.fetchAndPlaceCorefp(a) }.show()
+            // The installer may be present at an unsupported path. Keep the full consent text
+            // separate from the diagnostic and use the actual reason in place of the first line.
+            val consent = a.getString(R.string.oneios_corefp_fetch_confirm).substringAfter("\n\n")
+            val issue = OneiosFailure(a.getString(R.string.oneios_corefp_fetch_title), problem, a.getString(R.string.oneios_error_patch_hint))
+            OneiosErrors.show(a, issue, OneiosErrors.Action(a.getString(R.string.oneios_corefp_fetch_run)) {
+                OneiosJob.fetchAndPlaceCorefp(a)
+            }, extra = consent)
             return
         }
         val who = buildString {
@@ -407,7 +427,7 @@ internal object OneiosActions {
      * the dialog says which three files change and that a refusal leaves the set as it was.
      */
     fun confirmAddonMerge(a: AppCompatActivity) {
-        if (OneiosJob.state.busy || OneiosToolJob.state.busy) return
+        if (OneiosJob.state.busy || OneiosToolJob.state.busy) return OneiosErrors.busy(a, R.string.oneios_patches_addon)
         AlertDialog.Builder(a).setTitle(R.string.oneios_patches_addon)
             .setMessage(R.string.oneios_patches_addon_confirm)
             .setNegativeButton(android.R.string.cancel, null)
@@ -419,7 +439,7 @@ internal object OneiosActions {
      * and `sapd-place`), asked first: the dialog says what is fetched and which three files change.
      */
     fun confirmSapd(a: AppCompatActivity) {
-        if (OneiosJob.state.busy || OneiosToolJob.state.busy) return
+        if (OneiosJob.state.busy || OneiosToolJob.state.busy) return OneiosErrors.busy(a, R.string.oneios_patches_sapd)
         AlertDialog.Builder(a).setTitle(R.string.oneios_patches_sapd)
             .setMessage(R.string.oneios_patches_sapd_confirm)
             .setNegativeButton(android.R.string.cancel, null)

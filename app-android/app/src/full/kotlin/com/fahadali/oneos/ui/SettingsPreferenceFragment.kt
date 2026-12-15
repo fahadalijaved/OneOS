@@ -11,6 +11,7 @@ import com.fahadali.oneos.BuildConfig
 import com.fahadali.oneos.R
 import com.fahadali.oneos.session.AppUpdater
 import com.fahadali.oneos.session.LogJob
+import com.fahadali.oneos.session.OneiosConfJob
 import com.fahadali.oneos.session.OneiosJob
 import com.fahadali.oneos.session.RemoveJob
 import com.fahadali.oneos.session.SessionPrefs
@@ -41,7 +42,14 @@ class SettingsPreferenceFragment : InsetPreferenceFragment() {
         val d = OneiosJob.observeBy({ listOf(it.offered, it.status?.runtime?.version, it.status?.engine, it.status?.ikernelReady) }) {
             if (isAdded) onCreatePreferences(null, null)
         }
-        unsubscribe = { a(); b(); c(); d() }
+        var writingEngine = OneiosConfJob.state.writing
+        val e = OneiosConfJob.observeBy({ it.writing }) { config ->
+            if (writingEngine && !config.writing && config.lastOp == "engine" && config.problem != null && isAdded) {
+                OneiosErrors.show(requireActivity(), R.string.oneios_error_engine, config.problem, R.string.oneios_error_engine_hint)
+            }
+            writingEngine = config.writing
+        }
+        unsubscribe = { a(); b(); c(); d(); e() }
     }
     override fun onStop() { unsubscribe?.invoke(); unsubscribe = null; super.onStop() }
     override fun onCreatePreferences(state: Bundle?, rootKey: String?) {

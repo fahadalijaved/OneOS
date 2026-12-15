@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="oneios_conf_location">Строка %1$d · %2$s</string>
+    <string name="oneios_conf_line_number">Строка %1$d</string>
+    <string name="oneios_conf_file_issue">xnuhost.conf · %1$s</string>
+    <string name="oneios_conf_error_count">Ошибки (%1$d)</string>
+    <string name="oneios_conf_warning_count">Предупреждения (%1$d)</string>
+    <string name="oneios_conf_warning_info">Предупреждения не мешают сохранить файл.</string>
+    <string name="oneios_conf_missing">Не указано значение</string>
+    <string name="oneios_conf_invalid">Недопустимое значение</string>
+    <string name="oneios_conf_boolean_hint">%1$s. Выберите 1 (вкл.) или 0 (выкл.).</string>
+    <string name="oneios_conf_boolean">Укажите %1$s=1 (вкл.) или %1$s=0 (выкл.).</string>
+    <string name="oneios_conf_bool_option">%1$s (%2$s)</string>
+    <string name="oneios_conf_choice">Выберите одно из значений списка %1$s.</string>
+    <string name="oneios_conf_number">Введите целое число от %1$d до %2$d.</string>
+    <string name="oneios_conf_integer">Введите целое число.</string>
+    <string name="oneios_conf_size">Задайте размер от %1$d до %2$d байт. Можно использовать суффиксы K, M или G.</string>
+    <string name="oneios_conf_text_limit">Текст должен занимать меньше %1$d байт.</string>
+    <string name="oneios_conf_items">Перечислите через запятую значения из списка %1$s.</string>
+    <string name="oneios_conf_unique">Каждое значение можно указать только один раз.</string>
+    <string name="oneios_conf_also">Другие допустимые значения · %1$s</string>
+    <string name="oneios_conf_unknown">Неизвестный параметр</string>
+    <string name="oneios_conf_check_name">Сверьте название со списком параметров установленной среды. Чтобы пропустить строку, удалите её или поставьте # в начале.</string>
+    <string name="oneios_conf_format">Ожидается имя=значение</string>
+    <string name="oneios_conf_format_hint">Указывайте по одному параметру в строке в виде имя=значение без пробелов вокруг =. Комментарии начинайте с # на отдельной строке.</string>
+    <string name="oneios_conf_boot_key">Это параметр ядра</string>
+    <string name="oneios_conf_boot_hint">Добавьте этот параметр в boot-args-add= вместе с остальными аргументами загрузки.</string>
+    <string name="oneios_conf_boot_invalid">Недопустимое значение в boot-args-add</string>
+    <string name="oneios_conf_duplicate">Параметр задан несколько раз. Используется последняя строка.</string>
+    <string name="oneios_conf_duplicate_word">Аргумент загрузки задан несколько раз. Используется первое значение.</string>
+    <string name="oneios_conf_shadowed">Значение из boot-args имеет приоритет над этим аргументом.</string>
+    <string name="oneios_conf_conf_word">Перенесите параметр из boot-args-add в отдельную строку.</string>
+    <string name="oneios_conf_warning_generic">Сверьте строку с настройками среды выполнения.</string>
+    <string name="oneios_conf_go">К строке</string>
+    <string name="oneios_conf_fix">Исправить</string>
+    <string name="oneios_conf_review">Проверить</string>
+    <string name="oneios_conf_details">Подробнее</string>
+    <string name="oneios_conf_editor_hint">xnuhost.conf · По одному параметру имя=значение в строке</string>
+    <string name="oneios_conf_draft_hint">%1$s\nИзменится только эта строка. Чтобы применить изменения, нажмите «Сохранить».</string>
+    <string name="oneios_conf_unsaved">Черновик · Нажмите «Сохранить» для применения</string>
+    <string name="oneios_conf_checking">Проверка черновика…</string>
+    <string name="oneios_conf_changed">Черновик изменился. Проверьте его снова перед выбором исправления.</string>
+    <string name="oneios_conf_force_prompt">Ошибки в файле могут помешать запуску iOS. Всё равно сохранить файл, если при проверке обнаружены ошибки?</string>
+    <string name="oneios_conf_check_failed">Не удалось проверить черновик</string>
+    <string name="oneios_conf_load_failed">Не удалось прочитать xnuhost.conf</string>
+    <string name="oneios_conf_restore_failed">Не удалось восстановить xnuhost.conf</string>
+    <string name="oneios_conf_save_failed">Не удалось сохранить xnuhost.conf</string>
+    <string name="oneios_conf_rejected">Среда выполнения отклонила параметр.</string>
+    <string name="oneios_conf_root_hint">Проверьте root-доступ для OneOS и нажмите «Прочитать снова». Если ошибка повторится, проверьте установленную среду выполнения.</string>
+    <string name="oneios_conf_write_hint">Вернитесь в One UI, проверьте root-доступ и свободное место. Перед повторной попыткой проверьте файл.</string>
+    <string name="oneios_conf_check_hint">Проверьте root-доступ и установленную среду выполнения. Черновик не потерян. Нажмите «Проверить» ещё раз.</string>
+    <string name="oneios_conf_restore_hint">Для восстановления нужна резервная копия предыдущей версии. Прочитайте файл ещё раз, чтобы проверить её наличие.</string>
+    <string name="oneios_conf_rejected_hint">Проверьте имя и значение параметра в редакторе файла и повторите попытку.</string>
+    <string name="oneios_conf_limit_hint">Сократите черновик до 64 КиБ или меньше и проверьте его снова.</string>
+    <string name="oneios_conf_no_rules">Среда выполнения может проверить файл, но не содержит каталога параметров. Измените значения вручную.</string>
+</resources>

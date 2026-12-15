@@ -15,6 +15,22 @@ import org.junit.Test
  * shortened; and `return.log` is what `oneios_return.sh` and the watcher write.
  */
 class OneiosLogsTest {
+    @Test fun sharingRequiresACompleteBoundedManifestWithoutUnredactedMembers() {
+        val clean = "session.log: redacted\n".toByteArray()
+        val shortReads = object : java.io.ByteArrayInputStream(clean) {
+            override fun read(b: ByteArray, off: Int, len: Int) = super.read(b, off, minOf(2, len))
+        }
+        OneiosLogs.checkRedactionManifest(shortReads, clean.size.toLong())
+        for (size in listOf(-1L, 0L, clean.size - 1L, clean.size + 1L, 128 * 1024L + 1)) {
+            assertTrue(runCatching { OneiosLogs.checkRedactionManifest(clean.inputStream(), size) }.isFailure)
+        }
+        val unfiltered = clean + "raw.log: kept as is (binary)".toByteArray()
+        val error = runCatching {
+            OneiosLogs.checkRedactionManifest(unfiltered.inputStream(), unfiltered.size.toLong())
+        }.exceptionOrNull()
+        assertTrue(error?.message.orEmpty().contains("could not be redacted"))
+    }
+
     private fun log(text: String) = text.trimIndent().lines()
 
     private val start = """

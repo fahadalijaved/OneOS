@@ -1285,3 +1285,16 @@ the phone**, with no PC.
 - **Not run on a phone yet**: tested against the root script under the machine's shells with stand-in tools, and the
   app's unit tests. The staged runtime's `oneios-tool` needs `image patches`, `image addon-merge`, `image sapd-place`
   and `sapd kit-fetch`; with an older runtime the screen says to get a newer OneiOS runtime.
+
+OneiOS branch · configuration and recovery
+
+- **Switches** checks the current draft, separates errors from warnings and offers a choice of valid
+  values for supported settings. Review each fix before saving. The previous file remains available
+  through **Restore previous**.
+- **Error details** identify the failed step and offer a next action. Use **Copy error** for a short,
+  filtered diagnostic. See [how to repair a setting](docs/oneios.md#repairing-a-configuration-line).
+- **Live switch log** shows current checks, extraction progress and late refusals. Copy or share the
+  filtered steps even when the launcher has finished. OneOS defers its duplicate status check during
+  native preparation. See [switch troubleshooting](docs/oneios.md#when-a-switch-seems-stuck).
+- **Android 12** can check update metadata and verify log exports without Android 13 stream APIs.
+- **Validation** used host tests and the 0.1.88 runtime catalog. Phone UI verification is pending.

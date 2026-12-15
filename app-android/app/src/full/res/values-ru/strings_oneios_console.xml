@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="oneios_console_title">Журнал переключения</string>
+    <string name="oneios_console_full">Открыть полный журнал</string>
+    <string name="oneios_console_copy">Копировать сведения</string>
+    <string name="oneios_console_share">Поделиться</string>
+    <string name="oneios_console_copied">Сведения о переключении скопированы</string>
+    <string name="oneios_console_wait">Ожидание сценария переключения</string>
+    <string name="oneios_console_paused">Журнал приостановлен. Откройте его снова для подключения. Переключение не перезапустится.</string>
+    <string name="oneios_console_status">%1$s · %2$s</string>
+    <string name="oneios_console_help">Сначала показаны последние шаги. Проверьте текст перед отправкой. Закрытие журнала не остановит переключение.</string>
+    <string name="oneios_console_stopped">Переключение остановлено</string>
+    <string name="oneios_console_ended">Журнал этого переключения завершён.</string>
+    <string name="oneios_console_long">Шаг ещё не завершён. Первая настройка iKernel может занять несколько минут. Проверьте журнал перед повторной попыткой.</string>
+    <string name="oneios_console_raw">Полный журнал может содержать предыдущие попытки и личные данные. Для отфильтрованной сводки выберите «Копировать сведения».</string>
+</resources>

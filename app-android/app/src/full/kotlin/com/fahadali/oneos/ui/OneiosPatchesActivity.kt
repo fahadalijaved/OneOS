@@ -11,6 +11,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.widget.NestedScrollView
 import com.fahadali.oneos.R
+import com.fahadali.oneos.core.model.OneiosFailure
 import com.fahadali.oneos.core.model.OneiosPatches
 import com.fahadali.oneos.core.model.OneiosPlain
 import com.fahadali.oneos.core.root.OneiosFlow
@@ -48,14 +49,17 @@ class OneiosPatchesActivity : EdgeToEdgeActivity() {
 
     override fun onStart() {
         super.onStart()
-        unsubscribe = OneiosJob.observe { render() }
+        val jobs = OneiosJob.observe { render() }
+        val tools = OneiosToolJob.observeBy({ it.busy }) { render() }
+        unsubscribe = { jobs(); tools() }
     }
 
     override fun onResume() {
         super.onResume()
         // Read only: what the staged set carries. It asks root again every time the screen comes back, so a
         // set that changed (an import, a kernel update) is never shown as it was.
-        if (!OneiosJob.state.busy && !OneiosToolJob.state.busy) OneiosJob.patches(this)
+        val s = OneiosJob.state
+        if (!s.busy && !OneiosToolJob.state.busy && !(s.failed && s.last in PATCH_JOBS)) OneiosJob.patches(this)
     }
 
     override fun onStop() {
@@ -72,7 +76,7 @@ class OneiosPatchesActivity : EdgeToEdgeActivity() {
         list.removeAllViews()
         val st = s.status
         val idle = !s.busy && !OneiosToolJob.state.busy
-        val canRun = idle && st?.runtime != null && st.image != null && st.sessionOpen != true
+        val canRun = idle && st?.runtime != null && st.image != null && !st.sessionOpen && !st.sessionReturning
 
         PrebootCards.row(PrebootCards.section(list, gap = false), getString(R.string.oneios_patches), getString(R.string.oneios_patches_about))
 
@@ -91,19 +95,21 @@ class OneiosPatchesActivity : EdgeToEdgeActivity() {
         if (st?.sessionReturning == true) PrebootCards.row(state, getString(R.string.oneios_patches_session_returning))
         else if (st?.sessionOpen == true) PrebootCards.row(state, getString(R.string.oneios_patches_session_open))
         // What stopped the last run, in plain words and as root said it.
-        s.failure?.takeIf { it.isNotBlank() }?.let { raw ->
-            val plain = OneiosPlain.refused(raw, null)
-            PrebootCards.row(state, plain.title, plain.line)
-            PrebootCards.row(state, getString(R.string.oneios_patches_problem), raw)
+        val problem = s.failure?.takeIf { it.isNotBlank() && (s.last in PATCH_JOBS || s.last == OneiosFlow.Job.CHECK) }
+        problem?.let { raw ->
+            val issue = OneiosErrors.root(this, s, OneiosPlain.refused(raw))
+            OneiosErrors.row(this, state, issue, if (!idle) null else OneiosErrors.Action(getString(R.string.oneios_patches_read_again)) {
+                OneiosJob.patches(this)
+            })
         }
         if (s.job == null && s.message != null && s.failure == null && !s.busy) PrebootCards.row(state, s.message)
-        PrebootCards.row(state, getString(R.string.oneios_patches_read_again), getString(R.string.oneios_patches_read_again_line), chevron = true, enabled = idle) {
+        if (problem == null) PrebootCards.row(state, getString(R.string.oneios_patches_read_again), getString(R.string.oneios_patches_read_again_line), chevron = true, enabled = idle) {
             OneiosJob.patches(this)
         }
 
         if (report != null) {
             val card = PrebootCards.section(list, getString(R.string.oneios_patches))
-            for (item in report.items) itemRow(card, item, canRun)
+            for (item in report.items) itemRow(card, item, canRun && !(problem != null && s.last == OneiosFlow.Job.PATCHES))
         }
         scroll.post { scroll.scrollTo(0, at) }
     }
@@ -149,6 +155,19 @@ class OneiosPatchesActivity : EdgeToEdgeActivity() {
         }
         line.addView(text, LinearLayout.LayoutParams(0, -2, 1f))
         val action = OneiosPatches.actionOf(item.id)
+        if (item.state != OneiosPatches.State.APPLIED) {
+            val issue = OneiosFailure(
+                titleOf(item.id), listOf(word, item.detail).filter(String::isNotBlank).joinToString(" · "),
+                if (action == OneiosPatches.Action.NONE) getString(R.string.oneios_error_patch_hint)
+                else aboutOf(item.id) + "\n" + getString(runLabel(action)),
+            )
+            text.addView(Button(this, null, android.R.attr.borderlessButtonStyle).apply {
+                setText(R.string.oneios_switch_copy_error)
+                contentDescription = getString(R.string.oneios_switch_copy_error) + " · " + titleOf(item.id)
+                setOnClickListener { OneiosErrors.copy(this@OneiosPatchesActivity, issue) }
+            })
+            line.setOnClickListener { OneiosErrors.show(this, issue) }
+        }
         if (action != OneiosPatches.Action.NONE && item.state != OneiosPatches.State.APPLIED) {
             line.addView(Button(this).apply {
                 this.text = getString(runLabel(action))
@@ -228,6 +247,11 @@ class OneiosPatchesActivity : EdgeToEdgeActivity() {
     private fun dp(value: Int) = (value * resources.displayMetrics.density + .5f).toInt()
 
     companion object {
+        private val PATCH_JOBS = setOf(
+            OneiosFlow.Job.PATCHES, OneiosFlow.Job.ADDON_MERGE, OneiosFlow.Job.COREFP_PLACE,
+            OneiosFlow.Job.COREFP_FETCH, OneiosFlow.Job.SAPD_KIT, OneiosFlow.Job.SAPD_PLACE,
+        )
+
         fun intent(ctx: Context): Intent = Intent(ctx, OneiosPatchesActivity::class.java)
     }
 }

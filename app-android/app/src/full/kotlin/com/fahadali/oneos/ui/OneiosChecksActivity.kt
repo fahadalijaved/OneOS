@@ -1,7 +1,5 @@
 package com.fahadali.oneos.ui
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.BitmapFactory
@@ -17,7 +15,6 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.core.widget.NestedScrollView
 import com.fahadali.oneos.BuildConfig
@@ -25,7 +22,10 @@ import com.fahadali.oneos.R
 import com.fahadali.oneos.core.model.OneiosCheck
 import com.fahadali.oneos.core.model.OneiosCheckOutcome
 import com.fahadali.oneos.core.model.OneiosChecks
+import com.fahadali.oneos.core.model.OneiosFailure
+import com.fahadali.oneos.core.model.OneiosPlain
 import com.fahadali.oneos.core.model.Units
+import com.fahadali.oneos.core.root.OneiosFlow
 import com.fahadali.oneos.session.OneiosChecksJob
 import com.fahadali.oneos.session.OneiosJob
 import dev.oneuiproject.oneui.layout.ToolbarLayout
@@ -100,14 +100,19 @@ class OneiosChecksActivity : EdgeToEdgeActivity() {
         list.removeAllViews()
         val runtime = s.status?.runtime
         val idle = !s.busy && !setup.busy
-        val canRun = idle && runtime != null && s.status?.sessionOpen != true
+        val canRun = idle && runtime != null && !s.status.sessionOpen && !s.status.sessionReturning && s.problem == null
 
         PrebootCards.row(PrebootCards.section(list, gap = false), getString(R.string.oneios_checks), getString(R.string.oneios_checks_about))
 
         val top = PrebootCards.section(list, getString(R.string.oneios_runtime))
         when {
+            s.problem != null -> {
+                val issue = OneiosFailure.of(getString(R.string.oneios_checks_problem), OneiosPlain.refused(s.problem))
+                val retry = if (!idle) null else OneiosErrors.Action(getString(R.string.oneios_menu_check_again)) { OneiosChecksJob.refresh(this) }
+                OneiosErrors.row(this, top, issue, retry)
+            }
             runtime != null -> PrebootCards.row(top, getString(R.string.oneios_checks_runtime, runtime.version))
-            s.status == null && s.problem == null -> PrebootCards.row(top, getString(R.string.oneios_checking))
+            s.status == null -> PrebootCards.row(top, getString(R.string.oneios_checking))
             else -> {
                 // No runtime: the tools come with it, so the download is offered first.
                 PrebootCards.row(top, getString(R.string.oneios_checks_no_runtime), getString(R.string.oneios_checks_no_runtime_line))
@@ -119,12 +124,15 @@ class OneiosChecksActivity : EdgeToEdgeActivity() {
         if (setup.busy && setup.message != null) {
             val line = if (setup.total > 0) "${Units.bytes(setup.done)} of ${Units.bytes(setup.total)}" else null
             PrebootCards.row(top, setup.message, line)
-        } else if (setup.failed && setup.message != null && runtime == null) {
-            PrebootCards.row(top, setup.message)
+        } else if (setup.failed && setup.last == OneiosFlow.Job.DOWNLOAD_RUNTIME) {
+            setup.flow.problem?.let {
+                OneiosErrors.row(this, top, OneiosErrors.root(this, setup, it), OneiosErrors.Action(getString(R.string.oneios_error_open)) {
+                    startActivity(OneiosActivity.intent(this).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+                })
+            }
         }
         if (s.status?.sessionReturning == true) PrebootCards.row(top, getString(R.string.oneios_checks_session_returning))
         else if (s.status?.sessionOpen == true) PrebootCards.row(top, getString(R.string.oneios_checks_session_open))
-        s.problem?.let { PrebootCards.row(top, getString(R.string.oneios_checks_problem), it) }
 
         if (s.running != null) {
             val card = PrebootCards.section(list)
@@ -195,15 +203,20 @@ class OneiosChecksActivity : EdgeToEdgeActivity() {
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(getColor(colour))
         })
-        (result?.line ?: check.notice)?.let { summary ->
+        val failure = row?.let { checkFailure(check, it) }
+        (failure?.let { OneiosErrors.preview(it).body } ?: result?.line ?: check.notice)?.let { summary ->
             text.addView(TextView(this).apply {
                 this.text = summary
                 textSize = 14f
-                maxLines = 4
+                maxLines = if (failure == null) 4 else 7
                 ellipsize = android.text.TextUtils.TruncateAt.END
                 setTextColor(getColor(R.color.preboot_secondary))
             })
         }
+        if (failure != null) text.addView(Button(this, null, android.R.attr.borderlessButtonStyle).apply {
+            setText(R.string.oneios_switch_copy_error)
+            setOnClickListener { OneiosErrors.copy(this@OneiosChecksActivity, failure) }
+        })
         line.addView(text, LinearLayout.LayoutParams(0, -2, 1f))
         line.addView(Button(this).apply {
             this.text = getString(R.string.oneios_checks_run)
@@ -216,6 +229,15 @@ class OneiosChecksActivity : EdgeToEdgeActivity() {
                 LinearLayout.LayoutParams(-1, 1).apply { marginStart = dp(24); marginEnd = dp(24) })
         }
         card.addView(line, LinearLayout.LayoutParams(-1, -2))
+    }
+
+    private fun checkFailure(check: OneiosCheck, row: OneiosChecksJob.Row): OneiosFailure? {
+        val result = row.result ?: return null
+        val fallback = getString(R.string.oneios_error_checks_hint)
+        row.pictureProblem?.let { return OneiosFailure(getString(R.string.oneios_error_preview, check.title), it, fallback) }
+        if (result.outcome == OneiosCheckOutcome.PASS) return null
+        val advice = result.hint ?: if (result.line.startsWith("Not in this runtime:")) getString(R.string.oneios_error_tool_hint) else fallback
+        return OneiosFailure(check.title, result.line, advice)
     }
 
     // --- What has to hold before a check runs ---------------------------------------
@@ -236,10 +258,10 @@ class OneiosChecksActivity : EdgeToEdgeActivity() {
     }
 
     private fun confirmRun(check: OneiosCheck) {
-        if (!OneiosChecksJob.canStart()) return
+        if (!OneiosChecksJob.canStart()) return OneiosErrors.busy(this, R.string.oneios_checks)
         val unmet = unmet(check)
         if (unmet != null) {
-            AlertDialog.Builder(this).setTitle(check.title).setMessage(unmet).setPositiveButton(android.R.string.ok, null).show()
+            OneiosErrors.show(this, OneiosFailure(check.title, unmet, getString(R.string.oneios_error_checks_hint)))
             return
         }
         if (check.notice == null) {
@@ -252,7 +274,7 @@ class OneiosChecksActivity : EdgeToEdgeActivity() {
     }
 
     private fun confirmRunAll() {
-        if (!OneiosChecksJob.canStart()) return
+        if (!OneiosChecksJob.canStart()) return OneiosErrors.busy(this, R.string.oneios_checks)
         val skip = OneiosChecks.RUN_ALL.mapNotNull { c -> unmet(c)?.let { c.id to it } }.toMap()
         val text = buildString {
             append(getString(R.string.oneios_checks_run_all_intro)).append("\n")
@@ -286,6 +308,7 @@ class OneiosChecksActivity : EdgeToEdgeActivity() {
                 textSize = 15f
             })
         }
+        row?.let { checkFailure(check, it) }?.let { OneiosErrors.row(this, box, it) }
         row?.picture?.takeIf { it.isFile }?.let { file ->
             runCatching { BitmapFactory.decodeFile(file.path) }.getOrNull()?.let { bitmap ->
                 box.addView(ImageView(this).apply {
@@ -317,8 +340,7 @@ class OneiosChecksActivity : EdgeToEdgeActivity() {
     )
 
     private fun copy(text: String) {
-        getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(getString(R.string.oneios_checks), text.take(SHARE_MAX)))
-        Toast.makeText(this, R.string.oneios_checks_copied, Toast.LENGTH_SHORT).show()
+        OneiosErrors.copyContent(this, getString(R.string.oneios_checks), text.take(SHARE_MAX), R.string.oneios_checks_copied)
     }
 
     private fun share(subject: String, text: String) {
@@ -327,8 +349,8 @@ class OneiosChecksActivity : EdgeToEdgeActivity() {
             .putExtra(Intent.EXTRA_TEXT, text.take(SHARE_MAX))
         try {
             startActivity(Intent.createChooser(send, getString(R.string.oneios_checks_share)))
-        } catch (_: android.content.ActivityNotFoundException) {
-            Toast.makeText(this, R.string.fix_no_app, Toast.LENGTH_LONG).show()
+        } catch (e: RuntimeException) {
+            OneiosErrors.show(this, R.string.oneios_error_share, OneiosFailure.cause(e), R.string.oneios_error_share_hint)
         }
     }
 

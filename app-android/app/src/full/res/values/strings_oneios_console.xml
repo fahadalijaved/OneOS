@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="oneios_console_title">Live switch log</string>
+    <string name="oneios_console_full">View full switch log</string>
+    <string name="oneios_console_copy">Copy details</string>
+    <string name="oneios_console_share">Share</string>
+    <string name="oneios_console_copied">Switch details copied</string>
+    <string name="oneios_console_wait">Waiting for the switch script</string>
+    <string name="oneios_console_paused">Live log paused. Open it again to reconnect. This does not restart the switch.</string>
+    <string name="oneios_console_status">%1$s · %2$s</string>
+    <string name="oneios_console_help">Latest steps first. Review before sharing. You can close this log without stopping the switch.</string>
+    <string name="oneios_console_stopped">Switch stopped</string>
+    <string name="oneios_console_ended">This switch log has ended.</string>
+    <string name="oneios_console_long">This step is still pending. Initial iKernel setup can take several minutes. Check the live log before trying again.</string>
+    <string name="oneios_console_raw">The full file can include older attempts and personal information. Use Copy details for a filtered summary.</string>
+</resources>

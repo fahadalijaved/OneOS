@@ -1,5 +1,9 @@
 package com.fahadali.oneos.core.model
 
+import java.io.DataInputStream
+import java.io.EOFException
+import java.io.InputStream
+
 /**
  * The session logs of the iOS 27 (OneiOS) system (docs/oneios.md, "Session
  * logs"): what `oneios_root.sh logs` and `logfile` print, and the reading of
@@ -42,6 +46,21 @@ enum class OneiosBootStage(val title: String) {
 enum class OneiosEndKind { GUEST_OFF, GUEST_RETURN, STOP_SIGNAL, PANIC, KERNEL_FAULT, HOST_FAULT, RESTART_FAILED, SETUP, HOST_STOP, UNKNOWN }
 
 object OneiosLogs {
+    /** Use readFully on every supported Android version. Never accept a partial redaction manifest. */
+    fun checkRedactionManifest(input: InputStream, size: Long) {
+        check(size in 1..(128 * 1024L)) { "Missing or invalid redaction manifest." }
+        val bytes = ByteArray(size.toInt())
+        try {
+            DataInputStream(input).readFully(bytes)
+        } catch (e: EOFException) {
+            throw IllegalStateException("The redaction manifest was cut short. Collect the logs again.", e)
+        }
+        check(input.read() == -1) { "The redaction manifest size changed. Collect the logs again." }
+        check(": kept as is (" !in bytes.toString(Charsets.UTF_8)) {
+            "A log could not be redacted. Update OneiOS before sharing."
+        }
+    }
+
     const val SESSION = "session"
 
     /** The other logs of the stage: the switch's, the return's and the watcher's, the display helper's, the watchdog feeder's. */

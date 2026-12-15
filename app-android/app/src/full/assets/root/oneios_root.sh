@@ -107,6 +107,8 @@
 #   uncheck <id>                the put-back step of <id> alone, for a check
 #                               whose root command the app had to end
 #   checkfile <id>              the picture a camera check wrote, in base64
+#   switchlog <offset>          read only: follow switch.log at a byte offset
+#                               for at most 5 minutes and 1 MiB
 #   logs                        read only: the session logs in the stage (this
 #                               session's or the last one's xnuhost.log, the
 #                               five earlier ones, the switch's, the return's
@@ -1940,7 +1942,17 @@ do_switch() {
     why=$(printf '%s\n' "$out" | sed -n 's/^PREFLIGHT REFUSED: //p' | head -n 1 | cut -c1-400)
     [ -z "$why" ] || refuse "$why"
     printf '%s\n' "$out" | grep -q '^PREFLIGHT OK$' || refuse "the preflight gave no answer: $(printf '%s\n' "$out" | tail -n 1 | cut -c1-200)"
-    echo "=== OneOS app switch $(date '+%F %T') epoch $(date +%s) versionCode $1 ===" >> "$STAGE/switch.log"
+    # The detached process repeats preflight and may prepare V54 for several minutes.
+    # Tie the read-only log view to this attempt even if two launches share a second.
+    attempt="$(date +%s).$$"
+    offset=0
+    if [ -e "$STAGE/switch.log" ] || [ -L "$STAGE/switch.log" ]; then
+        log_plain "$STAGE/switch.log" || refuse "switch.log is not a plain file"
+        offset=$(stat -c %s "$STAGE/switch.log") || die "could not measure switch.log"
+        is_dec "$offset" || die "invalid switch.log size"
+    fi
+    printf '%s\n' "=== OneOS app switch $(date '+%F %T') epoch ${attempt%.*} versionCode $1 ===" \
+        "=== OneOS switch attempt $attempt ===" >>"$STAGE/switch.log" || die "could not write switch.log"
     # Out of the app's cgroup: the app dies when One UI's framework stops.
     echo $$ > /sys/fs/cgroup/cgroup.procs 2>/dev/null
     for v in $(env | sed -n 's/^\(ONEIOS_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
@@ -1948,8 +1960,11 @@ do_switch() {
     [ -z "$ENGINE" ] || { ONEIOS_ENGINE=$ENGINE; export ONEIOS_ENGINE; }
     # The app's versionCode (is_dec above), for xnuhost's versions: line (OneiOS docs/booter.md 2.9b).
     ONEIOS_APP_VERSION_CODE=$1; export ONEIOS_APP_VERSION_CODE
-    ONEIOS_APP=1 ONEIOS_ACK_EXPERIMENTAL=1 "$BB" nsenter -t 1 -m -- "$BB" setsid /system/bin/sh "$STAGE/oneios_switch.sh" \
-        </dev/null >>"$STAGE/switch.log" 2>&1 &
+    (
+        ONEIOS_APP=1 ONEIOS_ACK_EXPERIMENTAL=1 "$BB" nsenter -t 1 -m -- "$BB" setsid /system/bin/sh "$STAGE/oneios_switch.sh" ||
+            echo "!!! Switch launcher exited with status $?"
+    ) </dev/null >>"$STAGE/switch.log" 2>&1 &
+    say "@@RESULT switch-attempt $attempt $offset"
     say "@@OK switch"
 }
 
@@ -2646,6 +2661,32 @@ do_logs() {
     say "@@OK logs"
 }
 
+# Independent of the switch process and its descriptors. Only the reader
+# times out. After the header the stream is log data, never reply commands.
+do_switchlog() {
+    [ $# -eq 1 ] && is_dec "$1" || usage "switchlog takes a byte offset"
+    stage_ok
+    log_path switch
+    log_plain "$F" || refuse "no plain switch.log on this phone"
+    size=$(stat -c %s "$F") || die "could not read switch.log"
+    is_dec "$size" && num_le "$1" "$size" || refuse "switch.log changed"
+    from=$(awk -v pos="$1" 'BEGIN { printf "%.0f", pos + 1 }')
+    say "@@OK switchlog"
+    # A block-buffered filter can hold back every line until timeout. Read
+    # complete events from the follower and emit each immediately as data.
+    LC_ALL=C
+    duration=300
+    [ -z "$T" ] || duration=3
+    timeout "$duration" tail -f -c "+$from" "$F" | {
+        left=$LOG_CHUNK_MAX
+        while IFS= read -r record; do
+            left=$((left - ${#record} - 3))
+            [ "$left" -ge 0 ] || break
+            printf '| %s\n' "$record" || break
+        done
+    }
+}
+
 do_logfile() {
     [ $# -eq 3 ] || usage "logfile takes a log, an end and a size"
     id=$1 end=$2 max=$3
@@ -2698,6 +2739,7 @@ case "$verb" in
     uncheck) do_uncheck "$@" ;;
     checkfile) do_checkfile "$@" ;;
     logs) do_logs "$@" ;;
+    switchlog) do_switchlog "$@" ;;
     logfile) do_logfile "$@" ;;
     tool) do_tool "$@" ;;
     untool) do_untool "$@" ;;
@@ -2708,5 +2750,5 @@ case "$verb" in
     sapd-place) do_sapd_place "$@" ;;
     sapd-kit) do_sapd_kit "$@" ;;
     corefetch) do_corefetch "$@" ;;
-    *) usage "oneios_root.sh status|begin|receive|script|kbinput|kbcache|kbclean|finish|restore|repair-ikernel|switch|return|remove|check|uncheck|checkfile|logs|logfile|tool|untool|conf|corefp-place|patches|addon-merge|sapd-place|sapd-kit|corefetch" ;;
+    *) usage "oneios_root.sh status|begin|receive|script|kbinput|kbcache|kbclean|finish|restore|repair-ikernel|switch|return|remove|check|uncheck|checkfile|logs|switchlog|logfile|tool|untool|conf|corefp-place|patches|addon-merge|sapd-place|sapd-kit|corefetch" ;;
 esac

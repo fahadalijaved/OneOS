@@ -13,9 +13,11 @@ import android.widget.LinearLayout
 import androidx.appcompat.app.AlertDialog
 import androidx.core.widget.NestedScrollView
 import com.fahadali.oneos.R
+import com.fahadali.oneos.core.model.OneiosFailure
 import com.fahadali.oneos.core.model.OneiosTool
 import com.fahadali.oneos.core.model.OneiosToolFlow
 import com.fahadali.oneos.core.model.Units
+import com.fahadali.oneos.core.root.OneiosFlow
 import com.fahadali.oneos.core.root.OneiosMakeImage
 import com.fahadali.oneos.core.root.OneiosSteps
 import com.fahadali.oneos.session.OneiosJob
@@ -67,7 +69,7 @@ class OneiosToolActivity : EdgeToEdgeActivity() {
         // Make iOS image's runtime download is OneiosJob's: its file and bytes (four times a second at most).
         val runtime = OneiosJob.observeBy({ j ->
             // Also whether root's job can start: Activate is offered only then.
-            listOf(j.busy, if (OneiosToolJob.state.makePhase == OneiosMakeImage.Phase.RUNTIME) listOf(j.message, j.file, j.progressLine) else null)
+            listOf(j.busy, j.failure, if (OneiosToolJob.state.makePhase == OneiosMakeImage.Phase.RUNTIME) listOf(j.message, j.file, j.progressLine) else null)
         }) { render() }
         unsubscribe = { tool(); runtime() }
     }
@@ -125,6 +127,7 @@ class OneiosToolActivity : EdgeToEdgeActivity() {
         val running = v.steps.firstOrNull { it.state == OneiosTool.StepState.RUNNING }
         val end = v.end
         val phase = s.kernelPhase?.words ?: s.makePhase?.words
+        val failure = OneiosErrors.tool(title(s.last), s)
         val held = when {
             v.netWaiting != null -> v.netWaiting
             s.noNetwork -> getString(R.string.oneios_tool_no_network)
@@ -136,12 +139,13 @@ class OneiosToolActivity : EdgeToEdgeActivity() {
             s.starting -> OneiosStepRow.addParts(now, OneiosSteps.State.RUNNING, getString(R.string.oneios_tool_starting),
                 progress = OneiosSteps.toolProgress(v, starting = true, detail = s.stepDetail, elapsedSeconds = s.elapsedSeconds()),
                 line = getString(R.string.oneios_tool_starting_line))
-            s.problem != null -> OneiosStepRow.addParts(now, OneiosSteps.State.FAILED, getString(R.string.oneios_tool_not_started), reason = s.problem)
-            // Update the kernel's and Make iOS image's stop in plain words; the tool's own words are below (Not done).
-            !s.busy && s.plain != null -> OneiosStepRow.addParts(now, OneiosSteps.State.FAILED, s.plain.title, reason = s.plain.line,
-                line = listOfNotNull(v.code, v.text).joinToString(": ").ifEmpty { null })
-            end != null && end != OneiosToolFlow.End.OK -> OneiosStepRow.addParts(now, OneiosSteps.State.FAILED, endTitle(this, end),
-                reason = listOfNotNull(v.code, v.text).joinToString(": ").ifEmpty { null })
+            failure != null -> {
+                val action = if (s.last == OneiosToolJob.Flow.LOG || s.last == OneiosToolJob.Flow.IOSLOG_SHOW ||
+                    s.last == OneiosToolJob.Flow.IOSLOG_BOOTS) {
+                    OneiosErrors.Action(getString(R.string.oneios_logs)) { startActivity(OneiosLogsActivity.intent(this)) }
+                } else null
+                OneiosErrors.row(this, now, failure, action)
+            }
             s.busy -> {
                 // Make iOS image's own runtime download: OneiosJob's file and bytes.
                 val p = if (s.makePhase == OneiosMakeImage.Phase.RUNTIME) OneiosJob.state.let { j ->
@@ -157,14 +161,25 @@ class OneiosToolActivity : EdgeToEdgeActivity() {
             end == OneiosToolFlow.End.OK -> OneiosStepRow.addParts(now, OneiosSteps.State.DONE, endTitle(this, end), line = s.results.lastOrNull() ?: v.text)
             else -> OneiosStepRow.addParts(now, OneiosSteps.State.WAITING, getString(R.string.oneios_tool_idle))
         }
+        val root = OneiosJob.state
+        if (!s.busy && s.last == OneiosToolJob.Flow.MAKE_IMAGE && failure == null && end == OneiosToolFlow.End.OK &&
+            root.last == OneiosFlow.Job.CHECK && root.failure != null) {
+            root.flow.problem?.let {
+                OneiosErrors.row(this, now, OneiosErrors.root(this, root, it),
+                    OneiosErrors.Action(getString(R.string.oneios_menu_check_again)) { OneiosJob.refresh(this) })
+            }
+        }
         toolbar.expandedSubtitle = subtitle ?: when {
             s.busy -> getString(R.string.oneios_step_state_running)
+            failure != null && (end == null || end == OneiosToolFlow.End.OK) -> getString(R.string.oneios_step_state_failed)
             end == OneiosToolFlow.End.OK -> endTitle(this, end)
             end != null -> endTitle(this, end)
             else -> ""
         }
         // A pause or resume the tool could not do (not-pausable, not-paused): its words. The room it needs and has.
-        if (s.busy) v.note?.let { PrebootCards.row(now, getString(R.string.oneios_tool_note), it) }
+        if (s.busy) v.note?.let {
+            OneiosErrors.row(this, now, OneiosFailure(getString(R.string.oneios_tool_note), it, getString(R.string.oneios_error_tool_hint)))
+        }
         v.spaceNeed?.let { need ->
             val free = v.spaceFree?.let { getString(R.string.oneios_tool_space_free, Units.bytes(it)) }
             PrebootCards.row(now, getString(R.string.oneios_tool_space), listOfNotNull(Units.bytes(need), free).joinToString(" · "))
@@ -173,11 +188,6 @@ class OneiosToolActivity : EdgeToEdgeActivity() {
         if (v.steps.isNotEmpty()) {
             val steps = PrebootCards.section(list, getString(R.string.oneios_tool_steps))
             for (st in v.steps) OneiosStepRow.addParts(steps, OneiosStepRow.of(st.state), st.text ?: st.id)
-        }
-        if (s.refusals.isNotEmpty()) {
-            // Why the flow stopped, in the tool's (or root's) own words with its code: the detail of the plain words above.
-            val no = PrebootCards.section(list, getString(R.string.oneios_tool_not_yet))
-            for (r in s.refusals) PrebootCards.row(no, r)
         }
         if (s.results.isNotEmpty()) {
             val done = PrebootCards.section(list, getString(R.string.oneios_tool_end_done))
@@ -318,7 +328,11 @@ class OneiosToolActivity : EdgeToEdgeActivity() {
         }
 
         /** Starts [flow] (unless a flow runs) and opens this screen; [build]: Make iOS image's pick ([OneiosToolJob.run]). */
-        fun start(ctx: Context, flow: OneiosToolJob.Flow, build: String? = null) {
+        fun start(ctx: android.app.Activity, flow: OneiosToolJob.Flow, build: String? = null) {
+            if (!OneiosToolJob.state.busy && !OneiosToolJob.canStart()) {
+                OneiosErrors.show(ctx, R.string.oneios_tool_starting, ctx.getString(R.string.oneios_error_busy), R.string.oneios_error_check)
+                return
+            }
             if (!OneiosToolJob.state.busy) OneiosToolJob.run(ctx, flow, build)
             ctx.startActivity(intent(ctx))
         }

@@ -1,7 +1,5 @@
 package com.fahadali.oneos.ui
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Typeface
@@ -16,8 +14,8 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
-import android.widget.Toast
 import com.fahadali.oneos.R
+import com.fahadali.oneos.core.model.OneiosFailure
 import com.fahadali.oneos.core.model.OneiosLogFilter
 import com.fahadali.oneos.core.model.OneiosLogs
 import com.fahadali.oneos.core.model.Units
@@ -79,8 +77,7 @@ class OneiosLogActivity : EdgeToEdgeActivity() {
         lines.adapter = adapter
         lines.setOnItemLongClickListener { _, _, position, _ ->
             val line = shown.getOrNull(position - lines.headerViewsCount) ?: return@setOnItemLongClickListener false
-            getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(getString(R.string.oneios_logs), line))
-            Toast.makeText(this, R.string.oneios_logs_line_copied, Toast.LENGTH_SHORT).show()
+            OneiosErrors.copyContent(this, getString(R.string.oneios_logs), line, R.string.oneios_logs_line_copied)
             true
         }
 
@@ -141,14 +138,7 @@ class OneiosLogActivity : EdgeToEdgeActivity() {
 
     private fun render() {
         val s = OneiosLogsJob.state
-        s.shared?.let { shared ->
-            OneiosLogsJob.taken()
-            OneiosLogsActivity.share(this, shared)
-        }
-        s.shareProblem?.let {
-            OneiosLogsJob.taken()
-            Toast.makeText(this, getString(R.string.oneios_logs_share_failed, it), Toast.LENGTH_LONG).show()
-        }
+        OneiosLogsActivity.showShareResult(this, s)
         val o = s.open?.takeIf { it.id == id } ?: return
         val lines = findViewById<ListView>(R.id.oneios_log_lines)
 
@@ -187,9 +177,21 @@ class OneiosLogActivity : EdgeToEdgeActivity() {
             isEnabled = !o.loading
             text = getString(if (o.loading) R.string.oneios_logs_loading else R.string.oneios_logs_earlier_lines)
         }
+        val panel = findViewById<LinearLayout>(R.id.oneios_log_error)
+        panel.visibility = if (o.problem == null) View.GONE else View.VISIBLE
+        if (panel.tag != o.problem) {
+            panel.removeAllViews()
+            panel.tag = o.problem
+            o.problem?.let {
+                val failure = OneiosFailure(getString(R.string.oneios_error_log_read, OneiosLogs.fileName(id)), it, getString(R.string.oneios_error_log_hint))
+                OneiosErrors.row(this, panel, failure, OneiosErrors.Action(getString(R.string.oneios_error_retry)) {
+                    if (o.start < 0) OneiosLogsJob.open(this, id) else OneiosLogsJob.more(this)
+                })
+            }
+        }
         findViewById<TextView>(R.id.oneios_log_status).text = buildString {
             when {
-                o.problem != null -> append(o.problem)
+                o.problem != null && o.start < 0 -> Unit
                 o.start < 0 -> append(getString(R.string.oneios_logs_loading))
                 o.complete -> append(getString(R.string.oneios_logs_status_all, o.lines.size, Units.bytes(o.size)))
                 else -> append(getString(R.string.oneios_logs_status_part, o.lines.size, Units.bytes(o.size - o.start), Units.bytes(o.size)))
@@ -217,8 +219,8 @@ class OneiosLogActivity : EdgeToEdgeActivity() {
         val cut = from > 0
         val body = StringBuilder(size)
         for (i in from until shown.size) body.append(shown[i]).append('\n')
-        getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(getString(R.string.oneios_logs), head + body))
-        Toast.makeText(this, if (cut) R.string.oneios_logs_copied_part else R.string.oneios_checks_copied, Toast.LENGTH_SHORT).show()
+        OneiosErrors.copyContent(this, getString(R.string.oneios_logs), head + body,
+            if (cut) R.string.oneios_logs_copied_part else R.string.oneios_checks_copied)
     }
 
     private inner class Lines : BaseAdapter() {

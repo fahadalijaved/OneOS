@@ -11,6 +11,7 @@ import android.content.pm.PackageManager
 import com.fahadali.oneos.BuildConfig
 import com.fahadali.oneos.core.model.AppUpdate
 import com.fahadali.oneos.core.model.AppUpdatePolicy
+import com.fahadali.oneos.core.model.OneiosFailure
 import com.fahadali.oneos.core.model.SuState
 import com.fahadali.oneos.core.root.RootScript
 import com.fahadali.oneos.core.root.SuProbe
@@ -43,6 +44,7 @@ object AppUpdater : BackgroundJob<AppUpdater.State>(State(), "oneos-update") {
         val update: AppUpdate? = null,
         val percent: Int = 0,
         val message: String? = null,
+        val failedStep: Int = if (update == null) R.string.settings_check_updates_title else R.string.oneios_error_update_install,
     ) {
         val busy: Boolean get() = phase == Phase.CHECKING || phase == Phase.DOWNLOADING || phase == Phase.INSTALLING
     }
@@ -158,7 +160,7 @@ object AppUpdater : BackgroundJob<AppUpdater.State>(State(), "oneos-update") {
             val u = r.getOrNull()
             update(
                 when {
-                    u == null -> State(Phase.FAILED, message = AppText.get(R.string.job_update_check_failed, r.exceptionOrNull()?.message ?: AppText.get(R.string.job_update_no_answer)))
+                    u == null -> State(Phase.FAILED, message = AppText.get(R.string.job_update_check_failed, r.exceptionOrNull()?.let(OneiosFailure::cause) ?: AppText.get(R.string.job_update_no_answer)))
                     u.newerThan(BuildConfig.VERSION_CODE) -> State(Phase.AVAILABLE, u)
                     else -> State(Phase.CURRENT, u)
                 },
@@ -175,7 +177,7 @@ object AppUpdater : BackgroundJob<AppUpdater.State>(State(), "oneos-update") {
         val u = candidate.getOrNull()?.takeIf { it.newerThan(BuildConfig.VERSION_CODE) }
         update(
             when {
-                failure != null -> State(Phase.FAILED, message = AppText.get(R.string.job_update_check_failed, failure.message ?: AppText.get(R.string.job_update_no_answer)))
+                failure != null -> State(Phase.FAILED, message = AppText.get(R.string.job_update_check_failed, OneiosFailure.cause(failure)))
                 u != null -> State(Phase.AVAILABLE, u)
                 else -> State(Phase.CURRENT)
             },
@@ -202,11 +204,14 @@ object AppUpdater : BackgroundJob<AppUpdater.State>(State(), "oneos-update") {
     fun canInstall(): Boolean =
         state.phase == Phase.AVAILABLE || ((state.phase == Phase.FAILED || state.phase == Phase.CONFIRM) && state.update != null)
 
-    /** Android installer's confirmation again (the user left it); a new install when there is none. */
+    /** A failed confirmation must not implicitly start a second installation. */
     fun confirm(ctx: Context) {
-        val i = confirmIntent
-        if (state.phase == Phase.CONFIRM && i != null && runCatching { ctx.startActivity(i) }.isSuccess) return
-        install(ctx)
+        if (state.phase != Phase.CONFIRM) return
+        runCatching {
+            ctx.startActivity(checkNotNull(confirmIntent) { AppText.get(R.string.oneios_error_update_confirm) })
+        }.onFailure {
+            update(State(Phase.FAILED, state.update, message = OneiosFailure.cause(it), failedStep = R.string.oneios_error_update_install))
+        }
     }
 
     /** Downloads, checks and installs [State.update]; the app is replaced and reopened. */
@@ -221,6 +226,7 @@ object AppUpdater : BackgroundJob<AppUpdater.State>(State(), "oneos-update") {
         cancelled = false
         update(State(Phase.DOWNLOADING, u))
         executor.execute {
+            var step = R.string.oneios_error_update_download
             val r = runCatching {
                 val apk = File(dir(app), APK)
                 val part = File(dir(app), "OneOS-${u.versionCode}.part")
@@ -233,11 +239,14 @@ object AppUpdater : BackgroundJob<AppUpdater.State>(State(), "oneos-update") {
                         val pct = (done * 100 / u.bytes).toInt()
                         if (pct != state.percent) update(State(Phase.DOWNLOADING, u, pct))
                     }
+                    step = R.string.oneios_error_update_verify
                     SetDownloader.verify(part, u.bytes, u.sha256, "OneOS ${u.versionName}")
                     if (!part.renameTo(apk)) throw IOException(AppText.get(R.string.job_update_keep_failed))
                 }
+                step = R.string.oneios_error_update_verify
                 apk.setReadable(true, false)
                 checkApk(app, apk, u)
+                step = R.string.oneios_error_update_install
                 update(State(Phase.INSTALLING, u, 100))
                 val su = SuProbe.runId(ROOT_PROBE_MS)
                 if (su.state == SuState.GRANTED && su.uid == 0) {
@@ -251,7 +260,8 @@ object AppUpdater : BackgroundJob<AppUpdater.State>(State(), "oneos-update") {
                 }
             }
             when {
-                r.isFailure -> update(State(Phase.FAILED, u, message = AppText.get(R.string.job_update_not_installed, r.exceptionOrNull()?.message ?: AppText.get(R.string.job_update_unknown_error))))
+                r.isFailure -> update(State(Phase.FAILED, u, message = AppText.get(R.string.job_update_not_installed,
+                    r.exceptionOrNull()?.let(OneiosFailure::cause) ?: AppText.get(R.string.job_update_unknown_error)), failedStep = step))
                 // Android's installer may have answered already ([onInstallerResult]).
                 r.getOrNull() == true -> if (state.phase == Phase.INSTALLING) update(State(Phase.CONFIRM, u, 100, NO_ROOT))
                 else -> update(State(Phase.INSTALLING, u, 100, AppText.get(R.string.job_update_installed_as, u.versionName)))
@@ -301,7 +311,11 @@ object AppUpdater : BackgroundJob<AppUpdater.State>(State(), "oneos-update") {
                 val confirm = (
                     if (android.os.Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
                     else @Suppress("DEPRECATION") intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
-                    ) ?: return
+                    ) ?: run {
+                    confirmIntent = null
+                    update(State(Phase.FAILED, u, message = AppText.get(R.string.oneios_error_update_confirm), failedStep = R.string.oneios_error_update_install))
+                    return
+                }
                 confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 confirmIntent = confirm
                 update(State(Phase.CONFIRM, u, 100, NO_ROOT))
@@ -347,7 +361,7 @@ object AppUpdater : BackgroundJob<AppUpdater.State>(State(), "oneos-update") {
         c.instanceFollowRedirects = true
         try {
             if (c.responseCode != HttpURLConnection.HTTP_OK) throw IOException("HTTP ${c.responseCode}")
-            return c.inputStream.use { it.readNBytes(4097) }.toString(Charsets.UTF_8)
+            return c.inputStream.use { AppUpdate.readMetadata(it, 4096) }
         } finally {
             c.disconnect()
         }

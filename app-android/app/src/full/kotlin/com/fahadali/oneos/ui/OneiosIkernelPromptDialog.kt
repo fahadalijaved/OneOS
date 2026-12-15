@@ -105,7 +105,6 @@ internal object OneiosIkernelPromptDialog {
                 if (ikernelReady && OneiosConfJob.canWrite()) {
                     OneiosIkernelPrefs.recordTryIkernel(a, appliedImmediately = true)
                     OneiosConfJob.setEngine(a, OneiosEngine.IKERNEL)
-                    Toast.makeText(a, R.string.oneios_ikernel_prompt_switched_toast, Toast.LENGTH_LONG).show()
                 } else {
                     OneiosIkernelPrefs.recordTryIkernel(a, appliedImmediately = false)
                     Toast.makeText(a, R.string.oneios_ikernel_prompt_queued_toast, Toast.LENGTH_LONG).show()
@@ -138,7 +137,6 @@ internal object OneiosIkernelPromptDialog {
         if (!shouldApply) return
         OneiosIkernelPrefs.clearPending(a)
         OneiosConfJob.setEngine(a, OneiosEngine.IKERNEL)
-        Toast.makeText(a, R.string.oneios_ikernel_prompt_switched_toast, Toast.LENGTH_LONG).show()
     }
 
     private fun lp(top: Int): LinearLayout.LayoutParams =

@@ -2,7 +2,7 @@ package com.fahadali.oneos.core.model
 
 /**
  * xnuhost's switches on this phone (docs/oneios.md, "UI (2026-11-25)": Switches and Edit file): the staged runtime's
- * catalog (OneiOS's `oneios-tool switches --json`), the staged image's `overlay/userland/xnuhost.conf` as the tool
+ * catalog (OneiOS's `oneios-tool switches --json`), the mutable `config/xnuhost.conf` as the tool
  * reads it (`conf show FILE --json`), the rows the Switches screen shows, and the change a tap makes. Root's `conf`
  * verb (`oneios_root.sh`) runs the tool; this only reads what came back and says what to send.
  *
@@ -28,7 +28,7 @@ object OneiosConf {
 
     enum class Where { CONF, BOOT_ARG }
 
-    enum class Kind { BOOL, CHOICE, INT, TEXT }
+    enum class Kind { BOOL, CHOICE, INT, SIZE, TEXT }
 
     /** How the screen changes a switch: a toggle (bool, or a choice with an `off`), else a picker of its kind. */
     enum class Control { TOGGLE, CHOICE, NUMBER, TEXT }
@@ -50,6 +50,11 @@ object OneiosConf {
         val warning: String?,
         /** "session" (the next switch) or "kernel" (needs Update the kernel). */
         val restart: String?,
+        val also: List<String> = emptyList(),
+        val items: List<String> = emptyList(),
+        val unique: Boolean = false,
+        val maxLen: Long? = null,
+        val many: Boolean = false,
     ) {
         val control: Control
             get() = when {
@@ -109,7 +114,15 @@ object OneiosConf {
         fun change(value: String?): Change = if (value == null) Change.Unset(feature.key) else Change.Put(feature.key, value)
     }
 
-    data class Catalog(val version: Int, val switches: List<Switch>, val hardware: List<HardwareFeature> = emptyList())
+    data class Catalog(
+        val version: Int,
+        val switches: List<Switch>,
+        val hardware: List<HardwareFeature> = emptyList(),
+        /** Config-only keys have rules too, but do not become rows on the Switches screen. */
+        val keys: List<Switch> = emptyList(),
+    ) {
+        val rules = (keys + switches).associateBy { it.name }
+    }
 
     data class LineError(val line: Int?, val message: String)
 
@@ -120,7 +133,7 @@ object OneiosConf {
         val set: Map<String, String>,
         val bootArgsAdd: Map<String, String>,
         val unknown: List<String>,
-        /** What xnuhost refuses: with one of these the whole file is refused and iOS does not start at the next switch. */
+        /** Errors block a normal save. Older and newer xnuhost versions differ in what they ignore. */
         val errors: List<LineError>,
         /** What xnuhost reads but the tool points out (a key given twice): they do not stop anything. */
         val warnings: List<LineError> = emptyList(),
@@ -180,24 +193,28 @@ object OneiosConf {
     fun parseCatalog(json: String): Result<Catalog> = runCatching {
         val root = JsonRead.parse(json) as? Map<*, *> ?: error("the catalog is not a JSON object")
         val version = (root["version"] as? Long)?.toInt() ?: error("the catalog has no version")
-        val list = root["switches"] as? List<*> ?: error("the catalog has no switches")
-        val seen = HashSet<String>()
-        val switches = list.mapIndexedNotNull { i, v ->
+        fun words(v: Any?) = (v as? List<*>)?.mapNotNull { text(it) }
+        fun entries(list: List<*>) = list.mapIndexedNotNull { i, v ->
             val o = v as? Map<*, *> ?: error("switch ${i + 1} is not an object")
             val name = (o["name"] as? String)?.takeIf(NAME::matches) ?: return@mapIndexedNotNull null
-            if (!seen.add(name)) return@mapIndexedNotNull null
+            val where = when (o["where"]) {
+                null, "conf" -> Where.CONF
+                "boot-arg" -> Where.BOOT_ARG
+                else -> return@mapIndexedNotNull null
+            }
             val kind = when (o["kind"]) {
                 "bool" -> Kind.BOOL
                 "choice" -> Kind.CHOICE
                 "int" -> Kind.INT
+                "size" -> Kind.SIZE
                 "text" -> Kind.TEXT
                 else -> return@mapIndexedNotNull null
             }
             Switch(
                 name = name,
-                where = if (o["where"] == "boot-arg") Where.BOOT_ARG else Where.CONF,
+                where = where,
                 kind = kind,
-                values = (o["values"] as? List<*>)?.mapNotNull { text(it) },
+                values = words(o["values"]),
                 min = number(o["min"]),
                 max = number(o["max"]),
                 default = text(o["default"]),
@@ -208,27 +225,35 @@ object OneiosConf {
                 phone = o["phone"] as? String,
                 warning = (o["warning"] as? String)?.takeIf { it.isNotBlank() },
                 restart = o["restart"] as? String,
+                also = words(o["also"]).orEmpty(),
+                items = words(o["items"]).orEmpty(),
+                unique = o["unique"] == true,
+                maxLen = number(o["max_len"]),
+                many = o["many"] == true,
             )
-        }
+        }.distinctBy { it.name }
+        val switches = entries(root["switches"] as? List<*> ?: error("the catalog has no switches"))
+        // Older catalogs list bare names here. Keep their switch rows but infer no rule for a name alone.
+        val keys = entries((root["keys"] as? List<*>).orEmpty().filterIsInstance<Map<*, *>>())
         // Some runtime features are config keys, so they are absent from the general Switches list.
-        val hardwareRules = ((root["keys"] as? List<*>).orEmpty() + list).mapNotNull { it as? Map<*, *> }
+        val hardwareRules = keys + switches
         val hardware = HardwareFeature.entries.filter { feature ->
             hardwareRules.any { rule ->
-                rule["name"] == feature.key && rule["where"] != "boot-arg" && rule["many"] != true && when (rule["kind"]) {
-                    "bool" -> feature.onValue == "1" && feature.offValue == "0"
-                    "choice" -> (rule["values"] as? List<*>)?.containsAll(listOf(feature.onValue, feature.offValue)) == true
+                rule.name == feature.key && rule.where == Where.CONF && !rule.many && when (rule.kind) {
+                    Kind.BOOL -> feature.onValue == "1" && feature.offValue == "0"
+                    Kind.CHOICE -> rule.values?.containsAll(listOf(feature.onValue, feature.offValue)) == true
                     else -> false
                 }
             }
         }
-        Catalog(version, switches, hardware)
+        Catalog(version, switches, hardware, keys)
     }
 
     fun parseShow(json: String): Result<Show> = runCatching {
         val root = JsonRead.parse(json) as? Map<*, *> ?: error("conf show's answer is not a JSON object")
         Show(
             path = root["path"] as? String,
-            text = root["text"] as? String ?: "",
+            text = root["text"] as? String ?: error("conf show returned no text"),
             set = map(root["set"]),
             bootArgsAdd = map(root["boot_args_add"]),
             unknown = (root["unknown"] as? List<*>)?.mapNotNull { text(it) }.orEmpty(),
@@ -245,14 +270,18 @@ object OneiosConf {
     fun parseAnswer(json: String): Answer? {
         val root = runCatching { JsonRead.parse(json) }.getOrNull() as? Map<*, *> ?: return null
         val error = (root["error"] as? String)?.takeIf { it.isNotBlank() }
+        if (error == null && root["ok"] !is Boolean && root["errors"] !is List<*>) return null
         val errors = errors(root["errors"])
-        val ok = (root["ok"] as? Boolean) ?: (error == null && errors.isEmpty())
+        if ("errors" in root && (root["errors"] as? List<*>)?.size != errors.size) return null
+        val ok = root["ok"] != false && error == null && errors.isEmpty()
         return Answer(ok, error, errors, errors(root["warnings"]))
     }
 
     private fun errors(v: Any?): List<LineError> = (v as? List<*>)?.mapNotNull { e ->
         when (e) {
-            is Map<*, *> -> (e["message"] as? String)?.let { LineError((e["line"] as? Long)?.toInt(), it) }
+            is Map<*, *> -> (e["message"] as? String)?.let {
+                LineError((e["line"] as? Long)?.takeIf { n -> n in 1..Int.MAX_VALUE.toLong() }?.toInt(), it)
+            }
             is String -> LineError(null, e)
             else -> null
         }

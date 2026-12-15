@@ -1,6 +1,5 @@
 package com.fahadali.oneos.ui
 
-import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.graphics.Typeface
@@ -25,6 +24,7 @@ import com.fahadali.oneos.R
 import com.fahadali.oneos.core.model.AppUpdate
 import com.fahadali.oneos.core.model.OneiosAppReleases
 import com.fahadali.oneos.core.model.OneiosChangelog
+import com.fahadali.oneos.core.model.OneiosFailure
 import com.fahadali.oneos.core.model.OneiosReleases
 import com.fahadali.oneos.core.model.Units
 import com.fahadali.oneos.session.AppUpdater
@@ -77,9 +77,8 @@ internal object AppUpdateDialog {
         }
         root.addView(detailsLine, lp(top = (2 * dp).toInt()))
 
-        val errorView = TextView(a).apply {
-            textSize = 13f
-            setTextColor(a.getColor(R.color.oneos_block_text))
+        val errorView = LinearLayout(a).apply {
+            orientation = LinearLayout.VERTICAL
             visibility = View.GONE
         }
         root.addView(errorView, lp(top = gap))
@@ -172,7 +171,14 @@ internal object AppUpdateDialog {
                 AppUpdater.Phase.FAILED -> {
                     progressBox.visibility = View.GONE
                     errorView.visibility = View.VISIBLE
-                    errorView.text = st.message ?: a.getString(R.string.systems_update_banner_failed)
+                    errorView.removeAllViews()
+                    val advice = when (st.failedStep) {
+                        R.string.oneios_error_update_verify -> R.string.oneios_error_version_hint
+                        R.string.oneios_error_update_install -> R.string.oneios_error_installer_hint
+                        else -> R.string.oneios_error_update_hint
+                    }
+                    OneiosErrors.row(a, errorView, OneiosFailure(a.getString(st.failedStep),
+                        st.message ?: a.getString(R.string.systems_update_banner_failed), a.getString(advice)))
                     pos?.isEnabled = true
                     pos?.setText(R.string.systems_update_action_retry)
                     neg?.isEnabled = true
@@ -253,10 +259,13 @@ internal object AppUpdateDialog {
             setTextIsSelectable(true)
         }
         root.addView(bodyView, lp(top = (10 * dp).toInt()))
+        val failed = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(failed)
 
         var currentUrl = notes?.htmlUrl ?: OneiosReleases.PAGE_URL
 
         fun bindNotes(n: OneiosAppReleases.ReleaseNotes?, loading: Boolean) {
+            failed.removeAllViews()
             if (n != null) {
                 currentUrl = n.htmlUrl
                 val metaParts = buildList {
@@ -272,6 +281,9 @@ internal object AppUpdateDialog {
                 metaView.text = "OneOS ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
                 metaView.visibility = View.VISIBLE
                 bodyView.setText(if (loading) R.string.app_update_whats_new_loading else R.string.app_update_whats_new_unavailable)
+                if (!loading) UpdateCheck.lastError?.let {
+                    OneiosErrors.row(a, failed, OneiosFailure(a.getString(R.string.app_update_whats_new_title), it, a.getString(R.string.oneios_error_update_hint)))
+                }
             }
         }
 
@@ -321,9 +333,13 @@ internal object AppUpdateDialog {
             return
         }
         Toast.makeText(a, R.string.settings_check_updates_checking, Toast.LENGTH_SHORT).show()
+        // observe() publishes immediately. Start first so the previous failure is not shown as this result.
+        AppUpdater.check(a, force = true)
         var unsub: (() -> Unit)? = null
+        var handled = false
         unsub = AppUpdater.observe { st ->
-            if (st.phase == AppUpdater.Phase.CHECKING || st.phase == AppUpdater.Phase.IDLE) return@observe
+            if (handled || st != AppUpdater.state || st.phase == AppUpdater.Phase.CHECKING || st.phase == AppUpdater.Phase.IDLE) return@observe
+            handled = true
             unsub?.invoke()
             unsub = null
             if (a.isFinishing || a.isDestroyed) return@observe
@@ -332,13 +348,13 @@ internal object AppUpdateDialog {
                 AppUpdater.Phase.CURRENT -> Toast.makeText(
                     a, a.getString(R.string.settings_check_updates_current, BuildConfig.VERSION_NAME), Toast.LENGTH_LONG,
                 ).show()
-                AppUpdater.Phase.FAILED -> Toast.makeText(
-                    a, st.message ?: a.getString(R.string.settings_check_updates_failed, "offline"), Toast.LENGTH_LONG,
-                ).show()
+                AppUpdater.Phase.FAILED -> OneiosErrors.show(a, R.string.settings_check_updates_title,
+                    st.message ?: a.getString(R.string.job_update_no_answer), R.string.oneios_error_update_hint,
+                    OneiosErrors.Action(a.getString(R.string.oneios_error_retry)) { checkForUpdatesWithFeedback(a) })
                 else -> Unit
             }
         }
-        AppUpdater.check(a, force = true)
+        if (handled) unsub?.invoke()
     }
 
     /** Formats GitHub release markdown into a clean styled [SpannableStringBuilder] with headings and indented bullets. */
@@ -384,13 +400,11 @@ internal object AppUpdateDialog {
             topMargin = top
         }
 
-    private fun openBrowser(ctx: Context, url: String) {
+    private fun openBrowser(ctx: FragmentActivity, url: String) {
         try {
             ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE))
-        } catch (_: ActivityNotFoundException) {
-            Toast.makeText(ctx, R.string.fix_no_app, Toast.LENGTH_LONG).show()
-        } catch (_: SecurityException) {
-            Toast.makeText(ctx, R.string.fix_no_app, Toast.LENGTH_LONG).show()
+        } catch (e: RuntimeException) {
+            OneiosErrors.show(ctx, R.string.oneios_error_browser, OneiosFailure.cause(e), R.string.oneios_error_browser_hint)
         }
     }
 }

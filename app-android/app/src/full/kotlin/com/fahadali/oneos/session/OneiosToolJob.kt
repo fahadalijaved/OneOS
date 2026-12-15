@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.os.SystemClock
+import com.fahadali.oneos.core.model.OneiosFailure
 import com.fahadali.oneos.core.model.OneiosImageChoice
 import com.fahadali.oneos.core.model.OneiosKb
 import com.fahadali.oneos.core.model.OneiosManifests
@@ -110,6 +111,7 @@ object OneiosToolJob : BackgroundJob<OneiosToolJob.State>(State(), "oneos-oneios
         val stopping: Boolean = false,
         /** Why the flow could not start or root's own step refused (its words). */
         val problem: String? = null,
+        val failureAt: String? = null,
         /** Each finished request's last line for the screen: its `text`. */
         val results: List<String> = emptyList(),
         /** Each request that did not end with `ok`: "cmd: code: the tool's text". */
@@ -246,6 +248,10 @@ object OneiosToolJob : BackgroundJob<OneiosToolJob.State>(State(), "oneos-oneios
                 session = null
                 requestId = null
             }
+        } catch (e: Exception) {
+            // A transport, parser or storage exception must also end the busy state with a reason.
+            // Keep a refusal that arrived before a close error.
+            if (state.problem == null && state.plain == null && state.refusals.isEmpty()) problem(OneiosFailure.cause(e))
         } finally {
             if (answered) remember(app, null, null)
             update(state.copy(flow = null, starting = false, stopping = false, pausedByUser = false, stepDetail = null, stepFraction = null))
@@ -254,9 +260,12 @@ object OneiosToolJob : BackgroundJob<OneiosToolJob.State>(State(), "oneos-oneios
 
     /** One request, its lines folded into the screen's view: steps and the end at once, progress four times a second. */
     private fun one(s: OneiosToolSession, n: Int, r: Request): OneiosToolFlow {
-        var view = OneiosToolFlow()
+        var view = OneiosToolFlow(cmd = r.cmd)
         var shown = 0L
-        update(state.copy(request = n, view = view))
+        val step = if (state.flow == Flow.SUMS) {
+            if (n == 1) "Checking the runtime files" else "Checking the image files"
+        } else null
+        update(state.copy(request = n, view = view, failureAt = step))
         val end = s.call(r.cmd, r.keys, onId = { id ->
             requestId = id
             pause = OneiosToolPause { hold -> if (hold) s.pause(id) else s.resume(id) }.also { p ->
@@ -456,7 +465,7 @@ object OneiosToolJob : BackgroundJob<OneiosToolJob.State>(State(), "oneos-oneios
                     ))
                     close()
                     // The iOS screens: the new image set, and what is next (the switch).
-                    rootReply(app, OneiosRoot.Verb.STATUS, emptyList(), 180_000).let { (why, lines) -> if (why == null) OneiosJob.statusRead(app, OneiosStatus.parse(lines)) }
+                    OneiosJob.statusRead(app, io.status())
                     true
                 }
                 is OneiosMakeImage.Outcome.Stopped -> {
@@ -474,7 +483,8 @@ object OneiosToolJob : BackgroundJob<OneiosToolJob.State>(State(), "oneos-oneios
     }
 
     private fun problem(why: String) {
-        update(state.copy(problem = why, starting = false))
+        val at = state.kernelPhase?.words ?: state.makePhase?.words ?: state.stepDetail ?: state.view.current
+        update(state.copy(problem = why, failureAt = at, starting = false))
     }
 
     /**
@@ -535,7 +545,7 @@ object OneiosToolJob : BackgroundJob<OneiosToolJob.State>(State(), "oneos-oneios
         )
         (if (a.ok) null else a.problem) to a.reply.results.toList()
     } catch (e: Exception) {
-        (e.message ?: e.javaClass.simpleName) to emptyList()
+        OneiosFailure.cause(e) to emptyList()
     }
 
     private const val CANCEL_WAIT_MS = 15_000L

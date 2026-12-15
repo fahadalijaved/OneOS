@@ -97,7 +97,7 @@ paths).
 
 | Category | Verbs | Contract & guarantees |
 |---|---|---|
-| **Read-only inspection** | `status`, `logs`, `logfile` | Never modifies files, properties, or services; `status` answers without creating a stage if absent and runs quick stat/id preflight (`ONEIOS_CHECK_QUICK=1`). All log reads enforce plain-file/no-symlink checks and per-read timeouts. |
+| **Read-only inspection** | `status`, `logs`, `logfile`, `switchlog <offset>` | `status` answers without creating a stage if absent and runs quick stat/id preflight (`ONEIOS_CHECK_QUICK=1`). Log reads require a single-link regular file, reject symlinks and have time limits. The switch follower reads only `switch.log` and accepts a decimal byte offset. |
 | **Package & kernel staging** | `begin`, `receive`, `script`, `finish` (`runtime\|image\|kernel`), `restore kernel`, `kbinput`, `kbcache`, `kbclean`, `remove` | Writes only inside `$STAGE`. Verifies byte count and SHA-256 on every file received. `script` stages only the pinned boot-status assets (`boot_status.sh`, `OneOSBootStatus.dex`, `oneos_boot_icon.png`). `remove` refuses during an active session. |
 | **Session config** | `conf` (`load\|show\|check\|set\|unset\|write\|write-force\|restore\|engine`) | Reads/edits `$STAGE/config/xnuhost.conf` atomically via the staged `oneios-tool` (and `conf engine` for `xnu` vs `ikernel`) without modifying `image/` or `manifest.json`. |
 | **On-phone tooling & checks** | `tool`, `untool`, `check`, `uncheck`, `checkfile` | Runs verified `runtime/bin/oneios-tool serve` (stdio JSON-RPC) or staged hardware check tools beside One UI. Refuses during an active session; `uncheck` restores backlight/ALS/display state after a stop or timeout. |
@@ -198,6 +198,56 @@ Alongside the default **Hosted XNU** engine (`engine=xnu`), OneOS supports switc
 
 ## Screens in OneOS
 
+### Understanding a failed step
+
+Open the failed step to see which operation stopped, the reason returned by root or the tool when
+available, and a suggested next step. **Copy error** copies a short diagnostic to the Android clipboard.
+It filters common credentials, addresses and private paths. Review the text before sharing it.
+Copying leaves the screen open and includes the app and last checked runtime versions when available.
+It does not send a report or retry the operation. If more detail is needed, use **Session logs**
+and choose the session that failed. Android 12 can read update metadata and check log export
+manifests with the same size limits as later versions. A partial, oversized (over 128 KiB)
+or unredacted export manifest stops the export.
+
+### When a switch seems stuck
+
+Tap **Live switch log** while One UI is still running. The screen shows the latest step and time
+since it changed. The dialog lists recent steps and any refusal, newest first. **Copy details**
+copies the filtered text. **Share** opens Android's chooser with the same text. Neither attaches
+the log file. Review it first. For the original file, use the toolbar menu and **View full switch log**.
+That file may contain earlier sessions and private data. After returning to One UI, **Session logs**
+also has **Switch (switch.log)**.
+
+Starting the launcher doesn't prove that Android has begun shutting down. The session script checks
+the phone again and can spend minutes preparing iKernel. Extraction counts show bytes and files per
+volume. The reader follows a separate, bounded stream for the current attempt only, for up to five
+minutes or 1 MiB. If paused, reopen the log to reconnect. Closing it never cancels the switch.
+An accepted switch invalidates the cached ready state and defers the next status check to avoid
+racing iKernel preparation for the exclusive stage lock. The original return gesture stays available.
+
+Host tests covered new lines arriving during a switch, late refusal, stale attempts, credential
+filtering, and extraction progress. A replay of a previous S24 Ultra log recognized 20 checks,
+the guest update and all five switch stages. Live Android UI validation is pending.
+
+### Repairing a configuration line
+
+1. In **Switches**, open **Edit file**. The editor checks the draft after you pause typing. Select an
+   error to jump to its line. The warnings list is separate and does not block saving.
+2. For example, a line containing only `native-cellular` needs a value. Tap **Fix**, then choose
+   `native-cellular=1` (on) or `native-cellular=0` (off). The change affects that line in the draft.
+   OneOS checks the result again. Use **Save** to apply the draft, or discard it to leave the file alone.
+3. For settings without a safe quick fix, use the displayed rule and edit the line yourself.
+   If the draft has changed since a check, the old repair cannot apply. **Restore previous** uses
+   the backup from the last save and replaces the entire file.
+
+The editor uses the installed runtime's catalog and the existing `conf check` and `conf write` replies.
+This works with the 0.1.88 catalog, including keys outside the graphical toggle list. Without a usable
+catalog there are no automatic value choices. A configuration diagnostic identifies the line and rule
+without copying the draft. The screenshot case was replayed with the old and new tool on the host.
+Screen interaction has not been tested on a phone.
+
+### Screen reference
+
 All OneiOS UI lives in `app/src/full` (never in OneOS Probe, verified by `ProbeApkCheckTask` and `EditionsTest`) and
 reuses OneOS's One UI layouts and components:
 
@@ -223,9 +273,8 @@ reuses OneOS's One UI layouts and components:
   ways back to One UI, required experimental and untested-device acknowledgement ticks, optional takeover toggle
   (automatically enabled for **iKernel (Native)**), and live preflight step
   progress (`CHECKING: ...` streamed as `@@STEP` lines with elapsed timer). Read-only iOS status checks run
-  independently of Android's `StageCheck`. A refused switch shows the plain-language reason plus root's exact
-  refusal (at most 400 characters from the script's one `PREFLIGHT REFUSED` line) and a **Copy error** button
-  that copies both, so the failure can be pasted into a report; the root-answer dialog has a Copy button too.
+  independently of Android's `StageCheck`. A refused switch includes the plain-language reason, available
+  root detail and **Copy error**. The app filters the diagnostic before displaying or copying it.
 - **Make iOS image (`OneiosToolActivity`, `OneiosMakeImage`):** Runs `oneios-tool serve make-image` directly on the
   phone with live step progress, byte rates, pause/resume/cancel, and build selection (`24B156` recommended or `24A446` on iOS 27
   devices; `20F66` on Galaxy A55 and A56). Also supports importing a prebuilt `.tar.zst` image set.
@@ -287,6 +336,13 @@ reuses OneOS's One UI layouts and components:
   of failing it, so an update's features work out of the box.
 
 ## Tests and related documentation
+
+- **Config and diagnostics.** Run `./gradlew :core:model:test --tests '*OneiosConf*' --tests '*OneiosFailureTest'`
+  from `app-android`. For the end-to-end host test, set `ONEIOS_TOOL_CONF` to the absolute path of a
+  host build of `oneios-tool`, then run
+  `./gradlew :core:root:testDebugUnitTest --tests '*OneiosScriptTest.confAgainstTheRealTool' --rerun`.
+  The fake stage exercises checking the missing value, correcting the draft, saving and restoring a backup.
+  No phone, root grant or production configuration is needed.
 
 - **Unit tests:** `:core:model` (`OneiosTest`, `OneiosHostDevicesTest`, `OneiosPlainTest`, `OneiosPatchesTest`,
   `OneiosToolTest`, `OneiosChecksTest`, `OneiosLogsTest`, `OneiosConfTest`, `OneiosUpdatesTest`) and `:core:root`

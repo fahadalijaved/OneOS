@@ -118,26 +118,42 @@
         android:layout_height="wrap_content"
         android:layout_marginStart="42dp"
         android:layout_marginTop="6dp"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
+        android:orientation="vertical"
         android:visibility="gone">
 
         <TextView
             android:id="@+id/oneios_step_reason"
-            android:layout_width="0dp"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
             android:textColor="@color/oneios_check_fail"
             android:textSize="14sp" />
 
-        <Button
-            android:id="@+id/oneios_step_log"
-            style="@style/OneUI.ButtonStyleTransparent"
-            android:layout_width="wrap_content"
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:minHeight="40dp"
-            android:text="@string/oneios_step_show_log"
-            android:visibility="gone" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/oneios_step_log"
+                style="@style/OneUI.ButtonStyleTransparent"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:text="@string/oneios_step_show_log"
+                android:visibility="gone" />
+
+            <Button
+                android:id="@+id/oneios_step_copy_error"
+                style="@style/OneUI.ButtonStyleTransparent"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:text="@string/oneios_switch_copy_error"
+                android:visibility="gone" />
+        </LinearLayout>
 
     </LinearLayout>
 

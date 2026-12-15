@@ -2,16 +2,15 @@ package com.fahadali.oneos.session
 
 import android.content.Context
 import com.fahadali.oneos.core.model.OneiosConf
+import com.fahadali.oneos.core.model.OneiosConfLint
 import com.fahadali.oneos.core.model.OneiosEngine
 import com.fahadali.oneos.core.root.OneiosRoot
 import com.fahadali.oneos.core.root.RootShell
 
 /**
  * xnuhost's switches on this phone (docs/oneios.md, "UI (2026-11-25)"): root's `conf` verb, which runs the staged
- * runtime's oneios-tool on root's copy of the staged image's overlay/userland/xnuhost.conf and puts a changed file
- * in with the image's lists ([OneiosConf]). Reads (the catalog and the file, a check) run beside anything; a write
- * waits for no other iOS job ([canWrite]: never while a download, an import, a switch or an oneios-tool flow runs),
- * and OneiosJob waits for a write the same way. Every answer reads the file again, so the screens show what root has.
+ * runtime's oneios-tool on root's copy of config/xnuhost.conf. Reads can run alongside other jobs.
+ * Writes require One UI and no conflicting OneiOS jobs. Checks only return findings for the submitted draft.
  */
 object OneiosConfJob : BackgroundJob<OneiosConfJob.State>(State(), "oneos-oneios-conf") {
     data class State(
@@ -26,8 +25,9 @@ object OneiosConfJob : BackgroundJob<OneiosConfJob.State>(State(), "oneos-oneios
         val show: OneiosConf.Show? = null,
         /** Why the last call did not work, in root's or the app's words; null when it did. */
         val problem: String? = null,
-        /** The tool's answer to the last check or write (its errors at their lines). */
-        val answer: OneiosConf.Answer? = null,
+        val saved: OneiosConfLint? = null,
+        /** Exact input of a check or refused write, independent of the file root reads back. */
+        val draft: OneiosConfLint? = null,
         /** The last operation (load, set, write, ...) and whether it went in. */
         val lastOp: String? = null,
         val lastOk: Boolean = false,
@@ -42,7 +42,11 @@ object OneiosConfJob : BackgroundJob<OneiosConfJob.State>(State(), "oneos-oneios
     @Volatile private var shell: RootShell? = null
 
     /** Nothing else of the iOS system runs that a write could race (OneiosJob's copy, switch, kernel; a tool flow). */
-    fun canWrite(): Boolean = !state.busy && !OneiosJob.state.busy && !OneiosToolJob.state.busy
+    fun canWrite(): Boolean {
+        val job = OneiosJob.state
+        return !state.busy && !job.busy && !OneiosToolJob.state.busy &&
+            job.status?.sessionOpen != true && job.status?.sessionReturning != true
+    }
 
     fun load(ctx: Context) = run(ctx, "load", "", write = false)
 
@@ -53,12 +57,16 @@ object OneiosConfJob : BackgroundJob<OneiosConfJob.State>(State(), "oneos-oneios
         if (puts.isEmpty() && unsets.isEmpty()) return
         if (!canWrite()) return
         val app = ctx.applicationContext
-        update(state.copy(writing = true, problem = null, answer = null))
+        update(state.copy(writing = true, problem = null, draft = null))
         executor.execute {
-            var ok = true
-            if (puts.isNotEmpty()) ok = call(app, "set", OneiosConf.stdin(puts))
-            if (ok && unsets.isNotEmpty()) call(app, "unset", OneiosConf.stdin(unsets))
-            update(state.copy(writing = false))
+            try {
+                val ok = puts.isEmpty() || call(app, "set", OneiosConf.stdin(puts))
+                if (ok && unsets.isNotEmpty()) call(app, "unset", OneiosConf.stdin(unsets))
+            } catch (e: IllegalArgumentException) {
+                update(state.copy(problem = e.message ?: "Invalid switch", lastOp = "set", lastOk = false))
+            } finally {
+                update(state.copy(writing = false))
+            }
         }
     }
 
@@ -77,7 +85,7 @@ object OneiosConfJob : BackgroundJob<OneiosConfJob.State>(State(), "oneos-oneios
     fun setEngine(ctx: Context, engine: OneiosEngine) {
         if (state.busy || !canWrite()) return
         val app = ctx.applicationContext
-        update(state.copy(writing = true, problem = null, answer = null))
+        update(state.copy(writing = true, problem = null, draft = null))
         executor.execute {
             val ok = call(app, "engine", "${engine.word}\n")
             update(state.copy(writing = false))
@@ -95,7 +103,8 @@ object OneiosConfJob : BackgroundJob<OneiosConfJob.State>(State(), "oneos-oneios
     private fun run(ctx: Context, op: String, stdin: String, write: Boolean) {
         if (state.busy || (write && !canWrite())) return
         val app = ctx.applicationContext
-        update(if (write) state.copy(writing = true, problem = null, answer = null) else state.copy(loading = true, problem = null, answer = if (op == "check") null else state.answer))
+        val pending = if (op == "load") State(saves = state.saves) else state
+        update(pending.copy(loading = !write, writing = write, problem = null, draft = null))
         executor.execute {
             call(app, op, stdin)
             update(state.copy(loading = false, writing = false))
@@ -131,21 +140,35 @@ object OneiosConfJob : BackgroundJob<OneiosConfJob.State>(State(), "oneos-oneios
         }
         val r = OneiosConf.Reply.parse(a.lines)
         val show = r.show
+        val answer = if (op == "check" || !a.ok) r.answer else null
+        val catalog = if (op == "load") r.catalog else state.catalog
+        // The root script accepts exit 1 from check: validation errors are an ordinary result.
+        // A refused write returns both the draft's errors and the *unchanged* file's show.
+        val validation = (op == "check" || op == "write") && !answer?.errors.isNullOrEmpty()
+        val problem = when {
+            !a.ok && !validation -> answer?.error ?: a.problem
+            op == "check" && answer?.ok != true && !validation -> answer?.error ?: "Missing conf check result"
+            op != "check" && show == null && !validation -> "Missing conf show result"
+            else -> null
+        }
+        val ok = a.ok && problem == null
         update(
             state.copy(
                 loaded = state.loaded || show != null,
                 tool = if (show != null) r.tool else state.tool,
-                catalog = if (op == "load") r.catalog else state.catalog,
-                noCatalog = if (op == "load") r.noCatalog || r.catalog == null else state.noCatalog,
+                catalog = catalog,
+                noCatalog = catalog == null,
                 show = show ?: state.show,
-                answer = r.answer ?: if (op == "load" || op == "show") state.answer else null,
-                problem = if (a.ok) null else a.problem,
+                saved = if (show != null) OneiosConfLint.saved(show, catalog) else state.saved,
+                draft = if (answer != null && (op == "check" || validation))
+                    OneiosConfLint(stdin, catalog, answer.errors, answer.warnings) else null,
+                problem = problem,
                 lastOp = op,
-                lastOk = a.ok,
-                saves = state.saves + if (a.ok && op != "load" && op != "show" && op != "check") 1 else 0,
+                lastOk = ok,
+                saves = state.saves + if (ok && op != "load" && op != "show" && op != "check") 1 else 0,
             ),
         )
-        return a.ok
+        return ok
     }
 
     private const val LIMIT_MS = 60_000L

@@ -1,6 +1,7 @@
 package com.fahadali.oneos.session
 
 import android.content.Context
+import com.fahadali.oneos.core.root.OneiosFlow
 import com.fahadali.oneos.core.root.OneiosSteps
 
 /**
@@ -26,8 +27,19 @@ object OneiosAuto {
         // Nothing starts while anything runs: no work at all then (the page calls this with each progress line).
         if (!idle) return
         val input = com.fahadali.oneos.ui.OneiosStepRow.input(ctx)
+        if (input.job.last == OneiosFlow.Job.SWITCH) return
+        // Leave a failed operation and its diagnostics in place. In particular, do not retry
+        // manual activation, a failed download or a failed kernel build via the automatic path.
+        if (input.job.failure != null) {
+            // Even after Check again clears the error, a refused activation stays a manual choice.
+            if (input.job.last == OneiosFlow.Job.FINISH_KERNEL && input.tool.builtKc != null) {
+                tried += OneiosSteps.autoKey(OneiosSteps.Auto.ACTIVATE, input, null)
+            }
+            return
+        }
         val latest = latest(app)
         val what = OneiosSteps.auto(OneiosSteps.AutoInput(input, idle, latest, checkDue = true, tried.toSet()))
+        if (what == OneiosSteps.Auto.UPDATE_KERNEL && input.tool.last == OneiosSteps.ToolFlow.KERNEL && input.tool.failure != null) return
         if (what == OneiosSteps.Auto.NONE) return
         if (what == OneiosSteps.Auto.CHECK_RUNTIME) {
             // UpdateCheck itself enforces the 1-hour rate limit and 10-minute retry backoff.

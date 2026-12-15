@@ -24,6 +24,9 @@ internal object OneiosRootRunner {
         val ok: Boolean get() = end.exitCode == 0 && reply.ok != null && end.error == null
         val problem: String
             get() = when {
+                // A refusal can close the pipe while the app is still writing. Preserve the cause.
+                reply.refused != null || reply.failed != null ->
+                    reply.problem(end.exitCode)?.takeIf { it.isNotBlank() } ?: "root refused the request without a reason"
                 end.error != null -> end.error!!
                 end.cancelled -> "stopped"
                 end.killed && reply.refused == null -> "root did not answer in time"

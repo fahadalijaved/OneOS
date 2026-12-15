@@ -25,6 +25,12 @@ object OneiosPatches {
      */
     enum class Action { NONE, KERNEL_UPDATE, ADDON_MERGE, COREFP, SAPD }
 
+    /** Root can complete a request successfully without installing anything. Keep its reason. */
+    fun notPlaced(results: List<String>): String? = results.firstOrNull { line ->
+        line.substringBefore(' ') in setOf("corefp", "corefetch", "kit", "sapd", "addon") &&
+            line.substringAfter(' ', "").substringBefore(' ') == "none"
+    }
+
     data class Item(val id: String, val state: State, val detail: String)
 
     data class Report(val items: List<Item>, val applied: Int, val missing: Int, val unknown: Int) {

@@ -5,6 +5,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AppUpdateTest {
+    @Test fun readsShortChunksAndRejectsOversizedUpdateMetadata() {
+        val text = "details — update"
+        val raw = text.toByteArray()
+        val short = object : java.io.ByteArrayInputStream(raw) {
+            override fun read(b: ByteArray, off: Int, len: Int) = super.read(b, off, minOf(2, len))
+        }
+        assertEquals(text, AppUpdate.readMetadata(short, raw.size))
+        assertEquals(text, AppUpdate.readMetadata(raw.inputStream(), raw.size + 1))
+        assertTrue(runCatching { AppUpdate.readMetadata(raw.inputStream(), raw.size - 1) }.exceptionOrNull() is java.io.IOException)
+    }
+
     private val sha = "a".repeat(64)
     private fun json(
         code: String = "58",

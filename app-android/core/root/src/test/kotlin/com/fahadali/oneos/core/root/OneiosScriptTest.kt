@@ -3,6 +3,8 @@ package com.fahadali.oneos.core.root
 import com.fahadali.oneos.core.model.Hashes
 import com.fahadali.oneos.core.model.OneiosCheckOutcome
 import com.fahadali.oneos.core.model.OneiosChecks
+import com.fahadali.oneos.core.model.OneiosConf
+import com.fahadali.oneos.core.model.OneiosConfLint
 import com.fahadali.oneos.core.model.OneiosEndKind
 import com.fahadali.oneos.core.model.OneiosEngine
 import com.fahadali.oneos.core.model.OneiosLogs
@@ -1758,8 +1760,10 @@ class OneiosScriptTest {
         val p = ProcessBuilder(bin!!.path, "switches", "--json").start()
         val catalogJson = p.inputStream.readBytes().toString(Charsets.UTF_8)
         assertEquals(catalogJson, 0, p.waitFor())
-        val catalog = com.fahadali.oneos.core.model.OneiosConf.parseCatalog(catalogJson).getOrThrow()
-        val bool = catalog.switches.first { it.where == com.fahadali.oneos.core.model.OneiosConf.Where.CONF && it.kind == com.fahadali.oneos.core.model.OneiosConf.Kind.BOOL }
+        val catalog = OneiosConf.parseCatalog(catalogJson).getOrThrow()
+        val bool = catalog.switches.first {
+            it.where == OneiosConf.Where.CONF && it.kind == OneiosConf.Kind.BOOL && it.control == OneiosConf.Control.TOGGLE
+        }
         val tool = bin.readBytes()
         each { f ->
             confStage(f, catalog = catalogJson, toolBytes = tool)
@@ -1769,12 +1773,13 @@ class OneiosScriptTest {
             assertEquals(catalog.switches.map { it.name }, load.catalog!!.switches.map { it.name })
             assertEquals(confText, load.show!!.text)
             assertEquals(false, load.show!!.backup)
-            // The toggle the screen sends: the off value.
-            val row = com.fahadali.oneos.core.model.OneiosConf.Row(bool, load.show!!.valueOf(bool))
-            val off = com.fahadali.oneos.core.model.OneiosConf.toggle(row, false) as com.fahadali.oneos.core.model.OneiosConf.Change.Put
-            val set = conf(f, "set", com.fahadali.oneos.core.model.OneiosConf.stdin(listOf(off)))
+            // The catalog's first switch can default to either on or off. Selecting its default sends Unset.
+            val row = OneiosConf.Row(bool, load.show!!.valueOf(bool))
+            val change = OneiosConf.toggle(row, !requireNotNull(row.on))
+            require(change is OneiosConf.Change.Put)
+            val set = conf(f, "set", OneiosConf.stdin(listOf(change)))
             assertOk(set)
-            assertEquals(off.value, confReply(set).show!!.set[bool.name])
+            assertEquals(change.value, confReply(set).show!!.set[bool.name])
             assertEquals(true, confReply(set).show!!.backup)
             confListed(f)
             assertTrue(f.verb(OneiosRoot.Verb.STATUS).status.ready)
@@ -1784,6 +1789,25 @@ class OneiosScriptTest {
             assertRefused(bad, "refused conf set")
             assertTrue(confReply(bad).answer!!.error!!.isNotBlank())
             assertEquals(before, live.readText())
+            // Check and fix a draft through the real script and CLI. Older catalogs may lack this key.
+            if ("native-cellular" in catalog.rules) {
+                val draft = "# keep\n".repeat(9) + "display-hz=120\nnative-cellular\n"
+                val result = confReply(conf(f, "check", draft).also { assertOk(it) }).answer!!
+                val lint = OneiosConfLint(draft, load.catalog, result.errors, result.warnings)
+                val issue = lint.errors.single()
+                assertEquals(11, issue.line)
+                assertEquals(OneiosConfLint.Reason.MISSING, issue.reason)
+                assertEquals(listOf("1", "0"), issue.choices)
+                val fixed = draft.replaceRange(issue.start, issue.end, requireNotNull(lint.fix(draft, issue, "1")))
+                assertEquals(draft.trimEnd() + "=1\n", fixed)
+                assertTrue(confReply(conf(f, "check", fixed)).answer!!.errors.isEmpty())
+                assertEquals(before, live.readText())
+                assertOk(conf(f, "write", fixed))
+                assertEquals(fixed, live.readText())
+                assertOk(conf(f, "restore"))
+                assertEquals(before, live.readText())
+                confListed(f)
+            }
             // A write with a line without '=': refused at that line; Save anyway writes it; Check finds it.
             val w = conf(f, "write", "pen=auto\nbad line\n")
             assertRefused(w, "refused conf write")
@@ -2587,6 +2611,45 @@ class OneiosScriptTest {
     private fun snapshot(f: Fake): Map<String, String> = f.stage.walkTopDown().associate { file ->
         val a = Files.readAttributes(file.toPath(), "unix:mode,size,lastModifiedTime,nlink", java.nio.file.LinkOption.NOFOLLOW_LINKS)
         file.relativeTo(f.stage).path to "${a["mode"]} ${if (file.isDirectory) 0 else a["size"]} ${a["lastModifiedTime"]} ${a["nlink"]}"
+    }
+
+    @Test
+    fun liveSwitchLogStartsAtReceiptAndDeliversAppendsBeforeEof() = each { f ->
+        assertOk(f.verb(OneiosRoot.Verb.BEGIN, listOf("runtime")))
+        val verb = OneiosRoot.Verb.SWITCHLOG
+        assertTrue(OneiosRoot.problems(verb, listOf("../switch.log")).isNotEmpty())
+        assertRefused(f.verb(verb, listOf("0")), "no plain switch.log")
+        val file = File(f.stage, "switch.log")
+        val old = File(f.stage, "old.log").apply { writeText("PREFLIGHT REFUSED: old\n") }
+        Files.createSymbolicLink(file.toPath(), old.toPath())
+        assertRefused(f.verb(verb, listOf("0")), "no plain switch.log")
+        Files.delete(file.toPath())
+        file.writeText(old.readText())
+        val offset = file.length()
+        assertRefused(f.verb(verb, listOf((offset + 1).toString())), "changed")
+        file.appendText("=== OneOS switch attempt 100.2 ===\n")
+        val script = rootScript.readBytes()
+        val cmd = OneiosRoot.launcher(verb, listOf(offset.toString()), Hashes.sha256(script), script.size.toLong(), f.layout)
+        val pb = ProcessBuilder(f.sh, "-c", cmd)
+        pb.environment()["ONEIOS_TEST_ROOT"] = f.root.path
+        HostTools.into(pb.environment())
+        val process = pb.start()
+        val worker = java.util.concurrent.Executors.newSingleThreadExecutor()
+        try {
+            val future = worker.submit {
+                val reader = process.inputStream.bufferedReader()
+                assertEquals("@@OK switchlog", reader.readLine())
+                assertEquals("| === OneOS switch attempt 100.2 ===", reader.readLine())
+                file.appendText("CHECKING: Preparing iKernel\n@@OK switch\nPREFLIGHT REFUSED: no space\n")
+                assertEquals("| CHECKING: Preparing iKernel", reader.readLine())
+                assertEquals("| @@OK switch", reader.readLine())
+                assertEquals("| PREFLIGHT REFUSED: no space", reader.readLine())
+            }
+            future.get(10, java.util.concurrent.TimeUnit.SECONDS)
+        } finally {
+            process.destroyForcibly()
+            worker.shutdownNow()
+        }
     }
 
     private fun xnuhostLog(lines: Int, exit: Int) = buildString {
