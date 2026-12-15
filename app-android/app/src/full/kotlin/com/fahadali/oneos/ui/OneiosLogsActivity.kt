@@ -179,6 +179,11 @@ class OneiosLogsActivity : EdgeToEdgeActivity() {
                 imageBuild = st?.image?.build,
                 imageKernel = st?.imageKernel?.buildId,
                 runtimeKernel = runtimeKernel,
+                engine = st?.takeIf { it.staged }?.engine?.word,
+                sessionAbi = st?.runtime?.sessionAbi,
+                androidSdk = Build.VERSION.SDK_INT,
+                hostKernel = OneiosBugReport.hostKernelRelease(System.getProperty("os.version")),
+                statusKnown = st != null,
             )
         }
 

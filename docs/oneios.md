@@ -310,7 +310,12 @@ reuses OneOS's One UI layouts and components:
   without logs) to `POST /api/reports` on `BuildConfig.ONEIOS_TRACKER_URL` (default `https://hackios.appaiproxy.com`)
   when a `report:write` key is provided at build time (`-Poneios.trackerKey`, `ONEIOS_TRACKER_KEY`, or
   `~/.oneios-tracker-key`), returning a copyable Report ID (`#N`) and linked GitHub issue, and tracking status via
-  `GET /api/reports/{id}`. Each report can be sent without logs, with the last session, with one picked session, or
+  `GET /api/reports/{id}`. **What’s broken?** requires a nonblank description even with logs attached.
+  **What works?** and **What changed?** are optional. Validation preserves the draft.
+  Reports label the installed app version and code, Android release and build, runtime, iOS release and
+  build, kernel IDs, engine and ABI when available. For each attached log the tracker also receives
+  version numbers from its redacted startup banner, or unknown if the banner cannot be recognized.
+  Each report can be sent without logs, with the last session, with one or more picked sessions, or
   with all retained sessions. Attaching logs is a choice for the current report only. For the tracker, the runtime
   packs the full selected logs after redaction and compression, with no excerpts.
   The app verifies the ZIP's size and checksum and streams it from private storage to the tracker as
@@ -318,7 +323,9 @@ reuses OneOS's One UI layouts and components:
   100 MB of compressed data and restricts ZIP downloads to admins. Runtimes that return excerpts require an update
   before sending the full selection. Local exports have no app-imposed total log size cap. **Share session logs**
   lists the last and earlier retained sessions, then offers a redacted runtime-log ZIP via the Android share sheet
-  or an issue report for the selected session. Earlier session reports omit current runtime, image, and switch details.
+  or an issue report for those sessions. The picker starts empty. Earlier sessions can be shared without
+  the latest. The app checks the multi-session ZIP against the selection before sharing. Reports including
+  archived sessions omit current switch settings.
   Manual **Copy & open GitHub** and the separately labelled, unredacted **Private ZIP** stay available as fallbacks; a build
   without the key says so in the report preview and the settings (OneiOS's `scripts/release/release.sh` refuses to
   build a release APK without it). **Performance telemetry** (`OneiosTelemetry`, opt-in, off by default: the first-run

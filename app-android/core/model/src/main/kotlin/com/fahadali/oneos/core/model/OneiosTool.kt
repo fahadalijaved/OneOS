@@ -36,6 +36,19 @@ object OneiosTool {
 
     /** Scope is chosen for this submission only. Exact older sessions never pull in current logs. */
     sealed interface LogSelection {
+        val hasArchived: Boolean get() = this != Latest
+
+        /** Preserve the exact set chosen in the picker. Never fall back to all or latest. */
+        class Picked(ids: List<String>) : LogSelection {
+            val ids = ids.toList()
+            init {
+                require(ids.size >= 2 && ids.distinct().size == ids.size)
+                require(ids.all { it == OneiosLogs.SESSION || (it.startsWith("xnuhost-") && OneiosLogs.validId(it)) })
+            }
+
+            val members get() = ids.map { if (it == OneiosLogs.SESSION) "xnuhost-session.log" else OneiosLogs.fileName(it) }
+        }
+
         data object Latest : LogSelection
         data object All : LogSelection
         data class Earlier(val id: String) : LogSelection {
@@ -69,6 +82,9 @@ object OneiosTool {
                 put("history_scope", "all")
             }
             is LogSelection.Earlier -> put("include", listOf(OneiosLogs.path(selection.id)))
+            is LogSelection.Picked -> put("include", selection.ids.map {
+                if (it == OneiosLogs.SESSION) "xnuhost" else OneiosLogs.path(it)
+            })
             null -> Unit
         }
         if (challenge != null) {

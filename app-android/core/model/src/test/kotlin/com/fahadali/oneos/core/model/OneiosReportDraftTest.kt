@@ -8,6 +8,89 @@ import org.junit.Test
 
 class OneiosReportDraftTest {
     @Test
+    fun selectedLogsReportTheirOwnVersionNumbersWithoutCopyingLogText() {
+        val file = java.io.File.createTempFile("report-", ".zip")
+        try {
+            val line = "[ 50655.387] xnuhost I versions: runtime 0.1.92 (git [mac:1]), " +
+                "kernel xnu-12377.121.6-ios-27.2.1-24B156-[mac:2], kernel.kc [mac:3], " +
+                "image iOS 27.2.1 24B156 format 1, app versionCode 312, engine ikernel"
+            java.util.zip.ZipOutputStream(file.outputStream()).use { zip ->
+                for ((name, text) in listOf(
+                    "report.md" to line,
+                    "xnuhost-session.log" to "private\n$line\n",
+                    "xnuhost-1234.log" to line.replace("0.1.92", "0.1.90"),
+                    "xnuhost-1000.log" to "no header",
+                )) {
+                    zip.putNextEntry(java.util.zip.ZipEntry(name))
+                    zip.write(text.toByteArray())
+                    zip.closeEntry()
+                }
+            }
+            assertEquals(listOf(
+                "latest-runtime=0.1.92 / iOS 27.2.1 (24B156) / XNU 12377.121.6 / app 312 / ikernel",
+                "log-2-runtime=0.1.90 / iOS 27.2.1 (24B156) / XNU 12377.121.6 / app 312 / ikernel",
+                "log-3-versions=unknown",
+            ), OneiosReportDraft.sessionVersions(file))
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
+    fun aProblemIsRequiredWithOrWithoutLogsAndOtherFieldsAreOptional() {
+        val versions = OneiosBugReport.Versions("0.5.183", 312, "SM-S928B", "e3q", "16", "BUILD")
+        for (invalid in listOf("", "   ", "\n\t", "\u00a0")) {
+            assertFalse(OneiosReportDraft.hasProblem(invalid))
+            assertTrue(runCatching { OneiosReportDraft.markdown(versions, emptyList(), "Boots", invalid, "Updated") }.isFailure)
+            val payload = OneiosTrackerReport.payloadFrom(versions, emptyList(), "Boots", invalid, "Updated")
+            assertTrue(runCatching { OneiosTrackerReport.jsonBody(payload) }.isFailure)
+            assertTrue(runCatching { OneiosTrackerReport.rawMetadataHeader(payload) }.isFailure)
+        }
+        val draft = OneiosReportDraft.markdown(versions, emptyList(), "  ", " Weather freezes ", "")
+        assertTrue(draft.contains("Weather freezes"))
+        assertFalse(draft.contains("What works"))
+        assertFalse(draft.contains("What changed"))
+    }
+
+    @Test
+    fun installedVersionsAppearInDraftAndBothTrackerFormatsEvenWithoutSettings() {
+        val kernel = "xnu-12377.121.6-ios-27.2.1-24B156-529782de4370"
+        val versions = OneiosBugReport.Versions(
+            "0.5.183", 312, "SM-S928B", "e3q", "16", "BUILD", "0.1.92", "24B156", "24B156",
+            kernel, "xnu-other", "ikernel", "2", 36, OneiosBugReport.hostKernelRelease("6.1.118-android14-private"),
+        )
+        val draft = OneiosReportDraft.markdown(versions, emptyList(), "", "Weather freezes", "")
+        val payload = OneiosTrackerReport.payloadFrom(versions, emptyList(), "", "Weather freezes", "")
+        val body = OneiosTrackerReport.jsonBody(payload).toString(Charsets.UTF_8)
+        val attached = java.util.Base64.getDecoder().decode(OneiosTrackerReport.rawMetadataHeader(payload))
+        assertEquals(body, attached.toString(Charsets.UTF_8))
+        assertFalse(body.contains("\"works\""))
+        assertTrue("current installation" in draft && "versions:" in draft)
+        assertTrue("Current:" in body)
+        for (text in listOf(draft, body)) {
+            for (value in listOf("OneOS 0.5.183 (versionCode 312)", "0.1.92", "iOS 27.2.1 (24B156)", kernel,
+                "xnu-other", "ikernel", "SM-S928B", "e3q", "Android 16", "BUILD", "6.1.118-android14")) {
+                assertTrue(value, value in text)
+            }
+            assertFalse("private" in text)
+        }
+        val telemetry = OneiosTrackerReport.payloadFrom(versions, emptyList(), "", "", "", metricsJson = "{}")
+        assertEquals("0.5.183 (312)", telemetry.appVersion)
+        assertEquals("0.1.92", telemetry.runtimeVersion)
+        assertTrue(telemetry.settings.isEmpty())
+    }
+
+    @Test
+    fun anUnknownInstallationNeverDefaultsToTheRecommendedImage() {
+        val unknown = OneiosBugReport.Versions("1", 1, "phone", "device", "16", "build", statusKnown = false)
+        assertEquals("unknown", unknown.imageLabel)
+        assertEquals("unknown", unknown.runtimeLabel)
+        assertEquals("iOS 16.5 (20F66)", unknown.copy(imageBuild = "20F66").imageLabel)
+        assertEquals("iOS 27.0.1 (24A446)", unknown.copy(imageBuild = "24A446").imageLabel)
+        assertEquals("iOS unknown (99Z999)", unknown.copy(imageBuild = "99Z999").imageLabel)
+    }
+
+    @Test
     fun publicReportUsesOnlyAllowlistedSwitchesAndValues() {
         val conf = OneiosConf.Show(
             path = "/data/private/device-id",

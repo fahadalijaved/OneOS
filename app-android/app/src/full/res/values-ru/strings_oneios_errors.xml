@@ -36,7 +36,7 @@
     <string name="oneios_error_issue_lookup">Проверка обращения №%1$d на GitHub</string>
     <string name="oneios_error_report_lookup">Проверка отчёта №%1$d в трекере</string>
     <string name="oneios_error_tracker_upload">Отправка отчёта</string>
-    <string name="oneios_error_empty_report">В отчёте нет заметок и журналов.</string>
+    <string name="oneios_error_empty_report">Опишите, что не работает.</string>
     <string name="oneios_error_update_hint">Проверьте подключение и повторите попытку позже. Используйте только выпуск для этого приложения с совпадающими подписью и контрольной суммой.</string>
     <string name="oneios_error_update_download">Скачивание обновления OneOS</string>
     <string name="oneios_error_update_verify">Проверка обновления OneOS</string>

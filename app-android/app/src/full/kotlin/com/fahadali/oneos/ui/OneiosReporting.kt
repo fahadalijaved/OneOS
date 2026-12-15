@@ -163,6 +163,7 @@ object OneiosReporting {
     private data class Notes(val works: String = "", val broken: String = "", val changed: String = "")
 
     private fun edit(a: EdgeToEdgeActivity, notes: Notes = Notes(), selection: LogSelection? = null) {
+        if (OneiosJob.state.status == null) OneiosJob.refreshIfStale(a)
         if (OneiosJob.state.status?.staged == true) OneiosConfJob.load(a)
         val content = LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL
@@ -182,22 +183,31 @@ object OneiosReporting {
             }
         }
         content.addView(TextView(a).apply { setText(R.string.oneios_reporting_write_explain) })
-        val works = field(R.string.oneios_reporting_works, notes.works)
         val broken = field(R.string.oneios_reporting_broken, notes.broken)
+        val works = field(R.string.oneios_reporting_works, notes.works)
         val changed = field(R.string.oneios_reporting_changed, notes.changed)
-        AlertDialog.Builder(a).setTitle(R.string.oneios_reporting_write)
+        val dialog = AlertDialog.Builder(a).setTitle(R.string.oneios_reporting_write)
             .setView(ScrollView(a).apply { addView(content) })
-            .setPositiveButton(R.string.oneios_reporting_preview) { _, _ ->
-                preview(a, Notes(works.text.toString(), broken.text.toString(), changed.text.toString()), selection)
-            }
+            .setPositiveButton(R.string.oneios_reporting_preview, null)
             .setNegativeButton(android.R.string.cancel, null)
             .show()
+        // Override the dismissing listener so a validation error never loses the draft.
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val problem = broken.text.toString()
+            if (!OneiosReportDraft.hasProblem(problem)) {
+                broken.requestFocus()
+                broken.error = a.getString(R.string.oneios_reporting_empty_report)
+                return@setOnClickListener
+            }
+            dialog.dismiss()
+            preview(a, Notes(works.text.toString(), problem, changed.text.toString()), selection)
+        }
     }
 
     private fun preview(a: EdgeToEdgeActivity, notes: Notes, selection: LogSelection? = null) {
-        val versions = OneiosLogsActivity.versions(a).let { if (selection is LogSelection.Earlier) historicalVersions(it) else it }
+        val versions = OneiosLogsActivity.versions(a)
         val conf = OneiosConfJob.state.takeUnless { it.loading || it.problem != null }?.show
-        val settings = if (selection is LogSelection.Earlier) emptyList() else OneiosReportDraft.settings(conf)
+        val settings = if (selection?.hasArchived == true) emptyList() else OneiosReportDraft.settings(conf)
         val text = OneiosReportDraft.markdown(versions, settings, notes.works, notes.broken, notes.changed)
         val staged = OneiosJob.state.status?.staged == true
 
@@ -234,11 +244,6 @@ object OneiosReporting {
         }
     }
 
-    private fun historicalVersions(v: OneiosBugReport.Versions) = v.copy(
-        androidRelease = "", androidBuild = "", runtimeVersion = "Archived session (see log)",
-        imageVersion = null, imageBuild = null, imageKernel = null, runtimeKernel = null,
-    )
-
     private fun sessionPicker(a: EdgeToEdgeActivity, choose: (LogSelection) -> Unit) {
         val loading = AlertDialog.Builder(a).setTitle(R.string.oneios_reporting_session_picker)
             .setMessage(R.string.oneios_reporting_session_loading)
@@ -249,7 +254,7 @@ object OneiosReporting {
                 if (a.isFinishing || a.isDestroyed || !loading.isShowing) return@runOnUiThread
                 loading.dismiss()
                 result.onSuccess { files ->
-                    val formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.systemDefault())
+                    val formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneId.systemDefault())
                     if (files.isEmpty()) {
                         Toast.makeText(a, R.string.oneios_reporting_session_none, Toast.LENGTH_LONG).show()
                     } else {
@@ -258,12 +263,22 @@ object OneiosReporting {
                             if (it.id == OneiosLogs.SESSION) a.getString(R.string.oneios_reporting_session_latest_at, whenSaved)
                             else a.getString(R.string.oneios_reporting_session_earlier_at, whenSaved)
                         }
-                        AlertDialog.Builder(a).setTitle(R.string.oneios_reporting_session_picker)
-                            .setItems(names.toTypedArray()) { _, index ->
-                                val id = files[index].id
-                                choose(if (id == OneiosLogs.SESSION) LogSelection.Latest else LogSelection.Earlier(id))
+                        val checked = BooleanArray(files.size)
+                        val picker = AlertDialog.Builder(a).setTitle(R.string.oneios_reporting_choose_sessions)
+                            .setMultiChoiceItems(names.toTypedArray(), checked) { dialog, index, selected ->
+                                checked[index] = selected
+                                (dialog as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = checked.any { it }
+                            }
+                            .setPositiveButton(R.string.oneios_reporting_continue) { _, _ ->
+                                val ids = files.filterIndexed { index, _ -> checked[index] }.map { it.id }
+                                choose(when {
+                                    ids.size > 1 -> LogSelection.Picked(ids)
+                                    ids.single() == OneiosLogs.SESSION -> LogSelection.Latest
+                                    else -> LogSelection.Earlier(ids.single())
+                                })
                             }
                             .setNegativeButton(android.R.string.cancel, null).show()
+                        picker.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
                     }
                 }.onFailure {
                     OneiosErrors.show(a, R.string.oneios_error_log_list, OneiosFailure.cause(it), R.string.oneios_error_log_hint,
@@ -318,16 +333,16 @@ object OneiosReporting {
         selection: LogSelection?,
     ) {
         fun submit(scope: LogSelection?) {
-            if (scope == null && notes.works.isBlank() && notes.broken.isBlank() && notes.changed.isBlank()) {
+            if (!OneiosReportDraft.hasProblem(notes.broken)) {
                 OneiosErrors.show(a, R.string.oneios_reporting_send_title, a.getString(R.string.oneios_error_empty_report),
-                    R.string.oneios_reporting_empty_report, OneiosErrors.Action(a.getString(R.string.oneios_reporting_write)) { edit(a, notes) })
+                    R.string.oneios_reporting_empty_report, OneiosErrors.Action(a.getString(R.string.oneios_reporting_write)) { edit(a, notes, scope) })
                 return
             }
-            val historical = scope is LogSelection.Earlier
+            val historical = scope?.hasArchived == true
             sendToTracker(
-                a, notes, if (historical) historicalVersions(versions) else versions,
+                a, notes, versions,
                 if (historical) emptyList() else settings,
-                if (historical) OneiosReportDraft.markdown(historicalVersions(versions), emptyList(), notes.works, notes.broken, notes.changed)
+                if (historical) OneiosReportDraft.markdown(versions, emptyList(), notes.works, notes.broken, notes.changed)
                 else draftMarkdown,
                 scope,
             )
@@ -409,7 +424,7 @@ object OneiosReporting {
                 check(!attestationJson.isNullOrBlank()) { "The report could not be verified on this phone." }
                 val payload = OneiosTrackerReport.payloadFrom(
                     versions = versions,
-                    settings = settings,
+                    settings = bundle?.let { OneiosReportDraft.sessionVersions(it.file) }.orEmpty() + settings,
                     works = notes.works,
                     broken = notes.broken,
                     changed = notes.changed,
@@ -433,7 +448,7 @@ object OneiosReporting {
                     val msg = OneiosFailure.cause(err)
                     // An older runtime refuses the logs it cannot redact as text; its raw message left no way forward.
                     val oldRuntime = step == R.string.oneios_error_export && OneiosTrackerReport.logsNeedRuntimeUpdate(msg)
-                    val hasNotes = notes.works.isNotBlank() || notes.broken.isNotBlank() || notes.changed.isNotBlank()
+                    val hasNotes = OneiosReportDraft.hasProblem(notes.broken)
                     val advice = when {
                         oldRuntime -> R.string.oneios_reporting_logs_need_update
                         step == R.string.oneios_error_export -> R.string.oneios_error_export_hint

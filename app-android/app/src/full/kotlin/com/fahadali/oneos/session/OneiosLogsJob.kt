@@ -177,6 +177,13 @@ object OneiosLogsJob : BackgroundJob<OneiosLogsJob.State>(State(), "oneos-oneios
                 // Earlier runtime versions can copy a binary member unchanged even with redact=true.
                 // Refuse such a ZIP before the chooser or tracker can receive it.
                 ZipFile(out).use { zip ->
+                    if (selection is OneiosTool.LogSelection.Picked) {
+                        val sessions = zip.entries().asSequence().map { it.name }
+                            .filter { it.startsWith("xnuhost-") && it.endsWith(".log") }.toList()
+                        check(sessions.size == selection.ids.size && sessions.toSet() == selection.members.toSet()) {
+                            "The available session logs changed. Select the sessions again."
+                        }
+                    }
                     val manifest = zip.getEntry("redaction-manifest.txt")
                     check(manifest != null) { "Missing redaction manifest. Collect the logs again." }
                     zip.getInputStream(manifest).use { OneiosLogs.checkRedactionManifest(it, manifest.size) }

@@ -36,7 +36,7 @@
     <string name="oneios_error_issue_lookup">Checking GitHub issue #%1$d</string>
     <string name="oneios_error_report_lookup">Checking tracker report #%1$d</string>
     <string name="oneios_error_tracker_upload">Uploading the report</string>
-    <string name="oneios_error_empty_report">The report has no notes or logs.</string>
+    <string name="oneios_error_empty_report">The report needs a problem description.</string>
     <string name="oneios_error_update_hint">Check the connection and try again later. Only use a release for this app with a matching signature and checksum.</string>
     <string name="oneios_error_update_download">Downloading the OneOS update</string>
     <string name="oneios_error_update_verify">Verifying the OneOS update</string>
