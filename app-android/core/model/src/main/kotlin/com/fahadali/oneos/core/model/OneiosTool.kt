@@ -111,8 +111,9 @@ object OneiosTool {
                 ?: return@mapNotNull null
             val version = OneiosTelemetryCharts.validVersion(row["runtime_version"])
             val fingerprint = telemetryFingerprint(row["fingerprint"])
-            val engine = OneiosTelemetryCharts.validEngine(row["runtime_engine"])
-            if (row.containsKey("runtime_engine") && engine == null) return@mapNotNull null
+            // Large logs can have an explicit null in the bounded preview. Keep the
+            // session in order so report-attest can read the engine from the full log.
+            val engine = row["runtime_engine"]?.let { OneiosTelemetryCharts.validEngine(it) ?: return@mapNotNull null }
             TelemetrySession(id, version, fingerprint, engine)
         }.distinctBy { it.id }
     }

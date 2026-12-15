@@ -327,7 +327,10 @@ reuses OneOS's One UI layouts and components:
   battery discharge, numeric fault counts including host call and thread faults, up to 300 samples per series, and the
   runtime engine and version from that session when recorded) and its
   proof-of-work, and posts it to `POST /api/telemetry` with the same key (no free text, no log file, no GitHub issue;
-  a summary already sent is skipped here and answered as a duplicate by the tracker). **Enable and send history**
+  a summary already sent is skipped here and answered as a duplicate by the tracker). A missing or null engine in
+  the bounded session preview keeps that session in its original position. The full log can still identify the engine
+  during attestation. OneOS sends those exact metrics and never substitutes the current engine preference.
+  **Enable and send history**
   on the first opt-in also starts a one-time send of up to 32 retained sessions. Existing choices keep their original
   scope. Only this initial opt-in can resume a history batch on later status checks. The app waits an hour after a
   tracker rate-limit response before automatically retrying that batch. **Send performance telemetry now** in the

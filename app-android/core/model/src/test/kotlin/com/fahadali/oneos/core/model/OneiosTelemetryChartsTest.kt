@@ -46,6 +46,33 @@ class OneiosTelemetryChartsTest {
         assertNull(OneiosTelemetryCharts.performanceRuntime("""$metrics,"runtime_engine":null}"""))
     }
 
+    @Test fun nullPreviewEngineKeepsTheLatestSessionForFullLogAttestation() {
+        val fingerprint = "e".repeat(64)
+        val result = OneiosTool.parse(
+            """{"ev":"ok","id":"1","cmd":"telemetry-sessions","sessions":[
+                {"id":"session","runtime_version":null,"runtime_engine":null,"fingerprint":"$fingerprint"},
+                {"id":"logs/xnuhost-42.log","runtime_version":"0.1.84","runtime_engine":"xnu"}
+            ]}""",
+        ) as OneiosTool.Event.Ok
+        val sessions = requireNotNull(OneiosTool.telemetrySessions(result.raw))
+        assertEquals(listOf("session", "logs/xnuhost-42.log"), sessions.map { it.id })
+        val latest = sessions.first()
+        assertNull(latest.runtimeEngine)
+        val challenge = OneiosTrackerReport.Challenge("nonce", "sig", "expiry", 16)
+        val keys = OneiosTool.reportAttestRequest(challenge, latest.id, latest.fingerprint).second
+        assertEquals("session", keys["session_id"])
+        assertEquals(fingerprint, keys["session_fingerprint"])
+        val metrics = """{"duration_s":60,"runtime_version":"0.1.91","runtime_engine":"ikernel","fps":{"avg":55}}"""
+        val runtime = requireNotNull(OneiosTelemetryCharts.performanceRuntime(metrics))
+        assertEquals("ikernel", runtime.engine)
+        val payload = OneiosTrackerReport.Payload(
+            works = "", broken = "", changed = "", appVersion = "", runtimeVersion = runtime.version,
+            deviceModel = "", metricsJson = metrics, attestationJson = """{"nonce":"nonce"}""",
+        )
+        val posted = JsonRead.parse(OneiosTrackerReport.telemetryJsonBody(payload).decodeToString()) as Map<*, *>
+        assertEquals(metrics, posted["metrics"])
+    }
+
     @Test fun historicalSessionSelectionNeverAcceptsArbitraryPathsAndPreservesChallengeFields() {
         val hash = "a".repeat(64)
         val list = OneiosTool.telemetrySessions(mapOf("sessions" to listOf(
