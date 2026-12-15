@@ -229,6 +229,23 @@ Host tests covered new lines arriving during a switch, late refusal, stale attem
 filtering, and extraction progress. A replay of a previous S24 Ultra log recognized 20 checks,
 the guest update and all five switch stages. Live Android UI validation is pending.
 
+### If iKernel returns to One UI after the first frame
+
+OneOS 0.5.182 pairs with [OneiOS 0.1.91](https://github.com/akshaynexus/OneiOS/releases/tag/v0.1.91).
+Update the runtime in OneOS while iOS is stopped. The runtime carries the
+[graphics memory changes](https://github.com/akshaynexus/OneiOS/commit/249d2bad9233f918b3670fac9f74b779649664e2)
+and [CPU and GPU boost fixes](https://github.com/akshaynexus/OneiOS/commit/d93d141450a754c5e21f245447b1cd942026d4c5).
+Existing installations can keep their iOS image and settings.
+
+Use **Session logs** to match the failed attempt to its time. A refusal about free space
+on `/data` means the phone needs more storage before it can start. If iOS appeared and then
+closed, check that session's `xnuhost` log. Repeated `shed at memory level` messages indicate
+RAM pressure. A GPU-host `signal 9` alone cannot identify the cause. For a recurrence, include
+the runtime version and both logs from that attempt in a private report after reviewing them.
+
+The graphics changes ran on a development S24 Ultra. The power changes have host coverage.
+The [S25 Ultra report](https://github.com/akshaynexus/OneiOS/issues/314) still needs a retest.
+
 ### Repairing a configuration line
 
 1. In **Switches**, open **Edit file**. The editor checks the draft after you pause typing. Select an
