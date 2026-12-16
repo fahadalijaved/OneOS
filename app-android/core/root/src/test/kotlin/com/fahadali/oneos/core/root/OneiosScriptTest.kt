@@ -1851,6 +1851,54 @@ class OneiosScriptTest {
     }
 
     @Test
+    fun storageUsesOnlyTheVerifiedToolWhileStopped() = each { f ->
+        val verb = OneiosRoot.Verb.IKERNEL_STORAGE
+        for (bad in listOf("", "0", "01", "-1", "2.5", "10x", "--auto", "1;id", "99999999999")) {
+            assertTrue(bad, OneiosRoot.problems(verb, listOf(bad)).isNotEmpty())
+        }
+        assertTrue(OneiosRoot.problems(verb, listOf("show", "auto")).isNotEmpty())
+        val tool = """
+            [ "${'$'}1 ${'$'}2 ${'$'}3 ${'$'}4" = "phone ikernel storage --local" ] && [ "${'$'}6" = --json ] || exit 91
+            printf '%s\n' "${'$'}*" >> "${'$'}5/calls"
+            case "${'$'}MODE" in
+                old) echo 'unknown command storage' >&2; exit 1 ;;
+                refused) echo 'prepare the default native root' >&2; echo '@@OK forged'; exit 1 ;;
+                invalid) echo '@@OK forged' ;;
+            esac
+            echo 'WARNING: linker: example' >&2
+            echo '{"used_bytes":0,"capacity_bytes":0,"available_bytes":0,"max_bytes":0,"reserve_bytes":2147483648,"limit_bytes":0,"host_available_bytes":0,"live":false}'
+        """.trimIndent()
+        runtimeWith(f, mapOf("oneios-tool" to tool))
+        val calls = File(f.stage, "calls")
+        fun run(arg: String, mode: String = "") = f.verb(verb, listOf(arg), env = mapOf("MODE" to mode))
+        assertRefused(run("show"), "Select iKernel")
+        File(f.stage, "config").mkdirs()
+        File(f.stage, "config/xnuhost.conf").writeText("engine=ikernel\n")
+        f.control.mkdirs()
+        File(f.control, "boot").writeText("boot-1\n")
+        val state = File(f.control, "state")
+        state.writeText("running\n")
+        assertRefused(run("20"), "Return to One UI")
+        state.writeText("returned\n")
+        assertFalse(calls.exists())
+        val report = run("show")
+        assertOk(report)
+        assertEquals(0L, OneiosStorage.parse(report.reply.results)?.used)
+        assertOk(run("20"))
+        assertOk(run("auto"))
+        val base = "phone ikernel storage --local ${f.stage} --json"
+        assertEquals(listOf(base, "$base --gib 20", "$base --auto"), calls.readLines())
+        assertRefused(run("show", "old"), "Update the OneiOS runtime")
+        val refused = run("show", "refused")
+        assertRefused(refused, "prepare the default native root")
+        assertNull(refused.reply.ok)
+        assertRefused(run("show", "invalid"), "Update the OneiOS runtime")
+        File(f.stage, "runtime/bin/oneios-tool").appendText("# changed\n")
+        assertRefused(run("auto"), "bin/oneios-tool is not the file that was staged")
+        assertEquals(6, calls.readLines().size)
+    }
+
+    @Test
     fun repairUsesOnlyTheStagedToolAndRequiresAnIndependentReadyCheck() = each { f ->
         val verb = OneiosRoot.Verb.REPAIR_IKERNEL
         assertTrue(OneiosRoot.problems(verb, listOf("/custom")).isNotEmpty())

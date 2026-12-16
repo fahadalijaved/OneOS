@@ -86,6 +86,8 @@
 #                               Refuses with no fallback or during a session.
 #   repair-ikernel
 #     Restore supported cache files with the verified runtime tool, then verify; never start a session.
+#   ikernel-storage show|auto|<GiB>
+#     Read iKernel storage or change the shared capacity while iOS is stopped.
 #   switch <versionCode> <ack> [hosted|takeover] [xnu|ikernel]
 #                               the preflight, then the session, detached, in
 #                               init's mount namespace (ack 1 = the
@@ -1856,15 +1858,18 @@ require_unmounted_stage() {
     done
 }
 
-# Tool output is data, not launcher protocol. Preserve the failing step and the
-# tool's own reason on one bounded line, even for a multiline error.
-repair_failed() {
-    reason=$(printf '%s\n' "$repair_log" | awk '
+# Tool output is data, not launcher protocol. Keep errors on one bounded line.
+ikernel_reason() {
+    printf '%s\n' "$1" | awk '
         /^WARNING: linker: / { next }
         /^error:|^oneios-tool phone ikernel:/ { text = "" }
         NF { gsub(/[[:cntrl:]]/, " "); text = substr(text (text ? " " : "") $0, 1, 440) }
         END { print text }
-    ')
+    '
+}
+
+repair_failed() {
+    reason=$(ikernel_reason "$repair_log")
     printf '@@REFUSED iKernel repair (%s): %s\n' "$1" "${reason:-no answer (exit $2)}"
     exit "$EXIT_REFUSED"
 }
@@ -1894,6 +1899,44 @@ do_repair_ikernel() {
     checked=$(printf '%s\n' "$repair_log" | sed '/^WARNING: linker: /d')
     [ "$checked" = "iKernel root ready" ] || repair_failed verify 0
     say "@@OK repair-ikernel"
+}
+
+do_ikernel_storage() {
+    [ $# -eq 1 ] || usage "ikernel-storage show|auto|<GiB>"
+    case "$1" in
+        show) set -- ;;
+        auto) set -- --auto ;;
+        [1-9]*)
+            is_dec "$1" && [ ${#1} -le 10 ] || usage "ikernel-storage show|auto|<GiB>"
+            set -- --gib "$1" ;;
+        *) usage "ikernel-storage show|auto|<GiB>" ;;
+    esac
+    stage_ok
+    session_open && refuse "Return to One UI before managing iOS storage."
+    require_unmounted_stage
+    [ "$(conf_engine_read)" = ikernel ] || refuse "Select iKernel first."
+    mine "$STAGE/runtime/bin" && runtime_bin_present bin/oneios-tool ||
+        refuse "Install the latest OneiOS runtime to manage iOS storage."
+    tool_check
+    storage_log=$("$TOOL_BIN" phone ikernel storage --local "$STAGE" --json "$@" </dev/null 2>&1) || {
+        reason=$(ikernel_reason "$storage_log")
+        case "$reason" in
+            *"unknown"*storage*|*"unrecognized"*storage*|*"Usage:"*|*"usage:"*|'')
+                refuse "Update the OneiOS runtime to manage iOS storage." ;;
+        esac
+        printf '@@REFUSED %s\n' "$reason"
+        exit "$EXIT_REFUSED"
+    }
+    # Only pass one data record to the app. Never forward tool output as root commands.
+    storage_json=$(printf '%s\n' "$storage_log" | awk '
+        /^WARNING: linker: / { next }
+        /^\{.*\}$/ && !seen++ && length <= 490 { line = $0; next }
+        { bad = 1 }
+        END { if (!bad) print line }
+    ')
+    [ -n "$storage_json" ] || refuse "Update the OneiOS runtime to manage iOS storage."
+    printf '@@RESULT storage %s\n' "$storage_json"
+    say "@@OK ikernel-storage"
 }
 
 do_switch() {
@@ -2732,6 +2775,7 @@ case "$verb" in
     finish) do_finish "$@" ;;
     restore) do_restore_kernel "$@" ;;
     repair-ikernel) do_repair_ikernel "$@" ;;
+    ikernel-storage) do_ikernel_storage "$@" ;;
     switch) do_switch "$@" ;;
     return) do_return "$@" ;;
     remove) do_remove "$@" ;;
@@ -2750,5 +2794,5 @@ case "$verb" in
     sapd-place) do_sapd_place "$@" ;;
     sapd-kit) do_sapd_kit "$@" ;;
     corefetch) do_corefetch "$@" ;;
-    *) usage "oneios_root.sh status|begin|receive|script|kbinput|kbcache|kbclean|finish|restore|repair-ikernel|switch|return|remove|check|uncheck|checkfile|logs|switchlog|logfile|tool|untool|conf|corefp-place|patches|addon-merge|sapd-place|sapd-kit|corefetch" ;;
+    *) usage "oneios_root.sh status|begin|receive|script|kbinput|kbcache|kbclean|finish|restore|repair-ikernel|ikernel-storage|switch|return|remove|check|uncheck|checkfile|logs|switchlog|logfile|tool|untool|conf|corefp-place|patches|addon-merge|sapd-place|sapd-kit|corefetch" ;;
 esac

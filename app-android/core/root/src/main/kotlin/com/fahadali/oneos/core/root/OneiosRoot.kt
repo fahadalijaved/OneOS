@@ -43,6 +43,7 @@ object OneiosRoot {
         SCRIPT("script", Stdin.DATA),
         FINISH("finish", Stdin.NONE),
         REPAIR_IKERNEL("repair-ikernel", Stdin.NONE),
+        IKERNEL_STORAGE("ikernel-storage", Stdin.NONE),
         SWITCH("switch", Stdin.NONE),
 
         /** Back to One UI: runs oneios_return.sh; nothing happens without an open session. */
@@ -195,6 +196,10 @@ object OneiosRoot {
         }
         when (verb) {
             Verb.STATUS, Verb.REMOVE, Verb.RETURN, Verb.LOGS, Verb.UNTOOL, Verb.KBCLEAN, Verb.REPAIR_IKERNEL -> need(0)
+            Verb.IKERNEL_STORAGE -> {
+                need(1)
+                arg(0, Regex("show|auto|[1-9][0-9]{0,9}"), "show, auto or a positive number of GiB")
+            }
             Verb.SWITCHLOG -> { need(1); arg(0, DEC, "a byte offset") }
             Verb.LOGFILE -> {
                 need(3)
