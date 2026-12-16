@@ -44,7 +44,7 @@ object OneiosConfJob : BackgroundJob<OneiosConfJob.State>(State(), "oneos-oneios
     /** Nothing else of the iOS system runs that a write could race (OneiosJob's copy, switch, kernel; a tool flow). */
     fun canWrite(): Boolean {
         val job = OneiosJob.state
-        return !state.busy && !job.busy && !OneiosToolJob.state.busy &&
+        return !state.busy && !job.busy && !OneiosToolJob.state.busy && !OneiosStorageJob.state.busy &&
             job.status?.sessionOpen != true && job.status?.sessionReturning != true
     }
 

@@ -179,6 +179,18 @@ Alongside the default **Hosted XNU** engine (`engine=xnu`), OneOS supports switc
   automatically forces takeover mode (`ONEIOS_SESSION_MODE=takeover`), and exports `ONEIOS_ENGINE=ikernel` to the
   runtime-packaged `oneios_switch.sh`. All return-to-One-UI safeguards (volume-key chord, host watcher, wakelock,
   watchdog feeder, and `oneios_return.sh` in-place restore / reboot failsafe) stay active.
+- **iOS storage** is under **On this phone** on the iOS page when iKernel is selected. Return to One UI first.
+  Opening the editor measures the native iOS files once and shows used and available space alongside free space
+  on the phone. **Automatic** uses the available shared space while keeping 2 GiB for One UI. For a smaller or
+  larger limit, choose **Custom capacity (GiB)**, enter the desired total in whole GiB and tap **Save**.
+  OneOS previews the available space and rejects sizes below usage or above the current maximum. A smaller
+  limit keeps all files. The setting takes effect on the next iOS start. Space stays shared with One UI and
+  actual capacity can fall if the phone fills up.
+
+  The editor requires a compatible runtime and the prepared default native 24B156 root. It runs
+  `$STAGE/runtime/bin/oneios-tool phone ikernel storage --local "$STAGE" --json` with no additional flags
+  to measure, `--gib N` to set a limit or `--auto` to clear it. The tool rechecks usage and free space at
+  save time. The app never resizes `data.img`. Hosted XNU keeps its existing **iOS data** row.
 - **Repair iKernel:** Tap **iKernel installation is incomplete** and review the failure before confirming
   **Repair iKernel**. **What root said** shows the copyable reason. The app stays in One UI and uses the verified
   runtime's `oneios-tool phone ikernel prepare-v54 --local "$STAGE" --repair` to restore a missing or truncated

@@ -161,6 +161,7 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
             if (what != null) "oneios-tool ($what)" else "An oneios-tool flow"
         }
         OneiosConfJob.state.writing -> "Saving xnuhost.conf (Switches)"
+        OneiosStorageJob.state.busy -> "Managing iOS storage"
         else -> null
     }
 

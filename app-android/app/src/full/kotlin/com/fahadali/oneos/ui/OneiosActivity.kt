@@ -15,6 +15,7 @@ import androidx.core.widget.NestedScrollView
 import com.fahadali.oneos.BuildConfig
 import com.fahadali.oneos.R
 import com.fahadali.oneos.core.model.Level
+import com.fahadali.oneos.core.model.OneiosEngine
 import com.fahadali.oneos.core.model.OneiosFailure
 import com.fahadali.oneos.core.model.OneiosMessage
 import com.fahadali.oneos.core.model.OneiosPlain
@@ -295,7 +296,16 @@ class OneiosActivity : EdgeToEdgeActivity() {
             ).joinToString("\n")
             PrebootCards.row(state, getString(R.string.oneios_page_kernel), line)
         }
-        if (st?.image != null) PrebootCards.row(state, getString(R.string.oneios_page_data), flow.dataLine ?: getString(R.string.environment_unknown))
+        if (st?.engine == OneiosEngine.IKERNEL) {
+            val stopped = !st.sessionOpen && !st.sessionReturning
+            PrebootCards.row(
+                state, getString(R.string.oneios_storage_title),
+                getString(if (stopped) R.string.oneios_storage_summary else R.string.oneios_storage_stopped),
+                chevron = true, enabled = stopped && idle && !toolBusy && !OneiosConfJob.state.busy,
+            ) { OneiosStorageDialog().show(supportFragmentManager, "oneios-storage") }
+        } else if (st?.image != null) {
+            PrebootCards.row(state, getString(R.string.oneios_page_data), flow.dataLine ?: getString(R.string.environment_unknown))
+        }
         // Last session: how it came back; it opens the session logs (no step of their own).
         OneiosFlow.lastReturn(st)?.let {
             if (it.level == Level.WARN) {
