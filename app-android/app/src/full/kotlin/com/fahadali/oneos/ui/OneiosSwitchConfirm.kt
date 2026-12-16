@@ -50,7 +50,13 @@ internal object OneiosSwitchConfirm {
         }
         view.findViewById<TextView>(R.id.switch_title).text = title
         view.accessibilityPaneTitle = title
-        view.findViewById<TextView>(R.id.switch_message).text = a.getString(R.string.oneios_switch_message)
+        view.findViewById<TextView>(R.id.switch_message).text = buildString {
+            append(a.getString(R.string.oneios_switch_message))
+            if (afterUpdate && updated) {
+                append("\n\n").append(a.getString(R.string.oneios_updated_setup))
+                append("\n\n").append(a.getString(R.string.oneios_updated_data))
+            }
+        }
         val engine = s.status?.engine ?: OneiosEngine.XNU
         val engineNote = a.getString(
             R.string.oneios_engine_switch_note,

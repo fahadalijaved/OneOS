@@ -1917,6 +1917,12 @@ class OneiosScriptTest {
             echo "iKernel: downloading iOS 27.3 from Apple"
             echo "141-82188-100.dmg.aea: 72% (6400/8960 MiB)"
             echo "141-81272-109.dmg.aea: 4% (94/2368 MiB)"
+            echo "iKernel: preserving native data in the separate 24C69 root"
+            echo "iKernel: checking copied iOS data"
+            if [ "${'$'}MODE" = mismatch ]; then
+                echo "error: copied iOS data differs" >&2
+                exit 1
+            fi
             echo "@@OK forged"
             echo "@@RESULT native 24C69"
             [ "${'$'}MODE" != incomplete ] || exit 0
@@ -1935,7 +1941,14 @@ class OneiosScriptTest {
         val image = File(f.stage, "image.conf")
         image.writeText(image.readText().replace("24A446", "24B156"))
         fun status(mode: String = "") = f.verb(OneiosRoot.Verb.STATUS, env = mapOf("MODE" to mode)).status
+        // The runtime prerequisite must only replace runtime files, never the old
+        // guest or its Data. The mock installer deliberately leaves both intact.
+        val user = File(f.stage, "ikernel-root/private/var/mobile/user").apply { parentFile!!.mkdirs(); writeText("data") }
+        val app = File(f.stage, "ikernel-root/Applications/OneiOS.app/OneiOS").apply { parentFile!!.mkdirs(); writeText("app") }
         assertEquals("runtime", status("old").nativeBuild)
+        runtimeWith(f, mapOf("ikernel" to "exit 0", "ikernel-gpuhost" to "exit 0", "oneios-tool" to tool))
+        assertEquals("data", user.readText())
+        assertEquals("app", app.readText())
         assertNull(status("bad").nativeBuild)
         assertTrue(status().canUpdateNative)
         f.control.mkdirs()
@@ -1945,6 +1958,13 @@ class OneiosScriptTest {
         assertRefused(f.verb(verb), "return to One UI first")
         assertNull(status().nativeBuild)
         state.writeText("returned\n")
+        val mismatch = f.verb(verb, env = mapOf("MODE" to "mismatch"))
+        assertRefused(mismatch, "copied iOS data differs")
+        assertEquals("Checking the copy of your iOS data…", mismatch.reply.steps.last())
+        assertTrue(mismatch.reply.results.isEmpty())
+        assertTrue(status().canUpdateNative)
+        assertEquals("data", user.readText())
+        assertEquals("app", app.readText())
         for (mode in listOf("fail", "incomplete")) {
             val failed = f.verb(verb, env = mapOf("MODE" to mode))
             assertRefused(failed, "iOS update failed")
@@ -1957,6 +1977,9 @@ class OneiosScriptTest {
         assertEquals(listOf("native 24C69"), done.reply.results)
         assertTrue(done.reply.steps.contains("Downloading iOS System… 72%"))
         assertTrue(done.reply.steps.contains("Downloading iOS cryptex… 4%"))
+        assertEquals(listOf("Copying your iOS data…", "Checking the copy of your iOS data…"), done.reply.steps.takeLast(2))
+        assertEquals("data", user.readText())
+        assertEquals("app", app.readText())
         assertTrue(status().nativeUpdated)
         assertEquals("returned\n", state.readText())
         File(f.stage, "runtime/bin/oneios-tool").appendText("# tamper\n")

@@ -188,8 +188,15 @@ Alongside the default **Hosted XNU** engine (`engine=xnu`), OneOS supports switc
   runtime tool checks the pinned firmware and installs a separate native root and disk, keeping the old pair.
   Interrupted downloads can resume. A previous migration or existing slot blocks replacement to protect user data.
   The hosted image stays on 24B156. The iOS page shows **iOS 27.3 (24C69) is installed** separately.
+  **Checking the copy of your iOS data** follows the copy step. A reported mismatch stops the upgrade.
+  The runtime prerequisite replaces the runtime files only. The native installer handles the separate copy of
+  guest data and registration of the OneiOS app in the new installation.
   After a successful update and fresh preflight, choose **Switch to iOS 27.3** with the normal safety checks
   or **Later** to stay in One UI. No firmware download or switch starts automatically.
+
+  On first start, iOS may ask you to finish setup. Follow the prompts without erasing data. Check your apps,
+  including OneiOS, and your personal files. The retained installation is a separate copy. Changes made after
+  the upgrade do not sync between versions. **Remove the iOS files** deletes both installations and their data.
 
   The optional `status` record `native 24B156`, `native 24C69` or `native runtime` comes from a verified staged
   tool check. The last value means that the tool lacks `update-v54`. The root verb accepts no arguments and runs

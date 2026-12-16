@@ -297,7 +297,10 @@ class OneiosActivity : EdgeToEdgeActivity() {
             }
         }
         if (st?.nativeUpdated == true) {
-            PrebootCards.row(state, getString(R.string.oneios_native_image), getString(R.string.oneios_native_current))
+            PrebootCards.row(
+                state, getString(R.string.oneios_native_image),
+                getString(R.string.oneios_native_current) + "\n" + getString(R.string.oneios_updated_setup),
+            )
         }
         val imageLabel = if (st?.nativeUpdated == true) R.string.oneios_hosted_image else R.string.oneios_page_image
         PrebootCards.row(state, getString(imageLabel), flow.imageLine ?: getString(R.string.oneios_page_none))

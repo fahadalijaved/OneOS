@@ -1928,6 +1928,7 @@ do_update_ikernel() {
                 fi ;;
             "iKernel: verifying 24C69 "*) echo "@@STEP Verifying iOS 27.3…" >&3 ;;
             "iKernel: preserving "*) echo "@@STEP Copying your iOS data…" >&3 ;;
+            "iKernel: checking copied iOS data"*) echo "@@STEP Checking the copy of your iOS data…" >&3 ;;
             "iKernel: staged 24C69"*) echo "@@STEP Checking the new installation…" >&3 ;;
             *) printf '%s\n' "$line" ;;
         esac

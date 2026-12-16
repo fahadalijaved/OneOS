@@ -120,6 +120,8 @@
     <string name="oneios_native_current">iOS 27.3 (24C69) is installed</string>
     <string name="oneios_hosted_image">Hosted image</string>
     <string name="oneios_updated_title">iOS 27.3 is ready. Switch now?</string>
+    <string name="oneios_updated_setup">If iOS asks you to finish setup on first start, follow the prompts without erasing your data.</string>
+    <string name="oneios_updated_data">The previous installation stays on this phone. Changes do not sync between versions. Removing the iOS files deletes both copies.</string>
     <string name="oneios_switch_updated">Switch to iOS 27.3</string>
     <string name="oneios_update_later">Later</string>
     <string name="oneios_repair_ikernel_title">Repair iKernel?</string>
@@ -223,7 +225,7 @@
     <string name="oneios_manage">Manage</string>
     <string name="oneios_remove">Remove the iOS files</string>
     <string name="oneios_remove_line">The runtime, the image set and iOS\'s own data on this phone</string>
-    <string name="oneios_remove_confirm">Remove the OneiOS runtime, the iOS image set and everything iOS stored? The files you imported them from stay where they are.</string>
+    <string name="oneios_remove_confirm">Remove the OneiOS runtime, all iOS installations and their data? This also deletes any earlier version kept after an update. Imported source files stay where they are.</string>
     <string name="oneios_remove_run">Remove</string>
     <string name="oneios_tag_title">Which release?</string>
     <string name="oneios_tag_hint">Release tag (empty: the latest)</string>
