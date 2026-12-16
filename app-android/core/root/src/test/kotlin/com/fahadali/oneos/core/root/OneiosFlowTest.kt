@@ -253,6 +253,60 @@ class OneiosFlowTest {
     }
 
     @Test
+    fun nativeUpdateCanRefreshOldRuntimeAndNeverReplacesTheHostedImage() {
+        val update = OneiosNativeUpdate()
+        val old = status("stage present", runtime, "image 1 27.2.1 24B156 12345", "engine ikernel 1 1", "native runtime", "ready 1")
+        val eligible = old.copy(nativeBuild = "24B156")
+        val installed = old.copy(nativeBuild = "24C69")
+        val steps = mutableListOf<String>()
+        val install = {
+            steps += "install"
+            listOf("native 24C69")
+        }
+        assertTrue(old.canUpdateNative)
+        assertTrue(eligible.canUpdateNative)
+        assertFalse(old.copy(sessionOpen = true).canUpdateNative)
+        assertFalse(old.copy(checking = true).canUpdateNative)
+        assertFalse(old.copy(ikernelGpuHostAvailable = false).canUpdateNative)
+        assertFalse(installed.canUpdateNative)
+        assertEquals("27.3", installed.bootVersion)
+        assertEquals("24B156", installed.image?.build)
+        assertEquals("27.2.1", installed.copy(engine = com.fahadali.oneos.core.model.OneiosEngine.XNU).bootVersion)
+        assertNull(status("native 24C69", "native 24B156").nativeBuild)
+        assertNull(status("native unknown").nativeBuild)
+        assertTrue(runCatching { update.install(old, { old }, install) }.isFailure)
+        assertTrue(runCatching { update.install(eligible, { error("unneeded") }, { emptyList() }) }.isFailure)
+        update.install(old, { steps += it; eligible }, install)
+        assertEquals(listOf("0.1.6", "install"), steps)
+        update.install(old, { installed }, install)
+        assertEquals(listOf("0.1.6", "install"), steps)
+        assertTrue(runCatching { update.install(old, { eligible.copy(sessionOpen = true) }, install) }.isFailure)
+    }
+
+    @Test
+    fun bootOfferNeedsSuccessfulUpdateAndAnIndependentReadyStatusAndAppearsOnce() {
+        val update = OneiosNativeUpdate()
+        val job = OneiosFlow.Job.UPDATE_IKERNEL
+        val st = status("stage present", runtime, "image 1 27.2.1 24B156 12345", "engine ikernel 1 1", "native 24C69", "ready 1")
+        assertTrue(flow(st, last = job).ready)
+        assertFalse(flow(st, last = job, failure = "failed").ready)
+        assertEquals(OneiosFlow.Next.WAIT, flow(st, running = job).next)
+        update.completed(OneiosFlow.Job.CHECK, true, st)
+        assertFalse(update.takePrompt(st, true))
+        update.completed(job, false, st)
+        assertFalse(update.takePrompt(st, true))
+        for (bad in listOf(null, st.copy(ready = false), st.copy(nativeBuild = "24B156"), st.copy(sessionOpen = true))) {
+            update.completed(job, true, bad)
+            assertFalse(update.takePrompt(st, true))
+        }
+        update.completed(job, true, st)
+        assertFalse(update.takePrompt(st, false))
+        update.completed(OneiosFlow.Job.CHECK, true, st)
+        assertTrue(update.takePrompt(st, true))
+        assertFalse(update.takePrompt(st, true))
+    }
+
+    @Test
     fun incompleteNativeRootOffersARealRepairAndKeepsAnyFailure() {
         val why = "incomplete iKernel root /data/local/tmp/oneios/ikernel-root: dyld_shared_cache_arm64e missing"
         fun native(session: String, ready: String) = status(

@@ -112,6 +112,16 @@
     <string name="oneios_tool_end_cancelled">Stopped: what it made for this was removed</string>
     <string name="oneios_tool_end_lost">oneios-tool stopped before it finished</string>
     <string name="oneios_running_repair_ikernel">Repairing iKernel</string>
+    <string name="oneios_running_update_ikernel">Updating to iOS 27.3</string>
+    <string name="oneios_update_ikernel">Update to iOS 27.3</string>
+    <string name="oneios_update_ikernel_runtime">OneOS will update the runtime first.</string>
+    <string name="oneios_update_ikernel_about">Downloads 11.9 GB from Apple on this connection. Allow 36 GiB free plus room for a copy of your iOS data. Your old installation stays on the phone.</string>
+    <string name="oneios_native_image">Native iOS</string>
+    <string name="oneios_native_current">iOS 27.3 (24C69) is installed</string>
+    <string name="oneios_hosted_image">Hosted image</string>
+    <string name="oneios_updated_title">iOS 27.3 is ready. Switch now?</string>
+    <string name="oneios_switch_updated">Switch to iOS 27.3</string>
+    <string name="oneios_update_later">Later</string>
     <string name="oneios_repair_ikernel_title">Repair iKernel?</string>
     <string name="oneios_repair_ikernel_about">Restore a missing or damaged shared cache from the original iOS 24B156 image on this phone. You need 10 GiB free. Your iOS data and the old firmware are kept. Stay in One UI until verification finishes.</string>
     <string name="oneios_repair_ikernel_busy">Another task is running. Let it finish, then try Repair iKernel again.</string>

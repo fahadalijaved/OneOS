@@ -32,7 +32,7 @@ import com.fahadali.oneos.session.OneiosJob
  * the same root verbs and preflight as before; a refusal comes back in plain words on the switching screen.
  */
 internal object OneiosSwitchConfirm {
-    fun show(a: AppCompatActivity) {
+    fun show(a: AppCompatActivity, afterUpdate: Boolean = false) {
         val s = OneiosJob.state
         if (s.busy) return OneiosErrors.busy(a, R.string.oneios_running_switch)
         if (!s.flow.ready) {
@@ -42,7 +42,12 @@ internal object OneiosSwitchConfirm {
         }
         val inflater = LayoutInflater.from(a)
         val view = inflater.inflate(R.layout.dialog_switch, null)
-        val title = a.getString(R.string.confirm_switch_title, a.getString(R.string.oneios_short))
+        val updated = s.status?.nativeUpdated == true
+        val title = when {
+            afterUpdate && updated -> a.getString(R.string.oneios_updated_title)
+            updated -> a.getString(R.string.confirm_switch_title, OneiosSystem.shortName(s.status?.bootVersion))
+            else -> a.getString(R.string.confirm_switch_title, a.getString(R.string.oneios_short))
+        }
         view.findViewById<TextView>(R.id.switch_title).text = title
         view.accessibilityPaneTitle = title
         view.findViewById<TextView>(R.id.switch_message).text = a.getString(R.string.oneios_switch_message)
@@ -58,7 +63,8 @@ internal object OneiosSwitchConfirm {
         val notes = listOfNotNull(
             s.flow.runtimeLine?.let { a.getString(R.string.oneios_switch_note_runtime, it) },
             engineNote,
-            s.flow.imageLine?.let { a.getString(R.string.oneios_switch_note_image, it) },
+            if (updated) a.getString(R.string.oneios_native_current)
+            else s.flow.imageLine?.let { a.getString(R.string.oneios_switch_note_image, it) },
         )
         view.findViewById<TextView>(R.id.switch_notes).apply {
             text = notes.joinToString("\n")
@@ -121,7 +127,8 @@ internal object OneiosSwitchConfirm {
 
         val dialog = AlertDialog.Builder(a).setView(view).create()
         val go = view.findViewById<Button>(R.id.switch_go)
-        go.setText(R.string.oneios_switch)
+        go.setText(if (updated) R.string.oneios_switch_updated else R.string.oneios_switch)
+        if (afterUpdate) view.findViewById<Button>(R.id.switch_cancel).setText(R.string.oneios_update_later)
         fun update() {
             go.isEnabled = readBox.isChecked && experimentalBox.isChecked && (deviceBox?.isChecked ?: true)
         }

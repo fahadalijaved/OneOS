@@ -43,6 +43,7 @@ object OneiosRoot {
         SCRIPT("script", Stdin.DATA),
         FINISH("finish", Stdin.NONE),
         REPAIR_IKERNEL("repair-ikernel", Stdin.NONE),
+        UPDATE_IKERNEL("update-ikernel", Stdin.NONE),
         IKERNEL_STORAGE("ikernel-storage", Stdin.NONE),
         SWITCH("switch", Stdin.NONE),
 
@@ -195,7 +196,7 @@ object OneiosRoot {
             args.getOrNull(i)?.let { if (!OneiosManifests.validPath(it)) p += "${verb.word}: '${it.take(40)}' is not a plain relative path" }
         }
         when (verb) {
-            Verb.STATUS, Verb.REMOVE, Verb.RETURN, Verb.LOGS, Verb.UNTOOL, Verb.KBCLEAN, Verb.REPAIR_IKERNEL -> need(0)
+            Verb.STATUS, Verb.REMOVE, Verb.RETURN, Verb.LOGS, Verb.UNTOOL, Verb.KBCLEAN, Verb.REPAIR_IKERNEL, Verb.UPDATE_IKERNEL -> need(0)
             Verb.IKERNEL_STORAGE -> {
                 need(1)
                 arg(0, Regex("show|auto|[1-9][0-9]{0,9}"), "show, auto or a positive number of GiB")
@@ -444,6 +445,8 @@ data class OneiosStatus(
      * the stage and "checking" for the last check ([partial]). Never set by [parse].
      */
     val checking: Boolean = false,
+    /** Native root identity, separate from the hosted image. "runtime" needs a newer verifier. */
+    val nativeBuild: String? = null,
 ) {
     /**
      * One UI is already back and `oneios_return.sh` is only finishing Gate C's post-unlock stability check
@@ -454,6 +457,11 @@ data class OneiosStatus(
 
     /** The engine change and switch verify both executables against the staged hashes. */
     val ikernelReady: Boolean get() = ikernelAvailable && ikernelGpuHostAvailable
+    val canUpdateNative: Boolean
+        get() = engine == OneiosEngine.IKERNEL && ikernelReady && runtime != null && image?.build == "24B156" &&
+            !sessionOpen && !checking && (nativeBuild == "24B156" || nativeBuild == "runtime")
+    val nativeUpdated: Boolean get() = engine == OneiosEngine.IKERNEL && nativeBuild == "24C69"
+    val bootVersion: String? get() = if (nativeUpdated) "27.3" else image?.version
 
     data class Runtime(val version: String, val sessionAbi: String, val xnuhost: String, val imageFormats: String, val placeholder: Boolean = false)
 
@@ -474,7 +482,8 @@ data class OneiosStatus(
 
     companion object {
         fun parse(results: List<String>): OneiosStatus {
-            var s = OneiosStatus()
+            val native = results.singleOrNull { it.startsWith("native ") }?.removePrefix("native ")
+            var s = OneiosStatus(nativeBuild = native?.takeIf { it in setOf("24B156", "24C69", "runtime") })
             for (line in results) {
                 val w = line.trim().split(' ')
                 val rest = { n: Int -> w.drop(n).joinToString(" ").takeIf { it.isNotBlank() } }

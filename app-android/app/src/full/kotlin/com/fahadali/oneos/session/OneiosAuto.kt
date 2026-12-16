@@ -27,7 +27,7 @@ object OneiosAuto {
         // Nothing starts while anything runs: no work at all then (the page calls this with each progress line).
         if (!idle) return
         val input = com.fahadali.oneos.ui.OneiosStepRow.input(ctx)
-        if (input.job.last == OneiosFlow.Job.SWITCH) return
+        if (input.job.last == OneiosFlow.Job.SWITCH || input.job.last == OneiosFlow.Job.UPDATE_IKERNEL) return
         // Leave a failed operation and its diagnostics in place. In particular, do not retry
         // manual activation, a failed download or a failed kernel build via the automatic path.
         if (input.job.failure != null) {

@@ -404,6 +404,7 @@ internal object OneiosActions {
         when (job) {
             OneiosFlow.Job.CHECK -> R.string.oneios_running_check
             OneiosFlow.Job.REPAIR_IKERNEL -> R.string.oneios_running_repair_ikernel
+            OneiosFlow.Job.UPDATE_IKERNEL -> R.string.oneios_running_update_ikernel
             OneiosFlow.Job.DOWNLOAD_RUNTIME -> R.string.oneios_running_download
             OneiosFlow.Job.IMPORT_RUNTIME -> R.string.oneios_running_import_runtime
             OneiosFlow.Job.IMPORT_IMAGE -> R.string.oneios_running_import_image

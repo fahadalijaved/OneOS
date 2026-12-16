@@ -33,6 +33,7 @@ import com.fahadali.oneos.core.root.OneiosFlow
 import com.fahadali.oneos.core.root.OneiosImport
 import com.fahadali.oneos.core.root.OneiosKernelUpdate
 import com.fahadali.oneos.core.root.OneiosMakeImage
+import com.fahadali.oneos.core.root.OneiosNativeUpdate
 import com.fahadali.oneos.core.root.OneiosRoot
 import com.fahadali.oneos.core.root.OneiosStatus
 import com.fahadali.oneos.core.root.RootProbe
@@ -52,7 +53,7 @@ import java.security.MessageDigest
  * read what is staged, download the runtime package from OneiOS's releases,
  * import a runtime package or the iOS image set from a file the user picked,
  * switch, and remove. Each change is a verb of `oneios_root.sh` through
- * [OneiosRoot]'s launcher; the image set is never downloaded.
+ * [OneiosRoot]'s launcher. Only the native updater downloads firmware directly from Apple.
  *
  * A package goes to root over the road an Android system's image takes
  * ([RootShell] into the root script's `receive`), by [OneiosImport]: one pass
@@ -135,6 +136,13 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
     private class PatchReadFailed(cause: Exception) : IOException("The files were installed, but reading the patch list failed.", cause)
 
     @Volatile private var cancelled = false
+    private val nativeUpdate = OneiosNativeUpdate()
+
+    /** Consume once in a foreground activity, even if the job finished in the background. */
+    fun takeNativeBootPrompt(): Boolean {
+        val s = state
+        return !s.busy && !s.failed && nativeUpdate.takePrompt(s.status, s.flow.ready)
+    }
 
     /** The root commands that run now: one, or two while root still checks a large file and the next is sent. */
     private val shells = java.util.concurrent.ConcurrentHashMap.newKeySet<RootShell>()
@@ -410,10 +418,15 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
                     // takes the same exclusive directory lock. Don't race that preparation.
                     statusAt = 0L
                     before?.copy(ready = false, checking = true)
-                } else readStatus(app, partial)
+                } else readStatus(app, partial).also { refreshed ->
+                    if (kind == OneiosFlow.Job.UPDATE_IKERNEL && result.isSuccess && !refreshed.nativeUpdated) {
+                        throw Failed("Could not confirm iOS 27.3 as the active installation. Check again before switching.")
+                    }
+                }
             }
             // (Not a partial answer: a status that failed keeps the one from before the job.)
             val status = read.getOrNull() ?: before
+            nativeUpdate.completed(kind, result.isSuccess, read.getOrNull())
             // A successful change followed by a failed read needs Check again, not another write.
             // During a switch or return, One UI can stop before the follow-up status answers.
             val statusFailure = result.isSuccess && read.isFailure && kind != OneiosFlow.Job.SWITCH && kind != OneiosFlow.Job.RETURN
@@ -571,11 +584,13 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
      * The runtime package of OneiOS's latest release (or of [tag]) downloaded and staged: the release, and the line
      * for the screen; that line is null when the release's version is [unless] (nothing was downloaded).
      */
-    private fun stageRelease(app: Context, tag: String?, unless: String?): Pair<OneiosRelease, String?> {
+    private fun stageRelease(app: Context, tag: String?, unless: String?, onlyNewer: Boolean = false): Pair<OneiosRelease, String?> {
         val t = tag?.trim()?.takeIf { it.isNotEmpty() }
         if (t != null && !OneiosReleases.validTag(t)) throw Failed("The entered text is not a release tag")
         val release = runtimeRelease(t)
-        if (unless != null && release.version == unless) return release to null
+        if (unless != null && (release.version == unless || (onlyNewer && OneiosAppReleases.compareVersions(release.version, unless) <= 0))) {
+            return release to null
+        }
         val shaAnswer = http(release.sha256Url)
         if (shaAnswer.first != 200) throw Failed("${release.assetName}.sha256 could not be downloaded (${shaAnswer.first})")
         val sha = OneiosReleases.parseSha256(shaAnswer.second.toString(Charsets.UTF_8), release.assetName)
@@ -755,6 +770,35 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
     /** Root's last word for another build's pairing files (`kb-24B156`); none for 24A446's `kb/`, as before. */
     private fun kbDirArg(kernelBuild: String): List<String> =
         if (kernelBuild == OneiosImageChoice.IOS_27.build) emptyList() else listOf(OneiosImageChoice.kbDirOf(kernelBuild))
+
+    /** Upgrade in One UI. Only the user can approve the subsequent switch. */
+    fun updateIkernel(ctx: Context) =
+        job(ctx, Phase.STAGING, OneiosFlow.Job.UPDATE_IKERNEL, "Checking the current iOS installation…") { app ->
+            val result = nativeUpdate.install(
+                initial = readStatus(app),
+                updateRuntime = { installed ->
+                    say("Checking for a newer OneiOS runtime…")
+                    val (_, line) = stageRelease(app, null, unless = installed, onlyNewer = true)
+                    if (line != null) {
+                        healAddonsAfterUpdate(app)
+                        update(state.copy(done = 0, total = 0, file = null))
+                    }
+                    say("Checking the updated runtime…")
+                    readStatus(app)
+                },
+                updateNative = {
+                    must(
+                        root(
+                            app, OneiosRoot.Verb.UPDATE_IKERNEL,
+                            silenceMs = 30 * 60_000L, firstLineMs = ROOT_FIRST_LINE_MS,
+                            onLine = { reply -> reply.steps.lastOrNull()?.takeIf { it != state.message }?.let(::say) },
+                        ),
+                    ).reply.results
+                },
+            )
+            say("Checking iOS 27.3 before switching…")
+            result
+        }
 
     /** Local repair, not a switch: leave the phone in One UI and refresh preflight afterwards. */
     fun repairIkernel(ctx: Context) =
@@ -1040,7 +1084,7 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
             update(state.copy(switchAttempt = OneiosSwitchTrace.attempt(dispatched.reply.results), since = SystemClock.elapsedRealtime()))
             // The staged set's own iOS: "iOS 16.5" on the A56 (issue 73), "iOS 27.0.1" or "iOS 27.2.1" (the last status
             // read); the phone's recommended choice when none was read.
-            val name = OneiosSystem.shortName(state.status?.image?.version ?: OneiosImageChoice.of(profile).version)
+            val name = OneiosSystem.shortName(state.status?.bootVersion ?: OneiosImageChoice.of(profile).version)
             when {
                 engine == OneiosEngine.IKERNEL -> "Switching to $name (iKernel Native)…"
                 effectiveTakeover -> "Switching to $name (Android takeover)…"

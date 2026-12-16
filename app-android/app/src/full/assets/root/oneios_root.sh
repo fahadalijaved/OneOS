@@ -86,6 +86,8 @@
 #                               Refuses with no fallback or during a session.
 #   repair-ikernel
 #     Restore supported cache files with the verified runtime tool, then verify; never start a session.
+#   update-ikernel
+#     Download, migrate and verify native iOS 27.3. Switching is a separate user action.
 #   ikernel-storage show|auto|<GiB>
 #     Read iKernel storage or change the shared capacity while iOS is stopped.
 #   switch <versionCode> <ack> [hosted|takeover] [xnu|ikernel]
@@ -425,6 +427,19 @@ do_status() {
     say "@@RESULT engine $ik_engine $ik_has $ik_gpu"
     st=$(cat "$STAGE/control/state" 2>/dev/null)
     if session_open; then say "@@RESULT session open ${st:-running}"; else say "@@RESULT session none ${st:-never}"; fi
+    if [ "$ik_engine:$ik_has:$ik_gpu" = ikernel:1:1 ] && ! session_open &&
+        mine "$STAGE/ikernel-root" && [ -f "$STAGE/ikernel-root/.system-volume" ] &&
+        mine "$STAGE/runtime/bin" && (tool_check) >/dev/null 2>&1; then
+        # The hosted manifest stays on 24B156 even after a native update.
+        if native=$("$TOOL_BIN" phone ikernel update-v54 --local "$STAGE" --check </dev/null 2>/dev/null); then
+            case "$native" in
+                "iKernel: installed 24B156") say "@@RESULT native 24B156" ;;
+                "iKernel: installed 24C69") say "@@RESULT native 24C69" ;;
+            esac
+        elif ! "$TOOL_BIN" phone ikernel update-v54 --help </dev/null >/dev/null 2>&1; then
+            say "@@RESULT native runtime"
+        fi
+    fi
     o=$(head -n 1 "$STAGE/return.outcome" 2>/dev/null | cut -c1-200)
     case "$o" in inplace\ *|failsafe\ *|reboot\ *) say "@@RESULT outcome $o" ;; *) say "@@RESULT outcome none" ;; esac
     # Would a switch start now? The session script's own preflight, read only, by the files' ids (ONEIOS_CHECK_QUICK:
@@ -1874,6 +1889,61 @@ repair_failed() {
     exit "$EXIT_REFUSED"
 }
 
+do_update_ikernel() {
+    [ $# -eq 0 ] || usage "update-ikernel"
+    stage_ok
+    session_open && refuse "an iOS session is running: return to One UI first"
+    require_unmounted_stage
+    say "@@STEP Checking the staged runtime and image…"
+    [ "$(conf_engine_read)" = ikernel ] || refuse "Select iKernel before updating native iOS."
+    mine "$STAGE/runtime/bin" && runtime_bin_present bin/oneios-tool ||
+        refuse "Update the OneiOS runtime first."
+    tool_check
+    ikernel_bins_ok
+    image_check
+    mine "$STAGE/image" && mine "$STAGE/image.conf" && [ "$(conf "$STAGE/image.conf" build)" = 24B156 ] ||
+        refuse "The iOS 27.3 update needs the original 24B156 image."
+
+    # Keep the tool's exit status through the progress pipe. Never relay raw
+    # tool output as a protocol line, even on download or validation failure.
+    exec 3>&1
+    report=$({
+        "$TOOL_BIN" phone ikernel update-v54 --local "$STAGE" </dev/null 2>&1
+        printf '\nexit=%s\n' "$?"
+    } | while IFS= read -r line; do
+        case "$line" in
+            "iKernel: downloading "*) echo "@@STEP Downloading iOS 27.3 from Apple…" >&3 ;;
+            *.dmg.aea:\ *%\ \(*MiB\))
+                pct=${line#*: }
+                pct=${pct%%%*}
+                case "$pct" in ''|*[!0-9]*) continue ;; esac
+                case "${line%%:*}" in
+                    141-82188-100.dmg.aea) file="iOS System" ;;
+                    141-81272-109.dmg.aea) file="iOS cryptex" ;;
+                    *) continue ;;
+                esac
+                if [ "$last_step" != "$file $pct" ]; then
+                    printf '@@STEP Downloading %s… %s%%\n' "$file" "$pct" >&3
+                    last_step="$file $pct"
+                fi ;;
+            "iKernel: verifying 24C69 "*) echo "@@STEP Verifying iOS 27.3…" >&3 ;;
+            "iKernel: preserving "*) echo "@@STEP Copying your iOS data…" >&3 ;;
+            "iKernel: staged 24C69"*) echo "@@STEP Checking the new installation…" >&3 ;;
+            *) printf '%s\n' "$line" ;;
+        esac
+    done)
+    exec 3>&-
+    checked=$(printf '%s\n' "$report" | sed '/^$/d' | tail -n 2)
+    if [ "$checked" != "iKernel: installed 24C69
+exit=0" ]; then
+        reason=$(ikernel_reason "$report")
+        printf '@@REFUSED iOS update failed. %s\n' "${reason:-Check the runtime and try again.}"
+        exit "$EXIT_REFUSED"
+    fi
+    say "@@RESULT native 24C69"
+    say "@@OK update-ikernel"
+}
+
 do_repair_ikernel() {
     [ $# -eq 0 ] || usage "repair-ikernel"
     stage_ok
@@ -2775,6 +2845,7 @@ case "$verb" in
     finish) do_finish "$@" ;;
     restore) do_restore_kernel "$@" ;;
     repair-ikernel) do_repair_ikernel "$@" ;;
+    update-ikernel) do_update_ikernel "$@" ;;
     ikernel-storage) do_ikernel_storage "$@" ;;
     switch) do_switch "$@" ;;
     return) do_return "$@" ;;
@@ -2794,5 +2865,5 @@ case "$verb" in
     sapd-place) do_sapd_place "$@" ;;
     sapd-kit) do_sapd_kit "$@" ;;
     corefetch) do_corefetch "$@" ;;
-    *) usage "oneios_root.sh status|begin|receive|script|kbinput|kbcache|kbclean|finish|restore|repair-ikernel|ikernel-storage|switch|return|remove|check|uncheck|checkfile|logs|switchlog|logfile|tool|untool|conf|corefp-place|patches|addon-merge|sapd-place|sapd-kit|corefetch" ;;
+    *) usage "oneios_root.sh status|begin|receive|script|kbinput|kbcache|kbclean|finish|restore|repair-ikernel|update-ikernel|ikernel-storage|switch|return|remove|check|uncheck|checkfile|logs|switchlog|logfile|tool|untool|conf|corefp-place|patches|addon-merge|sapd-place|sapd-kit|corefetch" ;;
 esac

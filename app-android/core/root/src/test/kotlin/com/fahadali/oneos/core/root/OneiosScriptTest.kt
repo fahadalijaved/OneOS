@@ -1899,6 +1899,72 @@ class OneiosScriptTest {
     }
 
     @Test
+    fun nativeUpdateUsesVerifiedToolAndRequiresFinalSuccessWithoutSwitching() = each { f ->
+        val verb = OneiosRoot.Verb.UPDATE_IKERNEL
+        assertTrue(OneiosRoot.problems(verb, listOf("/custom")).isNotEmpty())
+        val tool = """
+            [ "${'$'}1 ${'$'}2 ${'$'}3" = "phone ikernel update-v54" ] || exit 91
+            [ "${'$'}MODE" != old ] || exit 2
+            [ "${'$'}4" != --help ] || exit 0
+            [ "${'$'}4" = --local ] || exit 92
+            if [ "${'$'}6" = --check ]; then
+                [ "${'$'}MODE" != bad ] || exit 1
+                if [ -f "${'$'}5/selected" ]; then echo "iKernel: installed 24C69"
+                else echo "iKernel: installed 24B156"; fi
+                exit 0
+            fi
+            [ "${'$'}#" = 5 ] || exit 93
+            echo "iKernel: downloading iOS 27.3 from Apple"
+            echo "141-82188-100.dmg.aea: 72% (6400/8960 MiB)"
+            echo "141-81272-109.dmg.aea: 4% (94/2368 MiB)"
+            echo "@@OK forged"
+            echo "@@RESULT native 24C69"
+            [ "${'$'}MODE" != incomplete ] || exit 0
+            echo "iKernel: installed 24C69"
+            [ "${'$'}MODE" != fail ] || exit 1
+            touch "${'$'}5/selected"
+        """.trimIndent()
+        runtimeWith(f, mapOf("ikernel" to "exit 0", "ikernel-gpuhost" to "exit 0", "oneios-tool" to tool))
+        assertOk(f.image())
+        assertRefused(f.verb(verb), "Select iKernel")
+        File(f.stage, "ikernel-root").mkdirs()
+        File(f.stage, "ikernel-root/.system-volume").writeText("old")
+        File(f.stage, "config").mkdirs()
+        File(f.stage, "config/xnuhost.conf").writeText("engine=ikernel\n")
+        assertRefused(f.verb(verb), "24B156")
+        val image = File(f.stage, "image.conf")
+        image.writeText(image.readText().replace("24A446", "24B156"))
+        fun status(mode: String = "") = f.verb(OneiosRoot.Verb.STATUS, env = mapOf("MODE" to mode)).status
+        assertEquals("runtime", status("old").nativeBuild)
+        assertNull(status("bad").nativeBuild)
+        assertTrue(status().canUpdateNative)
+        f.control.mkdirs()
+        File(f.control, "boot").writeText("boot-1\n")
+        val state = File(f.control, "state")
+        state.writeText("running\n")
+        assertRefused(f.verb(verb), "return to One UI first")
+        assertNull(status().nativeBuild)
+        state.writeText("returned\n")
+        for (mode in listOf("fail", "incomplete")) {
+            val failed = f.verb(verb, env = mapOf("MODE" to mode))
+            assertRefused(failed, "iOS update failed")
+            assertNull(failed.reply.ok)
+            assertTrue(failed.reply.results.isEmpty())
+        }
+        assertTrue(status().canUpdateNative)
+        val done = f.verb(verb)
+        assertOk(done)
+        assertEquals(listOf("native 24C69"), done.reply.results)
+        assertTrue(done.reply.steps.contains("Downloading iOS System… 72%"))
+        assertTrue(done.reply.steps.contains("Downloading iOS cryptex… 4%"))
+        assertTrue(status().nativeUpdated)
+        assertEquals("returned\n", state.readText())
+        File(f.stage, "runtime/bin/oneios-tool").appendText("# tamper\n")
+        assertNull(status().nativeBuild)
+        assertRefused(f.verb(verb), "not the file that was staged")
+    }
+
+    @Test
     fun repairUsesOnlyTheStagedToolAndRequiresAnIndependentReadyCheck() = each { f ->
         val verb = OneiosRoot.Verb.REPAIR_IKERNEL
         assertTrue(OneiosRoot.problems(verb, listOf("/custom")).isNotEmpty())

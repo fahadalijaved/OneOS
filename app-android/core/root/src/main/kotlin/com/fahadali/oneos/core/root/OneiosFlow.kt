@@ -55,7 +55,7 @@ object OneiosFlow {
 
     /** What the app runs for the iOS system (one at a time). */
     enum class Job(val kind: OneiosKind? = null) {
-        CHECK, REPAIR_IKERNEL, DOWNLOAD_RUNTIME(OneiosKind.RUNTIME), IMPORT_RUNTIME(OneiosKind.RUNTIME), IMPORT_IMAGE(OneiosKind.IMAGE), SWITCH, RETURN, REMOVE,
+        CHECK, REPAIR_IKERNEL, UPDATE_IKERNEL, DOWNLOAD_RUNTIME(OneiosKind.RUNTIME), IMPORT_RUNTIME(OneiosKind.RUNTIME), IMPORT_IMAGE(OneiosKind.IMAGE), SWITCH, RETURN, REMOVE,
 
         /** The prelink inputs into the stage: the app's kb/ assets and the Apple kernelcache the user hands over. */
         STAGE_KB,
@@ -186,9 +186,10 @@ object OneiosFlow {
         val data = Row(Step.DATA, if (filesDone) Mark.DONE else Mark.PENDING, if (filesDone) dataLine else null)
         val lastCheck = when {
             i.running == Job.REPAIR_IKERNEL -> Row(Step.READY, Mark.RUNNING, "Repairing iKernel…")
+            i.running == Job.UPDATE_IKERNEL -> Row(Step.READY, Mark.RUNNING, "Updating to iOS 27.3…")
             i.running == Job.SWITCH -> Row(Step.READY, Mark.RUNNING, "Checking every file and the phone once more…")
             i.running == Job.CHECK && filesDone -> Row(Step.READY, Mark.RUNNING, "Root checks the staged files and the phone…")
-            failedBy(Job.SWITCH, Job.REPAIR_IKERNEL) != null && filesDone -> Row(Step.READY, Mark.FAILED, failure!!.line)
+            failedBy(Job.SWITCH, Job.REPAIR_IKERNEL, Job.UPDATE_IKERNEL) != null && filesDone -> Row(Step.READY, Mark.FAILED, failure!!.line)
             !filesDone -> Row(Step.READY, Mark.PENDING, null)
             st?.ready == true -> Row(Step.READY, Mark.DONE, "Ready to switch")
             refusal != null && refusal.part != OneiosPart.PHONE -> Row(Step.READY, Mark.FAILED, refusal.line)

@@ -100,6 +100,7 @@ paths).
 | **Read-only inspection** | `status`, `logs`, `logfile`, `switchlog <offset>` | `status` answers without creating a stage if absent and runs quick stat/id preflight (`ONEIOS_CHECK_QUICK=1`). Log reads require a single-link regular file, reject symlinks and have time limits. The switch follower reads only `switch.log` and accepts a decimal byte offset. |
 | **Package & kernel staging** | `begin`, `receive`, `script`, `finish` (`runtime\|image\|kernel`), `restore kernel`, `kbinput`, `kbcache`, `kbclean`, `remove` | Writes only inside `$STAGE`. Verifies byte count and SHA-256 on every file received. `script` stages only the pinned boot-status assets (`boot_status.sh`, `OneOSBootStatus.dex`, `oneos_boot_icon.png`). `remove` refuses during an active session. |
 | **Session config** | `conf` (`load\|show\|check\|set\|unset\|write\|write-force\|restore\|engine`) | Reads/edits `$STAGE/config/xnuhost.conf` atomically via the staged `oneios-tool` (and `conf engine` for `xnu` vs `ikernel`) without modifying `image/` or `manifest.json`. |
+| **Native iOS update** | `update-ikernel` | Downloads, migrates, selects and verifies iOS 27.3 while stopped. A separate switch requires user confirmation. |
 | **Native iOS storage** | `ikernel-storage show\|auto\|<GiB>` | Measures the prepared iKernel root or updates the shared capacity with the verified runtime tool while iOS is stopped. |
 | **On-phone tooling & checks** | `tool`, `untool`, `check`, `uncheck`, `checkfile` | Runs verified `runtime/bin/oneios-tool serve` (stdio JSON-RPC) or staged hardware check tools beside One UI. Refuses during an active session; `uncheck` restores backlight/ALS/display state after a stop or timeout. |
 | **Session control** | `switch <versionCode> <ack> [hosted\|takeover] [xnu\|ikernel]`, `return` | Executes verified `$STAGE/runtime/scripts/oneios_switch.sh` and `oneios_return.sh` detached in `init`'s mount namespace. `switch` runs full preflight hashing before touching One UI. With `ikernel` active, root verifies `runtime/bin/ikernel` and `runtime/bin/ikernel-gpuhost`, forces `ONEIOS_SESSION_MODE=takeover`, and exports `ONEIOS_ENGINE=ikernel`. `return` is a no-op if no session is open. |
@@ -179,6 +180,22 @@ Alongside the default **Hosted XNU** engine (`engine=xnu`), OneOS supports switc
   automatically forces takeover mode (`ONEIOS_SESSION_MODE=takeover`), and exports `ONEIOS_ENGINE=ikernel` to the
   runtime-packaged `oneios_switch.sh`. All return-to-One-UI safeguards (volume-key chord, host watcher, wakelock,
   watchdog feeder, and `oneios_return.sh` in-place restore / reboot failsafe) stay active.
+- **Update to iOS 27.3** is available on the iOS page in One UI for a prepared default iPhone18,2 native
+  iOS 27.2.1 (24B156) installation. If the staged tool predates the update command, tapping this row first checks
+  for and installs a newer OneiOS runtime through the normal release downloader. The app checks the native build
+  again before downloading firmware. A matching runtime must be published or imported for this to work.
+  Allow 11.9 GB of downloads from Apple and 36 GiB free plus room for a copy of your iOS data. The verified
+  runtime tool checks the pinned firmware and installs a separate native root and disk, keeping the old pair.
+  Interrupted downloads can resume. A previous migration or existing slot blocks replacement to protect user data.
+  The hosted image stays on 24B156. The iOS page shows **iOS 27.3 (24C69) is installed** separately.
+  After a successful update and fresh preflight, choose **Switch to iOS 27.3** with the normal safety checks
+  or **Later** to stay in One UI. No firmware download or switch starts automatically.
+
+  The optional `status` record `native 24B156`, `native 24C69` or `native runtime` comes from a verified staged
+  tool check. The last value means that the tool lacks `update-v54`. The root verb accepts no arguments and runs
+  `$STAGE/runtime/bin/oneios-tool phone ikernel update-v54 --local "$STAGE"`. OneOS requires success and a single
+  `native 24C69` result, then repeats status before presenting the switch dialog. Host-tested only. The app flow
+  has not been booted on a phone.
 - **iOS storage** is under **On this phone** on the iOS page when iKernel is selected. Return to One UI first.
   Opening the editor measures the native iOS files once and shows used and available space alongside free space
   on the phone. **Automatic** uses the available shared space while keeping 2 GiB for One UI. For a smaller or

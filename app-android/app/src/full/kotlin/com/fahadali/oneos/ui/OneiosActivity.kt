@@ -69,7 +69,7 @@ class OneiosActivity : EdgeToEdgeActivity() {
         override fun run() {
             if (isDestroyed) return
             val s = OneiosJob.state
-            val checkBusy = s.job == OneiosFlow.Job.CHECK || s.job == OneiosFlow.Job.REPAIR_IKERNEL || s.waitingFor != null
+            val checkBusy = s.job == OneiosFlow.Job.CHECK || s.job == OneiosFlow.Job.REPAIR_IKERNEL || s.job == OneiosFlow.Job.UPDATE_IKERNEL || s.waitingFor != null
             val toolBusy = OneiosToolJob.state.busy
             if (!checkBusy && !toolBusy) return
             if (checkBusy) busyRow?.summary = busyLine(s)
@@ -125,6 +125,10 @@ class OneiosActivity : EdgeToEdgeActivity() {
     private fun offerPrompts() {
         if (!started || isFinishing || isDestroyed) return
         if (telemetryPrompt?.isShowing == true || ikernelPrompt?.isShowing == true || whatsNewPrompt?.isShowing == true) return
+        if (OneiosJob.takeNativeBootPrompt()) {
+            OneiosSwitchConfirm.show(this, afterUpdate = true)
+            return
+        }
         telemetryPrompt = OneiosReporting.offerTelemetryConsent(this)
         if (telemetryPrompt?.isShowing == true) return
         ikernelPrompt = OneiosIkernelPromptDialog.offerIfEligible(this)
@@ -172,7 +176,7 @@ class OneiosActivity : EdgeToEdgeActivity() {
         val avail = OneiosUpdates.of(st?.runtime?.version, UpdateCheck.latestRuntime(this), kernelDue, BuildConfig.VERSION_CODE, UpdateCheck.app)
         // A long copy or a tool flow keeps the screen on, as Setting up does.
         if (s.copying || t.busy) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        toolbar.setTitle(OneiosSystem.shortName(st?.image?.version))
+        toolbar.setTitle(OneiosSystem.shortName(st?.bootVersion))
         toolbar.expandedSubtitle = subtitle(s, steps)
 
         // The page's shape: everything but the numbers of a running step. Only a change of it rebuilds the rows, so a
@@ -225,13 +229,20 @@ class OneiosActivity : EdgeToEdgeActivity() {
 
         // On this phone: the one place for the phone's iOS state, and what stops the switch with its fix.
         val state = PrebootCards.section(column, getString(R.string.oneios_page_state))
-        if (s.job == OneiosFlow.Job.CHECK || s.job == OneiosFlow.Job.REPAIR_IKERNEL || (s.job == null && s.waitingFor != null)) {
+        if (s.job == OneiosFlow.Job.CHECK || s.job == OneiosFlow.Job.REPAIR_IKERNEL || s.job == OneiosFlow.Job.UPDATE_IKERNEL || (s.job == null && s.waitingFor != null)) {
             busyRow = PrebootCards.row(state, s.job?.let { OneiosActions.runningTitle(this, it) } ?: getString(R.string.oneios_waiting_title), busyLine(s))
                 as dev.oneuiproject.oneui.widget.CardItemView
             ticker.postDelayed(tick, 1000)
             if (s.job == OneiosFlow.Job.CHECK) PrebootCards.row(state, getString(R.string.oneios_stop), getString(R.string.oneios_check_stop_line)) { OneiosJob.cancel() }
         } else if (toolBusy) {
             ticker.postDelayed(tick, 1000)
+        }
+        if (idle && !toolBusy && st?.canUpdateNative == true && !AppUpdater.state.busy && !OneiosConfJob.state.busy) {
+            val runtime = if (st.nativeBuild == "runtime") getString(R.string.oneios_update_ikernel_runtime) + "\n" else ""
+            PrebootCards.row(
+                state, getString(R.string.oneios_update_ikernel),
+                runtime + getString(R.string.oneios_update_ikernel_about), chevron = true,
+            ) { OneiosJob.updateIkernel(this) }
         }
         val showUpdateRow = avail.any && (avail.needsPage || AppUpdater.shouldShowBanner(this, UpdateCheck.app))
         if (showUpdateRow && idle && !toolBusy && st?.sessionOpen != true && !AppUpdater.state.busy) {
@@ -285,7 +296,11 @@ class OneiosActivity : EdgeToEdgeActivity() {
                 ) { startActivity(OneiosSwitchesActivity.intent(this)) }
             }
         }
-        PrebootCards.row(state, getString(R.string.oneios_page_image), flow.imageLine ?: getString(R.string.oneios_page_none))
+        if (st?.nativeUpdated == true) {
+            PrebootCards.row(state, getString(R.string.oneios_native_image), getString(R.string.oneios_native_current))
+        }
+        val imageLabel = if (st?.nativeUpdated == true) R.string.oneios_hosted_image else R.string.oneios_page_image
+        PrebootCards.row(state, getString(imageLabel), flow.imageLine ?: getString(R.string.oneios_page_none))
         if (st?.runtime != null && st.image != null) {
             val image = st.imageKernel?.buildId ?: getString(R.string.oneios_kernel_kc_unknown)
             val runtime = expectedKernel ?: st.runtimeKernel?.buildId ?: getString(R.string.oneios_kernel_kc_none)
@@ -458,7 +473,10 @@ class OneiosActivity : EdgeToEdgeActivity() {
             flowNext == OneiosFlow.Next.NOT_THIS_PHONE -> set(b, getString(R.string.catalog_not_available), enabled = false)
             // The switch is a button, no step (the owner, 2026-11-25): root's last check passed. It asks first and shows
             // the way back before One UI closes (OneiosSwitchConfirm), as before.
-            flowNext == OneiosFlow.Next.SWITCH -> set(b, switchLabel(s.status?.image?.version)) { OneiosSwitchConfirm.show(this) }
+            flowNext == OneiosFlow.Next.SWITCH -> {
+                val label = if (s.status?.nativeUpdated == true) getString(R.string.oneios_switch_updated) else switchLabel(s.status?.bootVersion)
+                set(b, label) { OneiosSwitchConfirm.show(this) }
+            }
             else -> {
                 val go = if (OneiosActions.label(this, flowNext) == null) OneiosFlow.Next.CHECK_AGAIN else flowNext
                 set(b, OneiosActions.label(this, go).orEmpty()) { OneiosActions.run(this, go, picker) }
