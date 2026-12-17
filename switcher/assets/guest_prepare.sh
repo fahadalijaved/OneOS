@@ -9914,7 +9914,7 @@ usable() {
 tdev() {
     case "$1" in
         ''|*[!0-9]*) echo "$1" ;;
-        *) ip route show table "$1" 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "dev") { print $(i + 1); exit }}' ;;
+        *) { ip route show table "$1"; ip -6 route show table "$1"; } 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "dev") { d = $(i + 1); if (d != "lo") { print d; f = 1; exit }; if (!fb) fb = d }} END { if (!f && fb) print fb }' ;;
     esac
 }
 iface=""
@@ -9991,22 +9991,39 @@ esac
 # iif lo lookup rmnet_dataN"), which come after 14999. 0.4.60 S918B Viettel
 # (65e30c5c): every REGISTER to 10.204.64.81 left through table 4242's
 # rmnet_data0 and ended in TimerF; the one REGISTER sent while 4242 happened to
-# use the IMS interface got its 401 at once. The same rules again at 14998, so
-# they win over 4242; a table without a matching route falls through to 14999
-# as before. Only mobile interfaces; kept in step with netd's.
-want=$(ip rule show 2>/dev/null | awk '$1 == "16000:" && / iif lo / && / fwmark / { $1 = ""; sub(/^ +/, ""); print }' |
-    while read -r r; do case "$(tdev "${r##* }")" in rmnet_data*) echo "$r" ;; esac; done)
-have=$(ip rule show 2>/dev/null | awk '$1 == "14998:" { $1 = ""; sub(/^ +/, ""); print }')
-# No mobile explicit-network rule read (netd between networks, or tables not resolved): leave 14998 as it is.
-[ -n "$want" ] || exit 0
-echo "$have" | while read -r r; do
-    [ -n "$r" ] || continue
-    printf '%s\n' "$want" | grep -qxF "$r" || { ip rule del $r priority 14998 2>/dev/null && echo "net route: dropped 14998: $r"; }
-done
-echo "$want" | while read -r r; do
-    [ -n "$r" ] || continue
-    printf '%s\n' "$have" | grep -qxF "$r" || { ip rule add $r priority 14998 2>/dev/null && echo "net route: 14998: $r (bound sockets keep their network)"; }
-done
+# use the IMS interface got its 401 at once. VPN apps (VpnService tun*) also
+# rely on netd's explicit (16000) and bypassable-VPN (24000) rules, which sit
+# after 14999 and would otherwise leak straight out of table 4242 (Issue #495).
+# Mirror those rules at 14998 so they win over 4242; protected sockets (fwmark
+# with 0x10000/0x20000) and excluded UIDs skip the tun* rules and fall through
+# to 14999 as before. Kept in step with netd's whenever netd has live rules.
+want_14998() {
+    printf '%s\n' "$1" | awk '
+        ($1 == "16000:" && / iif lo / && / fwmark /) || ($1 == "24000:" && / lookup /) {
+            p = $1; tbl = ""
+            for (i = 2; i < NF; i++) if ($i == "lookup") { tbl = $(i + 1); break }
+            $1 = ""; sub(/^ +/, "")
+            if (tbl != "") print p, tbl, $0
+        }' | while read -r p tbl r; do
+            d=$(tdev "$tbl")
+            case "$p$d" in
+                16000:rmnet_data*|16000:tun*|24000:tun*) printf '%s\n' "$r" ;;
+            esac
+        done
+}
+rules=$(ip rule show 2>/dev/null)
+if printf '%s\n' "$rules" | awk '($1 == "16000:" && / iif lo / && / fwmark /) || ($1 == "24000:" && / lookup /) { f = 1; exit } END { exit !f }'; then
+    want=$(want_14998 "$rules")
+    have=$(printf '%s\n' "$rules" | awk '$1 == "14998:" { $1 = ""; sub(/^ +/, ""); print }')
+    printf '%s\n' "$have" | while read -r r; do
+        [ -n "$r" ] || continue
+        printf '%s\n' "$want" | grep -qxF "$r" || { ip rule del $r priority 14998 2>/dev/null && echo "net route: dropped 14998: $r"; }
+    done
+    printf '%s\n' "$want" | while read -r r; do
+        [ -n "$r" ] || continue
+        printf '%s\n' "$have" | grep -qxF "$r" || { ip rule add $r priority 14998 2>/dev/null && echo "net route: 14998: $r (bound sockets keep their network)"; }
+    done
+fi
 exit 0
 NETFIX
 chmod 755 "$STAGE/data/local/tmp/net_fix.sh" 2>/dev/null || true
