@@ -68,6 +68,9 @@
     <string name="oneios_reporting_send_failed">Could not send report: %1$s</string>
     <string name="oneios_reporting_logs_need_update">The OneiOS runtime on this phone could not redact this session\'s log, so nothing was uploaded. Update the OneiOS runtime, then send again. You can also send the report without logs.</string>
     <string name="oneios_reporting_empty_report">Describe what’s broken before continuing.</string>
+    <string name="oneios_reporting_known_apple_title">Known Apple ID and FairPlay issues</string>
+    <string name="oneios_reporting_known_apple_message">Apple ID sign-in and verification, and FairPlay, are currently broken and still being worked on. Please don’t report these known issues. If something else is broken, remove the Apple ID or FairPlay details from this draft and report only that separate problem.</string>
+    <string name="oneios_reporting_known_apple_edit">Back to draft</string>
     <string name="oneios_reporting_report_item">Report #%1$d</string>
     <string name="oneios_reporting_report_status">%1$s\nFiled: %2$s · %3$s</string>
     <string name="oneios_reporting_report_loading">Checking tracker…</string>

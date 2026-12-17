@@ -194,10 +194,22 @@ object OneiosReporting {
         // Override the dismissing listener so a validation error never loses the draft.
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val problem = broken.text.toString()
-            if (!OneiosReportDraft.hasProblem(problem)) {
-                broken.requestFocus()
-                broken.error = a.getString(R.string.oneios_reporting_empty_report)
-                return@setOnClickListener
+            when (OneiosReportDraft.problemStatus(problem)) {
+                OneiosReportDraft.ProblemStatus.EMPTY -> {
+                    broken.requestFocus()
+                    broken.error = a.getString(R.string.oneios_reporting_empty_report)
+                    return@setOnClickListener
+                }
+                OneiosReportDraft.ProblemStatus.KNOWN_APPLE_ISSUE -> {
+                    AlertDialog.Builder(a)
+                        .setTitle(R.string.oneios_reporting_known_apple_title)
+                        .setMessage(R.string.oneios_reporting_known_apple_message)
+                        .setPositiveButton(R.string.oneios_reporting_known_apple_edit, null)
+                        .setOnDismissListener { broken.requestFocus() }
+                        .show()
+                    return@setOnClickListener
+                }
+                OneiosReportDraft.ProblemStatus.READY -> Unit
             }
             dialog.dismiss()
             preview(a, Notes(works.text.toString(), problem, changed.text.toString()), selection)

@@ -54,6 +54,19 @@ object OneiosReportDraft {
 
     fun hasProblem(broken: String): Boolean = broken.isNotBlank()
 
+    enum class ProblemStatus { EMPTY, KNOWN_APPLE_ISSUE, READY }
+
+    private val knownAppleIssue = Regex(
+        """\b(?:apple[\s\p{Zs}_-]*(?:id|account)|fair[\s\p{Zs}_-]*play)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    fun problemStatus(broken: String): ProblemStatus = when {
+        !hasProblem(broken) -> ProblemStatus.EMPTY
+        knownAppleIssue.containsMatchIn(broken) -> ProblemStatus.KNOWN_APPLE_ISSUE
+        else -> ProblemStatus.READY
+    }
+
     fun markdown(versions: OneiosBugReport.Versions, settings: List<String>, works: String, broken: String, changed: String): String = buildString {
         require(hasProblem(broken)) { "Describe what’s broken." }
         appendLine("### What’s broken")

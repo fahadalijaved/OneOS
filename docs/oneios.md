@@ -348,6 +348,9 @@ reuses OneOS's One UI layouts and components:
   when a `report:write` key is provided at build time (`-Poneios.trackerKey`, `ONEIOS_TRACKER_KEY`, or
   `~/.oneios-tracker-key`), returning a copyable Report ID (`#N`) and linked GitHub issue, and tracking status via
   `GET /api/reports/{id}`. **What’s broken?** requires a nonblank description even with logs attached.
+  Apple ID sign-in/verification and FairPlay are known work-in-progress issues. A mention in **What’s broken?**
+  returns the user to the intact draft before preview. For mixed reports, remove those details and describe
+  only the separate problem; the app does not silently delete any text.
   **What works?** and **What changed?** are optional. Validation preserves the draft.
   Reports label the installed app version and code, Android release and build, runtime, iOS release and
   build, kernel IDs, engine and ABI when available. For each attached log the tracker also receives
