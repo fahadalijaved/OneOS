@@ -5584,6 +5584,21 @@ while true; do
                     *) echo \"[UI Activator] Nothing brightness overlay not made: \$r\" ;;
                 esac
             fi
+            # HyperOS on a Galaxy: Xiaomi's MiuiFrameworkResOverlay enables
+            # android.miui:bool/config_frontcamera_circle_black for Xiaomi's own
+            # CUP/hole layout, so MiuiCameraCoveredManagerService draws a fake
+            # black camera circle at Xiaomi's coordinates whenever the front
+            # camera opens (Z Fold8 Ultra: duplicate black dot on the left half
+            # while the real inner camera is on the right). Disable it on
+            # com.miui.rom (DeviceFeature reads it at system_server start, so it
+            # holds from the next session on). ONEOS_GUEST_MIUI_NO_CAM_CIRCLE=0
+            # leaves it alone.
+            if [ $GUEST_MIUI = 1 ] && [ \"${ONEOS_GUEST_MIUI_NO_CAM_CIRCLE:-1}\" = 1 ]; then
+                if gxo fabricate --target com.miui.rom --name OneOSNoCamCircle android.miui:bool/config_frontcamera_circle_black 0x12 0x0 &&
+                   gxo enable --user 0 com.android.shell:OneOSNoCamCircle; then
+                    echo \"[UI Activator] HyperOS: disabled config_frontcamera_circle_black (OneOSNoCamCircle)\"
+                fi
+            fi
             # Wi-Fi-only Galaxy (Tab S9 FE SM-X510: ro.radio.noril=yes, ro.carrier=wifi-only): vendor ships
             # DisableVoiceCapableOverlay (config_voice_capable=false) but phone images keep config_sms_capable
             # and config_mobile_data_capable true, so TelephonyManager.getActiveModemCount() returns 1 while
@@ -5886,6 +5901,45 @@ while true; do
                 gxo fabricate --target android --name OneOSCutoutFill android:bool/config_fillMainBuiltInDisplayCutout 0x12 0x0 &&
                     gxo enable --user 0 com.android.shell:OneOSCutoutFill && NCON=\"\$NCON OneOSCutoutFill\"
                 echo \"[UI Activator] status bar: host panel has no cutout; cleared guest cutout overlays on:\${NCON:- none}\"
+            elif [ \"${ONEOS_GUEST_HOST_CUTOUT:-1}\" = 1 ] && [ $GUEST_MIUI = 1 ] && [ $GUEST_FOLD_FORM = 1 ] && [ -s $STAGE/host_holes ] && [ -f $STAGE/data/oneos_overlay_dimen.dex ]; then
+                # HyperOS on a Galaxy Fold (e.g. Z Fold8 Ultra): Xiaomi's fold
+                # image (hyperos-lhasa) ships DevicesAndroidOverlay + DevicesOverlay
+                # with a 164x140 top-left cutout, 140 px bar, 58 px inner top
+                # padding (29 px cover), 98.8 px island center, and 80 px corner
+                # padding, which pushes the status bar well below the Galaxy's
+                # camera line and shifts the clock right. Derive the bar height,
+                # centered cutout, and vertical alignment from One UI's cover
+                # hole in host_holes (e.g. 108 px height, lens center 54 px ->
+                # status_bar_padding_top = 2*54 - 108 + 24 = 24 px, padding_bottom 0).
+                FCV=\$(grep '^cover ' $STAGE/host_holes 2>/dev/null | head -n 1)
+                FCUTR=\$(printf '%s\\n' \"\$FCV\" | awk -F'|' '{ print \$2 }')
+                case \"\$FCUTR\" in *[!-0-9A-Za-z._,@\\ ]*) FCUTR='' ;; esac
+                FH=\$(printf '%s\\n' \"\$FCV\" | awk '{ split(\$4, a, \"[,:]\"); if (a[4] + 0 > 0) print a[4] + 0 }')
+                FCY=\$(printf '%s\\n' \"\$FCV\" | awk -F'|' '{ print \$1 }' | awk '{ split(\$5, a, \"[,:]\"); if (a[4] + 0 > a[2] + 0) printf \"%d\", (a[2] + a[4]) / 2 }')
+                if [ -n \"\$FCUTR\" ] && [ -n \"\$FH\" ] && [ -n \"\$FCY\" ]; then
+                    GDN=\$($BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/wm density -d 0 2>/dev/null | sed -n 's/^[A-Za-z]* density: \([0-9]*\)\$/\1/p' | tail -n 1)
+                    MSB=\$(awk -v d=\"\$GDN\" 'BEGIN { if (d + 0 > 0) printf \"%d\", (36 * d + 159) / 160 }')
+                    case \"\$FH:\$MSB\" in *[!0-9:]*|:*|*:) ;; *) [ \$FH -ge \$MSB ] || FH=\$MSB ;; esac
+                    FSBT=\$(( 2 * FCY - FH + 24 ))
+                    [ \$FSBT -ge 0 ] || FSBT=0
+                    PRE=\$(timeout 20 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/cmd overlay list 2>/dev/null | grep -F '[x] com.android.shell:OneOS')
+                    FOVS=''; FON=''
+                    gxo fabricate --target android --name OneOSCutout android:string/config_mainBuiltInDisplayCutout string \"\$FCUTR\" &&
+                        gxo fabricate --target android --name OneOSCutoutRect android:string/config_mainBuiltInDisplayCutoutRectApproximation string \"\$FCUTR\" &&
+                        FOVS='OneOSCutout OneOSCutoutRect'
+                    case \"\$(gdim OneOSStatusBarHeight android android:dimen/status_bar_height=\$FH android:dimen/status_bar_height_default=\$FH android:dimen/status_bar_height_portrait=\$FH)\" in registered*) FOVS=\"\$FOVS OneOSStatusBarHeight\" ;; esac
+                    case \"\$(gdim OneOSStatusBarTop com.android.systemui com.android.systemui:dimen/status_bar_padding_top=\$FSBT com.android.systemui:dimen/status_bar_padding_bottom=0)\" in registered*) FOVS=\"\$FOVS OneOSStatusBarTop\" ;; esac
+                    case \"\$(gdim OneOSIslandCenter com.android.systemui com.android.systemui:dimen/cut_out_center_y=\$FCY)\" in registered*) FOVS=\"\$FOVS OneOSIslandCenter\" ;; esac
+                    case \"\$(gdim OneOSCornerPadding com.android.systemui com.android.systemui:dimen/rounded_corner_content_padding=36 com.android.systemui:dimen/rounded_corner_content_padding_left=36 com.android.systemui:dimen/rounded_corner_content_padding_right=36 com.android.systemui:dimen/ongoing_appops_dot_min_padding=36)\" in registered*) FOVS=\"\$FOVS OneOSCornerPadding\" ;; esac
+                    for o in \$FOVS; do gxo enable --user 0 com.android.shell:\$o && FON=\"\$FON \$o\"; done
+                    FNEW=''
+                    for o in \$FON; do printf '%s\\n' \"\$PRE\" | grep -q -x -F \"[x] com.android.shell:\$o\" || FNEW=\"\$FNEW \$o\"; done
+                    if [ -n \"\$FNEW\" ]; then
+                        sp=\$(timeout 10 $BB nsenter -t \$PID -m /system/bin/pidof com.android.systemui 2>/dev/null)
+                        case \"\$sp\" in ''|*[!0-9\\ ]*) ;; *) kill \$sp 2>/dev/null && echo \"[UI Activator] HyperOS fold: SystemUI restarted for status bar overlays:\$FNEW\" ;; esac
+                    fi
+                    echo \"[UI Activator] HyperOS fold status bar: height \$FH px, center \$FCY px, top padding \$FSBT px, cutout '\$FCUTR'; overlays on:\${FON:- none}\"
+                fi
             else
                 # No host cutout this session (ONEOS_GUEST_HOST_CUTOUT=0, or a
                 # phone with two panels): an earlier session's overlays go off.
