@@ -5465,6 +5465,21 @@ while true; do
                 case \"\$_ovr\" in registered*) [ \"\$1\" = --unregister ] || ovl_save \"\$1\" \"\$*\" ;; esac
                 echo \"\$_ovr\"
             }
+            # HyperOS's DevicesAndroidOverlay defines per-corner (top_left..bottom_right) and fold secondary
+            # corner dimens in addition to AOSP's 3 scalar rounded_corner_radius* dimens; RoundedCorners
+            # reads the per-corner ones first, so overriding only the 3 AOSP dimens left Xiaomi's 142 px
+            # corners active on app open/close animations (Z Fold8 Ultra, HyperOS 4). Try all 14 on HyperOS,
+            # falling back to the 7 primary dimens (bar ROMs without secondary_*) and then the 3 AOSP dimens.
+            gcr() {
+                _v=\$1
+                if [ $GUEST_MIUI = 1 ]; then
+                    _r=\$(gdim OneOSCornerRadius android android:dimen/rounded_corner_radius=\$_v android:dimen/rounded_corner_radius_top=\$_v android:dimen/rounded_corner_radius_bottom=\$_v android:dimen/rounded_corner_radius_top_left=\$_v android:dimen/rounded_corner_radius_top_right=\$_v android:dimen/rounded_corner_radius_bottom_left=\$_v android:dimen/rounded_corner_radius_bottom_right=\$_v android:dimen/secondary_rounded_corner_radius=\$_v android:dimen/secondary_rounded_corner_radius_top=\$_v android:dimen/secondary_rounded_corner_radius_bottom=\$_v android:dimen/secondary_rounded_corner_radius_top_left=\$_v android:dimen/secondary_rounded_corner_radius_top_right=\$_v android:dimen/secondary_rounded_corner_radius_bottom_left=\$_v android:dimen/secondary_rounded_corner_radius_bottom_right=\$_v)
+                    case \"\$_r\" in registered*) echo \"\$_r\"; return 0 ;; esac
+                    _r=\$(gdim OneOSCornerRadius android android:dimen/rounded_corner_radius=\$_v android:dimen/rounded_corner_radius_top=\$_v android:dimen/rounded_corner_radius_bottom=\$_v android:dimen/rounded_corner_radius_top_left=\$_v android:dimen/rounded_corner_radius_top_right=\$_v android:dimen/rounded_corner_radius_bottom_left=\$_v android:dimen/rounded_corner_radius_bottom_right=\$_v)
+                    case \"\$_r\" in registered*) echo \"\$_r\"; return 0 ;; esac
+                fi
+                gdim OneOSCornerRadius android android:dimen/rounded_corner_radius=\$_v android:dimen/rounded_corner_radius_top=\$_v android:dimen/rounded_corner_radius_bottom=\$_v
+            }
             # 0.5.18, Nothing OS (reports, A35: \"screen brightness is low compared to One UI\"): Nothing keeps its
             # slider at most at config_screenBrightnessSettingMaximumFloat 0.294 (mScreenBrightnessMaximum in every
             # Nothing session; every other guest 1.0 on the same panels), the rest being its own phones' sunlight
@@ -5521,7 +5536,7 @@ while true; do
                [ -f $STAGE/data/oneos_overlay_dimen.dex ] && { [ \"$GUEST_AOSP_SYSUI$GUEST_MIUI\" = 00 ] || [ $GUEST_FOLD_FORM = 1 ]; }; then
                 CRAD=\$(head -n 1 $STAGE/host_corner_radius)
                 case \"\$CRAD\" in ''|*[!0-9]*) CRAD='' ;; esac
-                [ $GUEST_MIUI = 1 ] && [ -n \"\$CRAD\" ] && CRAD=\$((CRAD / 2))
+                [ $GUEST_MIUI = 1 ] && [ $GUEST_FOLD_FORM = 0 ] && [ -n \"\$CRAD\" ] && CRAD=\$((CRAD / 2))
             fi
             # SystemUI restarts asked below, done once (see the status bar top padding).
             SUIR=''
@@ -5633,7 +5648,7 @@ while true; do
                     esac
                     case \"\$HRC\" in
                         ''|*[!0-9]*) ;;
-                        *) r=\$(gdim OneOSCornerRadius android android:dimen/rounded_corner_radius=\$HRCG android:dimen/rounded_corner_radius_top=\$HRCG android:dimen/rounded_corner_radius_bottom=\$HRCG)
+                        *) r=\$(gcr \$HRCG)
                            case \"\$r\" in registered*) OVS=\"\$OVS OneOSCornerRadius\" ;; *) DIMS=\"\$DIMS radius: \$r;\" ;; esac
                            # HyperOS's island (SystemUI's DynamicIslandController answers the plugin's
                            # cutout_y with dimen/cut_out_center_y, Xiaomi's own phone's value) centred on
@@ -5779,6 +5794,45 @@ while true; do
                 gxo fabricate --target android --name OneOSCutoutFill android:bool/config_fillMainBuiltInDisplayCutout 0x12 0x0 &&
                     gxo enable --user 0 com.android.shell:OneOSCutoutFill && NCON=\"\$NCON OneOSCutoutFill\"
                 echo \"[UI Activator] status bar: host panel has no cutout; cleared guest cutout overlays on:\${NCON:- none}\"
+            elif [ \"${ONEOS_GUEST_HOST_CUTOUT:-1}\" = 1 ] && [ $GUEST_MIUI = 1 ] && [ $GUEST_FOLD_FORM = 1 ] && [ -s $STAGE/host_holes ] && [ -f $STAGE/data/oneos_overlay_dimen.dex ]; then
+                # HyperOS on a Galaxy Fold (e.g. Z Fold8 Ultra): Xiaomi's fold
+                # image (hyperos-lhasa) ships DevicesAndroidOverlay + DevicesOverlay
+                # with a 164x140 top-left cutout, 140 px bar, 58 px inner top
+                # padding (29 px cover), 98.8 px island center, and 80 px corner
+                # padding, which pushes the status bar well below the Galaxy's
+                # camera line and shifts the clock right. Derive the bar height,
+                # centered cutout, and vertical alignment from One UI's cover
+                # hole in host_holes (e.g. 108 px height, lens center 54 px ->
+                # status_bar_padding_top = 2*54 - 108 + 24 = 24 px, padding_bottom 0).
+                FCV=\$(grep '^cover ' $STAGE/host_holes 2>/dev/null | head -n 1)
+                FCUTR=\$(printf '%s\\n' \"\$FCV\" | awk -F'|' '{ print \$2 }')
+                case \"\$FCUTR\" in *[!-0-9A-Za-z._,@\\ ]*) FCUTR='' ;; esac
+                FH=\$(printf '%s\\n' \"\$FCV\" | awk '{ split(\$4, a, \"[,:]\"); if (a[4] + 0 > 0) print a[4] + 0 }')
+                FCY=\$(printf '%s\\n' \"\$FCV\" | awk -F'|' '{ print \$1 }' | awk '{ split(\$5, a, \"[,:]\"); if (a[4] + 0 > a[2] + 0) printf \"%d\", (a[2] + a[4]) / 2 }')
+                if [ -n \"\$FCUTR\" ] && [ -n \"\$FH\" ] && [ -n \"\$FCY\" ]; then
+                    GDN=\$($BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/wm density -d 0 2>/dev/null | sed -n 's/^[A-Za-z]* density: \([0-9]*\)\$/\1/p' | tail -n 1)
+                    MSB=\$(awk -v d=\"\$GDN\" 'BEGIN { if (d + 0 > 0) printf \"%d\", (36 * d + 159) / 160 }')
+                    case \"\$FH:\$MSB\" in *[!0-9:]*|:*|*:) ;; *) [ \$FH -ge \$MSB ] || FH=\$MSB ;; esac
+                    FSBT=\$(( 2 * FCY - FH + 24 ))
+                    [ \$FSBT -ge 0 ] || FSBT=0
+                    PRE=\$(timeout 20 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/cmd overlay list 2>/dev/null | grep -F '[x] com.android.shell:OneOS')
+                    FOVS=''; FON=''
+                    gxo fabricate --target android --name OneOSCutout android:string/config_mainBuiltInDisplayCutout string \"\$FCUTR\" &&
+                        gxo fabricate --target android --name OneOSCutoutRect android:string/config_mainBuiltInDisplayCutoutRectApproximation string \"\$FCUTR\" &&
+                        FOVS='OneOSCutout OneOSCutoutRect'
+                    case \"\$(gdim OneOSStatusBarHeight android android:dimen/status_bar_height=\$FH android:dimen/status_bar_height_default=\$FH android:dimen/status_bar_height_portrait=\$FH)\" in registered*) FOVS=\"\$FOVS OneOSStatusBarHeight\" ;; esac
+                    case \"\$(gdim OneOSStatusBarTop com.android.systemui com.android.systemui:dimen/status_bar_padding_top=\$FSBT com.android.systemui:dimen/status_bar_padding_bottom=0)\" in registered*) FOVS=\"\$FOVS OneOSStatusBarTop\" ;; esac
+                    case \"\$(gdim OneOSIslandCenter com.android.systemui com.android.systemui:dimen/cut_out_center_y=\$FCY)\" in registered*) FOVS=\"\$FOVS OneOSIslandCenter\" ;; esac
+                    case \"\$(gdim OneOSCornerPadding com.android.systemui com.android.systemui:dimen/rounded_corner_content_padding=36 com.android.systemui:dimen/rounded_corner_content_padding_left=36 com.android.systemui:dimen/rounded_corner_content_padding_right=36 com.android.systemui:dimen/ongoing_appops_dot_min_padding=36)\" in registered*) FOVS=\"\$FOVS OneOSCornerPadding\" ;; esac
+                    for o in \$FOVS; do gxo enable --user 0 com.android.shell:\$o && FON=\"\$FON \$o\"; done
+                    FNEW=''
+                    for o in \$FON; do printf '%s\\n' \"\$PRE\" | grep -q -x -F \"[x] com.android.shell:\$o\" || FNEW=\"\$FNEW \$o\"; done
+                    if [ -n \"\$FNEW\" ]; then
+                        sp=\$(timeout 10 $BB nsenter -t \$PID -m /system/bin/pidof com.android.systemui 2>/dev/null)
+                        case \"\$sp\" in ''|*[!0-9\\ ]*) ;; *) kill \$sp 2>/dev/null && echo \"[UI Activator] HyperOS fold: SystemUI restarted for status bar overlays:\$FNEW\" ;; esac
+                    fi
+                    echo \"[UI Activator] HyperOS fold status bar: height \$FH px, center \$FCY px, top padding \$FSBT px, cutout '\$FCUTR'; overlays on:\${FON:- none}\"
+                fi
             else
                 # No host cutout this session (ONEOS_GUEST_HOST_CUTOUT=0, or a
                 # phone with two panels): an earlier session's overlays go off.
@@ -5884,20 +5938,25 @@ while true; do
                     fi
                 fi
             fi
-            if [ -n \"\$SUIR\" ]; then
-                sp=\$(timeout 10 $BB nsenter -t \$PID -m /system/bin/pidof com.android.systemui 2>/dev/null)
-                case \"\$sp\" in ''|*[!0-9\ ]*) ;; *) kill \$sp 2>/dev/null && echo \"[UI Activator] SystemUI restarted for:\$SUIR\" ;; esac
-            fi
             if [ -n \"\$CRAD\" ]; then
-                r=\$(gdim OneOSCornerRadius android android:dimen/rounded_corner_radius=\$CRAD android:dimen/rounded_corner_radius_top=\$CRAD android:dimen/rounded_corner_radius_bottom=\$CRAD)
+                r=\$(gcr \$CRAD)
                 case \"\$r\" in
                     registered*) if gxo enable --user 0 com.android.shell:OneOSCornerRadius; then
                                      echo \"[UI Activator] corner radius: this phone's \$CRAD px for the guest's windows (overlay OneOSCornerRadius on)\"
+                                     if [ $GUEST_MIUI = 1 ]; then
+                                         SUIR=\"\$SUIR corner radius (\$CRAD px);\"
+                                         hp=\$(timeout 10 $BB nsenter -t \$PID -m /system/bin/pidof com.miui.home 2>/dev/null)
+                                         case \"\$hp\" in ''|*[!0-9\ ]*) ;; *) kill \$hp 2>/dev/null && echo \"[UI Activator] com.miui.home restarted for corner radius (\$CRAD px)\" ;; esac
+                                     fi
                                  else
                                      echo \"[UI Activator] corner radius: !!! OneOSCornerRadius (\$CRAD px) registered but not enabled\"
                                  fi ;;
                     *) echo \"[UI Activator] corner radius: !!! not made (\$CRAD px): \${r:-no answer}\" ;;
                 esac
+            fi
+            if [ -n \"\$SUIR\" ]; then
+                sp=\$(timeout 10 $BB nsenter -t \$PID -m /system/bin/pidof com.android.systemui 2>/dev/null)
+                case \"\$sp\" in ''|*[!0-9\ ]*) ;; *) kill \$sp 2>/dev/null && echo \"[UI Activator] SystemUI restarted for:\$SUIR\" ;; esac
             fi
             # OxygenOS's status bar on another phone's panel, the second way (0.4.90).
             # Its SystemUI takes the width it sorts the camera hole by from the

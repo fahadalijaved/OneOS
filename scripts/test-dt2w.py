@@ -321,6 +321,29 @@ done
         self.assertEqual(0, result.returncode)
         self.assertEqual('fallbacksurvived', result.stdout)
 
+    def test_aod_enabled_checks_systemui_when_doze_always_on_is_unset(self):
+        fn = function('aod_enabled')
+        for setting, sysui, oplus, expected in (
+            ('1', 'getAlwaysOn(): false', '0', 0),
+            ('0', 'getAlwaysOn(): true', '0', 1),
+            ('null', 'getAlwaysOn(): true', '0', 0),
+            ('null', 'getAlwaysOn(): false', '0', 1),
+            ('', 'getAlwaysOn(): true', '0', 0),
+            ('0', 'getAlwaysOn(): false', '1', 0),
+        ):
+            with self.subTest(setting=setting, sysui=sysui, oplus=oplus):
+                mock = (
+                    'timeout() { shift; "$@"; }\n'
+                    'settings() { printf "%s\\n" "$SET_VAL"; }\n'
+                    'dumpsys() { printf "%s\\n" "$SYSUI_VAL"; }\n'
+                )
+                res = subprocess.run(
+                    ['sh', '-c', mock + fn + '\naod_enabled\n'],
+                    env=dict(os.environ, OPLUS_IMG=oplus, SET_VAL=setting, SYSUI_VAL=sysui),
+                    capture_output=True, text=True,
+                )
+                self.assertEqual(expected, res.returncode, res.stderr)
+
 
 if __name__ == '__main__':
     unittest.main()

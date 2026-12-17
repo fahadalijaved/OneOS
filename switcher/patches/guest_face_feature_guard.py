@@ -20,11 +20,14 @@ REL = os.path.join("com", "android", "server", "biometrics", "sensors", "face", 
 MARK = ":oneos_feature_skip"
 PUT = re.compile(
     r"(?P<conv>invoke-static \{v\d+\}, Lcom/android/server/biometrics/sensors/face/aidl/AidlConversionUtils;"
-    r"->convertAidlToFrameworkFeature\(B\)I\n(?:\s*\.line \d+\n)?\s*move-result (?P<i>v\d+)\n(?:\s*\.line \d+\n)?"
-    r"\s*invoke-static \{(?P=i)\}, Ljava/lang/Integer;->valueOf\(I\)Ljava/lang/Integer;\n(?:\s*\.line \d+\n)?"
-    r"\s*move-result-object (?P<k>v\d+)\n)"
-    r"(?P<true>(?:\s*\.line \d+\n)?\s*sget-object (?P<t>v\d+), Ljava/lang/Boolean;->TRUE:Ljava/lang/Boolean;\n"
-    r"(?:\s*\.line \d+\n)?\s*invoke-virtual \{(?P<m>v\d+), (?P=k), (?P=t)\}, Ljava/util/HashMap;->put\("
+    r"->convertAidlToFrameworkFeature\(B\)I\n(?:[ \t]*(?:\.line \d+)?\n)*[ \t]*move-result (?P<i>v\d+)\n"
+    r"(?:[ \t]*(?:\.line \d+)?\n)*[ \t]*invoke-static \{(?P=i)\}, Ljava/lang/Integer;->valueOf\(I\)Ljava/lang/Integer;\n"
+    r"(?:[ \t]*(?:\.line \d+)?\n)*[ \t]*move-result-object (?P<k>v\d+)\n)"
+    r"(?P<true>(?:[ \t]*(?:\.line \d+)?\n)*[ \t]*(?:"
+    r"sget-object (?P<t>v\d+), Ljava/lang/Boolean;->TRUE:Ljava/lang/Boolean;\n|"
+    r"invoke-static \{v\d+\}, Ljava/lang/Boolean;->valueOf\(Z\)Ljava/lang/Boolean;\n"
+    r"(?:[ \t]*(?:\.line \d+)?\n)*[ \t]*move-result-object (?P<t2>v\d+)\n)"
+    r"(?:[ \t]*(?:\.line \d+)?\n)*[ \t]*invoke-virtual \{(?P<m>v\d+), (?P=k), (?:v\d+)\}, Ljava/util/HashMap;->put\("
     r"Ljava/lang/Object;Ljava/lang/Object;\)Ljava/lang/Object;\n)")
 
 
@@ -43,7 +46,10 @@ def main(root):
         if not m:
             print("guest_face_feature_guard: onFeatureGet shape not found; left alone", file=sys.stderr)
             return
-        t = m.group("t")
+        t = m.group("t") or m.group("t2")
+        if f", {t}}}, Ljava/util/HashMap;->put(" not in m.group("true"):
+            print("guest_face_feature_guard: onFeatureGet put register mismatch; left alone", file=sys.stderr)
+            return
         guard = (f"    invoke-virtual {{{m.group('m')}, {m.group('k')}}}, Ljava/util/HashMap;->containsKey("
                  f"Ljava/lang/Object;)Z\n    move-result {t}\n    if-eqz {t}, {MARK}\n")
         s = s[:m.start("true")] + guard + m.group("true") + f"    {MARK}\n" + s[m.end("true"):]
