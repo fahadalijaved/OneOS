@@ -1889,28 +1889,10 @@ repair_failed() {
     exit "$EXIT_REFUSED"
 }
 
-do_update_ikernel() {
-    [ $# -eq 0 ] || usage "update-ikernel"
-    stage_ok
-    session_open && refuse "an iOS session is running: return to One UI first"
-    require_unmounted_stage
-    say "@@STEP Checking the staged runtime and image…"
-    [ "$(conf_engine_read)" = ikernel ] || refuse "Select iKernel before updating native iOS."
-    mine "$STAGE/runtime/bin" && runtime_bin_present bin/oneios-tool ||
-        refuse "Update the OneiOS runtime first."
-    tool_check
-    ikernel_bins_ok
-    image_check
-    mine "$STAGE/image" && mine "$STAGE/image.conf" && [ "$(conf "$STAGE/image.conf" build)" = 24B156 ] ||
-        refuse "The iOS 27.3 update needs the original 24B156 image."
-
-    # Keep the tool's exit status through the progress pipe. Never relay raw
-    # tool output as a protocol line, even on download or validation failure.
-    exec 3>&1
-    report=$({
-        "$TOOL_BIN" phone ikernel update-v54 --local "$STAGE" </dev/null 2>&1
-        printf '\nexit=%s\n' "$?"
-    } | while IFS= read -r line; do
+# Keep case patterns outside command substitution for older /bin/sh parsers.
+ikernel_update_progress() {
+    last_step=
+    while IFS= read -r line; do
         case "$line" in
             "iKernel: downloading "*) echo "@@STEP Downloading iOS 27.3 from Apple…" >&3 ;;
             *.dmg.aea:\ *%\ \(*MiB\))
@@ -1932,7 +1914,31 @@ do_update_ikernel() {
             "iKernel: staged 24C69"*) echo "@@STEP Checking the new installation…" >&3 ;;
             *) printf '%s\n' "$line" ;;
         esac
-    done)
+    done
+}
+
+do_update_ikernel() {
+    [ $# -eq 0 ] || usage "update-ikernel"
+    stage_ok
+    session_open && refuse "an iOS session is running: return to One UI first"
+    require_unmounted_stage
+    say "@@STEP Checking the staged runtime and image…"
+    [ "$(conf_engine_read)" = ikernel ] || refuse "Select iKernel before updating native iOS."
+    mine "$STAGE/runtime/bin" && runtime_bin_present bin/oneios-tool ||
+        refuse "Update the OneiOS runtime first."
+    tool_check
+    ikernel_bins_ok
+    image_check
+    mine "$STAGE/image" && mine "$STAGE/image.conf" && [ "$(conf "$STAGE/image.conf" build)" = 24B156 ] ||
+        refuse "The iOS 27.3 update needs the original 24B156 image."
+
+    # Keep the tool's exit status through the progress pipe. Never relay raw
+    # tool output as a protocol line, even on download or validation failure.
+    exec 3>&1
+    report=$({
+        "$TOOL_BIN" phone ikernel update-v54 --local "$STAGE" </dev/null 2>&1
+        printf '\nexit=%s\n' "$?"
+    } | ikernel_update_progress)
     exec 3>&-
     checked=$(printf '%s\n' "$report" | sed '/^$/d' | tail -n 2)
     if [ "$checked" != "iKernel: installed 24C69
