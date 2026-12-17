@@ -1420,3 +1420,4 @@ phone where it was skipped. **Wired headphones in LineageOS and other AOSP syste
 similar): the 3.5 mm jack was never detected; fixed from the second start after updating, **testing required**.
 **Fingerprint brightness on the S23 FE** where the brightness bridge hands the screen to the system, **testing
 required**. **Galaxy M33 5G** (One UI 8): the A33's systems, **testing required**.
+**Galaxy M47 5G** (SM-M476B, Snapdragon 6 Gen 3, One UI 9): the Galaxy A36's systems, untested.
