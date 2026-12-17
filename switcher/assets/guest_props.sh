@@ -2098,6 +2098,28 @@ ro.miui.backdrop_sampling_enabled=true"
             echo "guest_props: $key=0 for the session (suppress ARM gralloc Mapper error 7 on MT8781)"
         fi
     ;; esac
+    # Disable hardware SoundTrigger HAL in SoundTriggerMiddlewareService so no guest app
+    # (Google App Hey Google / Bixby wake-up) can load a DSP voice wake-up model into Samsung's
+    # Exynos VTS, MediaTek VOW, or Qualcomm ADSP (which crashed the audio HAL or panicked the
+    # kernel on 0.5.45-0.5.65). AOSP DefaultHalFactory treats values outside 0/2/3 as an unknown
+    # mock version and throws before binding ISoundTriggerHw; SoundTriggerMiddlewareImpl catches
+    # it and still registers FakeHalFactory (arch "injection"), so Pixel Now Playing keeps working
+    # while guest_start.sh can preserve voice_interaction_service and the ASSISTANT role
+    # (long-press power -> Gemini, Circle to Search). ONEOS_GUEST_HOTWORD_KEEP=1 keeps hardware STHAL.
+    if [ "${ONEOS_GUEST_HOTWORD_KEEP:-0}" != 1 ]; then
+        key=debug.soundtrigger_middleware.use_mock_hal
+        if grep -qxF "$key" "$HOST"; then
+            hv=$(getprop "$key")
+            if [ "$hv" != 99 ] && "$RP" -n "$key" 99 2>/dev/null; then
+                echo "$key=$hv" >> "$OVR"
+                echo "guest_props: $key=$hv overridden to 99 for the session (skip hardware SoundTrigger HAL, keep assistant role/Gemini)"
+            fi
+        else
+            drop_new "$key" || true
+            echo "$key=99" >> "$NEW"
+            echo "guest_props: $key=99 for the session (skip hardware SoundTrigger HAL, keep assistant role/Gemini)"
+        fi
+    fi
     # Disable ColorOS UniRender compose-uni before SurfaceFlinger boots on non-Qualcomm phones
     # (guest_prepare.sh disables sys_global_uni_render_list.xml, which only flips persist after SF
     # already booted with sys.unirender.composeuni.boot=1 and attached UniRenderSurface to Display 1
