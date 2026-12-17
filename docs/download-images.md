@@ -899,8 +899,8 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
 - Phones:
   - Galaxy A36 (SM-A366, SM6475), not tested yet
   - Galaxy A27 (SM-A276, SM6475), not tested yet
-
   - Galaxy M47 5G (SM-M476, SM6475), not tested yet
+
 ## Pixel 18 (Android 18 Developer Preview, Pixel 7 build)
 
 - File: `OneOS_Pixel7_Android18_DP21.img.gz` (3.30 GB)

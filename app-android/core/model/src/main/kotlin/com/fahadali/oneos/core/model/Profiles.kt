@@ -1425,9 +1425,11 @@ object Profiles {
     val M36 = withPixelOs(A26.copy(id = ID_M36, label = "Galaxy M36 5G", modelPrefix = "SM-M366", codename = "m36x"))
 
     /**
-     * Galaxy M47 5G (SM-M476B, m47xq, SM6475 Snapdragon 6 Gen 3 like the Galaxy A36 and A27, One UI 9.0,
-     * Android 17; public firmware listing, 2026-12-17). The [A36]'s chip and vendor, so its choices and
-     * notes; vendor API 202404 and kernel 6.6 assumed from the A36 until a report confirms them; untested.
+     * Galaxy M47 5G (SM-M476B, m47xq, SM6475 Snapdragon 6 Gen 3 like the Galaxy A36 and A27): launched in
+     * June 2026 on One UI 8.5 (Android 16); stable One UI 9.0 (Android 17) build M476BXXU3BZJ1 from
+     * 2026-10-22 (public firmware listing, 2026-12-17). The [A36]'s chip and vendor, so its choices and
+     * notes; untested. Vendor API 202404 and kernel 6.6 are assumed from the A36 until a probe report
+     * confirms them on the M47, so the inherited older-vendor note names assumed values for now.
      */
     val M47 = withPixelOs(A36.copy(id = ID_M47, label = "Galaxy M47 5G", modelPrefix = "SM-M476", codename = "m47xq"))
 
