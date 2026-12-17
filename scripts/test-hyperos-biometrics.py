@@ -269,6 +269,34 @@ class HyperOSFoldPropAndOverlayTest(unittest.TestCase):
         self.assertIn('grep -qxF "$FCT" "$HOST"', block)
         self.assertIn('echo "$FCT=2" >> "$NEW"', block)
 
+    def test_guest_props_sets_sidecap_not_fod_for_side_fp_sensor(self):
+        text = GUEST_PROPS.read_text(encoding="utf-8")
+        # Side-key sensors (NF < 6 or *side*/*powerkey*) must get ro.hardware.fp.sideCap=true,
+        # never ro.hardware.fp.fod=1 or persist.oneos.fp_bright=1.
+        self.assertIn("NF >= 6 && $1 + 0 > 0", text)
+        self.assertIn("k=ro.hardware.fp.sideCap", text)
+        self.assertIn('echo "$k=true" >> "$NEW"', text)
+        self.assertIn("*ultrasonic*|*side*|*powerkey*|*capacitive*", text)
+
+        # Exercise the awk position parser directly on Fold8 (3 fields) vs S25 Ultra (8 fields).
+        awk_cmd = 'NF >= 6 && $1 + 0 > 0 { printf "%.2f", $1 + $4 / 2 }'
+        r_side = subprocess.run(
+            ["awk", "-F,", awk_cmd],
+            input="65.09,13.38,65.16\n",
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        self.assertEqual("", r_side.stdout)
+        r_udfps = subprocess.run(
+            ["awk", "-F,", awk_cmd],
+            input="13.77,0.00,14.50,14.50,14.50,2.00,0.00,0.00\n",
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        self.assertEqual("21.02", r_udfps.stdout)
+
     def test_make_overlays_hyperos_fp_chain_uses_hyperos_face_own(self):
         text = MAKE_OVERLAYS.read_text(encoding="utf-8")
         self.assertIn(
