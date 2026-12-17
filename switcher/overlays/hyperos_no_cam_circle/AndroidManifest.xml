@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Disables Xiaomi's front-camera black circle overlay (CameraBlackCoveredManager)
+     on HyperOS guests. Xiaomi's /product/overlay/MiuiFrameworkResOverlay.apk sets
+     com.miui.rom:bool/config_frontcamera_circle_black to true for Xiaomi's own
+     CUP/cutout coordinates, so MiuiCameraCoveredManagerService draws a misplaced
+     second black circle whenever the front camera opens on a Galaxy host (Z Fold8
+     Ultra: duplicate black dot on the left half while the real inner camera is on
+     the right). DeviceFeature.SUPPORT_FRONTCAMERA_CIRCLE_BLACK is a static final
+     boolean read from Resources.getSystem() at system_server start, where Xiaomi's
+     libmiui_runtime.so loads only a fixed list of /product/overlay/*.apk overlays
+     into com.miui.rom (ending with MiuiDefaultConfigOverlay.apk). guest_prepare.sh
+     mounts this RRO into the last free slot of that list on /product/overlay so it
+     outranks MiuiFrameworkResOverlay.apk in Zygote;
+     scripts/build-hyperos-no-cam-circle-rro.sh builds it. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="oneos.overlay.hyperos.nocamcircle">
+    <application android:hasCode="false"/>
+    <overlay android:targetPackage="com.miui.rom"
+        android:isStatic="true"
+        android:priority="200"/>
+</manifest>
