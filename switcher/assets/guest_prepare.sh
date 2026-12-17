@@ -4822,6 +4822,26 @@ if [ -f "$STAGE/SettingsGoogle_patched.apk" ] && [ -f "$SGP_APK" ] && [ ! -L "$S
         fi
     fi
 fi
+# Android 17 Pixel images (e.g. Pixel 11 yogi) ship face enrolment in SettingsGoogleFutureFaceEnroll.apk.
+FEP_APK="$GUEST_SYSTEM_EXT/priv-app/SettingsGoogleFutureFaceEnroll/SettingsGoogleFutureFaceEnroll.apk"
+if [ -f "$STAGE/SettingsGoogleFutureFaceEnroll_patched.apk" ] && [ -f "$FEP_APK" ] && [ ! -L "$FEP_APK" ] && [ "${ONEOS_GUEST_FACE_ENROLL_PCT:-1}" = 1 ]; then
+    $BB umount -l "$FEP_APK" 2>/dev/null || true
+    FEP_SUM=$(sha256sum "$FEP_APK" 2>/dev/null | cut -d' ' -f1)
+    FEP_SRC=$(cat "$STAGE/SettingsGoogleFutureFaceEnroll_patched.apk.src_sha256" 2>/dev/null)
+    if [ -z "$FEP_SUM" ] || [ "$FEP_SRC" != "$FEP_SUM" ]; then
+        echo "Face enrolment progress: the staged SettingsGoogleFutureFaceEnroll_patched.apk was made from another APK (${FEP_SRC:-no .src_sha256}); the image's own stays"
+    else
+        chmod 644 "$STAGE/SettingsGoogleFutureFaceEnroll_patched.apk"
+        $BB chcon u:object_r:system_file:s0 "$STAGE/SettingsGoogleFutureFaceEnroll_patched.apk" 2>/dev/null || true
+        $BB mount --bind "$STAGE/SettingsGoogleFutureFaceEnroll_patched.apk" "$FEP_APK" &&
+            $BB mount -o remount,bind,ro "$STAGE/SettingsGoogleFutureFaceEnroll_patched.apk" "$FEP_APK" 2>/dev/null
+        if [ "$(stat -c %d:%i "$FEP_APK" 2>/dev/null)" = "$(stat -c %d:%i "$STAGE/SettingsGoogleFutureFaceEnroll_patched.apk")" ]; then
+            echo "Bound SettingsGoogleFutureFaceEnroll_patched.apk -> $FEP_APK (face enrolment progress)"
+        else
+            echo "!!! WARNING: SettingsGoogleFutureFaceEnroll_patched.apk is not in place; face enrolment shows no progress"
+        fi
+    fi
+fi
 
 # Motorola's face enrolment with Samsung's face HAL (scripts/make-overlays.sh, patches/moto_face_hal_camera.py): Moto's
 # Settings opened the front camera for its own preview and cameraserver refused the face HAL as conflicting, so every

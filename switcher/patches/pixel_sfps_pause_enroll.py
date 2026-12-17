@@ -19,7 +19,10 @@ Prints the smali_* directory (dex file) it changed.
 import os
 import sys
 
-REL = os.path.join("com", "google", "android", "settings", "biometrics", "sfps", "widget", "PauseEnrollUseCase.smali")
+CANDIDATES = (
+    os.path.join("com", "google", "android", "settings", "biometrics", "sfps", "widget", "PauseEnrollUseCase.smali"),
+    os.path.join("com", "google", "android", "settings", "biometrics", "sfps", "widget", "FingerprintExtUtils.smali"),
+)
 MARK = "# OneOS: pixel_sfps_pause_enroll"
 CATCH = "    .catch Landroid/os/RemoteException; {:try_start_0 .. :try_end_0} :catch_0"
 ADDED = (CATCH + "\n" + "    " + MARK + ": a Galaxy's HAL extension is not Google's (IllegalArgumentException)\n" +
@@ -28,10 +31,12 @@ METHODS = (".method public final getPauseEnrollThreshold()I", ".method public fi
 
 
 def find(root):
-    hits = [os.path.join(root, d, REL) for d in sorted(os.listdir(root))
-            if d.startswith("smali") and os.path.isfile(os.path.join(root, d, REL))]
+    hits = [os.path.join(root, d, rel) for d in sorted(os.listdir(root))
+            if d.startswith("smali")
+            for rel in CANDIDATES
+            if os.path.isfile(os.path.join(root, d, rel))]
     if len(hits) != 1:
-        sys.exit(f"pixel_sfps_pause_enroll: PauseEnrollUseCase found {len(hits)} times (1 expected)")
+        sys.exit(f"pixel_sfps_pause_enroll: PauseEnrollUseCase/FingerprintExtUtils found {len(hits)} times (1 expected)")
     return hits[0]
 
 
@@ -54,7 +59,7 @@ def main(root):
     if new.count(MARK) != len(METHODS):
         sys.exit(f"pixel_sfps_pause_enroll: changed {new.count(MARK)} methods ({len(METHODS)} expected)")
     open(path, "w").write(new)
-    print("pixel_sfps_pause_enroll: PauseEnrollUseCase catches RuntimeException from the HAL extension", file=sys.stderr)
+    print(f"pixel_sfps_pause_enroll: {os.path.basename(path)} catches RuntimeException from the HAL extension", file=sys.stderr)
     print(os.path.relpath(path, root).split(os.sep)[0])
 
 

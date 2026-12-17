@@ -1967,10 +1967,16 @@ if [ -n "$SG_APK" ]; then
     patch_apk_dex "$WORK/SettingsGoogle.apk" "$WORK/SettingsGoogle_face.apk" pixel_face_enroll_pct.py \
         'Lcom/google/android/settings/future/biometrics/faceenroll/SegmentedRingController;' "face enrolment progress"
     # Then side fingerprint enrolment (pixel_sfps_pause_enroll.py): on a Galaxy with a side sensor Google's screen
-    # crashed on the HAL extension's IllegalArgumentException (A15, 0.5.62, d64d77ce6eaece00).
+    # crashed on the HAL extension's IllegalArgumentException (A15, 0.5.62, d64d77ce6eaece00). Android 18 uses
+    # PauseEnrollUseCase; Android 17 Pixel 11 (yogi) uses FingerprintExtUtils with the same two methods.
     SG_IN="$WORK/SettingsGoogle.apk"; [ -f "$WORK/SettingsGoogle_face.apk" ] && SG_IN="$WORK/SettingsGoogle_face.apk"
+    SFPS_CLS='Lcom/google/android/settings/biometrics/sfps/widget/PauseEnrollUseCase;'
+    if ! unzip -p "$SG_IN" 'classes*.dex' 2>/dev/null | grep -aq "$SFPS_CLS" &&
+       unzip -p "$SG_IN" 'classes*.dex' 2>/dev/null | grep -aq 'Lcom/google/android/settings/biometrics/sfps/widget/FingerprintExtUtils;'; then
+        SFPS_CLS='Lcom/google/android/settings/biometrics/sfps/widget/FingerprintExtUtils;'
+    fi
     patch_apk_dex "$SG_IN" "$OUT/SettingsGoogle_patched.apk" pixel_sfps_pause_enroll.py \
-        'Lcom/google/android/settings/biometrics/sfps/widget/PauseEnrollUseCase;' "side fingerprint enrolment"
+        "$SFPS_CLS" "side fingerprint enrolment"
     [ -f "$OUT/SettingsGoogle_patched.apk" ] || [ ! -f "$WORK/SettingsGoogle_face.apk" ] ||
         mv "$WORK/SettingsGoogle_face.apk" "$OUT/SettingsGoogle_patched.apk"
     rm -f "$WORK/SettingsGoogle_face.apk"
@@ -1989,6 +1995,23 @@ if [ -n "$SG_APK" ]; then
     rm -f "$WORK/SettingsGoogle.apk"
 else
     echo "SettingsGoogle.apk: not in the image, face enrolment left as it is"
+fi
+# Android 17 Pixel images (e.g. Pixel 11 yogi) ship Google's face enrolment ring in a separate
+# SettingsGoogleFutureFaceEnroll.apk rather than inside SettingsGoogle.apk.
+FE_APK=""
+for p in /system/system_ext/priv-app/SettingsGoogleFutureFaceEnroll/SettingsGoogleFutureFaceEnroll.apk \
+         /system_ext/priv-app/SettingsGoogleFutureFaceEnroll/SettingsGoogleFutureFaceEnroll.apk; do
+    in_image "$p" && { FE_APK=$p; break; }
+done
+rm -f "$OUT/SettingsGoogleFutureFaceEnroll_patched.apk" "$OUT/SettingsGoogleFutureFaceEnroll_patched.apk.src_sha256"
+if [ -n "$FE_APK" ]; then
+    "$DEBUGFS" -R "dump $FE_APK $WORK/SettingsGoogleFutureFaceEnroll.apk" "$IMG" 2>/dev/null
+    patch_apk_dex "$WORK/SettingsGoogleFutureFaceEnroll.apk" "$OUT/SettingsGoogleFutureFaceEnroll_patched.apk" \
+        pixel_face_enroll_pct.py \
+        'Lcom/google/android/settings/future/biometrics/faceenroll/SegmentedRingController;' "face enrolment progress"
+    [ ! -f "$OUT/SettingsGoogleFutureFaceEnroll_patched.apk" ] ||
+        sha256sum "$WORK/SettingsGoogleFutureFaceEnroll.apk" | cut -d' ' -f1 > "$OUT/SettingsGoogleFutureFaceEnroll_patched.apk.src_sha256"
+    rm -f "$WORK/SettingsGoogleFutureFaceEnroll.apk"
 fi
 
 # Motorola's face enrolment with Samsung's face HAL (patches/moto_face_hal_camera.py): SettingsMoto keeps AOSP's older
