@@ -484,10 +484,19 @@ fi
 KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/guest_fp_own.py" "$WORK/services")"
 if [ "${ONEOS_GUEST_FP_CHAIN:-0}" = 1 ]; then
     # (guest_seh_touch_refresh not: guest_seh_touch already brings its helper.)
-    for g in guest_face_own guest_fp_own_cleanup guest_prox_hover; do
-        NEW=$(python3 -I "$ROOT/switcher/patches/$g.py" "$WORK/services")
-        KEY_DIRS="$KEY_DIRS $NEW"
-    done
+    if in_image /system/system_ext/framework/miui-services.jar; then
+        # HyperOS uses hyperos_face_own (framework FaceService + stage progress + OneOSFaceGate)
+        # and hyperos_fp_finger_codes (Samsung -> Xiaomi finger down/up codes) instead of guest_face_own.
+        for g in guest_fp_own_cleanup hyperos_face_own hyperos_fp_finger_codes guest_prox_hover; do
+            NEW=$(python3 -I "$ROOT/switcher/patches/$g.py" "$WORK/services")
+            KEY_DIRS="$KEY_DIRS $NEW"
+        done
+    else
+        for g in guest_face_own guest_fp_own_cleanup guest_prox_hover; do
+            NEW=$(python3 -I "$ROOT/switcher/patches/$g.py" "$WORK/services")
+            KEY_DIRS="$KEY_DIRS $NEW"
+        done
+    fi
 fi
 # A face feature the framework did not ask about is skipped instead of overflowing its answer arrays (Samsung's
 # face HAL returns more; system_server died after each face enrolment, Pixel 18 on the A36;
@@ -1417,7 +1426,11 @@ if [ "${ONEOS_GUEST_FP_CHAIN:-0}" = 1 ]; then
     # guest_prepare.sh carries the biometrics (the in-display sensor place OneOSUdfps reads, One UI's enrolment files)
     # only when this line is there, as in the Pixel-family sets annotated by hand.
     echo "# biometric-remove guard: services_patched.jar never removes One UI's fingerprint or face templates (patches/guest_no_biometric_remove.py)"
-    echo "# ONEOS_GUEST_FP_CHAIN: services_patched.jar + patches/guest_no_biometric_remove.py, patches/guest_udfps_location.py, patches/guest_seh_touch.py, patches/guest_seh_arm.py, patches/guest_fp_own.py (helper OneOSGuestFp), patches/guest_face_own.py, patches/guest_fp_own_cleanup.py, patches/guest_prox_hover.py" 
+    if in_image /system/system_ext/framework/miui-services.jar; then
+        echo "# ONEOS_GUEST_FP_CHAIN: services_patched.jar + patches/guest_no_biometric_remove.py, patches/guest_udfps_location.py, patches/guest_seh_touch.py, patches/guest_seh_arm.py, patches/guest_fp_own.py (helper OneOSGuestFp), patches/guest_fp_own_cleanup.py, patches/hyperos_face_own.py, patches/hyperos_fp_finger_codes.py, patches/guest_prox_hover.py"
+    else
+        echo "# ONEOS_GUEST_FP_CHAIN: services_patched.jar + patches/guest_no_biometric_remove.py, patches/guest_udfps_location.py, patches/guest_seh_touch.py, patches/guest_seh_arm.py, patches/guest_fp_own.py (helper OneOSGuestFp), patches/guest_face_own.py, patches/guest_fp_own_cleanup.py, patches/guest_prox_hover.py"
+    fi
 fi
     echo "# installd and IOemNetd codes read on the phone at runtime (OneOSInstalldCodes, OneOSOemNetdCodes): One UI 9.0 and 9.5 phones"
     echo "# charger power from Samsung's charging_type in BatteryService (OneOSChargePower)"
