@@ -1283,6 +1283,18 @@ add)
             echo "$MDT=2" >> "$NEW"
             echo "guest_props: $MDT=2 for the session (HyperOS fold: cover screen wallpapers)"
         fi
+        # HyperOS SystemUI (MiuiConfigs.HAS_CAMERA_IN_LARGESCREEN) reads
+        # persist.sys.frontcamera_type == 2 to allow face unlock on the unfolded
+        # inner screen (isNotInFoldLargeScreenOrHasCamera); without the vendor
+        # prop it defaults to 0 and disables face unlock whenever unfolded.
+        FCT=persist.sys.frontcamera_type
+        if grep -qxF "$FCT" "$HOST"; then
+            echo "guest_props: $FCT is One UI's ($(getprop "$FCT")), left alone"
+        else
+            sed -i '/^persist\.sys\.frontcamera_type=/d' "$NEW"
+            echo "$FCT=2" >> "$NEW"
+            echo "guest_props: $FCT=2 for the session (HyperOS fold: inner screen front camera for face unlock)"
+        fi
     fi
     # (from vdcoolok's feat/guest-local-pin, ported 11-19)
     # HyperOS hides the whole fingerprint UI unless a vendor is named:
