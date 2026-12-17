@@ -8,6 +8,22 @@ import org.junit.Test
 
 class OneiosReportDraftTest {
     @Test
+    fun knownAppleIssuesNeedEditingBeforePreview() {
+        assertEquals(OneiosReportDraft.ProblemStatus.EMPTY, OneiosReportDraft.problemStatus(" \n"))
+        for (problem in listOf(
+            "Apple ID verification fails", "appleid login fails", "Apple-Account sign-in hangs",
+            "Stuck on FAIRPLAY", "fair play fails", "Fair-Play setup stalls",
+            "Wi-Fi drops after boot. Apple\u00a0ID verification also fails.",
+            "Speaker is silent; FairPlay fails too.",
+        )) {
+            assertEquals(problem, OneiosReportDraft.ProblemStatus.KNOWN_APPLE_ISSUE, OneiosReportDraft.problemStatus(problem))
+        }
+        for (problem in listOf("Wi-Fi drops after boot.", "Speaker is silent", "Apple Maps crashes", "unfairplayback")) {
+            assertEquals(problem, OneiosReportDraft.ProblemStatus.READY, OneiosReportDraft.problemStatus(problem))
+        }
+    }
+
+    @Test
     fun selectedLogsReportTheirOwnVersionNumbersWithoutCopyingLogText() {
         val file = java.io.File.createTempFile("report-", ".zip")
         try {
