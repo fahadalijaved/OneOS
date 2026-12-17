@@ -1337,21 +1337,41 @@ add)
     # flag's only other reader, FodFingerprintServiceStubImpl.fodCallBack, then
     # leaves "show touches" alone during a sensor touch.
     if [ -e "$ROOTFS/system/system_ext/framework/miui-services.jar" ] || [ -e "$ROOTFS/system_ext/framework/miui-services.jar" ]; then
-        FOD_MM=$(awk -F, 'NR == 1 { printf "%.2f", $1 + $4 / 2 }' /sys/class/fingerprint/fingerprint/position 2>/dev/null)
-        FOD_PX=$(awk -v mm="${FOD_MM:-0}" '
-            match($0, /resolution=[0-9]+x[0-9]+/) {
-                split(substr($0, RSTART + 11, RLENGTH - 11), a, "x")
-                if (a[1] + 0 <= w) next
-                w = a[1] + 0; h = a[2] + 0
-                if (match($0, /dpi=[0-9.]+/)) d = substr($0, RSTART + 4, RLENGTH - 4) + 0
-            }
-            END {
-                if (w == 0 || h == 0 || d == 0 || mm == 0) exit
-                s = int(13.5 * d / 25.4 + 0.5)
-                x = int((w - s) / 2 + 0.5)
-                y = int(h - mm * d / 25.4 - s / 2 + 0.5)
-                printf "%d,%d %d,%d %dx%d", x, y, s, s, w, h
-            }' "$STAGE/display_modes_host.log" 2>/dev/null)
+        # Samsung in-display (UDFPS) sensors write >= 6 comma-separated fields to
+        # /sys/class/fingerprint/fingerprint/position (margin, x_offset, area_w, area_h, ...),
+        # matching guest_prepare.sh (OneOSUdfps). Side-mounted capacitive power-key sensors
+        # (Z Fold, Z Flip: capacitive_powerkey_phone) write only 3 fields (e.g. 65.09,13.38,65.16):
+        # without the NF >= 6 check HyperOS got ro.hardware.fp.fod=1 with a mid-screen FOD circle
+        # and screen-protector enroll prompt instead of its native side-fingerprint UI
+        # (ro.hardware.fp.sideCap=true -> MiuiConfigs.BROAD_SIDE_FP / FingerprintUtils.FINGERPRINT_SIDE_CAP).
+        FP_POS=$(head -n 1 /sys/class/fingerprint/fingerprint/position 2>/dev/null)
+        FP_FEAT=$(sed -n 's/.*<SEC_FLOATING_FEATURE_BIOAUTH_CONFIG_FINGERPRINT_FEATURES>\([^<]*\)<.*/\1/p' /system/etc/floating_feature.xml 2>/dev/null | head -n 1)
+        FP_SIDE=0
+        case "$FP_FEAT" in *side*|*powerkey*) FP_SIDE=1 ;; esac
+        FOD_MM=""
+        if [ "$FP_SIDE" = 0 ] && [ -n "$FP_POS" ]; then
+            FOD_MM=$(echo "$FP_POS" | awk -F, 'NF >= 6 && $1 + 0 > 0 { printf "%.2f", $1 + $4 / 2 }')
+            if [ -z "$FOD_MM" ] && case "$FP_FEAT" in *rear*) false ;; *) true ;; esac; then
+                FP_SIDE=1
+            fi
+        fi
+        FOD_PX=""
+        if [ -n "$FOD_MM" ]; then
+            FOD_PX=$(awk -v mm="${FOD_MM:-0}" '
+                match($0, /resolution=[0-9]+x[0-9]+/) {
+                    split(substr($0, RSTART + 11, RLENGTH - 11), a, "x")
+                    if (a[1] + 0 <= w) next
+                    w = a[1] + 0; h = a[2] + 0
+                    if (match($0, /dpi=[0-9.]+/)) d = substr($0, RSTART + 4, RLENGTH - 4) + 0
+                }
+                END {
+                    if (w == 0 || h == 0 || d == 0 || mm == 0) exit
+                    s = int(13.5 * d / 25.4 + 0.5)
+                    x = int((w - s) / 2 + 0.5)
+                    y = int(h - mm * d / 25.4 - s / 2 + 0.5)
+                    printf "%d,%d %d,%d %dx%d", x, y, s, s, w, h
+                }' "$STAGE/display_modes_host.log" 2>/dev/null)
+        fi
         # 0.5.32: MiuiGxzwUtils takes the panel's physical size from persist.sys.miui_default_resolution, and
         # without it from the running mode: a QHD Galaxy at One UI's FHD+ (the guest runs at One UI's width, S24+
         # 2c69348f: 1080x2340) then read these 1440 px values as 1080 px ones, the glyph far right and low of the
@@ -1370,6 +1390,15 @@ add)
                 echo "$kv" >> "$NEW"
             done
             echo "guest_props: ro.hardware.fp.fod=1, ro.vendor.localhbm.enable=true, glyph ${FOD_PX% *} size ${FOD_PX#* } in physical pixels (sensor ${FOD_MM:-?} mm from the bottom) for the session (HyperOS draws the fingerprint icon)"
+        elif [ "$FP_SIDE" = 1 ]; then
+            k=ro.hardware.fp.sideCap
+            if grep -qxF "$k" "$HOST"; then
+                echo "guest_props: $k is One UI's ($(getprop "$k")), left alone"
+            else
+                sed -i '/^ro\.hardware\.fp\.sideCap=/d' "$NEW"
+                echo "$k=true" >> "$NEW"
+                echo "guest_props: $k=true for the session (HyperOS side-mounted fingerprint UI; features '${FP_FEAT}', position '${FP_POS}')"
+            fi
         else
             echo "guest_props: FOD glyph props left unset (no sensor position or panel mode in the stage); HyperOS draws no fingerprint icon"
         fi
@@ -2015,8 +2044,9 @@ ro.miui.backdrop_sampling_enabled=true"
     # ONEOS_GUEST_FP_BRIGHT=0 leaves it.
     FB_F=$(sed -n 's/.*<SEC_FLOATING_FEATURE_BIOAUTH_CONFIG_FINGERPRINT_FEATURES>\([^<]*\)<.*/\1/p' /system/etc/floating_feature.xml 2>/dev/null | head -n 1)
     drop_new persist.oneos.fp_bright
-    if [ "${ONEOS_GUEST_FP_BRIGHT:-1}" = 1 ] && [ -n "$(head -n 1 /sys/class/fingerprint/fingerprint/position 2>/dev/null)" ] &&
-       case "$FB_F" in *ultrasonic*|*side*) false ;; *) true ;; esac &&
+    if [ "${ONEOS_GUEST_FP_BRIGHT:-1}" = 1 ] &&
+       awk -F, 'NR == 1 && NF >= 6 && $1 + 0 > 0 { ok = 1 } END { exit !ok }' /sys/class/fingerprint/fingerprint/position 2>/dev/null &&
+       case "$FB_F" in *ultrasonic*|*side*|*powerkey*|*capacitive*) false ;; *) true ;; esac &&
        ! grep -q '<SEC_FLOATING_FEATURE_LCD_CONFIG_LOCAL_HBM>1</SEC_FLOATING_FEATURE_LCD_CONFIG_LOCAL_HBM>' /system/etc/floating_feature.xml 2>/dev/null; then
         echo "persist.oneos.fp_bright=1" >> "$NEW"
         echo "guest_props: persist.oneos.fp_bright=1 (in-display sensor without local HBM: full brightness while the finger is down)"
