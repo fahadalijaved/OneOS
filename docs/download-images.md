@@ -85,6 +85,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy S23 (au) (SCG19, SM8550)
   - Galaxy M35 5G (SM-M356, s5e8835), not tested yet
   - Galaxy M36 5G (SM-M366, s5e8835), not tested yet
+  - Galaxy M47 5G (SM-M476, SM6475), not tested yet
   - Galaxy S24+ (SM-S926, SM8650), not tested yet
   - Galaxy S26 FE (SM-S741, s5e9955), not tested yet
   - Galaxy S22+ (Snapdragon) (SM-S906, SM8450)
@@ -225,6 +226,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy S23 (au) (SCG19, SM8550), not tested yet
   - Galaxy M35 5G (SM-M356, s5e8835), not tested yet
   - Galaxy M36 5G (SM-M366, s5e8835), not tested yet
+  - Galaxy M47 5G (SM-M476, SM6475), not tested yet
   - Galaxy S24+ (SM-S926, SM8650), not tested yet
   - Galaxy S26 FE (SM-S741, s5e9955), not tested yet
   - Galaxy S22+ (Snapdragon) (SM-S906, SM8450), not tested yet
@@ -289,6 +291,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy S23 (au) (SCG19, SM8550), not tested yet
   - Galaxy M35 5G (SM-M356, s5e8835), not tested yet
   - Galaxy M36 5G (SM-M366, s5e8835), not tested yet
+  - Galaxy M47 5G (SM-M476, SM6475), not tested yet
   - Galaxy S24+ (SM-S926, SM8650), not tested yet
   - Galaxy S26 FE (SM-S741, s5e9955), not tested yet
   - Galaxy S25 (au) (SCG31, SM8750), not tested yet
@@ -358,6 +361,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy S23 (au) (SCG19, SM8550)
   - Galaxy M35 5G (SM-M356, s5e8835), not tested yet
   - Galaxy M36 5G (SM-M366, s5e8835), not tested yet
+  - Galaxy M47 5G (SM-M476, SM6475), not tested yet
   - Galaxy S24+ (SM-S926, SM8650), not tested yet
   - Galaxy S26 FE (SM-S741, s5e9955), not tested yet
   - Galaxy S22+ (Snapdragon) (SM-S906, SM8450), not tested yet
@@ -436,6 +440,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy S22 (Exynos) (SM-S901, s5e9925), not tested yet
   - Galaxy M35 5G (SM-M356, s5e8835), not tested yet
   - Galaxy M36 5G (SM-M366, s5e8835), not tested yet
+  - Galaxy M47 5G (SM-M476, SM6475), not tested yet
   - Galaxy S22+ (Snapdragon) (SM-S906, SM8450), not tested yet
   - Galaxy S22 (au) (SCG13, SM8450), not tested yet
   - Galaxy S22 (docomo) (SC-51C, SM8450), not tested yet
@@ -628,6 +633,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy S23 (au) (SCG19, SM8550), not tested yet
   - Galaxy M35 5G (SM-M356, s5e8835), not tested yet
   - Galaxy M36 5G (SM-M366, s5e8835), not tested yet
+  - Galaxy M47 5G (SM-M476, SM6475), not tested yet
   - Galaxy S24+ (SM-S926, SM8650), not tested yet
   - Galaxy S26 FE (SM-S741, s5e9955), not tested yet
   - Galaxy S22+ (Snapdragon) (SM-S906, SM8450), not tested yet
@@ -713,6 +719,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy S23 (au) (SCG19, SM8550)
   - Galaxy M35 5G (SM-M356, s5e8835), not tested yet
   - Galaxy M36 5G (SM-M366, s5e8835), not tested yet
+  - Galaxy M47 5G (SM-M476, SM6475), not tested yet
   - Galaxy A15 5G (SM-A156, MT6835)
   - Galaxy S24+ (SM-S926, SM8650), not tested yet
   - Galaxy S26 FE (SM-S741, s5e9955), not tested yet
@@ -805,6 +812,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy S23 (au) (SCG19, SM8550), not tested yet
   - Galaxy M35 5G (SM-M356, s5e8835), not tested yet
   - Galaxy M36 5G (SM-M366, s5e8835), not tested yet
+  - Galaxy M47 5G (SM-M476, SM6475), not tested yet
   - Galaxy S24+ (SM-S926, SM8650), not tested yet
   - Galaxy S26 FE (SM-S741, s5e9955), not tested yet
   - Galaxy S22+ (Snapdragon) (SM-S906, SM8450), not tested yet
@@ -888,6 +896,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy S23 (au) (SCG19, SM8550), not tested yet
   - Galaxy M35 5G (SM-M356, s5e8835), not tested yet
   - Galaxy M36 5G (SM-M366, s5e8835), not tested yet
+  - Galaxy M47 5G (SM-M476, SM6475), not tested yet
   - Galaxy S24+ (SM-S926, SM8650), not tested yet
   - Galaxy S26 FE (SM-S741, s5e9955), not tested yet
   - Galaxy S22+ (Snapdragon) (SM-S906, SM8450), not tested yet
@@ -905,6 +914,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
 - Phones:
   - Galaxy A36 (SM-A366, SM6475), not tested yet
   - Galaxy A27 (SM-A276, SM6475), not tested yet
+  - Galaxy M47 5G (SM-M476, SM6475), not tested yet
 
 ## Pixel 18 (Android 18 Developer Preview, Pixel 7 build)
 
@@ -970,6 +980,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy S23 (au) (SCG19, SM8550), not tested yet
   - Galaxy M35 5G (SM-M356, s5e8835), not tested yet
   - Galaxy M36 5G (SM-M366, s5e8835), not tested yet
+  - Galaxy M47 5G (SM-M476, SM6475), not tested yet
   - Galaxy S24+ (SM-S926, SM8650), not tested yet
   - Galaxy S26 FE (SM-S741, s5e9955), not tested yet
   - Galaxy S22+ (Snapdragon) (SM-S906, SM8450), not tested yet

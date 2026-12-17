@@ -354,6 +354,19 @@ add)
                 echo "guest_props: $IT could not be set"
             fi
         fi
+        # 0.5.78 (pull request #520, digoxi): SurfaceFlinger's main thread gets uclamp.min 384 while the panel is on
+        # (SurfaceFlinger::setSchedAttr, read when it starts), as ColorOS has from PR #456: composition runs at a
+        # higher clock instead of waiting for the governor. Only the clamp: the 120 Hz durations of that set missed
+        # frames on Pixel 18 (78578f7e). 120 Hz panels only, like that set; One UI's own value wins (MediaTek A07: 234),
+        # and OriginOS has it from the PR #456 block below. ONEOS_GUEST_SF_UCLAMP=0 leaves it out, a number sets it.
+        UCL=${ONEOS_GUEST_SF_UCLAMP:-384}
+        case "$UCL" in [1-9]|[1-9][0-9]|[1-9][0-9][0-9]|[1-9][0-9][0-9][0-9]) [ "$UCL" -le 1024 ] || UCL="" ;; *) UCL="" ;; esac
+        if [ -n "$UCL" ] && [ ! -f "$ROOTFS/system/framework/vivo-services.jar" ] &&
+           grep -qE 'fps=1(19|20)\.' "$STAGE/display_host.txt" 2>/dev/null &&
+           ! grep -qxF ro.surface_flinger.uclamp.min "$HOST" && ! grep -q '^ro\.surface_flinger\.uclamp\.min=' "$NEW"; then
+            echo "ro.surface_flinger.uclamp.min=$UCL" >> "$NEW"
+            echo "guest_props: ro.surface_flinger.uclamp.min=$UCL for the session (SurfaceFlinger's main thread while the panel is on)"
+        fi
     fi
     # ColorOS's animation level. OPPO's launcher turns its material blur on
     # only when persist.sys.oplus.anim_level is a valid level

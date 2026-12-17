@@ -6663,21 +6663,83 @@ fi
 # every 3 s it reads the top-app group and marks the main and RenderThread threads of each app it has not seen
 # (pid and start time), and the window animation threads of SystemUI and system_server. Live on the A36, Pixel 18:
 # "definitely slightly better". Qualcomm WALT kernels only; ColorOS marks its own. ONEOS_GUEST_UX_BOOST=0 leaves it.
+# 0.5.78 (pull request #520, digoxi): also the display threads, the guest's SurfaceFlinger (found by its root, never
+# One UI's) and the vendor composer's, read again only when one of them restarts or its thread count changes, and
+# the top-app list read without a cat and a tr every 3 s. The composer is the phone's own process: the return stops
+# this loop first (data/oneos_rec_stop) and restarts the composer later (return_to_oneui.sh), so One UI's starts
+# unmarked. ONEOS_GUEST_UX_BOOST_DISPLAY=0 marks the app threads only.
 if [ $GUEST_OPLUS = 0 ] && [ "${ONEOS_GUEST_UX_BOOST:-1}" = 1 ] && [ -w /proc/sys/walt/sched_low_latency ] &&
    [ -w /proc/sys/walt/sched_per_task_boost ] && [ -d /dev/cpuset/top-app ]; then
     cat > "$STAGE/oneos_uxboost.sh" <<'UXBOOSTEOF'
 #!/system/bin/sh
-# WALT low latency + per-task boost for the drawing threads: oneos_uxboost.sh <stage>.
+# WALT low latency + per-task boost for the drawing threads: oneos_uxboost.sh <stage> [display threads 0|1].
 STAGE=$1
+DISP=${2:-1}
 W=/proc/sys/walt
 L=$STAGE/uxboost.log
 SEEN=' '
+SF_PID=''
+SF_KEY=''
+COMP_PID=''
+COMP_KEY=''
+tick=0
+disp_n=0
 n=0
 mark() { echo "$1 1" > $W/sched_low_latency 2>/dev/null; echo "$1 1" > $W/sched_per_task_boost 2>/dev/null; }
+mark_display() {
+    _sp=$1; _prev=$2
+    read -r st < "/proc/$_sp/stat" 2>/dev/null || return 1
+    set -- ${st##*) }
+    _key="$_sp:${20}:${18}"
+    [ "$_key" = "$_prev" ] && return 1
+    _sm=0
+    for t in /proc/$_sp/task/*; do
+        read -r tn < "$t/comm" 2>/dev/null || continue
+        case "$tn" in
+            surfaceflinger|RenderEngine|TimerDispatch|app|"RE Completion"|composer-servic|composer|DISPLAY_THREAD|SDM_EventThread)
+                mark "${t##*/}"; _sm=$((_sm + 1)) ;;
+        esac
+    done
+    if [ $_sm -gt 0 ]; then
+        disp_n=$((disp_n + 1))
+        [ $disp_n -le 40 ] && echo "$(date +%T) display pid $_sp: $_sm thread(s)" >> $L
+    fi
+    return 0
+}
 echo "$(date +%T) start" > $L
 last=''
 while [ -s $STAGE/guest_mntns ] && [ ! -f $STAGE/data/oneos_rec_stop ]; do
-    cur=$(cat /dev/cpuset/top-app/cgroup.procs 2>/dev/null | tr '\n' ' ')
+    disp_check=0
+    if [ "$DISP" = 1 ]; then
+        if [ -n "$SF_PID" ] && [ ! -e "/proc/$SF_PID/root/data/oneos_genv.sh" ]; then
+            SF_PID=''; SF_KEY=''; disp_check=1
+        fi
+        if [ -z "$SF_PID" ]; then
+            for _p in $(pidof surfaceflinger 2>/dev/null); do
+                [ -e "/proc/$_p/root/data/oneos_genv.sh" ] && { SF_PID=$_p; disp_check=1; break; }
+            done
+        fi
+        if [ -n "$COMP_PID" ] && [ ! -d "/proc/$COMP_PID" ]; then
+            COMP_PID=''; COMP_KEY=''; disp_check=1
+        fi
+        if [ -z "$COMP_PID" ] && { [ $disp_check -eq 1 ] || [ $((tick % 10)) -eq 0 ]; }; then
+            for _cn in vendor.qti.hardware.display.composer-service vendor.qti.hardware.display.composer3-service android.hardware.graphics.composer3-service.qti; do
+                _cp=$(pidof "$_cn" 2>/dev/null)
+                if [ -n "$_cp" ]; then
+                    COMP_PID=${_cp%% *}; disp_check=1; break
+                fi
+            done
+        fi
+        if [ $disp_check -eq 1 ] || [ $((tick % 10)) -eq 0 ]; then
+            if [ -n "$SF_PID" ] && mark_display "$SF_PID" "$SF_KEY"; then SF_KEY=$_key; fi
+            if [ -n "$COMP_PID" ] && mark_display "$COMP_PID" "$COMP_KEY"; then COMP_KEY=$_key; fi
+        fi
+        tick=$((tick + 1))
+    fi
+    cur=''
+    if [ -r /dev/cpuset/top-app/cgroup.procs ]; then
+        while read -r _p || [ -n "$_p" ]; do cur="$cur $_p"; done < /dev/cpuset/top-app/cgroup.procs
+    fi
     if [ "$cur" != "$last" ]; then
         last=$cur
         NEW=' '
@@ -6715,8 +6777,13 @@ done
 echo "$(date +%T) stop" >> $L
 UXBOOSTEOF
     chmod 700 "$STAGE/oneos_uxboost.sh"
-    $BB sh -c "echo \$\$ > /sys/fs/cgroup/cgroup.procs 2>/dev/null; exec /system/bin/sh $STAGE/oneos_uxboost.sh $STAGE" </dev/null >/dev/null 2>&1 &
-    echo "UX boost: the drawing threads of the app in use, SystemUI and window animations low-latency in WALT ($STAGE/uxboost.log)"
+    UXD=0; [ "${ONEOS_GUEST_UX_BOOST_DISPLAY:-1}" = 1 ] && UXD=1
+    $BB sh -c "echo \$\$ > /sys/fs/cgroup/cgroup.procs 2>/dev/null; exec /system/bin/sh $STAGE/oneos_uxboost.sh $STAGE $UXD" </dev/null >/dev/null 2>&1 &
+    if [ $UXD = 1 ]; then
+        echo "UX boost: drawing, SurfaceFlinger and composer threads low-latency in WALT ($STAGE/uxboost.log)"
+    else
+        echo "UX boost: the drawing threads of the app in use, SystemUI and window animations low-latency in WALT ($STAGE/uxboost.log)"
+    fi
 fi
 
 # 0.5.66 (owner, A36 Pixel 18 12-10: "feels like 60 Hz" in a dark room): the 12-06 60 Hz zone for AOD (brightness 0,
@@ -6936,15 +7003,27 @@ if [ $HEAT_CAP = 1 ] || [ $GUEST_THERMAL_MAP = 1 ] || [ $CHARGE_BRIDGE = 1 ]; th
                 fi ;;
             esac
         fi
-        if [ -n \"\$sk\" ] && [ $GUEST_THERMAL_MAP = 1 ]; then
-            [ \"\$P\" = \"\$lp\" ] || tl=-1
+        if [ -n \"\$sk\" ] && [ $GUEST_THERMAL_MAP = 1 ] && [ -n \"\$P\" ]; then
+            [ \"\$P\" = \"\$lp\" ] || { tl=-1; tf=''; }
             lp=\$P
             nt=\$(awk -v s=\"\$sk\" -v l=\$tl 'BEGIN { t[1] = 47; t[2] = 50; t[3] = 53; t[4] = 56; if (l < 0) l = 0; while (l < 4 && s >= t[l + 1]) l++; while (l > 0 && s < t[l] - 1) l--; print l }')
             if [ \"\$nt\" != \"\$tl\" ]; then
                 if [ \"\$nt\" = 4 ]; then a=reset; w=\"the HAL status again\"; else a=\"override-status \$nt\"; w=\$nt; fi
-                r=\$(timeout 10 $BB nsenter -t \$P -m /system/bin/sh /data/oneos_genv.sh /system/bin/cmd thermalservice \$a 2>&1 | head -n 2 | tr '\\n' ' ')
-                echo \"\$(date +%T) skin \$sk C: guest thermal status \$w (cmd thermalservice \$a: \${r:-ok})\" >> \$F
-                tl=\$nt
+                o=\$(timeout 10 $BB nsenter -t \$P -m /system/bin/sh /data/oneos_genv.sh /system/bin/cmd thermalservice \$a 2>&1); rc=\$?
+                r=\$(printf '%s' \"\$o\" | head -n 2 | tr '\\n' ' ')
+                g=\${r:-ok}; [ \$rc = 0 ] || g=\"\$g rc=\$rc\"
+                # Issue #526 (S24 FE ColorOS 17): the first samples came before the guest's system_server and its
+                # thermalservice, and tl was set anyway, so the override never came. Only a status the guest took
+                # counts; a failed one is tried again at the next sample, logged once while it fails the same way.
+                tok=1; [ \$rc = 0 ] || tok=0
+                case \"\$r\" in *\"Can't find service\"*) tok=0 ;; esac
+                if [ \$tok = 1 ]; then
+                    echo \"\$(date +%T) skin \$sk C: guest thermal status \$w (cmd thermalservice \$a: \$g)\" >> \$F
+                    tl=\$nt; tf=''
+                elif [ \"\$a \$g\" != \"\$tf\" ]; then
+                    echo \"\$(date +%T) skin \$sk C: guest thermal status \$w not taken (cmd thermalservice \$a: \$g), tried again at the next sample\" >> \$F
+                    tf=\"\$a \$g\"
+                fi
             fi
         fi
         if [ -n \"\$sk\" ] && [ $HEAT_CAP = 1 ]; then

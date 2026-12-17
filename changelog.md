@@ -1434,3 +1434,10 @@ laggy or hot, 120 Hz, touch boost, vibration. **ColorOS**: brightness on MediaTe
 the S23 FE and F55, two crash-looping apps off. **Bluetooth audio** on the S25 family and S24 Ultra (earbuds, not the speaker) and, from digoxi's pull
 request, on the S22s, A25 and A33, testing required. Face unlock with a stale face, wired headphones from the first start
 on MediaTek Galaxies. Advanced: Save logs after each session.
+
+New in 0.5.78: **One UI 9.5 starts again**: on 0.5.77 the new call and Messages features reached One UI's own
+carrier settings and the safety check stopped the start (fixed; the five switches can be on again). **Galaxy M47 5G** on One UI 9, from Ravanbro's pull request: the Galaxy A27's systems (same
+Snapdragon chip as the A36), testing required. **VPNs** that allow bypassing no longer leak in the systems (CuteCatGYH's
+pull request). **Host apps** in the systems on phones with KernelSU modules (Ravanbro). **Heat limiter** in the
+systems no longer fails when the system's process is not up yet (S24 FE ColorOS). Smoother display threads in the
+AOSP systems on 120 Hz Snapdragon phones (digoxi).

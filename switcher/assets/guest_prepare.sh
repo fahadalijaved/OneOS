@@ -5114,6 +5114,14 @@ if [ -f "$FEAT" ]; then
                     chmod 644 "$PSUI_BIND"
                     $BB chcon u:object_r:system_file:s0 "$PSUI_BIND" 2>/dev/null || true
                     $BB umount -l "$PAPK" 2>/dev/null || true
+                    # Pull request #535 (issues #445, #467): every stacked bind an earlier prepare left too
+                    # (S23+ 0.5.62 report: two layers on SystemUI.apk, unmounting one still left the
+                    # patched APK). At most 8 more, and only while /proc/mounts still lists it.
+                    _pun=0
+                    while [ $_pun -lt 8 ] && "$BB" grep -qF " $PAPK " /proc/mounts 2>/dev/null; do
+                        $BB umount -l "$PAPK" 2>/dev/null || break
+                        _pun=$((_pun + 1))
+                    done
                     $BB mount --bind "$PSUI_BIND" "$PAPK" &&
                         $BB mount -o remount,bind,ro "$PSUI_BIND" "$PAPK" 2>/dev/null
                     if [ "$(stat -c %d:%i "$PAPK" 2>/dev/null)" = "$(stat -c %d:%i "$PSUI_BIND")" ]; then
@@ -10163,7 +10171,7 @@ usable() {
 tdev() {
     case "$1" in
         ''|*[!0-9]*) echo "$1" ;;
-        *) ip route show table "$1" 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "dev") { print $(i + 1); exit }}' ;;
+        *) { ip route show table "$1"; ip -6 route show table "$1"; } 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "dev") { d = $(i + 1); if (d != "lo") { print d; f = 1; exit }; if (!fb) fb = d }} END { if (!f && fb) print fb }' ;;
     esac
 }
 iface=""
@@ -10240,22 +10248,39 @@ esac
 # iif lo lookup rmnet_dataN"), which come after 14999. 0.4.60 S918B Viettel
 # (65e30c5c): every REGISTER to 10.204.64.81 left through table 4242's
 # rmnet_data0 and ended in TimerF; the one REGISTER sent while 4242 happened to
-# use the IMS interface got its 401 at once. The same rules again at 14998, so
-# they win over 4242; a table without a matching route falls through to 14999
-# as before. Only mobile interfaces; kept in step with netd's.
-want=$(ip rule show 2>/dev/null | awk '$1 == "16000:" && / iif lo / && / fwmark / { $1 = ""; sub(/^ +/, ""); print }' |
-    while read -r r; do case "$(tdev "${r##* }")" in rmnet_data*) echo "$r" ;; esac; done)
-have=$(ip rule show 2>/dev/null | awk '$1 == "14998:" { $1 = ""; sub(/^ +/, ""); print }')
-# No mobile explicit-network rule read (netd between networks, or tables not resolved): leave 14998 as it is.
-[ -n "$want" ] || exit 0
-echo "$have" | while read -r r; do
-    [ -n "$r" ] || continue
-    printf '%s\n' "$want" | grep -qxF "$r" || { ip rule del $r priority 14998 2>/dev/null && echo "net route: dropped 14998: $r"; }
-done
-echo "$want" | while read -r r; do
-    [ -n "$r" ] || continue
-    printf '%s\n' "$have" | grep -qxF "$r" || { ip rule add $r priority 14998 2>/dev/null && echo "net route: 14998: $r (bound sockets keep their network)"; }
-done
+# use the IMS interface got its 401 at once. VPN apps (VpnService tun*) also
+# rely on netd's explicit (16000) and bypassable-VPN (24000) rules, which sit
+# after 14999 and would otherwise leak straight out of table 4242 (Issue #495).
+# Mirror those rules at 14998 so they win over 4242; protected sockets (fwmark
+# with 0x10000/0x20000) and excluded UIDs skip the tun* rules and fall through
+# to 14999 as before. Kept in step with netd's whenever netd has live rules.
+want_14998() {
+    printf '%s\n' "$1" | awk '
+        ($1 == "16000:" && / iif lo / && / fwmark /) || ($1 == "24000:" && / lookup /) {
+            p = $1; tbl = ""
+            for (i = 2; i < NF; i++) if ($i == "lookup") { tbl = $(i + 1); break }
+            $1 = ""; sub(/^ +/, "")
+            if (tbl != "") print p, tbl, $0
+        }' | while read -r p tbl r; do
+            d=$(tdev "$tbl")
+            case "$p$d" in
+                16000:rmnet_data*|16000:tun*|24000:tun*) printf '%s\n' "$r" ;;
+            esac
+        done
+}
+rules=$(ip rule show 2>/dev/null)
+if printf '%s\n' "$rules" | awk '($1 == "16000:" && / iif lo / && / fwmark /) || ($1 == "24000:" && / lookup /) { f = 1; exit } END { exit !f }'; then
+    want=$(want_14998 "$rules")
+    have=$(printf '%s\n' "$rules" | awk '$1 == "14998:" { $1 = ""; sub(/^ +/, ""); print }')
+    printf '%s\n' "$have" | while read -r r; do
+        [ -n "$r" ] || continue
+        printf '%s\n' "$want" | grep -qxF "$r" || { ip rule del $r priority 14998 2>/dev/null && echo "net route: dropped 14998: $r"; }
+    done
+    printf '%s\n' "$want" | while read -r r; do
+        [ -n "$r" ] || continue
+        printf '%s\n' "$have" | grep -qxF "$r" || { ip rule add $r priority 14998 2>/dev/null && echo "net route: 14998: $r (bound sockets keep their network)"; }
+    done
+fi
 exit 0
 NETFIX
 chmod 755 "$STAGE/data/local/tmp/net_fix.sh" 2>/dev/null || true
@@ -10766,6 +10791,10 @@ if [ "${ONEOS_GUEST_OPTICS:-1}" = 1 ] && grep -q '^ro.build.version.oneui=' "$RO
     # One UI mounts /optics read-only itself; the extra read-only remount is only belt and braces.
     if $BB mount --bind /optics "$ROOTFS/optics"; then
         $BB mount -o remount,bind,ro "$ROOTFS/optics" 2>/dev/null
+        # A slave of One UI's /optics (shared): One UI's changes still reach the guest, but a mount made under the
+        # guest's copy (the CSC features' cscfeature.xml below) no longer propagates back into One UI's own /optics
+        # (0.5.77, S22 and A56 12-17: "the setup mounted over One UI's own partitions: /optics/.../cscfeature.xml").
+        $BB mount --make-rslave "$ROOTFS/optics" 2>/dev/null
         echo "One UI guest: One UI's carrier configuration (/optics) bound"
     else
         echo "!!! One UI guest: One UI's carrier configuration (/optics) could not be bound"
@@ -10802,8 +10831,13 @@ if [ -n "$CSC_ARGS" ] && [ -n "$CSC_SYS" ] && [ -f "$CSC_HOST" ] && [ -f "$ROOTF
        [ -s "$CSC_OUT" ]; then
         chown 0:0 "$CSC_OUT"; chmod 644 "$CSC_OUT"
         chcon "$(ls -Z "$CSC_HOST" | awk '{ print $1 }')" "$CSC_OUT" 2>/dev/null
-        $BB umount -l "$ROOTFS$CSC_HOST" 2>/dev/null || true
-        if $BB mount --bind "$CSC_OUT" "$ROOTFS$CSC_HOST"; then
+        # Never through a mount shared with One UI: the bind would land in One UI's own /optics too.
+        CSC_MNT=$(awk -v f="$ROOTFS$CSC_HOST" '{ m = $5; if (index(f, m "/") == 1 && length(m) > length(best)) { best = m; opt = $0 } }
+                  END { print (opt ~ / shared:[0-9]+/) ? "shared" : "ok" }' /proc/self/mountinfo)
+        if [ "$CSC_MNT" != ok ]; then
+            rm -f "$CSC_OUT"
+            echo "!!! CSC features: the guest's $CSC_HOST sits on a mount shared with One UI; the guest keeps it as it is"
+        elif { $BB umount -l "$ROOTFS$CSC_HOST" 2>/dev/null; $BB mount --bind "$CSC_OUT" "$ROOTFS$CSC_HOST"; }; then
             echo "CSC features in the guest's $CSC_HOST: $(echo "$CSC_LOG" | sed 's/CscFeature_//' | tr '\n' ' ')"
         else
             echo "!!! CSC features: could not bind the guest's $CSC_HOST"
@@ -11433,6 +11467,18 @@ if [ -f "$STAGE/google_apps/active" ] || { [ "$TAB_S9_FE_HOST" = 1 ] && [ "$GMS_
     done
 fi
 
+# Recursive bind (issue #496, pull request #535). A KernelSU Magic Mount
+# module under /system/priv-app turns it into a tmpfs of 0-byte placeholders
+# with each stock APK bind-mounted on top; the non-recursive --bind left out
+# those child mounts, so the guest got 0-byte NetworkStackGoogle APKs and no
+# Wi-Fi or data (Z Fold8 Ultra, 0.5.68). Without such child mounts (no module,
+# Magisk, overlayfs) --rbind binds the same as --bind. The bind of a shared
+# host mount joins its peer group: --make-rslave keeps mounts made in the
+# guest's copy out of One UI.
+bind_host_dir() {
+    $BB mount --rbind "$1" "$2" || return 1
+    $BB mount --make-rslave "$2" 2>/dev/null || true
+}
 # The android.uid.networkstack group has to come from one signer. With the
 # host's tethering (Google-signed) and cellbroadcast APEXes kept, use the
 # host's NetworkStackGoogle and CaptivePortalLoginGoogle in place of ColorOS's
@@ -11461,7 +11507,7 @@ bind_host_app() {
         done
     fi
     if [ $ok = 1 ]; then
-        $BB mount --bind "$1" "$2" && echo "Host $(basename "$1") -> $2"
+        bind_host_dir "$1" "$2" && echo "Host $(basename "$1") -> $2"
         return 0
     fi
     echo "!!! host $(basename "$1"): ${a:-no APK} is not a readable APK ($($BB stat -c %s "$a" 2>/dev/null || echo none) bytes)"
@@ -11475,7 +11521,7 @@ bind_host_app() {
         $BB umount -l "$2" 2>/dev/null
     fi
     echo "!!! no readable $3 from One UI either; binding $1 as it is"
-    $BB mount --bind "$1" "$2" && echo "Host $(basename "$1") -> $2"
+    bind_host_dir "$1" "$2" && echo "Host $(basename "$1") -> $2"
 }
 bind_host_app /system/priv-app/NetworkStackGoogle "$ROOTFS/system/priv-app/NetworkStack" com.google.android.networkstack
 bind_host_app /system/app/CaptivePortalLoginGoogle "$ROOTFS/system/app/CaptivePortalLogin" com.google.android.captiveportallogin
