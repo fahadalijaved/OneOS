@@ -11144,10 +11144,41 @@ bind_host_app() {
         done
     fi
     if [ $ok = 1 ]; then
-        $BB mount --bind "$1" "$2" && echo "Host $(basename "$1") -> $2"
-        return 0
+        if $BB awk -v p="$1/" 'index($5, p) == 1 { f = 1; exit } END { exit !f }' /proc/self/mountinfo 2>/dev/null; then
+            # Magic Mount (KernelSU/Magisk) can replace /system/priv-app or /system/app
+            # with a tmpfs holding 0-byte placeholders and per-file erofs submounts;
+            # a non-recursive directory bind drops those submounts and exposes empty APKs
+            # in the guest (Issue #496). Bind each APK individually into a private tmpfs.
+            if $BB mount -t tmpfs -o size=64k,mode=755 tmpfs "$2"; then
+                $BB mount --make-private "$2" 2>/dev/null || true
+                $BB chcon u:object_r:system_file:s0 "$2" 2>/dev/null || true
+                ok_m=1
+                for x in "$1"/*.apk; do
+                    [ -f "$x" ] || continue
+                    n=$(basename "$x")
+                    if : > "$2/$n" && chmod 644 "$2/$n" &&
+                       $BB mount --bind "$x" "$2/$n" &&
+                       [ "$($BB stat -c %s "$2/$n" 2>/dev/null || echo 0)" -gt 0 ]; then
+                        $BB mount --make-private "$2/$n" 2>/dev/null || true
+                    else
+                        ok_m=0; break
+                    fi
+                done
+                if [ $ok_m = 1 ]; then
+                    $BB mount -o remount,ro "$2" 2>/dev/null || true
+                    echo "Host $(basename "$1") (per-file bind over submounts) -> $2"
+                    return 0
+                fi
+                for x in "$2"/*.apk; do [ -e "$x" ] && $BB umount -l "$x" 2>/dev/null; done
+                $BB umount -l "$2" 2>/dev/null
+                echo "!!! per-file bind for $(basename "$1") failed; falling back"
+            fi
+        else
+            $BB mount --bind "$1" "$2" && echo "Host $(basename "$1") -> $2"
+            return 0
+        fi
     fi
-    echo "!!! host $(basename "$1"): ${a:-no APK} is not a readable APK ($($BB stat -c %s "$a" 2>/dev/null || echo none) bytes)"
+    [ $ok = 1 ] || echo "!!! host $(basename "$1"): ${a:-no APK} is not a readable APK ($($BB stat -c %s "$a" 2>/dev/null || echo none) bytes)"
     u=""
     [ -n "$3" ] && u=$(ls -d /data/app/*/"$3"-*/base.apk /data/app/"$3"-*/base.apk 2>/dev/null | head -n 1)
     if [ -n "$u" ] && [ "$($BB head -c 2 "$u" 2>/dev/null)" = PK ] && $BB unzip -l "$u" AndroidManifest.xml >/dev/null 2>&1 &&
