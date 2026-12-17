@@ -1700,7 +1700,10 @@ if [ -f /data/guest_audio.flag ]; then
     if [ "${ONEOS_GUEST_A2DP_NUDGE:-1}" = 1 ] &&
        { service check android.hardware.audio.core.IModule/bluetooth 2>/dev/null | grep -q ": found" ||
          [ "$_a2dp_sam" = 1 ]; }; then
-        echo "=== $(date '+%F %T') session: Bluetooth stream watch (sam=$_a2dp_sam aidl=$_a2dp_aidl sw=$_a2dp_sw; A2dpSuspended=false / Exynos offload --exynos-module + --reroute)" >> /data/oneos_a2dp.log
+        _a2dp_watch="A2dpSuspended=false"
+        [ "$_a2dp_sam" = 1 ] && [ "$_a2dp_aidl" = 1 ] &&
+            _a2dp_watch="A2dpSuspended=false / Exynos offload --exynos-module + --reroute"
+        echo "=== $(date '+%F %T') session: Bluetooth stream watch (sam=$_a2dp_sam aidl=$_a2dp_aidl sw=$_a2dp_sw; $_a2dp_watch)" >> /data/oneos_a2dp.log
         # 0.5.59 (A56 ColorOS 003a2832): One UI global log.tag=E hides HAL messages; enable session log tags (restored on return).
         for tl in audio_hw_playback:W audio_hw_HalOdmAdapter:I audio_hw_a2dp_proxy:I audio_hw_proxy2:I AHAL_StreamBluetooth:D AHAL_BluetoothAudioPort:I; do
             setprop "log.tag.${tl%%:*}" "${tl#*:}" 2>/dev/null
