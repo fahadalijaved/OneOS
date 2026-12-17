@@ -354,6 +354,51 @@ add)
                 echo "guest_props: $IT could not be set"
             fi
         fi
+        # Keep touch refresh boost alive across flings when a lower-fps layer (e.g. PiP) is up.
+        TT=ro.surface_flinger.set_touch_timer_ms; TTM=${ONEOS_GUEST_TOUCH_TIMER_MIN:-2500}
+        hv=$(getprop "$TT")
+        case "$hv$TTM" in *[!0-9]*) hv="" ;; esac
+        if [ -f "$STAGE/data/oneos_adaptive" ] && [ -n "$hv" ] && [ "$TTM" -gt 0 ] && [ "$hv" -gt 0 ] && [ "$hv" -lt "$TTM" ]; then
+            if "$RP" -n "$TT" "$TTM" 2>/dev/null; then
+                echo "$TT=$hv" >> "$OVR"
+                echo "guest_props: $TT=$TTM for the session (was '$hv')"
+            else
+                echo "guest_props: $TT could not be set"
+            fi
+        fi
+        # Re-enable client composition cache and drop GL backpressure (avoids dropped frames during GPU/PiP composition).
+        if [ "${ONEOS_GUEST_SF_CACHE:-1}" = 1 ] && grep -qxF "debug.sf.disable_client_composition_cache" "$HOST"; then
+            hv=$(getprop debug.sf.disable_client_composition_cache)
+            if [ "$hv" = 1 ] && "$RP" -n debug.sf.disable_client_composition_cache 0 2>/dev/null; then
+                echo "debug.sf.disable_client_composition_cache=$hv" >> "$OVR"
+                echo "guest_props: debug.sf.disable_client_composition_cache=0 for the session (was '$hv')"
+            fi
+        fi
+        if [ "${ONEOS_GUEST_DISABLE_GL_BACKPRESSURE:-1}" = 1 ] && grep -qxF "debug.sf.enable_gl_backpressure" "$HOST"; then
+            hv=$(getprop debug.sf.enable_gl_backpressure)
+            if [ "$hv" = 1 ] && "$RP" -n debug.sf.enable_gl_backpressure 0 2>/dev/null; then
+                echo "debug.sf.enable_gl_backpressure=$hv" >> "$OVR"
+                echo "guest_props: debug.sf.enable_gl_backpressure=0 for the session (was '$hv')"
+            fi
+        fi
+        UCL=${ONEOS_GUEST_SF_UCLAMP:-384}
+        case "$UCL" in ''|0|*[!0-9]*) UCL="" ;; esac
+        if [ -n "$UCL" ] && ! grep -qxF "ro.surface_flinger.uclamp.min" "$HOST" &&
+           ! grep -q '^ro\.surface_flinger\.uclamp\.min=' "$NEW"; then
+            echo "ro.surface_flinger.uclamp.min=$UCL" >> "$NEW"
+            echo "guest_props: ro.surface_flinger.uclamp.min=$UCL for the session"
+        fi
+        # Clear host legacy phase offsets that the guest's product build.prop explicitly leaves blank.
+        if [ "${ONEOS_GUEST_SF_DYNAMIC_PHASE:-1}" = 1 ] && [ -f "$GPR/etc/build.prop" ] && [ ! -L "$GPR/etc/build.prop" ]; then
+            for pk in $(sed -n 's/^ *\(debug\.sf\.[a-z_]*phase_offset[a-z_]*_ns\)= *$/\1/p' "$GPR/etc/build.prop" 2>/dev/null); do
+                grep -qxF "$pk" "$HOST" || continue
+                hv=$(getprop "$pk")
+                if [ -n "$hv" ] && [ "$hv" != -1 ] && "$RP" -n "$pk" -1 2>/dev/null; then
+                    echo "$pk=$hv" >> "$OVR"
+                    echo "guest_props: $pk=-1 for the session (was '$hv')"
+                fi
+            done
+        fi
     fi
     # ColorOS's animation level. OPPO's launcher turns its material blur on
     # only when persist.sys.oplus.anim_level is a valid level
