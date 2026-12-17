@@ -3814,6 +3814,11 @@ while true; do
             if [ $GUEST_ONEUI = 1 ] && [ \"${ONEOS_GUEST_OMC_SETUP:-0}\" != 1 ]; then
                 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/pm disable com.samsung.android.app.omcagent/com.samsung.android.app.omcagent.rna.ui.SUWActivity 2>/dev/null | grep -q disabled &&
                     echo '[UI Activator] One UI: the OMC agent setup screen off (no carrier files for this SKU in the image)'
+                # 0.5.77 (#493): a US S23 Ultra on a T-Mobile SIM got OMC's \"Restart and switch carrier\" popup
+                # instead of the setup screen; its \"Please wait\" cannot finish inside the container. The
+                # guest uses the image's own CSC, so the whole OMC agent can be off for the session.
+                $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/pm disable com.samsung.android.app.omcagent 2>/dev/null | grep -q disabled &&
+                    echo '[UI Activator] One UI: OMC agent package off (carrier switch popup)'
             fi
             # The camera hole for the size the guest runs the panel at
             # (guest_panel_fit.sh, see where the switch writes it): the switch

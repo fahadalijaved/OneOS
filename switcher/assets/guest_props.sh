@@ -1062,18 +1062,32 @@ add)
     # display, captured by the switch; the same scale guest_prepare.sh gives
     # the display configs of the other systems). 1000 = the Fold's own.
     bm=$(grep 'DisplayDeviceInfo{' "$STAGE/display_modes_host.log" 2>/dev/null | sed -n 's/.*brightnessMaximum \([0-9.]*\).*/\1/p' | head -n 1)
+    # On a lights-HAL panel (guest_prepare.sh BL_LIGHTS: A15/A16/A17/A24/A26/A34/A35) the composer ignores the
+    # float; SurfaceFlinger maps it through the lights HAL where 1.0 is node 255 (One UI's slider top). Scaling
+    # from One UI's brightnessMaximum there left 500 nits at 0.67 of the range (A24 ColorOS 17: brightness never
+    # reached full, issue #530); the lights path takes One UI's own 1.0 scale. Same detection as guest_prepare.sh.
+    bl_lights=0
+    case "$(head -n 1 "$STAGE/data/oneos_bl_usc" 2>/dev/null)" in
+        false) bl_lights=1 ;;
+        true) bl_lights=0 ;;
+        *) case "$(getprop ro.product.model)" in SM-A155*|SM-A156*|SM-A165*|SM-A166*|SM-A175*|SM-A176*|SM-A245*|SM-A266*|SM-A346*|SM-A356*) bl_lights=1 ;; esac ;;
+    esac
+    case "${ONEOS_GUEST_BL_LIGHTS:-}" in 0|1) bl_lights=$ONEOS_GUEST_BL_LIGHTS ;; esac
+    bm_eff=$bm
+    [ "$bl_lights" = 1 ] && bm_eff=1.0
     # The Galaxy Tab S9 FE's LCD (brightnessMaximum 1.176) is scaled from 1.0 (pull request #371); every other phone from 1.5.
     # On ColorOS/Oplus AMOLED Samsung phones (brightnessMaximum 1.5..8.0, e.g. S23 2.4, S24 FE / A36 / A56 3.4, S24U/S25U/Fold 5.3),
     # OPPO's manual slider stops around ~490 nits while One UI offers Extra Brightness headroom (~660-800 nits) and full sunlight HBM;
     # a 1.28x boost aligns manual peak and sunlight HBM across all Samsung panels (OneOSPanelBacklight clamps composer float <= 1.0f;
     # ONEOS_GUEST_OPLUS_BRIGHT_BOOST=0 disables it).
     case "${ONEOS_PROFILE:-}:$(getprop ro.product.model)" in tab-s9-fe:*|tab-s9-fe-5g:*|*:SM-X51*) bmlo=1.0 ;; *) bmlo=1.5 ;; esac
+    [ "$bl_lights" = 1 ] && bmlo=1.0
     oplus_boost=1.0
     if [ "${ONEOS_GUEST_OPLUS_BRIGHT_BOOST:-1}" = 1 ] &&
        { [ -e "$STAGE/rootfs/system/framework/oplus-services.jar" ] || [ -L "$STAGE/rootfs/system/framework/oplus-services.jar" ]; }; then
         oplus_boost=1.28
     fi
-    sc=$(awk -v m="$bm" -v lo="$bmlo" -v b="$oplus_boost" 'BEGIN {
+    sc=$(awk -v m="$bm_eff" -v lo="$bmlo" -v b="$oplus_boost" 'BEGIN {
         if (m + 0 >= lo + 0 && m + 0 <= 8) {
             k = (m + 0 >= 1.5) ? b + 0 : 1.0
             printf "%d", (5298.0394 * k) / m + 0.5
@@ -1254,10 +1268,18 @@ add)
     # 11-14: the entry appeared the moment the prop was set by hand). The GSI
     # carries no vendor props; the phone's sensor is Samsung's AIDL HAL, so the
     # value only satisfies the check. Memory only, deleted by remove.
-    if [ -e "$ROOTFS/system/system_ext/framework/miui-services.jar" ] || [ -e "$ROOTFS/system_ext/framework/miui-services.jar" ]; then
+    if [ -e "$ROOTFS/system/system_ext/framework/miui-services.jar" ] || [ -e "$ROOTFS/system_ext/framework/miui-services.jar" ] || [ -e "$ROOTFS/system/framework/miui-services.jar" ]; then
         k=persist.vendor.sys.fp.vendor
         if grep -qxF "$k" "$HOST"; then
-            echo "guest_props: $k is One UI's ($(getprop "$k")), left alone"
+            hv=$(getprop "$k")
+            case "$hv" in
+                ''|none)
+                    if "$RP" -n "$k" goodix 2>/dev/null; then
+                        echo "$k=$hv" >> "$OVR"
+                        echo "guest_props: $k=$hv overridden to goodix for the session (HyperOS hides fingerprint without a vendor)"
+                    fi ;;
+                *) echo "guest_props: $k is One UI's ($hv), left alone" ;;
+            esac
         else
             sed -i '/^persist\.vendor\.sys\.fp\.vendor=/d' "$NEW"
             echo "$k=goodix" >> "$NEW"
@@ -1286,7 +1308,7 @@ add)
     # panel: the lock screen ran at a third of its brightness (A36, 11-19). The
     # flag's only other reader, FodFingerprintServiceStubImpl.fodCallBack, then
     # leaves "show touches" alone during a sensor touch.
-    if [ -e "$ROOTFS/system/system_ext/framework/miui-services.jar" ] || [ -e "$ROOTFS/system_ext/framework/miui-services.jar" ]; then
+    if [ -e "$ROOTFS/system/system_ext/framework/miui-services.jar" ] || [ -e "$ROOTFS/system_ext/framework/miui-services.jar" ] || [ -e "$ROOTFS/system/framework/miui-services.jar" ]; then
         FOD_MM=$(awk -F, 'NR == 1 { printf "%.2f", $1 + $4 / 2 }' /sys/class/fingerprint/fingerprint/position 2>/dev/null)
         FOD_PX=$(awk -v mm="${FOD_MM:-0}" '
             match($0, /resolution=[0-9]+x[0-9]+/) {
@@ -1311,9 +1333,15 @@ add)
             for kv in "ro.hardware.fp.fod=1" "ro.vendor.localhbm.enable=true" "persist.sys.miui_default_resolution=$FOD_RES" \
                       "persist.vendor.sys.fp.fod.location.X_Y=${FOD_PX% *}" \
                       "persist.vendor.sys.fp.fod.size.width_height=${FOD_PX#* }"; do
-                k=${kv%%=*}
+                k=${kv%%=*}; want=${kv#*=}
                 if grep -qxF "$k" "$HOST"; then
-                    echo "guest_props: $k is One UI's ($(getprop "$k")), left alone"
+                    hv=$(getprop "$k")
+                    if [ "$hv" = "$want" ]; then
+                        echo "guest_props: $k is One UI's ($hv), left alone"
+                    elif "$RP" -n "$k" "$want" 2>/dev/null; then
+                        echo "$k=$hv" >> "$OVR"
+                        echo "guest_props: $k=$hv overridden to $want for the session (HyperOS fingerprint glyph)"
+                    fi
                     continue
                 fi
                 sed -i "/^$(echo "$k" | sed 's/\./\\./g')=/d" "$NEW"
