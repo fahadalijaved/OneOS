@@ -3714,14 +3714,16 @@ if [ "$DT2W" = 1 ] && command -v getevent >/dev/null 2>&1 && { [ -w /sys/class/s
         # 7 s after every sleep, or always) and does not read the taps there (owner,
         # 11-10, build 106): on an Oplus image every guest sleep counts as AOD too.
         AODR=${ONEOS_GUEST_DT2W_AOD:-1}
-        # Lid switch (Oplus guest on a fold). The fold state above follows the lit
+        # Lid switch (fold). The fold state above follows the lit
         # panel, which says nothing once the phone is folded or opened while it
-        # sleeps: the IC of the panel now in use was never armed. One blocked
-        # getevent on the "flip" switch keeps /data/oneos_dt2w_lid at 1 (folded),
-        # 0 (open) or u (not known: before the first event, after the reader
-        # ends); a lit panel still wins. No flip switch: lit panels only, as before.
+        # sleeps: the IC of the panel now in use was never armed (and an IC
+        # powered off before the fold ignores 1,0 until brought up under the
+        # new fold state by arm_fresh). One blocked getevent on the "flip"
+        # switch keeps /data/oneos_dt2w_lid at 1 (folded), 0 (open) or u (not
+        # known: before the first event, after the reader ends); a lit panel
+        # still wins. No flip switch: lit panels only, as before.
         LIDF=0; LF=/data/oneos_dt2w_lid; LV=u; OLV=u
-        if [ $FOLD = 1 ] && [ $OPLUS_IMG = 1 ]; then
+        if [ $FOLD = 1 ]; then
             FL=""
             for e in /sys/class/input/event*; do
                 [ "$(cat $e/device/name 2>/dev/null)" = flip ] && { FL=/dev/input/${e##*/}; break; }
@@ -3740,13 +3742,25 @@ if [ "$DT2W" = 1 ] && command -v getevent >/dev/null 2>&1 && { [ -w /sys/class/s
                 log "lid: no flip switch to read: fold state from the lit panel only"
             fi
         fi
+        # Unset doze_always_on (null) still means AOD is on when the image defaults
+        # config_dozeAlwaysOnEnabled to true (Pixel 11 Fold yogi, 12-17): ask SystemUI
+        # DozeParameters only when the setting is unset so 0/1 stay fast.
+        aod_enabled() {
+            if [ -e /system/framework/vivo-services.jar ] || [ $OPLUS_IMG = 1 ]; then return 0; fi
+            aod_v=$(timeout 3 settings get secure doze_always_on 2>/dev/null)
+            case "$aod_v" in
+                1) return 0 ;;
+                0) return 1 ;;
+            esac
+            timeout 3 dumpsys activity service com.android.systemui DozeParameters 2>/dev/null | grep -q "getAlwaysOn(): true"
+        }
         if [ "$AODR" = 1 ]; then
             ( n=0
               while [ $n -lt 20 ]; do
                   logcat -b events -v raw -s power_screen_state boot_progress_system_run -T "$(date +%s).000" 2>/dev/null |
                       while read -r l; do
                           case "$l" in
-                              "[0,"*) if [ $OPLUS_IMG = 1 ] && [ -f /data/system/oneos_fp_touch ] && [ -f /data/oneos_edm_stub.dex ] && [ "${ONEOS_GUEST_SCREEN_WATCH:-1}" = 1 ]; then :; elif [ -e /system/framework/vivo-services.jar ] || [ $OPLUS_IMG = 1 ] || [ "$(timeout 3 settings get secure doze_always_on 2>/dev/null)" = 1 ]; then [ "$(cat $AF 2>/dev/null)" = 2 ] || setaod 1; fi ;;
+                              "[0,"*) if [ $OPLUS_IMG = 1 ] && [ -f /data/system/oneos_fp_touch ] && [ -f /data/oneos_edm_stub.dex ] && [ "${ONEOS_GUEST_SCREEN_WATCH:-1}" = 1 ]; then :; elif aod_enabled; then [ "$(cat $AF 2>/dev/null)" = 2 ] || setaod 1; fi ;;
                               "[1,"*|[0-9]*) setaod 0 ;;
                           esac
                       done
