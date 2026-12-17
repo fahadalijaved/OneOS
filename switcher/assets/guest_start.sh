@@ -80,17 +80,34 @@ if [ "${ONEOS_SHARE_FILES:-0}" = 1 ]; then
 fi
 # OneOS: stash resetprop and host sdk_full before unmounting /postinstall so we can
 # switch ro.build.version.sdk_full after host netd restarts and before guest zygote starts.
-case "${ONEOS_PROFILE:-}" in gta9|gta9wifi)
-for _rp in /postinstall/data/adb/ksud /postinstall/data/adb/ap/bin/resetprop /postinstall/debug_ramdisk/resetprop /postinstall/sbin/resetprop; do
-    if [ -x "$_rp" ]; then
-        cp -L "$_rp" /data/resetprop 2>/dev/null && chmod 0755 /data/resetprop 2>/dev/null
-        _h_sdk_full=$(getprop ro.build.version.sdk_full)
-        [ -n "$_h_sdk_full" ] && [ -d /postinstall/data/local/tmp/oneos ] && \
-            echo "ro.build.version.sdk_full=$_h_sdk_full" >> /postinstall/data/local/tmp/oneos/guest_props.overridden 2>/dev/null || true
-        break
-    fi
-done
-;; esac
+# 0.5.77 (#523): One UI 9.5/ColorOS17 on an SDK 36 phone (A17_ON_A16) sets the guest's Android version
+# props (sdk 37, release 17, ...) before guest_start. Host netd's libnetd_updatable refuses "26Q3+ platform
+# with kernel version < 5.15.0" (S22 Exynos 5.10) when restarted under SDK 37, so for those sessions the
+# host's own version props are saved too and restored only while host netd starts.
+_STASH_RP=0
+case "${ONEOS_PROFILE:-}" in gta9|gta9wifi) _STASH_RP=1 ;; esac
+[ -f /postinstall/data/local/tmp/oneos/data/oneos_a17_on_a16 ] && _STASH_RP=1
+if [ "$_STASH_RP" = 1 ]; then
+    for _rp in /postinstall/data/adb/ksud /postinstall/data/adb/ap/bin/resetprop /postinstall/debug_ramdisk/resetprop /postinstall/sbin/resetprop; do
+        if [ -x "$_rp" ]; then
+            cp -L "$_rp" /data/resetprop 2>/dev/null && chmod 0755 /data/resetprop 2>/dev/null
+            case "${ONEOS_PROFILE:-}" in gta9|gta9wifi)
+                _h_sdk_full=$(getprop ro.build.version.sdk_full)
+                [ -n "$_h_sdk_full" ] && [ -d /postinstall/data/local/tmp/oneos ] && \
+                    echo "ro.build.version.sdk_full=$_h_sdk_full" >> /postinstall/data/local/tmp/oneos/guest_props.overridden 2>/dev/null || true
+                ;;
+            esac
+            break
+        fi
+    done
+fi
+if [ -f /postinstall/data/local/tmp/oneos/data/oneos_a17_on_a16 ]; then
+    _OSDK_KEYS="ro.build.version.sdk ro.build.version.sdk_full ro.build.version.release ro.build.version.release_or_codename ro.build.version.release_or_preview_display ro.build.version.codename"
+    _ovr=/postinstall/data/local/tmp/oneos/guest_props.overridden
+    [ -f "$_ovr" ] && grep -E '^ro\.build\.version\.(sdk|sdk_full|release|release_or_codename|release_or_preview_display|codename)=' "$_ovr" > /data/oneos_host_version_props 2>/dev/null
+    : > /data/oneos_guest_version_props
+    for _k in $_OSDK_KEYS; do echo "$_k=$(getprop "$_k")" >> /data/oneos_guest_version_props; done
+fi
 $BB umount -l /postinstall 2>/dev/null
 if awk '$5 ~ "^/postinstall(/|$)"' /proc/self/mountinfo | grep -q .; then
     echo "[Pivoted Root] FATAL: host mounts still under /postinstall. Not starting the guest."
@@ -2484,6 +2501,14 @@ echo "[Pivoted Root] App storage sweeper started..."
 # zygote sockets are removed just below, before the guest's launcher binds
 # its own. Wifi is already down while the guest boots.
 echo "[Pivoted Root] Restarting the host netd for a fresh DNS resolver..."
+# 0.5.77 (#523): host netd (S22 Exynos kernel 5.10) refuses to start under the guest's SDK 37. Give it One UI's
+# version props for the restart, then put the guest's back before its system_server/zygote starts.
+if [ -f /data/oneos_a17_on_a16 ] && [ -s /data/oneos_host_version_props ] && [ -x /data/resetprop ]; then
+    while IFS= read -r _vline; do
+        [ -n "$_vline" ] && /data/resetprop -n "${_vline%%=*}" "${_vline#*=}" 2>/dev/null
+    done < /data/oneos_host_version_props
+    echo "[Pivoted Root] netd: One UI's version props for the host netd start (SDK $(getprop ro.build.version.sdk), kernel $(uname -r))"
+fi
 setprop ctl.restart netd
 n=0
 while [ $n -lt 50 ]; do
@@ -2492,6 +2517,13 @@ while [ $n -lt 50 ]; do
     n=$((n + 1)); sleep 0.2
 done
 echo "[Pivoted Root] netd: $(getprop init.svc.netd), dnsresolver: $(service check dnsresolver 2>/dev/null | cut -d: -f2) after $((n / 5))s"
+if [ -f /data/oneos_a17_on_a16 ] && [ -s /data/oneos_guest_version_props ] && [ -x /data/resetprop ]; then
+    while IFS= read -r _vline; do
+        [ -n "$_vline" ] && /data/resetprop -n "${_vline%%=*}" "${_vline#*=}" 2>/dev/null
+    done < /data/oneos_guest_version_props
+    rm -f /data/oneos_host_version_props /data/oneos_guest_version_props
+    echo "[Pivoted Root] netd: guest's version props restored after netd started (SDK $(getprop ro.build.version.sdk))"
+fi
 setprop ctl.stop zygote 2>/dev/null || true
 [ -n "$(getprop init.svc.zygote_secondary)" ] && setprop ctl.stop zygote_secondary 2>/dev/null || true
 setprop ctl.stop bootanim 2>/dev/null || true
