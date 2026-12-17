@@ -308,6 +308,41 @@ class HyperOSFoldPropAndOverlayTest(unittest.TestCase):
             text,
         )
 
+    def test_oneos_switch_disables_hyperos_cam_circle_and_aligns_fold_statusbar(self):
+        sw = (ROOT / "switcher" / "assets" / "oneos_switch.sh").read_text(encoding="utf-8")
+        self.assertIn(
+            "OneOSNoCamCircle android.miui:bool/config_frontcamera_circle_black 0x12 0x0",
+            sw,
+        )
+        self.assertIn("HyperOS fold status bar:", sw)
+        self.assertIn("status_bar_padding_bottom=0", sw)
+        self.assertIn("rounded_corner_content_padding_left=36", sw)
+
+        # Exercise the host_holes cover parser against Z Fold8 Ultra's captured line.
+        sample = (
+            "cover local:4630946379103915412 1080 505,0:575,108 505,19:575,89|"
+            "M -35,0 L -35,108 L 35,108 L 35,0 Z|"
+            "M 0,19 a 35,35 0 1,0 0,70 a 35,35 0 1,0 0,-70 Z|505,0:575,108 at 1080\n"
+        )
+        fh = subprocess.check_output(
+            ["awk", '{ split($4, a, "[,:]"); if (a[4] + 0 > 0) print a[4] + 0 }'],
+            input=sample,
+            text=True,
+        ).strip()
+        fcy = subprocess.check_output(
+            ["awk", '-F|', '{ print $1 }'],
+            input=sample,
+            text=True,
+        )
+        fcy = subprocess.check_output(
+            ["awk", '{ split($5, a, "[,:]"); if (a[4] + 0 > a[2] + 0) printf "%d", (a[2] + a[4]) / 2 }'],
+            input=fcy,
+            text=True,
+        ).strip()
+        self.assertEqual("108", fh)
+        self.assertEqual("54", fcy)
+        self.assertEqual(24, 2 * int(fcy) - int(fh) + 24)
+
 
 if __name__ == "__main__":
     unittest.main()
