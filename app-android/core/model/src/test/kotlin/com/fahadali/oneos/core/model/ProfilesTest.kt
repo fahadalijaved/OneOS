@@ -518,6 +518,7 @@ class ProfilesTest {
         assertEquals(listOf("m47", "Galaxy M47 5G", FormFactor.BAR), listOf(Profiles.M47.id, Profiles.M47.label, Profiles.M47.form))
         assertEquals(listOf(Profiles.A36.choices, Profiles.A36.notes), listOf(Profiles.M47.choices, Profiles.M47.notes))
         assertNull(Profiles.resolve("SM-M476B", "a36xq", "SM6475").profile)
+        assertNull(Profiles.resolve("SM-M476B", "m47xq", "s5e8835").profile)
         // Galaxy Tab S9 FE Wi-Fi (SM-X510, gts9fewifi, s5e8835; PR #371): the A26's Exynos 1380 systems plus OxygenOS 17 Pad.
         assertEquals(Profiles.TAB_S9_FE, Profiles.resolve("SM-X510", "gts9fewifi", "s5e8835").profile)
         assertEquals(listOf("tab-s9-fe", "Galaxy Tab S9 FE", FormFactor.BAR), listOf(Profiles.TAB_S9_FE.id, Profiles.TAB_S9_FE.label, Profiles.TAB_S9_FE.form))
