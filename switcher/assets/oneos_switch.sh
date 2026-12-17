@@ -1974,7 +1974,7 @@ $BB sh -c "
         gw=\$(ip route show table 4242 2>/dev/null | awk '/default/{print \$3; exit}')
         net_cur=\$(
             ip -4 -o addr show wlan0 2>&1 | awk '{print \$4}'
-            ip rule show 2>&1 | awk 'NR <= 6 || /^1499[6-9]:/ || / iif [^l][^ ]* lookup /'
+            ip rule show 2>&1 | awk 'NR <= 6 || /^14999:/ || / iif [^l][^ ]* lookup /'
             ip route show table 4242 2>&1
             [ -d /sys/class/net/swlan0 ] && echo \"swlan0: \$(ip -4 -o addr show swlan0 2>/dev/null | awk '{print \$4}'), ip_forward \$(cat /proc/sys/net/ipv4/ip_forward 2>/dev/null)\"
         )

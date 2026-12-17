@@ -10016,36 +10016,19 @@ esac
 # use the IMS interface got its 401 at once. The same rules again at 14998, so
 # they win over 4242; a table without a matching route falls through to 14999
 # as before. Only mobile interfaces; kept in step with netd's.
-# VPN apps (VpnService, tun0) are routed by netd with rules at priority 16000
-# (selected apps: "fwmark 0x1<netId>/0x1ffff ... lookup tun0") and 24000
-# (unmarked sockets: "fwmark 0x0/0x30000 ... lookup tun0"). 14999 sat above
-# both, so app traffic took table 4242's default out of the physical link and
-# the VPN never saw it (Z Fold8 Ultra HyperOS 0.5.68). Mirror the tun rules
-# above 14999 too: 16000 at 14997, then 24000 at 14996, keeping netd's order.
-# Sockets protected with VpnService.protect() carry the physical network's
-# fwmark and match neither, so they still take 4242 and do not loop.
-rules=$(ip rule show 2>/dev/null)
-# Rules from one netd priority whose table is an interface matching $2.
-rule_want() {
-    printf '%s\n' "$rules" | awk -v p="$1" '$1 == p && / iif lo / && / fwmark / { $1 = ""; sub(/^ +/, ""); print }' |
-        while read -r r; do case "$(tdev "${r##* }")" in $2) echo "$r" ;; esac; done
-}
-# Make priority $1 hold exactly the rules in $2 (empty drops stale copies).
-sync_rules() {
-    p=$1; want=$2
-    have=$(printf '%s\n' "$rules" | awk -v p="$p:" '$1 == p { $1 = ""; sub(/^ +/, ""); print }')
-    printf '%s\n' "$have" | while read -r r; do
-        [ -n "$r" ] || continue
-        printf '%s\n' "$want" | grep -qxF "$r" || { ip rule del $r priority "$p" 2>/dev/null && echo "net route: dropped $p: $r"; }
-    done
-    printf '%s\n' "$want" | while read -r r; do
-        [ -n "$r" ] || continue
-        printf '%s\n' "$have" | grep -qxF "$r" || { ip rule add $r priority "$p" 2>/dev/null && echo "net route: $p: $r (VPN/bound sockets keep their network)"; }
-    done
-}
-sync_rules 14998 "$(rule_want 16000: 'rmnet_data*')"
-sync_rules 14997 "$(rule_want 16000: 'tun*')"
-sync_rules 14996 "$(rule_want 24000: 'tun*')"
+want=$(ip rule show 2>/dev/null | awk '$1 == "16000:" && / iif lo / && / fwmark / { $1 = ""; sub(/^ +/, ""); print }' |
+    while read -r r; do case "$(tdev "${r##* }")" in rmnet_data*) echo "$r" ;; esac; done)
+have=$(ip rule show 2>/dev/null | awk '$1 == "14998:" { $1 = ""; sub(/^ +/, ""); print }')
+# No mobile explicit-network rule read (netd between networks, or tables not resolved): leave 14998 as it is.
+[ -n "$want" ] || exit 0
+echo "$have" | while read -r r; do
+    [ -n "$r" ] || continue
+    printf '%s\n' "$want" | grep -qxF "$r" || { ip rule del $r priority 14998 2>/dev/null && echo "net route: dropped 14998: $r"; }
+done
+echo "$want" | while read -r r; do
+    [ -n "$r" ] || continue
+    printf '%s\n' "$have" | grep -qxF "$r" || { ip rule add $r priority 14998 2>/dev/null && echo "net route: 14998: $r (bound sockets keep their network)"; }
+done
 exit 0
 NETFIX
 chmod 755 "$STAGE/data/local/tmp/net_fix.sh" 2>/dev/null || true
@@ -11138,16 +11121,6 @@ if [ -f "$STAGE/google_apps/active" ] || { [ "$TAB_S9_FE_HOST" = 1 ] && [ "$GMS_
     done
 fi
 
-# 0.5.77: recursive bind. KernelSU Magic Mount wraps /system/priv-app in a
-# tmpfs of 0-byte placeholders with each stock APK file bind-mounted on top;
-# a non-recursive --bind dropped those child mounts in the guest, leaving
-# 0-byte NetworkStackGoogle APKs and no Wi-Fi or data (F8U 0.5.68). The
-# staged rootfs is private (--make-rprivate above); --make-rslave keeps the
-# guest's copy from propagating mounts back into One UI.
-bind_host_dir() {
-    $BB mount --rbind "$1" "$2" || return 1
-    $BB mount --make-rslave "$2" 2>/dev/null || true
-}
 # The android.uid.networkstack group has to come from one signer. With the
 # host's tethering (Google-signed) and cellbroadcast APEXes kept, use the
 # host's NetworkStackGoogle and CaptivePortalLoginGoogle in place of ColorOS's
@@ -11176,7 +11149,7 @@ bind_host_app() {
         done
     fi
     if [ $ok = 1 ]; then
-        bind_host_dir "$1" "$2" && echo "Host $(basename "$1") -> $2"
+        $BB mount --bind "$1" "$2" && echo "Host $(basename "$1") -> $2"
         return 0
     fi
     echo "!!! host $(basename "$1"): ${a:-no APK} is not a readable APK ($($BB stat -c %s "$a" 2>/dev/null || echo none) bytes)"
@@ -11190,7 +11163,7 @@ bind_host_app() {
         $BB umount -l "$2" 2>/dev/null
     fi
     echo "!!! no readable $3 from One UI either; binding $1 as it is"
-    bind_host_dir "$1" "$2" && echo "Host $(basename "$1") -> $2"
+    $BB mount --bind "$1" "$2" && echo "Host $(basename "$1") -> $2"
 }
 bind_host_app /system/priv-app/NetworkStackGoogle "$ROOTFS/system/priv-app/NetworkStack" com.google.android.networkstack
 bind_host_app /system/app/CaptivePortalLoginGoogle "$ROOTFS/system/app/CaptivePortalLogin" com.google.android.captiveportallogin
