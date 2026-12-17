@@ -326,6 +326,9 @@ class HyperOSFoldPropAndOverlayTest(unittest.TestCase):
         self.assertIn("HyperOS fold status bar:", sw)
         self.assertIn("status_bar_padding_bottom=0", sw)
         self.assertIn("rounded_corner_content_padding_left=36", sw)
+        self.assertIn("rounded_corner_radius_top_left=", sw)
+        self.assertIn("secondary_rounded_corner_radius_top_right=", sw)
+        self.assertIn("com.miui.home restarted for corner radius", sw)
 
         # Exercise the host_holes cover parser against Z Fold8 Ultra's captured line.
         sample = (
