@@ -738,6 +738,19 @@ umnt -l /data/local/tmp/oneos/system_ext_ov || true
 # baseline of this very boot and with no stage mount or bridge left; a guest
 # shutdown request always takes the reboot path (it powers off).
 MODE=${ONEOS_RETURN_MODE:-reboot}
+# 0.5.77 (S25 HyperOS 4, issue #485): a root module (Morphe) can bind a patched
+# APK over an installed app's base.apk in /data/app. Restarting One UI in place
+# while such a bind is present makes its PackageManager rescan an inconsistent
+# mount state (the app vanished or its APK was replaced); reboot into One UI
+# instead, where root mounts are set up afresh before the package scan.
+if [ "$MODE" = inplace ] && [ -r /proc/1/mountinfo ]; then
+    # Only bind mounts *over* /data/app (a tmpfs or different fs), not the native /data/app itself.
+    APP_BINDS=$(awk '$3 != $5 && (index($5, "/data/app/") == 1) { print $5 }' /proc/1/mountinfo 2>/dev/null | sort -u | head -n 5 | tr '\n' ' ')
+    if [ -n "$APP_BINDS" ]; then
+        echo "In place not possible (bind mount over host /data/app: $APP_BINDS); rebooting instead."
+        MODE=reboot
+    fi
+fi
 # Samsung's touch booster as One UI had it (oneos_switch.sh turned it on for the session).
 v=$(cat $S/host_input_booster 2>/dev/null)
 case "$v" in 0|1) echo "$v" > /sys/class/input_booster/enable_event 2>/dev/null && echo "Touch booster: back to One UI's $v" ;; esac

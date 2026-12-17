@@ -843,6 +843,14 @@ LEDBL=0
 # 928: about 135 nits on a Fold's inner panel (max/4 was ~660 nits); 40% of a smaller range.
 BLMAX=$(cat $BL/max_brightness 2>/dev/null); BLON=928
 case "$BLMAX" in ''|*[!0-9]*) [ $LEDBL = 1 ] && { BLMAX=255; BLON=102; } ;; *) [ "$BLMAX" -lt 928 ] && BLON=$((BLMAX * 2 / 5)) ;; esac
+# 0.5.77 (S24 FE ColorOS 17 first boot, issue #501): a non-zero panel node can
+# still be almost dark (brightness 623 of 8670, actual_brightness 81) when the
+# guest's first boot outlasts the 150 s black-screen timer. Keep the panel at
+# least a visible boot level while the boot animation runs, until the
+# activator sets service.bootanim.exit and the guest's own brightness takes
+# over. Zero-only kept the old inherited level, which looked like no display.
+BOOTBL=$BLON
+case "$BLMAX" in ''|*[!0-9]*) ;; *) [ $LEDBL = 0 ] && { BOOTBL=$((BLMAX / 5)); [ "$BOOTBL" -lt "$BLON" ] && BOOTBL=$BLON; } ;; esac
 # The cover panel's own bridge: the Galaxy Z Fold4 as a fold only (pull request
 # #361, jinkun1998: OxygenOS 16 left the cover at one dim level). Every other
 # phone passes no cover node, and its bridge is the one described below.
@@ -863,12 +871,20 @@ fi
 if [ -w "$KBL/brightness" ]; then
     $BB sh -c "
         i=0
-        while [ \$i -lt 60 ]; do
+        while [ \$i -lt 200 ]; do
             # ColorOS drives the panel itself once the UI activator ran.
             [ \"\$(getprop service.bootanim.exit)\" = 1 ] && break
-            if [ \"\$(cat $KBL/brightness)\" = 0 ]; then
-                echo $BLON > $KBL/brightness
-                echo \"\$(date +%T) $KNAME backlight was 0, set to \$(cat $KBL/brightness)\"
+            v=\$(cat $KBL/brightness 2>/dev/null)
+            low=0
+            case \"\$v\" in
+                ''|*[!0-9]*) ;;
+                0) [ $LEDBL = 1 ] && low=1 ;;
+                *) [ $LEDBL = 0 ] && [ \"\$v\" -lt $BOOTBL ] && low=1 ;;
+            esac
+            if [ \$low = 1 ]; then
+                a=\$(cat $KBL/actual_brightness 2>/dev/null)
+                echo $BOOTBL > $KBL/brightness
+                echo \"\$(date +%T) \$KNAME backlight was \$v (actual \${a:-not readable}), set to \$(cat $KBL/brightness) of $BLMAX while booting\"
             fi
             sleep 3; i=\$((i + 1))
         done
