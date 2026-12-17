@@ -309,12 +309,20 @@ class HyperOSFoldPropAndOverlayTest(unittest.TestCase):
             text,
         )
 
-    def test_oneos_switch_disables_hyperos_cam_circle_and_aligns_fold_statusbar(self):
+    def test_hyperos_no_cam_circle_rro_and_fold_statusbar(self):
         sw = (ROOT / "switcher" / "assets" / "oneos_switch.sh").read_text(encoding="utf-8")
-        self.assertIn(
-            "OneOSNoCamCircle android.miui:bool/config_frontcamera_circle_black 0x12 0x0",
-            sw,
-        )
+        gp = (ROOT / "switcher" / "assets" / "guest_prepare.sh").read_text(encoding="utf-8")
+        rro_apk = ROOT / "switcher" / "assets" / "OneOSHyperNoCamCircle.apk"
+        rro_manifest = (
+            ROOT / "switcher" / "overlays" / "hyperos_no_cam_circle" / "AndroidManifest.xml"
+        ).read_text(encoding="utf-8")
+        self.assertTrue(rro_apk.is_file() and rro_apk.stat().st_size > 1000)
+        self.assertIn('android:targetPackage="com.miui.rom"', rro_manifest)
+        self.assertIn('android:isStatic="true"', rro_manifest)
+        self.assertIn("OneOSHyperNoCamCircle.apk", gp)
+        self.assertIn("MiuiDefaultConfigOverlay.apk", gp)
+        self.assertIn("hyperos-nocamcircle-product-overlay", gp)
+        self.assertNotIn("OneOSNoCamCircle", sw)
         self.assertIn("HyperOS fold status bar:", sw)
         self.assertIn("status_bar_padding_bottom=0", sw)
         self.assertIn("rounded_corner_content_padding_left=36", sw)

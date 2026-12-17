@@ -5477,21 +5477,6 @@ while true; do
                     *) echo \"[UI Activator] Nothing brightness overlay not made: \$r\" ;;
                 esac
             fi
-            # HyperOS on a Galaxy: Xiaomi's MiuiFrameworkResOverlay enables
-            # android.miui:bool/config_frontcamera_circle_black for Xiaomi's own
-            # CUP/hole layout, so MiuiCameraCoveredManagerService draws a fake
-            # black camera circle at Xiaomi's coordinates whenever the front
-            # camera opens (Z Fold8 Ultra: duplicate black dot on the left half
-            # while the real inner camera is on the right). Disable it on
-            # com.miui.rom (DeviceFeature reads it at system_server start, so it
-            # holds from the next session on). ONEOS_GUEST_MIUI_NO_CAM_CIRCLE=0
-            # leaves it alone.
-            if [ $GUEST_MIUI = 1 ] && [ \"${ONEOS_GUEST_MIUI_NO_CAM_CIRCLE:-1}\" = 1 ]; then
-                if gxo fabricate --target com.miui.rom --name OneOSNoCamCircle android.miui:bool/config_frontcamera_circle_black 0x12 0x0 &&
-                   gxo enable --user 0 com.android.shell:OneOSNoCamCircle; then
-                    echo \"[UI Activator] HyperOS: disabled config_frontcamera_circle_black (OneOSNoCamCircle)\"
-                fi
-            fi
             # Wi-Fi-only Galaxy (Tab S9 FE SM-X510: ro.radio.noril=yes, ro.carrier=wifi-only): vendor ships
             # DisableVoiceCapableOverlay (config_voice_capable=false) but phone images keep config_sms_capable
             # and config_mobile_data_capable true, so TelephonyManager.getActiveModemCount() returns 1 while

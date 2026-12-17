@@ -2777,6 +2777,44 @@ if [ "$ONEUI95_TAB_S9_FE" = 1 ] && [ "${ONEOS_GUEST_TAB_S9_FE_BRIGHTNESS:-1}" = 
         fi
     fi
 fi
+# HyperOS on a Galaxy: Xiaomi's /product/overlay/MiuiFrameworkResOverlay.apk sets
+# com.miui.rom:bool/config_frontcamera_circle_black=true for Xiaomi's own CUP/hole
+# coordinates, so MiuiCameraCoveredManagerService draws a misplaced second black circle
+# whenever the front camera opens (Z Fold8 Ultra: duplicate black dot on the left half
+# while the real inner camera is on the right). DeviceFeature caches that bool at
+# system_server start from Resources.getSystem(), where libmiui_runtime.so's
+# nativeCreateIdmapsForStaticOverlaysTargetingMiui passes only a fixed list of
+# /product/overlay/*.apk paths to idmap2 create-multiple (MiuiFrameworkResOverlay,
+# MiuiFrameworkTelephonyResOverlay, CcmMiuiFrameworkResOverlay,
+# FrameworkExtResCustomizedRegionOverlay, MiuiProcessResOverlay, MiuiDefaultConfigOverlay).
+# Mount OneOSHyperNoCamCircle.apk into the last absent slot of that list via a small
+# tmpfs overlay on product/overlay so it outranks MiuiFrameworkResOverlay.apk in Zygote.
+# ONEOS_GUEST_MIUI_NO_CAM_CIRCLE=0 leaves it out.
+if [ -f "$GUEST_SYSTEM_EXT/framework/miui-services.jar" ] && [ "${ONEOS_GUEST_MIUI_NO_CAM_CIRCLE:-1}" = 1 ]; then
+    product_overlay="$GUEST_PRODUCT/overlay"
+    ncc_rro="$STAGE/OneOSHyperNoCamCircle.apk"
+    [ -f "$ncc_rro" ] || ncc_rro="$STAGE/nocamcircle_rro.bin"
+    ncc_overlay="$STAGE/hyperos-nocamcircle-product-overlay"
+    ncc_slot=""
+    for s in MiuiDefaultConfigOverlay.apk MiuiProcessResOverlay.apk FrameworkExtResCustomizedRegionOverlay.apk CcmMiuiFrameworkResOverlay.apk; do
+        if [ ! -e "$product_overlay/$s" ]; then ncc_slot="$s"; break; fi
+    done
+    if [ -n "$ncc_slot" ] && [ -s "$ncc_rro" ] && [ ! -L "$ncc_rro" ] &&
+       [ -d "$product_overlay" ] && [ ! -L "$product_overlay" ] &&
+       ! mount | grep -q " $product_overlay type overlay"; then
+        if mkdir -p "$ncc_overlay" &&
+           $BB mount -t tmpfs -o size=64k,mode=755 tmpfs "$ncc_overlay" &&
+           $BB mount --make-private "$ncc_overlay" &&
+           cp "$ncc_rro" "$ncc_overlay/$ncc_slot" &&
+           chmod 755 "$ncc_overlay" && chmod 644 "$ncc_overlay/$ncc_slot" &&
+           $BB chcon -R u:object_r:system_file:s0 "$ncc_overlay" &&
+           $BB mount -t overlay overlay -o "ro,lowerdir=$ncc_overlay:$product_overlay" "$product_overlay"; then
+            echo "HyperOS camera circle: disabled config_frontcamera_circle_black (/product/overlay/$ncc_slot)"
+        else
+            echo "!!! HyperOS camera circle: could not mount $ncc_slot on product/overlay"
+        fi
+    fi
+fi
 if [ "$ONEUI95_FOLD8" = 1 ]; then
     fold8_settings="$STAGE/Fold8OneUI95Settings.apk"
     donor_settings="$ROOTFS/system/priv-app/SecSettings/SecSettings.apk"
