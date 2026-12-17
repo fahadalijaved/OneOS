@@ -1974,7 +1974,7 @@ $BB sh -c "
         gw=\$(ip route show table 4242 2>/dev/null | awk '/default/{print \$3; exit}')
         net_cur=\$(
             ip -4 -o addr show wlan0 2>&1 | awk '{print \$4}'
-            ip rule show 2>&1 | awk 'NR <= 6 || /^14999:/ || / iif [^l][^ ]* lookup /'
+            ip rule show 2>&1 | awk 'NR <= 6 || /^1499[6-9]:/ || / iif [^l][^ ]* lookup /'
             ip route show table 4242 2>&1
             [ -d /sys/class/net/swlan0 ] && echo \"swlan0: \$(ip -4 -o addr show swlan0 2>/dev/null | awk '{print \$4}'), ip_forward \$(cat /proc/sys/net/ipv4/ip_forward 2>/dev/null)\"
         )
@@ -6887,15 +6887,17 @@ if [ $HEAT_CAP = 1 ] || [ $GUEST_THERMAL_MAP = 1 ] || [ $CHARGE_BRIDGE = 1 ]; th
                 fi ;;
             esac
         fi
-        if [ -n \"\$sk\" ] && [ $GUEST_THERMAL_MAP = 1 ]; then
+        if [ -n \"\$sk\" ] && [ $GUEST_THERMAL_MAP = 1 ] && [ -n \"\$P\" ]; then
             [ \"\$P\" = \"\$lp\" ] || tl=-1
             lp=\$P
             nt=\$(awk -v s=\"\$sk\" -v l=\$tl 'BEGIN { t[1] = 47; t[2] = 50; t[3] = 53; t[4] = 56; if (l < 0) l = 0; while (l < 4 && s >= t[l + 1]) l++; while (l > 0 && s < t[l] - 1) l--; print l }')
             if [ \"\$nt\" != \"\$tl\" ]; then
                 if [ \"\$nt\" = 4 ]; then a=reset; w=\"the HAL status again\"; else a=\"override-status \$nt\"; w=\$nt; fi
-                r=\$(timeout 10 $BB nsenter -t \$P -m /system/bin/sh /data/oneos_genv.sh /system/bin/cmd thermalservice \$a 2>&1 | head -n 2 | tr '\\n' ' ')
-                echo \"\$(date +%T) skin \$sk C: guest thermal status \$w (cmd thermalservice \$a: \${r:-ok})\" >> \$F
-                tl=\$nt
+                o=\$(timeout 10 $BB nsenter -t \$P -m /system/bin/sh /data/oneos_genv.sh /system/bin/cmd thermalservice \$a 2>&1); rc=\$?
+                r=\$(printf '%s' \"\$o\" | head -n 2 | tr '\\n' ' ')
+                g=\${r:-ok}; [ \$rc = 0 ] || g=\"\$g rc=\$rc\"
+                echo \"\$(date +%T) skin \$sk C: guest thermal status \$w (cmd thermalservice \$a: \$g)\" >> \$F
+                case \"\$r\" in *\"Can't find service\"*) ;; *) [ \$rc = 0 ] && tl=\$nt ;; esac
             fi
         fi
         if [ -n \"\$sk\" ] && [ $HEAT_CAP = 1 ]; then

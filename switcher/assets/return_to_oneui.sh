@@ -1311,11 +1311,13 @@ if ip rule show 2>/dev/null | "$BB" grep -q '^14999:.*lookup 4242'; then
     ip route flush table 4242 2>/dev/null
 fi
 "$BB" grep -q '^14999:' "$BASE/iprule" || ! ip rule show 2>/dev/null | "$BB" grep -q '^14999:' || say "!!! ip rule 14999 still there"
-# net_fix.sh's copies of netd's explicit-network rules (0.4.61), unless One UI had 14998 itself.
-if ! "$BB" grep -q '^14998:' "$BASE/iprule"; then
+# net_fix.sh's copies of netd's explicit-network and VPN rules (0.4.61; VPN
+# 0.5.77), unless One UI had that priority itself.
+for pr in 14998 14997 14996; do
+    "$BB" grep -q "^$pr:" "$BASE/iprule" && continue
     n=0
-    while [ $n -lt 32 ] && ip rule del priority 14998 2>/dev/null; do n=$((n + 1)); done
-fi
+    while [ $n -lt 32 ] && ip rule del priority "$pr" 2>/dev/null; do n=$((n + 1)); done
+done
 # guest_prepare.sh re-made /dev/block/loop50-150 and /dev/loop50-150 with mknod:
 # their SELinux label is gone (One UI's apexd and vold need loop_device).
 restorecon /dev/block/loop* /dev/loop* 2>/dev/null

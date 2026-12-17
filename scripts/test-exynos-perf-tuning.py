@@ -1915,6 +1915,100 @@ class HeatCapThrottleAndMultiStubTest(unittest.TestCase):
                 if skin_val:
                     self.assertEqual(1, len(cmd_calls.read_text().splitlines()))
 
+    def test_thermal_override_skips_empty_pid_and_retries_failed_attempt(self):
+        hc_outer = slice_block(
+            ONEOS_SWITCH,
+            '    lvl=0; chl=0; chbl=0; slvl=0; llcd=-1; first=1; sfirst=1; tl=-1; lp=\'\'; htick=0; prev_on=-1; p0_saved=\'\'\n',
+            '\n" </dev/null >/dev/null 2>&1 &',
+        )
+        for label, failure in (
+            ('missing_service_rc0', 'echo "cmd: Can\'t find service: thermalservice"'),
+            ('nsenter_failed_rc1', 'return 1'),
+        ):
+            with self.subTest(case=label), tempfile.TemporaryDirectory() as td:
+                r = Path(td)
+                stage = r / 'stage'
+                (stage / 'data').mkdir(parents=True)
+                (stage / 'guest_mntns').write_text('mnt:[1]\n')
+                p0 = r / 'policy0'
+                p0.mkdir()
+                (p0 / 'cpuinfo_min_freq').write_text('400000\n')
+                (p0 / 'cpuinfo_max_freq').write_text('2000000\n')
+                (p0 / 'scaling_min_freq').write_text('864000\n')
+                (p0 / 'scaling_max_freq').write_text('2000000\n')
+                bl = r / 'bl'
+                bl.write_text('1\n')
+                bt = r / 'btemp'
+                bt.write_text('381\n')
+                calls = r / 'calls.log'
+                calls.write_text('')
+                cmd_calls = r / 'cmd.cnt'
+                cmd_calls.write_text('0')
+                tick = r / 'tick.cnt'
+                tick.write_text('0')
+                local = (
+                    hc_outer
+                    .replace('/sys/devices/system/cpu/cpufreq/policy0', str(p0))
+                    .replace('/sys/devices/system/cpu/cpufreq/policy*', str(p0))
+                    .replace('/sys/class/backlight/*/brightness', str(bl))
+                    .replace('/sys/class/power_supply/battery/temp', str(bt))
+                    .replace('/sys/class/power_supply/battery/status', str(r / 'bstatus'))
+                    .replace('/sys/class/power_supply/usb/type', str(r / 'usbtype'))
+                    .replace('\\\\', '\\')
+                    .replace('\\"', '"')
+                    .replace('\\$', '$')
+                )
+                script = (
+                    f'F="{stage / "heat.log"}"\n'
+                    f'STAGE="{stage}"\n'
+                    f'BB=bb\n'
+                    f'CHARGE_BRIDGE=0; HOST_LOW_POWER=0; GUEST_THERMAL_MAP=1; HEAT_CAP=0\n'
+                    f'ONEOS_GUEST_EXYNOS_PERF=0; ONEOS_GUEST_POLICY0_MIN_CLAMP=0\n'
+                    f'CFL="{r / "none1"}"; OVER="{r / "none2"}"; BLCD="{r / "none3"}"; BSIOP="{r / "none4"}"\n'
+                    f'full() {{ :; }}\n'
+                    f'pidof() {{ [ "$1" = system_server ] && [ "$(cat "{tick}")" -ge 1 ] && echo 1234; }}\n'
+                    f'timeout() {{\n'
+                    f'  shift\n'
+                    f'  echo "$*" >> "{calls}"\n'
+                    f'  case "$*" in\n'
+                    f'    *dumpsys*thermalservice*)\n'
+                    f'      echo "Current temperatures from HAL"\n'
+                    f'      echo "mValue=38.1, mType=0, mName=SKIN,"\n'
+                    f'      ;;\n'
+                    f'    *cmd*thermalservice*)\n'
+                    f'      c=$(cat "{cmd_calls}")\n'
+                    f'      c=$((c + 1))\n'
+                    f'      echo "$c" > "{cmd_calls}"\n'
+                    f'      if [ "$c" -eq 1 ]; then {failure}; fi\n'
+                    f'      ;;\n'
+                    f'  esac\n'
+                    f'}}\n'
+                    f'sleep() {{\n'
+                    f'  c=$(cat "{tick}")\n'
+                    f'  c=$((c + 1))\n'
+                    f'  echo "$c" > "{tick}"\n'
+                    f'  [ "$c" -ge 8 ] && : > "{stage}/data/oneos_rec_stop" || true\n'
+                    f'  return 0\n'
+                    f'}}\n'
+                    + local + '\n'
+                )
+                subprocess.run(['sh', '-c', script], check=True, capture_output=True, text=True)
+                call_lines = calls.read_text().splitlines()
+                self.assertFalse(any('nsenter -t -m' in ln for ln in call_lines),
+                                 f'{label}: tried nsenter with an empty pid: {call_lines}')
+                self.assertGreaterEqual(sum('dumpsys' in ln for ln in call_lines), 2, label)
+                self.assertEqual('2', cmd_calls.read_text().strip(),
+                                 f'{label}: failed attempt was not retried exactly once')
+                log_lines = (stage / 'heat.log').read_text().splitlines()
+                status_lines = [ln for ln in log_lines if 'guest thermal status' in ln]
+                self.assertEqual(2, len(status_lines), f'{label}: {status_lines}')
+                self.assertIn('guest thermal status 0', status_lines[1])
+                self.assertTrue(status_lines[1].endswith(': ok)'), status_lines[1])
+                if label == 'missing_service_rc0':
+                    self.assertIn("Can't find service", status_lines[0])
+                else:
+                    self.assertIn('rc=1', status_lines[0])
+
     def test_multi_stub_flags_and_soundfx_dedup(self):
         multi_blk = slice_block(
             ONEOS_SWITCH,
