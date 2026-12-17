@@ -239,7 +239,7 @@ diff -ruN a/smali/com/oplus/systemui/biometrics/finger/udfps/OnScreenFingerprint
      sget-object v0, Lcom/oplusos/systemui/common/feature/KeyguardFeatureOption;->INSTANCE:Lcom/oplusos/systemui/common/feature/KeyguardFeatureOption;
  
      invoke-virtual {v0}, Ljava/lang/Object;->getClass()Ljava/lang/Class;
-@@ -8976,3 +9031,144 @@
+@@ -8976,3 +9031,140 @@
  
      return-void
  .end method
@@ -264,10 +264,6 @@ diff -ruN a/smali/com/oplus/systemui/biometrics/finger/udfps/OnScreenFingerprint
 +    invoke-virtual {p0, v2}, Lcom/oplus/systemui/biometrics/finger/udfps/OnScreenFingerprintUiMech;->getOptions(I)Lcom/oplus/systemui/keyguard/view/OplusAnimationDrawable$Options;
 +
 +    move-result-object v2
-+
-+    const/16 v0, 0x10
-+
-+    iput v0, v2, Lcom/oplus/systemui/keyguard/view/OplusAnimationDrawable$Options;->mDuration:I
 +
 +    new-instance v0, Lcom/oplus/systemui/keyguard/view/OplusAnimationDrawable;
 +

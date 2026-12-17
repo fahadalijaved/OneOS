@@ -352,7 +352,7 @@ object PackageSets {
         // Samsung's touch request) and samcam_a.tar (the Galaxy A36's camera for this image, A and M phones).
         // 0.5.32 r8: OplusGestureUI_patched.apk, raise to wake from a Galaxy's pick-up sensor (coloros_lift_wake.py).
         // 0.5.33 r9: samcam.tar with fix_sensor_crop_tables.py (S24 FE front camera: no sensor crop table entry).
-        sourceDir = "out/overlays_x9u_in_1105_r29", // 0.5.64 r24: the fingerprint wave's wake glyph set on the optical UI thread (dea443e7; S24 Ultra 45d7688f5172266b-73ff8264: SystemUI restarted at a double power press). 0.5.62 r23: O-Haptics wired and Auto-select 60-120 Hz in oplus-services (PR #456), the PR's OneOSFpTouch/OneOSSehTouch. 0.5.60: back to r21 (r22 face pause failed verification on ColorOS: S25 Ultra b3e0be8f). 0.5.58 r21: no system_server crash when the face HAL gives no session. 0.5.57 r20: fingerprint spot armed early, no second finger down, all-day wallpaper AOD; r19: the guest deletes its own face, Samsung's vendor face enrolment hints dropped (guest_face_own); r18: guest-only face (guest_face_own), face countdown in ColorOS steps; r17: enrolment countdown in ColorOS steps (coloros_fp_enroll_steps), total 20; r16: fingerprint enrolment total 100 in oplus-services (coloros_fp_enroll_total); r15: OPPO's RED logger cannot kill system_server (coloros_redlog_safe); r14: the guest's own fingerprint in services_patched.jar (A36 test); 0.5.51 r13: vdcoolok's fingerprint wave in ColorPanoramicSystemUI (ultrasonic only); 0.5.21 r5: video rotation in samcam_a; 0.5.20 r4: OneOSFpTouch
+        sourceDir = "out/overlays_x9u_in_1105_r31", // 0.5.77 r31: OneOSSehTouch composer brightness, PR #535's fingerprint wave without the final mDuration write (S23+ SystemUI crash loop, #445, #467). // r30: ColorOS forced composer brightness skipped on MediaTek (persist.oneos.bl_hwc_auto; A24 One UI 9 panel at minimum). // 0.5.64 r24: the fingerprint wave's wake glyph set on the optical UI thread (dea443e7; S24 Ultra 45d7688f5172266b-73ff8264: SystemUI restarted at a double power press). 0.5.62 r23: O-Haptics wired and Auto-select 60-120 Hz in oplus-services (PR #456), the PR's OneOSFpTouch/OneOSSehTouch. 0.5.60: back to r21 (r22 face pause failed verification on ColorOS: S25 Ultra b3e0be8f). 0.5.58 r21: no system_server crash when the face HAL gives no session. 0.5.57 r20: fingerprint spot armed early, no second finger down, all-day wallpaper AOD; r19: the guest deletes its own face, Samsung's vendor face enrolment hints dropped (guest_face_own); r18: guest-only face (guest_face_own), face countdown in ColorOS steps; r17: enrolment countdown in ColorOS steps (coloros_fp_enroll_steps), total 20; r16: fingerprint enrolment total 100 in oplus-services (coloros_fp_enroll_total); r15: OPPO's RED logger cannot kill system_server (coloros_redlog_safe); r14: the guest's own fingerprint in services_patched.jar (A36 test); 0.5.51 r13: vdcoolok's fingerprint wave in ColorPanoramicSystemUI (ultrasonic only); 0.5.21 r5: video rotation in samcam_a; 0.5.20 r4: OneOSFpTouch
         // 0.5.05 (r2): oplus-framework_patched.jar right after the common files, as root's set_files lists it.
         files = COMMON + OPLUS_FRAMEWORK_IMS + X9U_IN_SULTRA.files.drop(COMMON.size) +
             PackageFile("samcam_a.tar", FileRole.GUEST_FIX) +
@@ -865,7 +865,7 @@ object PackageSets {
     val ORIGINOS = PackageSet(
         id = ID_ORIGINOS,
         imageId = Images.ID_ORIGINOS7,
-        sourceDir = "out/overlays_originos_cn_r27",
+        sourceDir = "out/overlays_originos_cn_r31", // r31: haptics one-shots (A36 HAL refuses prebaked), FingerprintUI_patched (biometrics crash loop); r30: vivo_ohaptics_wire (rich haptics); r29: vivo_sensor_nolock (deadlock); r28: vivo_sensor_null (first transition NPE) + vivo_haptics_map.
         files = listOf(
             PackageFile("services_patched.jar", FileRole.GUARD_JAR),
             PackageFile("vivo-services_patched.jar", FileRole.GUARD_JAR),
@@ -889,6 +889,8 @@ object PackageSets {
             PackageFile("OneOSFoldCutout.apk", FileRole.RRO),
             PackageFile("BBKLauncher2_patched.apk", FileRole.GUEST_FIX),
             PackageFile("BBKLauncher2_patched.apk.src_sha256", FileRole.GUEST_FIX),
+            PackageFile("FingerprintUI_patched.apk", FileRole.GUEST_FIX),
+            PackageFile("FingerprintUI_patched.apk.src_sha256", FileRole.GUEST_FIX),
             PackageFile("oneos-vivo-features.txt", FileRole.GUEST_FIX),
             PackageFile("oneos-apex-requires.txt", FileRole.GUEST_FIX),
             PackageFile("libandroid_servers_patched.so", FileRole.GUEST_FIX),
@@ -979,7 +981,7 @@ object PackageSets {
     val ONEUI95 = PackageSet(
         id = ID_ONEUI95,
         imageId = Images.ID_ONEUI95,
-        sourceDir = "out/overlays_oneui95_r14", // 0.5.57 r13: One UI 9.5 beta 2 (S948BXXU6ZZKU); r14: its Samsung shell module
+        sourceDir = "out/overlays_oneui95_r18", // r17: Samsung Device Health Manager patched for the guest (SDHMS, Device Care); r18 (0.5.80): vibrator DEFAULT_AMPLITUDE, framework jars with guest_csc_spoof.py; 0.5.57 r13: One UI 9.5 beta 2 (S948BXXU6ZZKU); r14: its Samsung shell module; 0.5.78 r15: beta 3 (S948BXXU7ZZLC); 0.5.79 r16: Smart Suggestions (Now Brief) fallback + real-time audio threads for the root guest audioserver
         files = listOf(
             PackageFile("services_patched.jar", FileRole.GUARD_JAR),
             PackageFile("framework_patched.jar", FileRole.GUARD_JAR),
@@ -998,10 +1000,12 @@ object PackageSets {
             PackageFile("OneOSPixelStatusBar.apk", FileRole.RRO),
             PackageFile(GUEST_APP, FileRole.GUEST_APP),
             PackageFile("samcam_a_oneui.tar", FileRole.GUEST_FIX),
+            // r17: One UI 9.5's SDHMS with patches/oneui_sdhms_guest.py, bound over the guest's; pinned by guards.txt.
+            PackageFile("SamsungDeviceHealthManagerService_patched.apk", FileRole.GUARD_JAR),
         ) + (COMMON_PAYLOADS + listOf("bt", "nfcservices", "gmssystem", "npumanager", "telephonycore", "webapp")).map { PackageFile("${it}_payload.img", FileRole.APEX_PAYLOAD) }
             + PackageFile(CELLBROADCAST, FileRole.APEX_PAYLOAD) + CAM95_FW + SHELL95,
         omitted = listOf(TETHERING),
-        approxBytes = 584_720_823L + 77_086_720L + 1_542_200L + 1_813_456L + 58981151L + 372_736L,
+        approxBytes = 584_720_823L + 77_086_720L + 1_542_200L + 1_813_456L + 58981151L + 372_736L + 13_621_233L, // r17: SDHMS
         hasReturnApp = true,
     )
 
@@ -1016,7 +1020,7 @@ object PackageSets {
      */
     val ONEUI95_F8 = ONEUI95.copy(
         id = ID_ONEUI95_F8,
-        sourceDir = "out/overlays_oneui95_f8_r12", // 0.5.57 r4: beta 2, Josh's jars ported, F8U panel RRO; r5: the shell module; r6: Josh's SystemUI, Settings and Home ported to beta 2; r7: their signer blocks kept; r8: fold type from the phone (F8U is a FOLD); r9: inner-screen status bar chips; r10: inner rotation reversed (panel at 270); r11: taller inner status bar; 0.5.64 r12: the Fold8's inner rotation reversed too (Fold8OneUI95Framework.apk from source, SM-F971U d89e341c918e91c7-95ec47cc, 08a69b15807f0554-b828825c)
+        sourceDir = "out/overlays_oneui95_f8_r14", // r14 (0.5.80): r13 + SDHMS, the vibrator and CSC spoof patches; 0.5.78 r13: beta 3 (S948BXXU7ZZLC), Josh's jars and SystemUI, Settings and Home ported onto beta 3; 0.5.57 r4: beta 2, Josh's jars ported, F8U panel RRO; r5: the shell module; r6: Josh's SystemUI, Settings and Home ported to beta 2; r7: their signer blocks kept; r8: fold type from the phone (F8U is a FOLD); r9: inner-screen status bar chips; r10: inner rotation reversed (panel at 270); r11: taller inner status bar; 0.5.64 r12: the Fold8's inner rotation reversed too (Fold8OneUI95Framework.apk from source, SM-F971U d89e341c918e91c7-95ec47cc, 08a69b15807f0554-b828825c)
         files = listOf(
             PackageFile("Fold8OneUI95Framework.apk", FileRole.RRO),
             PackageFile("F8UOneUI95Framework.apk", FileRole.RRO),
@@ -1077,7 +1081,7 @@ object PackageSets {
 
     val ONEUI95_A16 = ONEUI95.copy(
         id = ID_ONEUI95_A16,
-        sourceDir = "out/overlays_oneui95_a16_r11", // 0.5.58 r10: rebuilt from One UI 9.5 beta 2 (r9 was beta 1 against beta 2's libandroid_runtime: S22 Ultra outLen < MEMINFO_LIGHT_COUNT)
+        sourceDir = "out/overlays_oneui95_a16_r13", // r13 (0.5.80): r12 + SDHMS, the vibrator and CSC spoof patches; 0.5.78 r12: beta 3 (S948BXXU7ZZLC), r10's recipe; 0.5.58 r10: rebuilt from One UI 9.5 beta 2 (r9 was beta 1 against beta 2's libandroid_runtime: S22 Ultra outLen < MEMINFO_LIGHT_COUNT)
         // No One UI 9.5 camera codes (0.5.37's CAM95_FW): they are for One UI 9.5 phones. r7 (0.5.39): One UI 8's,
         // read on the S22 Ultra (host_camera_oneui8.txt, patches/a16_camera.py), which turn the camera on there.
         // r9 (0.5.45): One UI 8.5's (host_camera_oneui85.txt, read on the S23 FE): its cameraserver takes One UI 9.0's
@@ -1108,7 +1112,7 @@ object PackageSets {
 
     val X9U_IN_1105_A16 = X9U_IN_1105_SULTRA.copy(
         id = ID_X9U_IN_1105_A16,
-        sourceDir = "out/overlays_x9u_in_1105_a16_r20", // r20: OneOSSehTouch sends the finger over HIDL as request 22 (S23 FE R3293, F55 R3309). r19: OneOSSehTouch circle at oneos_udfps (S23 FE R3285). r9: O-Haptics and Auto-select 60-120 Hz in oplus-services (PR #456)
+        sourceDir = "out/overlays_x9u_in_1105_a16_r23", // 0.5.77 r23 (r22 is lagtest2's): OneOSSehTouch's fingerprint brightness also through the composer (F55 panel ignored the sysfs boost, R3347). // r21: ColorOS forced composer brightness back, skipped only on MediaTek (persist.oneos.bl_hwc_auto; S23 FE/F55 open/close stutter from r17). r20: OneOSSehTouch sends the finger over HIDL as request 22 (S23 FE R3293, F55 R3309). r19: OneOSSehTouch circle at oneos_udfps (S23 FE R3285). r9: O-Haptics and Auto-select 60-120 Hz in oplus-services (PR #456)
         files = (X9U_IN_1105_SULTRA.files - CAM95.toSet()) +
             A16_EXTRA_PAYLOADS.map { PackageFile("${it}_payload.img", FileRole.APEX_PAYLOAD) } +
             PackageFile(A17_CONNECTIVITY_NATIVE, FileRole.GUEST_FIX) + PackageFile("framework_patched_oneui8.jar", FileRole.GUARD_JAR) +

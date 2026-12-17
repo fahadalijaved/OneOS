@@ -220,7 +220,7 @@ PRELUDE = '''
 BB=$R/bin/bb
 mount() { cat "$R/mounts" 2>/dev/null; }
 chown() { :; }
-getprop() { case "$1" in ro.soc.manufacturer) command echo "$SOC_PROP" ;; *) command echo "$SKU_PROP" ;; esac; }
+getprop() { case "$1" in ro.soc.manufacturer) command echo "$SOC_PROP" ;; ro.soc.model) command echo "$SOC_MODEL" ;; *) command echo "$SKU_PROP" ;; esac; }
 '''
 ADDED = ['OneOS BT A2DP Out', 'OneOS BT A2DP Headphones', 'OneOS BT A2DP Speaker']
 TYPES = ['AUDIO_DEVICE_OUT_BLUETOOTH_A2DP', 'AUDIO_DEVICE_OUT_BLUETOOTH_A2DP_HEADPHONES',
@@ -501,6 +501,13 @@ class Copy(unittest.TestCase):
         for inc in ({BT_FILE: BT_MODULE}, {BT_FILE: BT_MODULE, BT_FILE_7: A2DP_SINK}):
             line, text, etc = self.copy(plain=seven, includes=inc, libs=(BT_LIB,))
             self.assertEqual(f'rc=0 note={BT_SAID}', line)
+        # A 7.0 policy file with a 1.0 comma-separated Bluetooth module file inlines a 7.0 module block.
+        bt_1_0 = BT_MODULE.replace('role="sink"/>', 'role="sink" encodedFormats="AUDIO_FORMAT_SBC,AUDIO_FORMAT_AAC"/>')
+        line, text, etc = self.copy(plain=seven, includes={BT_FILE: bt_1_0}, libs=(BT_LIB,))
+        self.assertEqual('rc=0 note=Bluetooth A2DP outputs added with the vendor\'s Bluetooth module (inlined 7.0)', line)
+        self.assertIn('<module name="bluetooth" halVersion="2.0">', text)
+        self.assertEqual(3, text.count('AUDIO_DEVICE_OUT_BLUETOOTH_A2DP'))
+        ET.fromstring(text)
         # A 1.0 file keeps the 1.0 module file.
         line, text, etc = self.copy(includes=both, libs=(BT_LIB,))
         self.assertEqual(f'rc=0 note={BT_SAID}', line)
@@ -512,6 +519,8 @@ class Copy(unittest.TestCase):
             self.assertEqual(f'rc=0 note={PRIMARY_SAID} usb= added=1', line)
             self.assert_added(text, PLAIN, etc)
             self.assertNotIn(BT_FILE, text)
+        line, text, etc = self.copy(env={'SOC_PROP': 'QTI', 'SOC_MODEL': 'SM8450'}, **BT_ONLY)
+        self.assertEqual(f'rc=0 note={BT_SAID}', line)
         line, text, etc = self.copy(env={'SOC_PROP': 'QTI', 'ONEOS_GUEST_APM_BT_MODULE': '1'}, **BT_ONLY)
         self.assertEqual(f'rc=0 note={BT_SAID}', line)
         line, text, etc = self.copy(env={'ONEOS_GUEST_APM_BT_MODULE': 'auto'}, **BT_ONLY)
@@ -532,11 +541,13 @@ class Copy(unittest.TestCase):
                 self.assertEqual(f'rc=0 note={PRIMARY_SAID} usb= added=1', line)
                 self.assert_added(text, plain, etc)
                 self.assertNotIn(BT_FILE, text)
-        # Without an AIDL factory there is no session for either way.
-        for bt in (HIDL_BT, None):
-            line, text, etc = self.copy(bt=bt, more=True, **BT_ONLY)
-            self.assertEqual(('rc=0 note=no A2DP outputs added (no AIDL Bluetooth audio HAL on this phone) usb= added=0',
-                              self.absolute(PLAIN, etc)), (line, text))
+        # HIDL_BT with the vendor module works via the --hidl bridge; without any BT HAL, A2DP stays off.
+        line, text, etc = self.copy(bt=HIDL_BT, more=True, **BT_ONLY)
+        self.assertEqual(f'rc=0 note={BT_SAID} usb= added=1', line)
+        self.assert_included(text, PLAIN, etc, [BT_FILE])
+        line, text, etc = self.copy(bt=None, more=True, **BT_ONLY)
+        self.assertEqual(('rc=0 note=no A2DP outputs added (no AIDL Bluetooth audio HAL on this phone) usb= added=0',
+                          self.absolute(PLAIN, etc)), (line, text))
         # The switch for A2DP is for both ways.
         line, text, etc = self.copy(env={'ONEOS_GUEST_APM_A2DP': '0'}, more=True, **BT_ONLY)
         self.assertEqual(('rc=0 note=no A2DP outputs added (ONEOS_GUEST_APM_A2DP=0) usb= added=0', self.absolute(PLAIN, etc)), (line, text))
@@ -585,6 +596,14 @@ class Copy(unittest.TestCase):
         # A plain copy stays one.
         line, text, etc = self.copy(may='0', more=True, **A35)
         self.assertEqual(('rc=0 note= usb= added=0', self.absolute(PLAIN, etc)), (line, text))
+
+    def test_sco_outputs_added_when_only_headset_exists(self):
+        sco_hs = PLAIN.replace('type="AUDIO_DEVICE_OUT_BLUETOOTH_SCO"', 'type="AUDIO_DEVICE_OUT_BLUETOOTH_SCO_HEADSET"')
+        line, text, etc = self.copy(plain=sco_hs, bt=None, more=True)
+        self.assertIn('AUDIO_DEVICE_OUT_BLUETOOTH_SCO"', text)
+        self.assertIn('AUDIO_DEVICE_OUT_BLUETOOTH_SCO_CARKIT"', text)
+        self.assertIn('tagName="OneOS BT SCO"', text)
+        ET.fromstring(text)
 
     def test_a_missing_file_fails(self):
         line, text, etc = self.copy(plain=None)
@@ -738,30 +757,34 @@ BRIDGE_PRELUDE = '''
 timeout() { shift; "$@"; }
 sleep() { command echo s >> "$R/sleeps"; }
 service() { command echo "$*" >> "$R/service"; if [ -n "$FOUND" ]; then command echo "Service $2: found"; else command echo "Service $2: not found"; fi; }
+lshal() { command echo "$*" >> "$R/lshal"; if [ -n "$LSHAL_FOUND" ]; then command echo "vendor.samsung.hardware.bluetooth.audio@2.1::ISehBluetoothAudioProvidersFactory/default"; fi; }
 '''
 
 
 class Bridge(unittest.TestCase):
-    def why(self, bt, found=''):
+    def why(self, bt, found='', lshal_found=''):
         with tempfile.TemporaryDirectory() as t:
             f = Fixture(t, bt=bt)
             f.stage.mkdir(exist_ok=True)
             (f.stage / 'oneos_btaudio').write_text('#!/bin/sh\n[ "$1" = --declared ] && echo 0\n')
-            lines = f.run(BRIDGE_PRELUDE + BRIDGE + 'command echo "why=$BT_WHY"\n', env={'FOUND': found})
+            lines = f.run(BRIDGE_PRELUDE + BRIDGE + 'command echo "why=$BT_WHY hidl=$BT_HIDL"\n',
+                          env={'FOUND': found, 'LSHAL_FOUND': lshal_found})
             self.assertEqual('', f.err)
             count = lambda n: len((f.r / n).read_text().splitlines()) if (f.r / n).exists() else 0
             return lines[-1], count('sleeps'), count('service')
 
-    def test_the_hidl_factory_is_named_without_a_wait(self):
-        self.assertEqual(("why=not started: Samsung's Bluetooth audio HAL on this phone is the older HIDL one, which the bridge "
-                          'cannot serve (no Bluetooth audio in the guest)', 0, 0), self.why(HIDL_BT))
+    def test_the_hidl_factory_waits_for_lshal(self):
+        self.assertEqual(('why= hidl=1', 0, 0), self.why(HIDL_BT, lshal_found='1'))
+        self.assertEqual(("why=Samsung's HIDL factory was not registered 15 s after the audio HAL restart; not started hidl=1",
+                          30, 0), self.why(HIDL_BT))
 
     def test_the_aidl_factory_is_waited_for_as_before(self):
-        self.assertEqual(('why=', 0, 2), self.why(AIDL_BT, found='1'))
-        self.assertEqual(("why=Samsung's factory was not registered 15 s after the audio HAL restart; not started", 30, 31), self.why(AIDL_BT))
+        self.assertEqual(('why= hidl=0', 0, 2), self.why(AIDL_BT, found='1'))
+        self.assertEqual(("why=Samsung's factory was not registered 15 s after the audio HAL restart; not started hidl=0", 30, 31),
+                         self.why(AIDL_BT))
         # Both in one fragment, or a form this does not know: the wait decides.
-        self.assertEqual(('why=', 0, 2), self.why(HIDL_BT + AIDL_BT.replace('<manifest version="1.0" type="device">\n', '')
-                                                  .replace('</manifest>\n', ''), found='1')[0:3])
+        self.assertEqual(('why= hidl=0', 0, 2), self.why(HIDL_BT + AIDL_BT.replace('<manifest version="1.0" type="device">\n', '')
+                                                          .replace('</manifest>\n', ''), found='1')[0:3])
         odd = HIDL_BT.replace('ISehBluetoothAudioProvidersFactory', 'ISehOther')
         self.assertEqual(30, self.why(odd)[1])
 

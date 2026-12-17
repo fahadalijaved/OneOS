@@ -444,4 +444,6 @@
     <string name="guest_fp_clear_action">Kaldır</string>
     <string name="guest_fp_clear_done">Diğer sistemlerde eklenen parmak izleri kaldırıldı. One UI parmak izleriniz kalır.</string>
     <string name="guest_fp_clear_failed">Kaldırılamadı: %1$s</string>
+    <string name="advanced_auto_logs_title">Her oturumdan sonra günlükleri kaydet</string>
+    <string name="advanced_auto_logs_summary">One UI\'a döndüğünüzde son oturumun günlükleri raporlar için kaydedilir. Her seferinde bu beklemeyi atlamak için kapatın; bir sonraki sistem geçişinize kadar günlükleri Son oturum bölümünden yine kaydedebilirsiniz.</string>
 </resources>

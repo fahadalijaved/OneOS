@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Wired headphones from the kernel's jack input device (0.5.77). Galaxy A15 (MediaTek, LineageOS 24, rust10l R3365,
+     R3402): the jack is an input device ('Headset Jack', SW_HEADPHONE/MICROPHONE_INSERT) and there is no h2w switch, but
+     the image's framework has config_useDevInputEventForAudioJack false, so WiredAccessoryManager watched only the
+     absent h2w uevent and sound stayed on the speaker. WiredAccessoryManager reads it once, when system_server starts
+     its services: the fabricated overlay of 0.5.76 came back only before SystemUI, too late. Read at boot: a static
+     overlay in the guest's /oem (guest_prepare.sh). Built by hand with aapt2 (the samsung_brightness_range recipe in
+     make-overlays.sh), checked in as switcher/assets/OneOSJackInput.apk. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="oneos.overlay.jackinput">
+    <application android:hasCode="false"/>
+    <overlay android:targetPackage="android" android:isStatic="true" android:priority="4"/>
+</manifest>

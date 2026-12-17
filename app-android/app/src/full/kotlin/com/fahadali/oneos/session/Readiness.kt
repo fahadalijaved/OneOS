@@ -88,7 +88,8 @@ object Readiness {
         val launch = SessionPrefs.lastLaunch(app) ?: return
         if (!launch.logsCollected && launch.endedSince() && logsTriedFor != launch.sessionId && check.phase == StageCheck.Phase.DONE) {
             logsTriedFor = launch.sessionId
-            LogJob.start(app, auto = true)
+            // Off: as Skip saving logs (nothing kept, Boot and Update don't wait), without the wait.
+            if (SessionPrefs.autoLogs(app)) LogJob.start(app, auto = true) else SessionPrefs.setLogsCollected(app, launch.sessionId)
         }
     }
 }
