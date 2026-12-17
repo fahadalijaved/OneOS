@@ -1538,6 +1538,7 @@ add)
         VIS="$VIS
 persist.sys.background_blur_supported=true
 persist.sys.background_blur_status_default=true
+persist.sys.mi_shadow_supported=true
 persist.sys.advanced_visual_release=3
 ro.miui.backdrop_sampling_enabled=true"
         added=""

@@ -277,6 +277,7 @@ class HyperOSFoldPropAndOverlayTest(unittest.TestCase):
         self.assertIn("k=ro.hardware.fp.sideCap", text)
         self.assertIn('echo "$k=true" >> "$NEW"', text)
         self.assertIn("*ultrasonic*|*side*|*powerkey*|*capacitive*", text)
+        self.assertIn("persist.sys.mi_shadow_supported=true", text)
 
         # Exercise the awk position parser directly on Fold8 (3 fields) vs S25 Ultra (8 fields).
         awk_cmd = 'NF >= 6 && $1 + 0 > 0 { printf "%.2f", $1 + $4 / 2 }'
