@@ -333,6 +333,7 @@ class ImagesTest {
             Profiles.FLIP5 to listOf(xin, Images.PIXEL_KOMODO, ifx, lineage, hyper, hyperHk, Images.OXYGEN16, nothing, origin, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.ONEUI95), // 0.5.54 Nothing, OxygenOS, PixelOS; 0.5.46 OriginOS; 0.5.57 Evolution X
             Profiles.FLIP8 to listOf(xin, Images.PIXEL_KODIAK, ifx, lineage, hyper, hyperHk, nothing, Images.EVOX_GARNET, Images.ONEUI95),
             Profiles.A36 to listOf(xin, ifx, lineage, hyper, hyperHk, Images.NOTHING_ASTEROIDS, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.ANDROID18_GSI, Images.PIXEL18_PANTHER, Images.ONEUI95), // 0.4.57: no Pixel 9 Pro XL on ARMv8.2; 0.5.15: Nothing OS (A series); 0.5.35: PixelOS
+            Profiles.M47 to listOf(xin, ifx, lineage, hyper, hyperHk, Images.NOTHING_ASTEROIDS, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.ANDROID18_GSI, Images.PIXEL18_PANTHER, Images.ONEUI95), // the Galaxy A36's systems
         )
         for ((p, good) in takes) {
             assertEquals(p.id, good, p.images())

@@ -366,7 +366,7 @@ class ProfilesTest {
                 Profiles.S_FE_9925, Profiles.S_FE_8450, Profiles.S_PLUS_9925, Profiles.S_ULTRA_9925, Profiles.S_ULTRA_8450,
                 Profiles.A55, Profiles.A37, Profiles.S25_FE, Profiles.S_8450, Profiles.M55S, Profiles.S_ULTRA_8450_JP, Profiles.S_PLUS_9945,
                 Profiles.S_ULTRA_8550_JP, Profiles.S_9925, Profiles.A16_MTK, Profiles.S_8550_JP,
-                Profiles.M35, Profiles.M36, Profiles.A15_5G, Profiles.S_PLUS_8650,
+                Profiles.M35, Profiles.M36, Profiles.M47, Profiles.A15_5G, Profiles.S_PLUS_8650,
                 // 0.5.28: the Galaxy S26 FE (Exynos 2500), the Z Flip7's systems on the bar settings.
                 Profiles.S26_FE,
                 // 0.5.42: the Galaxy S22+ with Snapdragon.
@@ -513,6 +513,11 @@ class ProfilesTest {
         assertEquals(Profiles.M36, Profiles.resolve("SM-M366B", "m36x", "s5e8835").profile)
         assertEquals(listOf("m36", "Galaxy M36 5G", FormFactor.BAR), listOf(Profiles.M36.id, Profiles.M36.label, Profiles.M36.form))
         assertNull(Profiles.resolve("SM-M366B", "m35x", "s5e8835").profile)
+        // Galaxy M47 5G (SM-M476B, m47xq): the A36's SM6475, vendor and generation, so the A36's systems and note; untested.
+        assertEquals(Profiles.M47, Profiles.resolve("SM-M476B", "m47xq", "SM6475").profile)
+        assertEquals(listOf("m47", "Galaxy M47 5G", FormFactor.BAR), listOf(Profiles.M47.id, Profiles.M47.label, Profiles.M47.form))
+        assertEquals(listOf(Profiles.A36.choices, Profiles.A36.notes), listOf(Profiles.M47.choices, Profiles.M47.notes))
+        assertNull(Profiles.resolve("SM-M476B", "a36xq", "SM6475").profile)
         // Galaxy Tab S9 FE Wi-Fi (SM-X510, gts9fewifi, s5e8835; PR #371): the A26's Exynos 1380 systems plus OxygenOS 17 Pad.
         assertEquals(Profiles.TAB_S9_FE, Profiles.resolve("SM-X510", "gts9fewifi", "s5e8835").profile)
         assertEquals(listOf("tab-s9-fe", "Galaxy Tab S9 FE", FormFactor.BAR), listOf(Profiles.TAB_S9_FE.id, Profiles.TAB_S9_FE.label, Profiles.TAB_S9_FE.form))
@@ -861,7 +866,7 @@ class ProfilesTest {
                 assertNull(p.id, p.choice(Images.ID_ONEUI95))
             }
         }
-        assertEquals(70, Profiles.BUILT_IN.count { it.choice(Images.ID_ONEUI95) != null }) // 0.5.71: + the M17 5G; 0.5.70: + the Tab S10 Lite and Lite 5G; 0.5.51: + the au S25; + the Tab S10 FE+; + the Tab S11 Ultra 5G; pull request #482: + the Tab A9 and Tab A9 Wi-Fi; 0.5.68: + the A37
+        assertEquals(71, Profiles.BUILT_IN.count { it.choice(Images.ID_ONEUI95) != null }) // + the Galaxy M47 5G; 0.5.71: + the M17 5G; 0.5.70: + the Tab S10 Lite and Lite 5G; 0.5.51: + the au S25; + the Tab S10 FE+; + the Tab S11 Ultra 5G; pull request #482: + the Tab A9 and Tab A9 Wi-Fi; 0.5.68: + the A37
         assertEquals(listOf(Images.ID_OXYGEN16), Profiles.A06.choices.map { it.imageId })
     }
 }
