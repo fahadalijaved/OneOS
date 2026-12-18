@@ -234,6 +234,10 @@ public final class OneOSUrccBridge {
     }
 
     public static void main(String[] args) throws Exception {
+        if (args.length > 0 && "--touch".equals(args[0])) {
+            touchMain(args.length > 1 ? args[1] : "");
+            return;
+        }
         final String stopFlag = args.length > 0 ? args[0] : "";
         final OneOSUrccBridge bridge = new OneOSUrccBridge();
         bridge.probeHyper();
@@ -342,6 +346,144 @@ public final class OneOSUrccBridge {
         bridge.housekeepingTask = housekeeping;
         h.postDelayed(housekeeping, 2000L);
         Looper.loop();
+    }
+
+    // 0.5.77 (owner, A36 OriginOS: "we need the cpu or touch booster ColorOS has, for vivo too"): OriginOS asks
+    // vivo's own HAL (vendor.vivo.hardware.vperf@1.0::IVPerf) and MediaTek's power HAL for its touch, scroll and
+    // launch boosts; a Galaxy has neither, so it never got one. Touch mode serves no service: it reads the host's
+    // touchscreen (evdev, read only, no grab) and asks Samsung's HyPer for the same tiers ColorOS's URCC gets:
+    // a finger down = animation tier (taps open apps), moving = scroll tier renewed while it moves, lift = animation
+    // tier (the fling or the closing animation). The thermal, power-save and screen-off rules of applyBoostOnWorker hold.
+    private static void touchMain(final String stopFlag) throws Exception {
+        final OneOSUrccBridge bridge = new OneOSUrccBridge();
+        bridge.probeHyper();
+        bridge.refreshHostFlagsOnWorker(SystemClock.uptimeMillis());
+        Looper.prepareMainLooper();
+        final Handler h = new Handler(Looper.myLooper());
+        bridge.workerHandler = h;
+        final String dev = findTouchscreen();
+        log("TOUCH_READY dev=" + dev + " cpuMax=" + maxOf(bridge.cpuTable) + " gpuMax=" + maxOf(bridge.gpuTable)
+                + " battTemp=" + bridge.cachedTempDeciC);
+        if (dev == null) {
+            log("TOUCH_EXIT no touchscreen with multitouch positions");
+            return;
+        }
+        final Thread reader = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                bridge.readTouch(dev);
+            }
+        }, "OneOSTouchBoost");
+        reader.setDaemon(true);
+        reader.start();
+        final Runnable housekeeping = new Runnable() {
+            @Override
+            public void run() {
+                if (!stopFlag.isEmpty() && new File(stopFlag).exists()) {
+                    bridge.shutdownOnWorker();
+                    long b, s;
+                    synchronized (bridge.handleLock) {
+                        b = bridge.boostedCount;
+                        s = bridge.skippedCount;
+                    }
+                    log("TOUCH_EXIT stop flag " + stopFlag + " boosted=" + b + " skipped=" + s);
+                    System.exit(0);
+                }
+                bridge.cleanupExpiredHandles();
+                bridge.refreshHostFlagsOnWorker(SystemClock.uptimeMillis());
+                h.postDelayed(this, (!bridge.screenOn || bridge.backlightOff) ? 15000L : 3000L);
+            }
+        };
+        bridge.housekeepingTask = housekeeping;
+        h.postDelayed(housekeeping, 2000L);
+        Looper.loop();
+    }
+
+    // The input device whose abs capabilities have ABS_MT_POSITION_X (0x35), touchscreen by name first.
+    static String findTouchscreen() {
+        File[] evs = new File("/sys/class/input").listFiles();
+        if (evs == null) return null;
+        String fallback = null;
+        for (File e : evs) {
+            String n = e.getName();
+            if (!n.startsWith("event")) continue;
+            String caps = readStringFile(new File(e, "device/capabilities/abs"), "").trim();
+            if (caps.isEmpty()) continue;
+            String[] words = caps.split("\\s+");
+            long low;
+            try {
+                low = Long.parseUnsignedLong(words[words.length - 1], 16);
+            } catch (NumberFormatException x) {
+                continue;
+            }
+            if ((low & (1L << 0x35)) == 0) continue;
+            String name = readStringFile(new File(e, "device/name"), "").toLowerCase(java.util.Locale.ROOT);
+            if (name.contains("touch")) return "/dev/input/" + n;
+            if (fallback == null) fallback = "/dev/input/" + n;
+        }
+        return fallback;
+    }
+
+    private void readTouch(String dev) {
+        final byte[] ev = new byte[24]; // struct input_event on arm64: timeval 16, type 2, code 2, value 4
+        boolean down = false;
+        long lastMoveBoostMs = 0L;
+        try (java.io.FileInputStream in = new java.io.FileInputStream(dev)) {
+            while (true) {
+                int off = 0;
+                while (off < ev.length) {
+                    int r = in.read(ev, off, ev.length - off);
+                    if (r < 0) {
+                        log("TOUCH_EXIT end of " + dev);
+                        return;
+                    }
+                    off += r;
+                }
+                int type = (ev[16] & 0xff) | ((ev[17] & 0xff) << 8);
+                int code = (ev[18] & 0xff) | ((ev[19] & 0xff) << 8);
+                int value = (ev[20] & 0xff) | ((ev[21] & 0xff) << 8) | ((ev[22] & 0xff) << 16) | (ev[23] << 24);
+                if (type == 1 && code == 0x14a) { // EV_KEY BTN_TOUCH
+                    if (value == 1 && !down) {
+                        down = true;
+                        lastMoveBoostMs = SystemClock.uptimeMillis();
+                        postTouchBoost(TIER_ANIM, 450);
+                    } else if (value == 0 && down) {
+                        down = false;
+                        postTouchBoost(TIER_ANIM, 450);
+                    }
+                } else if (type == 3 && (code == 0x35 || code == 0x36) && down) { // ABS_MT_POSITION_X/Y
+                    long now = SystemClock.uptimeMillis();
+                    if (now - lastMoveBoostMs >= 150L) {
+                        lastMoveBoostMs = now;
+                        postTouchBoost(TIER_SCROLL, 250);
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            log("TOUCH_EXIT " + dev + " err=" + t);
+        }
+    }
+
+    private void postTouchBoost(int tier, int durationMs) {
+        if (powerSave || thermalDisabled || !screenOn || backlightOff) {
+            incSkipped();
+            return;
+        }
+        final Handler wh = workerHandler;
+        if (wh == null) return;
+        final ParsedRequest req = new ParsedRequest();
+        req.tier = tier;
+        req.durationMs = durationMs;
+        final int timeoutMs = clampTimeout(tier, durationMs);
+        final long expiresAtMs = SystemClock.uptimeMillis() + timeoutMs;
+        allocHandle(tier, expiresAtMs, 0);
+        final long curBoosted = incBoosted();
+        wh.post(new Runnable() {
+            @Override
+            public void run() {
+                applyBoostOnWorker(req, timeoutMs, expiresAtMs, curBoosted);
+            }
+        });
     }
 
     private Binder newUrccBinder() {

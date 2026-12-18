@@ -129,6 +129,7 @@ object Profiles {
     const val ID_TAB_S12_ULTRA = "tab-s12-ultra"
     const val ID_GTA9 = "gta9"
     const val ID_GTA9_WIFI = "gta9wifi"
+    const val ID_GTA11_WIFI = "gta11wifi"
     const val ID_TAB_S9_FE_PLUS = "tab-s9-fe-plus"
     const val ID_TAB_S9_FE = "tab-s9-fe"
     const val ID_TAB_S9_FE_5G = "tab-s9-fe-5g"
@@ -168,9 +169,11 @@ object Profiles {
     const val ID_S_9925 = "s-9925"
     const val ID_A16_MTK = "a16-mtk"
     const val ID_S_8550_JP = "s-8550-jp"
+    const val ID_S_8550_DCM = "s-8550-dcm"
     const val ID_S_8750_JP = "s-8750-jp"
     const val ID_M35 = "m35"
     const val ID_M36 = "m36"
+    const val ID_M47 = "m47"
     const val ID_A15_5G = "a15-5g"
     const val ID_S26_FE = "s26-fe"
 
@@ -821,6 +824,7 @@ object Profiles {
             ImageChoice(Images.ID_PIXELOS_ONYX, PackageSets.ID_PIXELOS, tested = false),
             ImageChoice(Images.ID_EVOX_GARNET, PackageSets.ID_EVOX, tested = false),
             ImageChoice(Images.ID_ANDROID18_GSI, PackageSets.ID_ANDROID18, tested = false),
+            ORIGINOS_CHOICE, // 0.5.77 (owner 12-14): tried on the A36
             ImageChoice(Images.ID_PIXEL18_PANTHER, PackageSets.ID_PIXEL18, tested = false)) + ONEUI95_CHOICE,
         notes = listOf(OLDER_VENDOR),
     ))
@@ -1088,7 +1092,8 @@ object Profiles {
      * installd 85 methods): the [A36]'s chip, CPU and generation, so its choices and notes.
      * Untested.
      */
-    val A27 = withPixelOs(A36.copy(id = ID_A27, label = "Galaxy A27", modelPrefix = "SM-A276", codename = "a27xq"))
+    val A27 = withPixelOs(A36.copy(id = ID_A27, label = "Galaxy A27", modelPrefix = "SM-A276", codename = "a27xq",
+        choices = A36.choices - ORIGINOS_CHOICE)) // 0.5.77: OriginOS on the A36 only while it is tried there
 
     /**
      * Galaxy A17 5G, from 0.4.60: findings of 2026-11-07 (SM-A176B, a17x, s5e8535 Exynos 1330 like
@@ -1403,6 +1408,13 @@ object Profiles {
     val S_8550_JP = withPixelOs(S_8550.copy(id = ID_S_8550_JP, label = "Galaxy S23 (au)", modelPrefix = "SCG19", codename = "SCG19"))
 
     /**
+     * The docomo Galaxy S23, from 0.5.77 (owner 12-17): findings of 2026-12-09 (SC-51D, ro.product.device SC-51D,
+     * SM8550, One UI 9.0, Android 17 build CP2A.260605.016, KernelSU; the same 85-method installd table as the au S23).
+     * The [S_8550]'s systems and note, untested.
+     */
+    val S_8550_DCM = withPixelOs(S_8550.copy(id = ID_S_8550_DCM, label = "Galaxy S23 (docomo)", modelPrefix = "SC-51D", codename = "SC-51D"))
+
+    /**
      * The au Galaxy S25, from 0.5.51: findings of 2026-11-27 (SCG31, ro.product.device SCG31, vendor device pa1q,
      * SM8750, One UI 9.0, Android 17 build CP2A.260605.016, vendor API 202404, one 1080 x 2340 panel on port 147,
      * density 480, KernelSU; its installd table is the 85 methods of host_installd.txt). The [S_8750]'s systems and
@@ -1422,6 +1434,15 @@ object Profiles {
      * The [M35] and [A35]'s chip and vendor, so the [A26]'s choices and notes; untested.
      */
     val M36 = withPixelOs(A26.copy(id = ID_M36, label = "Galaxy M36 5G", modelPrefix = "SM-M366", codename = "m36x"))
+
+    /**
+     * Galaxy M47 5G, from 0.5.77 (pull request #531): probe findings of 2026-12-07 (SM-M476B, ro.product.device
+     * m47xq); Snapdragon SM6475 like the [A36] and [A27] (Samsung's "xq" Qualcomm codename). Launched on One UI 8.5
+     * (Android 16, M476BXXU1AZEA, 2026-06), One UI 9.0 (Android 17) from M476BXXU3BZJ1 (2026-10-23; FUS history,
+     * INS). The A27's choices and notes (the A36's without OriginOS, tried on the A36 only); untested.
+     */
+    val M47 = withPixelOs(A36.copy(id = ID_M47, label = "Galaxy M47 5G", modelPrefix = "SM-M476", codename = "m47xq",
+        choices = A36.choices - ORIGINOS_CHOICE))
 
     /**
      * Galaxy A15 5G, from 0.4.95: findings of 2026-11-11 (SM-A156M, a15x, MT6835, One UI 8.5 and Android
@@ -1496,6 +1517,16 @@ object Profiles {
         codename = "gta9wifi",
         // X110 findings (2026-12-09): this board reports MT8781V/NA; X115 reports MT8781V/CA.
         socModel = "MT8781V/NA",
+    )
+
+    /**
+     * Galaxy Tab A11 (Wi-Fi), from a probe report of 2026-12-14 (SM-X130, gta11wifi, MediaTek MT8781V/NA, One UI 9.0 /
+     * Android 17 on an Android 16 vendor, KernelSU): the Tab A9's chip and 800 x 1340 213 dpi screen, so its hardware
+     * fixes; on One UI 9 the tablets' own systems (OxygenOS 17 for tablets, One UI 9.5), not the Tab A9's One UI 8 sets.
+     */
+    val GTA11_WIFI = PhoneProfile(
+        id = ID_GTA11_WIFI, label = "Galaxy Tab A11", modelPrefix = "SM-X130", codename = "gta11wifi", socModel = "MT8781V/NA",
+        form = FormFactor.BAR, choices = listOf(OXYGEN17_PAD_CHOICE, ONEUI95_CHOICE), notes = listOf(TABLET, MEDIATEK),
     )
 
     /** Galaxy Tab S10 FE 5G, from a probe report of 2026-11-18 (SM-X526B, gts10fe, Exynos 1580, One UI 9.0). */
@@ -1586,7 +1617,7 @@ object Profiles {
      * The Galaxy Tab profiles: the tablet system and, since 0.5.48 (owner), One UI 9.5 on every Tab (its own model kept,
      * as on the Tab S9 FE); never the tester build's One UI 9.5 on One UI 8 set ([withOneUi95OnA16]).
      */
-    val TABLETS: List<PhoneProfile> = listOf(TAB_S9, GTA9, GTA9_WIFI, TAB_S10_FE, TAB_S10_FE_WIFI, TAB_S10_FE_PLUS_WIFI, TAB_S12_ULTRA, TAB_S9_FE_PLUS, TAB_S9_FE, TAB_S9_FE_5G, TAB_S9_ULTRA, TAB_S11, TAB_S11_ULTRA, TAB_S11_ULTRA_5G, TAB_S10_LITE, TAB_S10_LITE_5G)
+    val TABLETS: List<PhoneProfile> = listOf(TAB_S9, GTA9, GTA9_WIFI, GTA11_WIFI, TAB_S10_FE, TAB_S10_FE_WIFI, TAB_S10_FE_PLUS_WIFI, TAB_S12_ULTRA, TAB_S9_FE_PLUS, TAB_S9_FE, TAB_S9_FE_5G, TAB_S9_ULTRA, TAB_S11, TAB_S11_ULTRA, TAB_S11_ULTRA_5G, TAB_S10_LITE, TAB_S10_LITE_5G)
 
     /** Every profile with the choices of a normal build ([BUILT_IN] unless this is a tester build). */
     val STABLE: List<PhoneProfile> = listOf(
@@ -1595,9 +1626,10 @@ object Profiles {
         S_PLUS_9965, FLIP7, A56, A57, FLIP5, FOLD6, A07, FLIP8, A36, FOLD5, FOLD4,
         S_ULTRA_8550, FLIP6, S_9945, S_EDGE_8750, S_FE_9945, A26, A17, A16, S_9965, A16_4G, A16_S166, A35, A54, A27, A17_5G, M17_5G, FLIP7_FE,
         A06, A07_5G, A15, A24, A25, A33, M33_5G, A34, A53, E55, S_FE_9925, S_FE_8450, S_PLUS_9925, S_ULTRA_9925, S_ULTRA_8450,
-        A55, A37, S25_FE, S_8450, M55S, S_ULTRA_8450_JP, S_PLUS_9945, S_ULTRA_8550_JP, S_9925, A16_MTK, S_8550_JP, M35, M36, A15_5G, S_PLUS_8650,
-        S26_FE, S_PLUS_8450, TAB_S9, GTA9, GTA9_WIFI, TAB_S10_FE, TAB_S10_FE_WIFI, TAB_S10_FE_PLUS_WIFI, TAB_S12_ULTRA, TAB_S9_FE_PLUS, TAB_S9_FE, TAB_S9_FE_5G, TAB_S9_ULTRA, TAB_S11, TAB_S11_ULTRA, TAB_S11_ULTRA_5G, TAB_S10_LITE, TAB_S10_LITE_5G,
+        A55, A37, S25_FE, S_8450, M55S, S_ULTRA_8450_JP, S_PLUS_9945, S_ULTRA_8550_JP, S_9925, A16_MTK, S_8550_JP, M35, M36, M47, A15_5G, S_PLUS_8650,
+        S26_FE, S_PLUS_8450, TAB_S9, GTA9, GTA9_WIFI, GTA11_WIFI, TAB_S10_FE, TAB_S10_FE_WIFI, TAB_S10_FE_PLUS_WIFI, TAB_S12_ULTRA, TAB_S9_FE_PLUS, TAB_S9_FE, TAB_S9_FE_5G, TAB_S9_ULTRA, TAB_S11, TAB_S11_ULTRA, TAB_S11_ULTRA_5G, TAB_S10_LITE, TAB_S10_LITE_5G,
         S_8750_JP, S_8450_JP, S_8450_DCM, S_ULTRA_8450_DCM,
+        S_8550_DCM,
     )
 
     /**

@@ -4,4 +4,9 @@
     <string name="system_feature_dynamic_island_player">Dynamic Island oynatıcı (bir sonraki önyüklemede etkinleşir)</string>
     <string name="system_feature_google_apps">Google uygulamalarını dahil et (Google\'sız bir sistem için işareti kaldırın; bir sonraki başlatmada uygulanır)</string>
     <string name="system_feature_now_playing">Now Playing: Yakınınızda çalan şarkıları kilit ekranında tanımlayın (deneysel; bir sonraki başlatmada etkinleşir)</string>
+    <string name="system_feature_csc_recording">Karşı tarafa bildirmeden arama kaydı (sonraki başlatmada)</string>
+    <string name="system_feature_csc_scam">Aramalarda dolandırıcılık tespiti (Google; sonraki başlatmada)</string>
+    <string name="system_feature_csc_live_translate">Aramalarda Canlı Çeviri (sonraki başlatmada)</string>
+    <string name="system_feature_csc_text_call">Bixby metinle arama (sonraki başlatmada)</string>
+    <string name="system_feature_csc_msg_categories">Mesajlar: önerilen kategoriler (sonraki başlatmada)</string>
 </resources>

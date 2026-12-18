@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- No HIDL biometric sensors from the guest's own list (0.5.77). OriginOS 7 on the Galaxy A36 (owner 12-14: "super
+     laggy"): its framework lists a HIDL fingerprint and face sensor (config_biometric_sensors "0:2:15", "1:8:4095"),
+     the A36 has only Samsung's AIDL fingerprint HAL, and FingerprintService's HIDL adapter asked for the absent HIDL
+     daemon ~100 times a second (FingerprintHandler at 93 % CPU, "Fingerprint HAL not available", NoSuchElementException):
+     system_server at 225 %. With the list empty, FingerprintService uses the AIDL HAL only. Read at boot: a static
+     overlay in the guest's /oem (guest_prepare.sh), only where the guest lists HIDL sensors and the phone has no HIDL
+     fingerprint HAL. Built with aapt2 like OneOSJackInput.apk, checked in as switcher/assets/OneOSNoHidlBiometrics.apk. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="oneos.overlay.nohidlbiometrics">
+    <application android:hasCode="false"/>
+    <overlay android:targetPackage="android" android:isStatic="true" android:priority="4"/>
+</manifest>

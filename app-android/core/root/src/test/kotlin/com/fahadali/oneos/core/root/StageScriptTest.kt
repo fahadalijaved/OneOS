@@ -1752,6 +1752,14 @@ class StageScriptTest {
     }
 
     @Test
+    fun launchCscFeatureMaskIsZeroTo31() {
+        val base = listOf("session", "4", "0123456789abcdef", "0", "1", "0", "0", "0", "1", "0", "1", "0")
+        for (ok in listOf("0", "5", "31")) assertTrue(ok, RootScript.problems(RootScript.Verb.LAUNCH, base + ok).isEmpty())
+        for (bad in listOf("32", "-1", "07", "x", "")) assertTrue(bad, RootScript.problems(RootScript.Verb.LAUNCH, base + bad).isNotEmpty())
+        assertTrue(RootScript.problems(RootScript.Verb.LAUNCH, base + "31" + "0").isNotEmpty())
+    }
+
+    @Test
     fun mediaChipChoiceIsScopedToOneUi95() = eachShell { fr ->
         val s = Stager(fr)
         s.prepare()
@@ -1780,7 +1788,9 @@ class StageScriptTest {
         val launch = listOf("session", s.code, "0123456789abcdef", "0", "1", "0", "0", "0", "1", "0", "1")
         val verb = RootScript.Verb.LAUNCH
         assertTrue(RootScript.problems(verb, launch + "2").isNotEmpty())
-        assertTrue(RootScript.problems(verb, launch + "1" + "0").isNotEmpty())
+        // 0.5.77: a 13th argument is the One UI 9.5 CSC feature mask (0..31); a 14th is refused.
+        assertTrue(RootScript.problems(verb, launch + "1" + "0").isEmpty())
+        assertTrue(RootScript.problems(verb, launch + "1" + "0" + "0").isNotEmpty())
         assertTrue(RootScript.problems(verb, launch + "1").isEmpty())
         refused(fr.run(verb, *(launch + "1").toTypedArray()), "the Now Playing option is unavailable")
         refused(fr.run(verb, *(launch + "0").toTypedArray()), "test root: every launch check passed")

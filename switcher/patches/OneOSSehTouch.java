@@ -437,8 +437,44 @@ public final class OneOSSehTouch implements Runnable {
             Object ctx = thread.getClass().getMethod("getSystemContext").invoke(thread);
             Object dm = ctx.getClass().getMethod("getSystemService", String.class).invoke(ctx, "display");
             dm.getClass().getMethod("setTemporaryBrightness", int.class, float.class).invoke(dm, 0, value);
+            composer(dm, value);
         } catch (Throwable t) {
             Log.w(TAG, "temporary brightness " + value + " failed", t);
+        }
+    }
+
+    /** composer() raised the panel through the composer; up() puts the system's own level back the same way. */
+    private static volatile boolean sComposer;
+
+    /**
+     * 0.5.77: the panel's brightness straight through the composer, the path the guest's own slider takes. ColorOS
+     * keeps its own brightness and does not act on setTemporaryBrightness, and a Snapdragon panel driven by the
+     * composer (Galaxy F55, panel0-backlight, no /sys/class/lcd/panel: neither local HBM nor a mask brightness) does
+     * not act on the sysfs write of the fingerprint boost either (Harsh 12-14, R3347: 2457 -> 4095 written on every
+     * touch, the screen stayed as it was; read only with the slider at its top). Phones with one built-in display only
+     * (every in-display sensor is on a bar phone); a composer that refuses brightness (A34, MediaTek) changes nothing.
+     */
+    private static void composer(Object dm, float value) {
+        if (Float.isNaN(value) && !sComposer) return;
+        try {
+            Class<?> dc = Class.forName("com.android.server.display.DisplayControl");
+            long[] ids = (long[]) dc.getMethod("getPhysicalDisplayIds").invoke(null);
+            if (ids == null || ids.length != 1) return;
+            IBinder token = (IBinder) dc.getMethod("getPhysicalDisplayToken", long.class).invoke(null, ids[0]);
+            if (token == null) return;
+            float v = value;
+            if (Float.isNaN(v)) {
+                // Back to the level the system has now (it may have changed while the finger was down).
+                v = (Float) dm.getClass().getMethod("getBrightness", int.class).invoke(dm, 0);
+                if (Float.isNaN(v) || v < 0f) return;
+            }
+            Object ok = Class.forName("android.view.SurfaceControl").getMethod("setDisplayBrightness", IBinder.class, float.class)
+                    .invoke(null, token, v);
+            sComposer = !Float.isNaN(value) && Boolean.TRUE.equals(ok);
+            if (!Float.isNaN(value)) Log.i(TAG, "composer brightness " + v + (Boolean.TRUE.equals(ok) ? "" : " refused"));
+        } catch (Throwable t) {
+            sComposer = false;
+            Log.w(TAG, "composer brightness " + value + " failed", t);
         }
     }
 

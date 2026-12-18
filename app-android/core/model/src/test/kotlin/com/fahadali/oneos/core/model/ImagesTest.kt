@@ -79,13 +79,13 @@ class ImagesTest {
         assertEquals("One UI 9.5", oneui.name)
         assertEquals("One UI 9.5 (Android 17)", oneui.displayName)
         assertEquals(37, oneui.sdk)
-        assertEquals("OneOS_OneUI9.5b2_S26Ultra.img.gz", oneui.gzName)
-        assertEquals(7_922_328_828L, oneui.gzBytes)
-        assertEquals("5685da06cd728a086d6c9e663d06bc7e567d8a5d6b9410b08f556610773f46bb", oneui.gzSha256)
-        assertEquals(14_280_736_768L, oneui.rawBytes)
-        assertEquals("b3056a4613afe4584bb1f9ee40561a98f70e0898ceeafec2b4d156c0a59f6523", oneui.rawSha256)
+        assertEquals("OneOS_OneUI9.5b3_S26Ultra.img.gz", oneui.gzName)
+        assertEquals(7_921_090_602L, oneui.gzBytes)
+        assertEquals("8531cabff7050aa449b0d74af059897883603ef4376aaf8853c61ce977827c7c", oneui.gzSha256)
+        assertEquals(14_266_609_664L, oneui.rawBytes)
+        assertEquals("5f7c588d6c5d05be40efc7dc69cb0e3a24a8cfdda7a82794c16a5fc5feddadd2", oneui.rawSha256)
         assertEquals(Images.SHARED_FOLDER_URL, oneui.downloadUrl)
-        assertEquals("https://sourceforge.net/projects/oneos-mirror/files/images/OneOS_OneUI9.5b2_S26Ultra.img.gz/download", oneui.mirrorUrl)
+        assertEquals("https://sourceforge.net/projects/oneos-mirror/files/images/OneOS_OneUI9.5b3_S26Ultra.img.gz/download", oneui.mirrorUrl)
         assertEquals(null, oneui.testedOn)
         assertTrue(oneui.googleServices)
         assertTrue(oneui.presentsGms)
@@ -253,7 +253,7 @@ class ImagesTest {
             "This is the Find N6 image; Galaxy S26 Ultra takes the Find X9 Ultra IN (Nov) image (OneOS_ColorOS17_FindX9Ultra_IN_1105.img.gz) " +
                 "or the Pixel 11 Pro image (OneOS_Pixel11Pro_Full_S26U.img.gz) " +
                 "or the Infinity-X image (OneOS_InfinityX_FindX9Ultra.img.gz) or the OnePlus 15 image (OneOS_LineageOS24_OnePlus15.img.gz) or the Xiaomi 18 Fold image (OneOS_HyperOS_Xiaomi18Fold_ZFold8.img.gz) " +
-                "or the HyperOS 4 Global image (OneOS_HyperOS4_Global.img.gz) or the Nothing OS image (OneOS_NothingOS5_Metroid.img.gz) or the OriginOS 7 image (OneOS_OriginOS7_PD2609MA.img.gz) or the PixelOS image (OneOS_PixelOS17_POCOF7.img.gz) or the Evolution X image (OneOS_EvolutionX17_RedmiNote13Pro.img.gz) or the Pixel 18 image (OneOS_Pixel7_Android18_DP21.img.gz) or the Galaxy S26 Ultra image (OneOS_OneUI9.5b2_S26Ultra.img.gz).",
+                "or the HyperOS 4 Global image (OneOS_HyperOS4_Global.img.gz) or the Nothing OS image (OneOS_NothingOS5_Metroid.img.gz) or the OriginOS 7 image (OneOS_OriginOS7_PD2609MA.img.gz) or the PixelOS image (OneOS_PixelOS17_POCOF7.img.gz) or the Evolution X image (OneOS_EvolutionX17_RedmiNote13Pro.img.gz) or the Pixel 18 image (OneOS_Pixel7_Android18_DP21.img.gz) or the Galaxy S26 Ultra image (OneOS_OneUI9.5b3_S26Ultra.img.gz).",
             n6OnS26.finding.detail,
         )
         // The Pixel image is the Fold's only (0.3.7): refused on an S Ultra and the Galaxy S25, by size alone already.
@@ -272,7 +272,7 @@ class ImagesTest {
         assertEquals(
             "This is the Pixel 11 Fold image; Galaxy Z Fold7 takes the Find N6 image (OneOS_ColorOS17_FindN6_Global.img.gz) " +
                 "or the Infinity-X image (OneOS_InfinityX_FindX9Ultra.img.gz) or the OnePlus 15 image (OneOS_LineageOS24_OnePlus15.img.gz) or the Xiaomi 18 Fold image (OneOS_HyperOS_Xiaomi18Fold_ZFold8.img.gz) " +
-                "or the HyperOS 4 Global image (OneOS_HyperOS4_Global.img.gz) or the Nothing OS image (OneOS_NothingOS5_Metroid.img.gz) or the OriginOS 7 image (OneOS_OriginOS7_PD2609MA.img.gz) or the Evolution X image (OneOS_EvolutionX17_RedmiNote13Pro.img.gz) or the Galaxy S26 Ultra image (OneOS_OneUI9.5b2_S26Ultra.img.gz).",
+                "or the HyperOS 4 Global image (OneOS_HyperOS4_Global.img.gz) or the Nothing OS image (OneOS_NothingOS5_Metroid.img.gz) or the OriginOS 7 image (OneOS_OriginOS7_PD2609MA.img.gz) or the Evolution X image (OneOS_EvolutionX17_RedmiNote13Pro.img.gz) or the Galaxy S26 Ultra image (OneOS_OneUI9.5b3_S26Ultra.img.gz).",
             pixelOnFold7.finding.detail,
         )
         // The owner does not want the X9U (CN) image on his Fold; by size alone already.
@@ -285,7 +285,7 @@ class ImagesTest {
                 "This is the Find X9 Ultra IN (Nov) image; Z Fold (F8U) takes the Find N6 image (OneOS_ColorOS17_FindN6_Global.img.gz) " +
                     "or the Pixel 11 Fold image (OneOS_Pixel11Fold_Full_ZFold8.img.gz) or the Infinity-X image (OneOS_InfinityX_FindX9Ultra.img.gz) " +
                     "or the OnePlus 15 image (OneOS_LineageOS24_OnePlus15.img.gz) or the Xiaomi 18 Fold image (OneOS_HyperOS_Xiaomi18Fold_ZFold8.img.gz) " +
-                    "or the HyperOS 4 Global image (OneOS_HyperOS4_Global.img.gz) or the Nothing OS image (OneOS_NothingOS5_Metroid.img.gz) or the OriginOS 7 image (OneOS_OriginOS7_PD2609MA.img.gz) or the Evolution X image (OneOS_EvolutionX17_RedmiNote13Pro.img.gz) or the Galaxy S26 Ultra image (OneOS_OneUI9.5b2_S26Ultra.img.gz).",
+                    "or the HyperOS 4 Global image (OneOS_HyperOS4_Global.img.gz) or the Nothing OS image (OneOS_NothingOS5_Metroid.img.gz) or the OriginOS 7 image (OneOS_OriginOS7_PD2609MA.img.gz) or the Evolution X image (OneOS_EvolutionX17_RedmiNote13Pro.img.gz) or the Galaxy S26 Ultra image (OneOS_OneUI9.5b3_S26Ultra.img.gz).",
                 x9uOnFold.finding.detail,
             )
         }
@@ -332,7 +332,8 @@ class ImagesTest {
             Profiles.A57 to listOf(xin, Images.PIXEL_KOMODO, ifx, lineage, hyper, hyperHk, Images.NOTHING_ASTEROIDS, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.PIXEL18_PANTHER, Images.ONEUI95),
             Profiles.FLIP5 to listOf(xin, Images.PIXEL_KOMODO, ifx, lineage, hyper, hyperHk, Images.OXYGEN16, nothing, origin, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.ONEUI95), // 0.5.54 Nothing, OxygenOS, PixelOS; 0.5.46 OriginOS; 0.5.57 Evolution X
             Profiles.FLIP8 to listOf(xin, Images.PIXEL_KODIAK, ifx, lineage, hyper, hyperHk, nothing, Images.EVOX_GARNET, Images.ONEUI95),
-            Profiles.A36 to listOf(xin, ifx, lineage, hyper, hyperHk, Images.NOTHING_ASTEROIDS, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.ANDROID18_GSI, Images.PIXEL18_PANTHER, Images.ONEUI95), // 0.4.57: no Pixel 9 Pro XL on ARMv8.2; 0.5.15: Nothing OS (A series); 0.5.35: PixelOS
+            Profiles.A36 to listOf(xin, ifx, lineage, hyper, hyperHk, Images.NOTHING_ASTEROIDS, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.ANDROID18_GSI, origin, Images.PIXEL18_PANTHER, Images.ONEUI95), // 0.4.57: no Pixel 9 Pro XL on ARMv8.2; 0.5.15: Nothing OS (A series); 0.5.35: PixelOS
+            Profiles.M47 to listOf(xin, ifx, lineage, hyper, hyperHk, Images.NOTHING_ASTEROIDS, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.ANDROID18_GSI, Images.PIXEL18_PANTHER, Images.ONEUI95), // 0.5.77 (pull request #531): the A27's systems
         )
         for ((p, good) in takes) {
             assertEquals(p.id, good, p.images())
@@ -363,14 +364,14 @@ class ImagesTest {
             "Z Fold (F8U) takes the Find N6 image (OneOS_ColorOS17_FindN6_Global.img.gz) or the Pixel 11 Fold image " +
                 "(OneOS_Pixel11Fold_Full_ZFold8.img.gz) or the Infinity-X image (OneOS_InfinityX_FindX9Ultra.img.gz) or the OnePlus 15 image (OneOS_LineageOS24_OnePlus15.img.gz) or the Xiaomi 18 Fold image " +
                 "(OneOS_HyperOS_Xiaomi18Fold_ZFold8.img.gz) or the HyperOS 4 Global image (OneOS_HyperOS4_Global.img.gz) or the Nothing OS image (OneOS_NothingOS5_Metroid.img.gz) " +
-                "or the OriginOS 7 image (OneOS_OriginOS7_PD2609MA.img.gz) or the Evolution X image (OneOS_EvolutionX17_RedmiNote13Pro.img.gz) or the Galaxy S26 Ultra image (OneOS_OneUI9.5b2_S26Ultra.img.gz)",
+                "or the OriginOS 7 image (OneOS_OriginOS7_PD2609MA.img.gz) or the Evolution X image (OneOS_EvolutionX17_RedmiNote13Pro.img.gz) or the Galaxy S26 Ultra image (OneOS_OneUI9.5b3_S26Ultra.img.gz)",
             ImageIdentifier.accepts(Profiles.F8U),
         )
         assertEquals(
             "Galaxy S26 Ultra takes the Find X9 Ultra IN (Nov) image (OneOS_ColorOS17_FindX9Ultra_IN_1105.img.gz) " +
                 "or the Pixel 11 Pro image (OneOS_Pixel11Pro_Full_S26U.img.gz) " +
                 "or the Infinity-X image (OneOS_InfinityX_FindX9Ultra.img.gz) or the OnePlus 15 image (OneOS_LineageOS24_OnePlus15.img.gz) or the Xiaomi 18 Fold image (OneOS_HyperOS_Xiaomi18Fold_ZFold8.img.gz) " +
-                "or the HyperOS 4 Global image (OneOS_HyperOS4_Global.img.gz) or the Nothing OS image (OneOS_NothingOS5_Metroid.img.gz) or the OriginOS 7 image (OneOS_OriginOS7_PD2609MA.img.gz) or the PixelOS image (OneOS_PixelOS17_POCOF7.img.gz) or the Evolution X image (OneOS_EvolutionX17_RedmiNote13Pro.img.gz) or the Pixel 18 image (OneOS_Pixel7_Android18_DP21.img.gz) or the Galaxy S26 Ultra image (OneOS_OneUI9.5b2_S26Ultra.img.gz)",
+                "or the HyperOS 4 Global image (OneOS_HyperOS4_Global.img.gz) or the Nothing OS image (OneOS_NothingOS5_Metroid.img.gz) or the OriginOS 7 image (OneOS_OriginOS7_PD2609MA.img.gz) or the PixelOS image (OneOS_PixelOS17_POCOF7.img.gz) or the Evolution X image (OneOS_EvolutionX17_RedmiNote13Pro.img.gz) or the Pixel 18 image (OneOS_Pixel7_Android18_DP21.img.gz) or the Galaxy S26 Ultra image (OneOS_OneUI9.5b3_S26Ultra.img.gz)",
             ImageIdentifier.accepts(Profiles.S_ULTRA_8850),
         )
     }

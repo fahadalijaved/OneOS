@@ -10,7 +10,7 @@
 # 0.4.95: services_patched.jar + guest_local_lock.py (the guest's own screen lock: a PIN, pattern or password kept and checked in the guest; nothing reaches the phone's gatekeeper, weaver or keystore)
 # 0.5.00: services_patched.jar + guest_pdb_frp_writes_fail.py (with One UI's FRP active a guest PDB write fails as an I/O error instead of killing system_server's main thread: no black screen at the first start)
 # 0.5.01: framework_patched.jar + guest_secims_ready.py (Samsung IMS hears telephony is ready for a call's callbacks once telephony attaches to the session: calls end in the guest)
-f1f8eaf66dbfe6702b320612c7157fec6b5da3d5e74d1b5df05b95270827a6ea  services_patched.jar
+457ee2f1c3954f42e0eb7989b40192e1abd3552c5caa5b89f477d4c8b5dbe25b  services_patched.jar
 da6f0085daff3a9a146d31bee7c0b09db5004c3a0c31861b189b11b93d6cce0e  vivo-services_patched.jar
 d5a4946cb0d4cb0e0c812d778e3abf18cae0b469365a2d097b8128d9cf46e1ab  vivo-telephony-common-platform-ex_patched.jar
 4bb2db56480e1c9a167bdea6537c3acd20c14adcafeee68417f71a080f203a9a  framework-adapter_patched.jar
@@ -26,3 +26,7 @@ ffbbbb92a175fc5ed72a8d9acd20421432098ae63ebf961f9fc6b56c98169935  libcamera_clie
 # originos_cn_r25: framework_patched.jar and framework_patched_oneui95.jar: vivo's camera keeps the phone's device type (switcher/patches/vivo_camera_phone.py; its fold UI is missing from the PD2609MA build)
 # 0.5.51 (originos_cn_r26): framework_patched_oneui95.jar also reads the sixth CameraCompatibilityInfo field (switcher/patches/cci_oneui95.py; S26 Ultra PixelOS 356d83de: six written, five read, no app started)
 # 0.5.74 originos_cn_r27: framework_patched*.jar + patches/looper_thread_group_guard.py (Looper.getThreadGroup answers -1 when Process.getProcessGroup throws: system_server died on the first slow message, A56 HyperOS 13e7240b, OriginOS 67ab3849)
+# 0.5.77 originos_cn_r28: services_patched.jar + patches/vivo_sensor_null.py (vivo's sensor helper null until its service is up on a Samsung vendor: the first window transition killed system_server, Z Fold5 R3399 and the A36 12-15) + patches/vivo_haptics_map.py (vivo's effect ids and stepless strengths mapped to CLICK/TICK/HEAVY_CLICK and LIGHT/MEDIUM/STRONG: no OriginOS haptic played on a Galaxy)
+# 0.5.77 originos_cn_r29: vivo-framework_patched.jar + patches/vivo_sensor_nolock.py (VivoSensorImpl.getInstance() reads mInstance without the class lock: system_server deadlocked between the helper's build on main and an overlay's window transition on VivoOverlay, watchdog after 63 s, A36 12-15)
+# 0.5.77 originos_cn_r30: services_patched.jar + patches/vivo_ohaptics_wire.py (vivo haptics like O-Haptics): services_patched.jar plays vivo's effect ids and RichTap HE patterns on the Galaxy's vibrator (OneOSVivoLinearHaptics, patches/vivo_ohaptics_wire.py)
+# 0.5.77 originos_cn_r31: services_patched.jar (OneOSVivoLinearHaptics one-shots through IVibrator when the HAL refuses prebaked patterns: A36) + FingerprintUI_patched.apk (patches/vivo_fpui_ext_check.py: Samsung's fingerprint HAL extension not taken for vivo's; persistent com.vivo.biometrics crash loop)

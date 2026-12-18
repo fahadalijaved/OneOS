@@ -7,7 +7,7 @@
 # libcamera_client_patched.so, libcameracompatbilityinfo_patched.so: the native camera client with One UI's codes (patches/pixel_camera_native.py)
 # oplus-framework_patched.jar: outgoing calls over IMS where the carrier asks for VoLTE provisioning (patches/oplus_ims_provision.py; Samsung's IMS answers 0), 0.5.05
 # biometric-remove guard: services_patched.jar never removes a fingerprint or face template (patches/guest_no_biometric_remove.py); the fingerprint sensor through AIDL (patches/guest_force_aidl_fingerprint.py, from pull request #152); a finger on the optical sensor from the touch panel (patches/guest_fp_touchwatch.py, 0.5.20 r4)
-0ed2a45edb2a1e314dc326f71b5dd81fca542faf8dcdd997b2287644b839e476  services_patched.jar
+344ab9c7efa814adb7fcc8b88960de1ac90073b88a41699957ba8277a73387ad  services_patched.jar
 93ad13b915c67004bae3c058dd3a08abb2619711e3f6b8445c83cc81dc458cdd  oplus-services_patched.jar
 9db563d25f5afd9a205e726da2e525933f6c86b1e5ca40fa0dfdc82350e01722  vold_patched
 e0c49883974c10f5601950c0f54c3da29658dda1ce17c08c5af1364bbd31bdd8  service.incremental_patched.so
@@ -34,3 +34,5 @@ a3c3afda3cb8a8069d42150e810b3d80609edca92c732163b70159c033677957  libcamera_clie
 # 0.5.73 x9u_in_1105 r27: services_patched.jar + patches/guest_seh_touch_refresh.py (OneOSSehTouch: the panel light circle fp_green_circle at each touch on self-mask panels without local HBM, S23 FE R3096)
 # 0.5.73 x9u_in_1105 r28: services_patched.jar + patches/guest_seh_touch_refresh.py (OneOSSehTouch: a white circle under the finger, as One UI draws, on panels without local HBM: A34 R3120, S23 FE R3122)
 # 0.5.74 x9u_in_1105_r29: framework_patched.jar framework_patched_oneui95.jar + patches/coloros_camera1_package.py (old-API cameras keep the app's package name: WhatsApp/Telegram QR scanners were dropped by One UI's cameraserver, A34 R3219)
+# 0.5.77 x9u_in_1105 r30: services_patched.jar + patches/coloros_sc_brightness_auto.py gated (ColorOS's forced composer brightness skipped only with persist.oneos.bl_hwc_auto=1, set by guest_props.sh on MediaTek Galaxies: A24 on One UI 9 12-14, the slider moved but the panel stayed at its minimum, as the A16 4G's black screen on One UI 8 R3168)
+# 0.5.77 x9u r31 (2026-12-17): services_patched.jar + patches/guest_seh_touch_refresh.py (OneOSSehTouch: the fingerprint's full brightness also through the composer, SurfaceControl.setDisplayBrightness, on one-display phones without local HBM) and ColorPanoramicSystemUI.apk with pull request #535's fingerprint wave fix (oneosStartWave no longer writes the final OplusAnimationDrawable$Options.mDuration: IllegalAccessError crash-looped SystemUI at each fingerprint unlock on the S23+, #445, #467)

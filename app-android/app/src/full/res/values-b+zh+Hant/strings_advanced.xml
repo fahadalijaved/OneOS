@@ -429,4 +429,6 @@
     <string name="guest_fp_clear_action">移除</string>
     <string name="guest_fp_clear_done">已移除在其他系統中新增的指紋。您的 One UI 指紋不受影響。</string>
     <string name="guest_fp_clear_failed">無法移除指紋：%1$s</string>
+    <string name="advanced_auto_logs_title">每次工作階段後儲存記錄檔</string>
+    <string name="advanced_auto_logs_summary">返回 One UI 後，會儲存上次工作階段的記錄檔以便回報問題。關閉後可免去每次等待；在下次切換前，仍可在「上次工作階段」中儲存這些記錄檔。</string>
 </resources>

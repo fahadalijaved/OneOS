@@ -85,6 +85,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy S23 (au) (SCG19, SM8550)
   - Galaxy M35 5G (SM-M356, s5e8835), not tested yet
   - Galaxy M36 5G (SM-M366, s5e8835), not tested yet
+  - Galaxy M47 5G (SM-M476, SM6475), not tested yet
   - Galaxy S24+ (SM-S926, SM8650), not tested yet
   - Galaxy S26 FE (SM-S741, s5e9955), not tested yet
   - Galaxy S22+ (Snapdragon) (SM-S906, SM8450)
@@ -94,6 +95,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy S22 (au) (SCG13, SM8450)
   - Galaxy S22 (docomo) (SC-51C, SM8450)
   - Galaxy S22 Ultra (docomo) (SC-52C, SM8450)
+  - Galaxy S23 (docomo) (SC-51D, SM8550)
 
 ## Pixel 11 Fold, yogi build
 
@@ -148,6 +150,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy S24+ (SM-S926, SM8650), not tested yet
   - Galaxy S26 FE (SM-S741, s5e9955), not tested yet
   - Galaxy S25 (au) (SCG31, SM8750), not tested yet
+  - Galaxy S23 (docomo) (SC-51D, SM8550), not tested yet
 
 ## Infinity-X 4.1, Find X9 Ultra build
 
@@ -223,6 +226,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy S23 (au) (SCG19, SM8550), not tested yet
   - Galaxy M35 5G (SM-M356, s5e8835), not tested yet
   - Galaxy M36 5G (SM-M366, s5e8835), not tested yet
+  - Galaxy M47 5G (SM-M476, SM6475), not tested yet
   - Galaxy S24+ (SM-S926, SM8650), not tested yet
   - Galaxy S26 FE (SM-S741, s5e9955), not tested yet
   - Galaxy S22+ (Snapdragon) (SM-S906, SM8450), not tested yet
@@ -230,6 +234,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy S22 (au) (SCG13, SM8450), not tested yet
   - Galaxy S22 (docomo) (SC-51C, SM8450), not tested yet
   - Galaxy S22 Ultra (docomo) (SC-52C, SM8450), not tested yet
+  - Galaxy S23 (docomo) (SC-51D, SM8550), not tested yet
 
 ## HyperOS, Xiaomi 18 Fold build
 
@@ -286,9 +291,11 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy S23 (au) (SCG19, SM8550), not tested yet
   - Galaxy M35 5G (SM-M356, s5e8835), not tested yet
   - Galaxy M36 5G (SM-M366, s5e8835), not tested yet
+  - Galaxy M47 5G (SM-M476, SM6475), not tested yet
   - Galaxy S24+ (SM-S926, SM8650), not tested yet
   - Galaxy S26 FE (SM-S741, s5e9955), not tested yet
   - Galaxy S25 (au) (SCG31, SM8750), not tested yet
+  - Galaxy S23 (docomo) (SC-51D, SM8550), not tested yet
 
 ## HyperOS 4 Global
 
@@ -354,6 +361,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy S23 (au) (SCG19, SM8550)
   - Galaxy M35 5G (SM-M356, s5e8835), not tested yet
   - Galaxy M36 5G (SM-M366, s5e8835), not tested yet
+  - Galaxy M47 5G (SM-M476, SM6475), not tested yet
   - Galaxy S24+ (SM-S926, SM8650), not tested yet
   - Galaxy S26 FE (SM-S741, s5e9955), not tested yet
   - Galaxy S22+ (Snapdragon) (SM-S906, SM8450), not tested yet
@@ -361,6 +369,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy S22 (au) (SCG13, SM8450), not tested yet
   - Galaxy S22 (docomo) (SC-51C, SM8450), not tested yet
   - Galaxy S22 Ultra (docomo) (SC-52C, SM8450), not tested yet
+  - Galaxy S23 (docomo) (SC-51D, SM8550)
 
 ## Nothing OS 5.0, Metroid build
 
@@ -396,6 +405,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy S23 (au) (SCG19, SM8550), not tested yet
   - Galaxy S24+ (SM-S926, SM8650), not tested yet
   - Galaxy S25 (au) (SCG31, SM8750), not tested yet
+  - Galaxy S23 (docomo) (SC-51D, SM8550), not tested yet
 
 ## Nothing OS 5.0, A series build
 
@@ -430,6 +440,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy S22 (Exynos) (SM-S901, s5e9925), not tested yet
   - Galaxy M35 5G (SM-M356, s5e8835), not tested yet
   - Galaxy M36 5G (SM-M366, s5e8835), not tested yet
+  - Galaxy M47 5G (SM-M476, SM6475), not tested yet
   - Galaxy S22+ (Snapdragon) (SM-S906, SM8450), not tested yet
   - Galaxy S22 (au) (SCG13, SM8450), not tested yet
   - Galaxy S22 (docomo) (SC-51C, SM8450), not tested yet
@@ -487,6 +498,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy S22 (au) (SCG13, SM8450), not tested yet
   - Galaxy S22 (docomo) (SC-51C, SM8450), not tested yet
   - Galaxy S22 Ultra (docomo) (SC-52C, SM8450), not tested yet
+  - Galaxy S23 (docomo) (SC-51D, SM8550), not tested yet
 
 ## ColorOS 17, OnePlus Pad 4 build
 
@@ -497,6 +509,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy Tab S9 (SM-X710, SM8550), not tested yet
   - Galaxy Tab A9 (SM-X115, MT8781V/CA), not tested yet
   - Galaxy Tab A9 Wi-Fi (SM-X110, MT8781V/NA), not tested yet
+  - Galaxy Tab A11 (SM-X130, MT8781V/NA), not tested yet
   - Galaxy Tab S10 FE 5G (SM-X526, s5e8855), not tested yet
   - Galaxy Tab S10 FE (SM-X520, s5e8855), not tested yet
   - Galaxy Tab S10 FE+ (SM-X620, s5e8855), not tested yet
@@ -533,6 +546,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy S26+ (SM-S947, SM8850), not tested yet
   - Galaxy S26+ (Exynos) (SM-S947, s5e9965), not tested yet
   - Galaxy Z Flip5 (SM-F731, SM8550), not tested yet
+  - Galaxy A36 (SM-A366, SM6475), not tested yet
   - Galaxy Z Fold5 (SM-F946, SM8550), not tested yet
   - Galaxy S23 Ultra (SM-S918, SM8550), not tested yet
   - Galaxy S24 (Exynos) (SM-S921, s5e9945), not tested yet
@@ -543,6 +557,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy S23 (au) (SCG19, SM8550), not tested yet
   - Galaxy S24+ (SM-S926, SM8650), not tested yet
   - Galaxy S25 (au) (SCG31, SM8750), not tested yet
+  - Galaxy S23 (docomo) (SC-51D, SM8550), not tested yet
 
 ## LineageOS 24, OnePlus 15 build
 
@@ -618,6 +633,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy S23 (au) (SCG19, SM8550), not tested yet
   - Galaxy M35 5G (SM-M356, s5e8835), not tested yet
   - Galaxy M36 5G (SM-M366, s5e8835), not tested yet
+  - Galaxy M47 5G (SM-M476, SM6475), not tested yet
   - Galaxy S24+ (SM-S926, SM8650), not tested yet
   - Galaxy S26 FE (SM-S741, s5e9955), not tested yet
   - Galaxy S22+ (Snapdragon) (SM-S906, SM8450), not tested yet
@@ -625,12 +641,13 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy S22 (au) (SCG13, SM8450), not tested yet
   - Galaxy S22 (docomo) (SC-51C, SM8450), not tested yet
   - Galaxy S22 Ultra (docomo) (SC-52C, SM8450), not tested yet
+  - Galaxy S23 (docomo) (SC-51D, SM8550), not tested yet
 
 ## One UI 9.5, Galaxy S26 Ultra build
 
-- File: `OneOS_OneUI9.5b2_S26Ultra.img.gz` (7.92 GB)
-- SHA-256: `5685da06cd728a086d6c9e663d06bc7e567d8a5d6b9410b08f556610773f46bb`
-- Download: https://sourceforge.net/projects/oneos-mirror/files/images/OneOS_OneUI9.5b2_S26Ultra.img.gz/download
+- File: `OneOS_OneUI9.5b3_S26Ultra.img.gz` (7.92 GB)
+- SHA-256: `8531cabff7050aa449b0d74af059897883603ef4376aaf8853c61ce977827c7c`
+- Download: https://sourceforge.net/projects/oneos-mirror/files/images/OneOS_OneUI9.5b3_S26Ultra.img.gz/download
 - Phones:
   - Z Fold (F8U) (SM-F976, SM8850), not tested yet
   - Galaxy S26 Ultra (SM-S948, SM8850), not tested yet
@@ -702,6 +719,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy S23 (au) (SCG19, SM8550)
   - Galaxy M35 5G (SM-M356, s5e8835), not tested yet
   - Galaxy M36 5G (SM-M366, s5e8835), not tested yet
+  - Galaxy M47 5G (SM-M476, SM6475), not tested yet
   - Galaxy A15 5G (SM-A156, MT6835)
   - Galaxy S24+ (SM-S926, SM8650), not tested yet
   - Galaxy S26 FE (SM-S741, s5e9955), not tested yet
@@ -709,6 +727,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy Tab S9 (SM-X710, SM8550), not tested yet
   - Galaxy Tab A9 (SM-X115, MT8781V/CA), not tested yet
   - Galaxy Tab A9 Wi-Fi (SM-X110, MT8781V/NA), not tested yet
+  - Galaxy Tab A11 (SM-X130, MT8781V/NA), not tested yet
   - Galaxy Tab S10 FE 5G (SM-X526, s5e8855), not tested yet
   - Galaxy Tab S10 FE (SM-X520, s5e8855), not tested yet
   - Galaxy Tab S10 FE+ (SM-X620, s5e8855), not tested yet
@@ -726,6 +745,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy S22 (au) (SCG13, SM8450)
   - Galaxy S22 (docomo) (SC-51C, SM8450)
   - Galaxy S22 Ultra (docomo) (SC-52C, SM8450)
+  - Galaxy S23 (docomo) (SC-51D, SM8550)
 
 ## PixelOS 17, POCO F7 build
 
@@ -792,6 +812,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy S23 (au) (SCG19, SM8550), not tested yet
   - Galaxy M35 5G (SM-M356, s5e8835), not tested yet
   - Galaxy M36 5G (SM-M366, s5e8835), not tested yet
+  - Galaxy M47 5G (SM-M476, SM6475), not tested yet
   - Galaxy S24+ (SM-S926, SM8650), not tested yet
   - Galaxy S26 FE (SM-S741, s5e9955), not tested yet
   - Galaxy S22+ (Snapdragon) (SM-S906, SM8450), not tested yet
@@ -799,6 +820,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy S22 (au) (SCG13, SM8450), not tested yet
   - Galaxy S22 (docomo) (SC-51C, SM8450), not tested yet
   - Galaxy S22 Ultra (docomo) (SC-52C, SM8450), not tested yet
+  - Galaxy S23 (docomo) (SC-51D, SM8550), not tested yet
 
 ## Evolution X 17, Redmi Note 13 Pro build
 
@@ -874,6 +896,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy S23 (au) (SCG19, SM8550), not tested yet
   - Galaxy M35 5G (SM-M356, s5e8835), not tested yet
   - Galaxy M36 5G (SM-M366, s5e8835), not tested yet
+  - Galaxy M47 5G (SM-M476, SM6475), not tested yet
   - Galaxy S24+ (SM-S926, SM8650), not tested yet
   - Galaxy S26 FE (SM-S741, s5e9955), not tested yet
   - Galaxy S22+ (Snapdragon) (SM-S906, SM8450), not tested yet
@@ -881,6 +904,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy S22 (au) (SCG13, SM8450), not tested yet
   - Galaxy S22 (docomo) (SC-51C, SM8450), not tested yet
   - Galaxy S22 Ultra (docomo) (SC-52C, SM8450), not tested yet
+  - Galaxy S23 (docomo) (SC-51D, SM8550), not tested yet
 
 ## Android 18 Developer Preview, Google GSI
 
@@ -890,6 +914,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
 - Phones:
   - Galaxy A36 (SM-A366, SM6475), not tested yet
   - Galaxy A27 (SM-A276, SM6475), not tested yet
+  - Galaxy M47 5G (SM-M476, SM6475), not tested yet
 
 ## Pixel 18 (Android 18 Developer Preview, Pixel 7 build)
 
@@ -955,6 +980,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy S23 (au) (SCG19, SM8550), not tested yet
   - Galaxy M35 5G (SM-M356, s5e8835), not tested yet
   - Galaxy M36 5G (SM-M366, s5e8835), not tested yet
+  - Galaxy M47 5G (SM-M476, SM6475), not tested yet
   - Galaxy S24+ (SM-S926, SM8650), not tested yet
   - Galaxy S26 FE (SM-S741, s5e9955), not tested yet
   - Galaxy S22+ (Snapdragon) (SM-S906, SM8450), not tested yet
@@ -964,3 +990,4 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
   - Galaxy S22 (au) (SCG13, SM8450), not tested yet
   - Galaxy S22 (docomo) (SC-51C, SM8450), not tested yet
   - Galaxy S22 Ultra (docomo) (SC-52C, SM8450), not tested yet
+  - Galaxy S23 (docomo) (SC-51D, SM8550), not tested yet

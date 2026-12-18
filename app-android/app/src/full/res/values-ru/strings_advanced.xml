@@ -475,4 +475,6 @@
     <string name="guest_fp_clear_action">Удалить</string>
     <string name="guest_fp_clear_done">Отпечатки пальцев, добавленные в других системах, удалены. Отпечатки OneUI сохранены.</string>
     <string name="guest_fp_clear_failed">Не удалось удалить отпечатки пальцев: %1$s</string>
+    <string name="advanced_auto_logs_title">Сохранять логи после каждого сеанса</string>
+    <string name="advanced_auto_logs_summary">После возврата в One UI логи последнего сеанса сохраняются для отчётов. Выключите, чтобы не ждать каждый раз; их всё равно можно сохранить в разделе «Последний сеанс» до следующего переключения.</string>
 </resources>
