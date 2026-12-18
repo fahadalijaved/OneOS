@@ -9,7 +9,7 @@
 # Arguments are fixed words, decimal numbers, lowercase hex and plain relative
 # paths only.
 #
-#   status                      read only: what is staged, the session, whether
+#   status                      read only: what is staged, Gunyah readiness, the session, whether
 #                               a switch would start (oneios_switch.sh --check, quick: by the
 #                               files' ids, nothing hashed; the switch hashes)
 #   begin <runtime|image>       start staging one of them into <kind>.new
@@ -291,6 +291,22 @@ runtime_bin_present() { # <relpath>
     [ -f "$rb" ] && [ ! -L "$rb" ] && [ -x "$rb" ] && mine "$rb" || return 1
     awk -v p="$1" '$2 == p { f = 1 } END { exit !f }' "$STAGE/runtime.sha256" 2>/dev/null
 }
+# Only choose Gunyah automatically when both the runtime and the separately
+# staged guest are present. Metadata only. The runtime rechecks at switch time.
+gunyah_ready() {
+    [ -e "$T/dev/gunyah" ] || return 1
+    for gh_bin in scripts/oneios_gunyah.sh bin/oneios-gunyah lib/gunyah/crosvm; do
+        runtime_bin_present "$gh_bin" && [ -s "$STAGE/runtime/$gh_bin" ] || return 1
+    done
+    gh_stage="$T/data/local/tmp/oneos-ios"
+    for gh_file in "$STAGE/runtime/lib/gunyah/edk2-gunyah.fd" "$gh_stage/droidvm-disk.img" \
+        "$gh_stage/os.img" "$gh_stage/systemos.img" "$gh_stage/app.img" "$gh_stage/data.seed"; do
+        [ -f "$gh_file" ] && [ -s "$gh_file" ] && [ ! -L "$gh_file" ] || return 1
+    done
+    # The launcher creates the writable data volume on first boot.
+    [ ! -L "$gh_stage/data.img" ] || return 1
+    [ ! -e "$gh_stage/data.img" ] || { [ -f "$gh_stage/data.img" ] && [ -s "$gh_stage/data.img" ]; }
+}
 # Verify both native executables before enabling iKernel or starting a session.
 ikernel_bins_ok() {
     for ik_bin in bin/ikernel bin/ikernel-gpuhost; do
@@ -445,6 +461,7 @@ do_status() {
     runtime_bin_present bin/ikernel-gpuhost && ik_gpu=1
     ik_engine=$(conf_engine_read)
     say "@@RESULT engine $ik_engine $ik_has $ik_gpu"
+    if gunyah_ready; then say "@@RESULT gunyah 1"; else say "@@RESULT gunyah 0"; fi
     st=$(cat "$STAGE/control/state" 2>/dev/null)
     if session_open; then say "@@RESULT session open ${st:-running}"; else say "@@RESULT session none ${st:-never}"; fi
     if [ "$ik_engine:$ik_has:$ik_gpu" = ikernel:1:1 ] && ! session_open &&

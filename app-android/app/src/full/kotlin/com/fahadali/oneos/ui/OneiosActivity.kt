@@ -284,7 +284,7 @@ class OneiosActivity : EdgeToEdgeActivity() {
             PrebootCards.row(
                 state,
                 getString(R.string.oneios_engine_title),
-                OneiosActions.engineSummary(this, OneiosGunyahPrefs.engine(this, st.engine), st.ikernelReady),
+                OneiosActions.engineSummary(this, OneiosGunyahPrefs.engine(this, st), st.ikernelReady),
                 chevron = true,
                 enabled = engineCanChange,
             ) { OneiosActions.askEngine(this) }

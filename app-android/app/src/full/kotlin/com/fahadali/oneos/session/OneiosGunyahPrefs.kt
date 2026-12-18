@@ -4,11 +4,12 @@ import android.content.Context
 import android.os.Build
 import com.fahadali.oneos.core.model.OneiosEngine
 import com.fahadali.oneos.core.model.OneiosSystem
+import com.fahadali.oneos.core.root.OneiosStatus
 
 /**
  * The user's Gunyah pick ([OneiosSystem.ENGINE_GUNYAH]). Gunyah is not an `xnuhost.conf` engine, so the app keeps the
  * pick here and passes the word on the switch verb. With no pick, Gunyah is the engine on the Galaxy S25 (SM-S931*)
- * only ([OneiosSystem.engineFor]).
+ * only after root confirms the host and guest files ([OneiosSystem.engineFor]).
  */
 object OneiosGunyahPrefs {
     private const val PREFS = "oneios_gunyah"
@@ -28,8 +29,8 @@ object OneiosGunyahPrefs {
     fun pickConfEngine(ctx: Context) = prefs(ctx).edit().putString(KEY_CHOICE, "conf").apply()
 
     /** The engine a switch on this phone uses, given the `xnuhost.conf` engine [confEngine]. */
-    fun engine(ctx: Context, confEngine: OneiosEngine?): OneiosEngine =
-        OneiosSystem.engineFor(Build.MODEL, confEngine ?: OneiosEngine.XNU, choice(ctx))
+    fun engine(ctx: Context, status: OneiosStatus?, confEngine: OneiosEngine? = status?.engine): OneiosEngine =
+        OneiosSystem.engineFor(Build.MODEL, confEngine ?: OneiosEngine.XNU, choice(ctx), status?.gunyahReady == true)
 
     /** Gunyah is tested on this phone (the Galaxy S25). */
     fun testedHere(): Boolean = OneiosSystem.gunyahTestedOn(Build.MODEL)

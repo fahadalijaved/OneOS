@@ -59,7 +59,7 @@ class OneiosSwitchesActivity : EdgeToEdgeActivity() {
         if (!OneiosConfJob.state.busy) OneiosConfJob.load(this)
         // The list, its values and every answer of root (not the seconds of a write).
         val a = OneiosConfJob.observeBy({ listOf(it.loading, it.writing, it.loaded, it.catalog, it.noCatalog, it.show, it.problem, it.lastOp) }) { render() }
-        val b = OneiosJob.observeBy({ listOf(it.status?.engine, it.status?.ikernelReady, it.status?.sessionOpen, it.status?.sessionReturning, it.busy) }) { render() }
+        val b = OneiosJob.observeBy({ listOf(it.status?.engine, it.status?.gunyahReady, it.status?.ikernelReady, it.status?.sessionOpen, it.status?.sessionReturning, it.busy) }) { render() }
         val tool = OneiosToolJob.observeBy({ it.busy }) { render() }
         unsubscribe = { a(); b(); tool() }
     }
@@ -123,7 +123,7 @@ class OneiosSwitchesActivity : EdgeToEdgeActivity() {
             }
         }
         if (status?.runtime != null) {
-            val engine = OneiosGunyahPrefs.engine(this, show?.let { OneiosConf.engineOf(it) } ?: status.engine)
+            val engine = OneiosGunyahPrefs.engine(this, status, show?.let { OneiosConf.engineOf(it) } ?: status.engine)
             val engineCard = PrebootCards.section(column, getString(R.string.oneios_engine_title))
             val engineTitle = when (engine) {
                 OneiosEngine.IKERNEL -> getString(R.string.oneios_engine_ikernel_badge)

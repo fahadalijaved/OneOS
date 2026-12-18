@@ -64,7 +64,10 @@ branch of [crisazas/OneOS](https://github.com/crisazas/OneOS). That stack is
 iOS and runtime code, so it lives in OneiOS as its Gunyah runtime
 (`runtime/gunyah/`, `oneios-tool build gunyah` and `kernel/native-vm/gunyah/`,
 with Cris's credits and licences). This app only
-offers it: Gunyah is the default engine on the Galaxy S25 and an untested
+offers it. With no manual selection, only the base Galaxy S25 (SM-S931*)
+defaults to Gunyah, and only when root finds /dev/gunyah, the runtime
+components and the separate guest files in `/data/local/tmp/oneos-ios`.
+Otherwise the configured engine stays active. Gunyah remains an untested
 option on other phones, and the switch gets `engine=gunyah`.
 
 ## The OneOS website, by fouadd

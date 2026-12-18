@@ -1132,13 +1132,15 @@ class OneiosTest {
     fun gunyahIsTheDefaultOnTheGalaxyS25OnlyAndAnOptionElsewhere() {
         for (m in listOf("SM-S931B", "SM-S931U", "sm-s931n")) assertTrue(m, OneiosSystem.gunyahTestedOn(m))
         for (m in listOf("SM-S938B", "SM-S936B", "SM-S928B", "SM-A556B", "", null)) assertFalse("$m", OneiosSystem.gunyahTestedOn(m))
-        // No pick yet: Gunyah on the S25, the xnuhost.conf engine elsewhere (the S25 Ultra included).
-        assertEquals(OneiosEngine.GUNYAH, OneiosSystem.engineFor("SM-S931B", OneiosEngine.XNU, null))
-        assertEquals(OneiosEngine.XNU, OneiosSystem.engineFor("SM-S938B", OneiosEngine.XNU, null))
+        // An older root status or an incomplete stage keeps the configured engine.
+        assertEquals(OneiosEngine.XNU, OneiosSystem.engineFor("SM-S931B", OneiosEngine.XNU, null))
+        assertEquals(OneiosEngine.IKERNEL, OneiosSystem.engineFor("SM-S931B", OneiosEngine.IKERNEL, null, gunyahReady = false))
+        assertEquals(OneiosEngine.GUNYAH, OneiosSystem.engineFor("SM-S931B", OneiosEngine.XNU, null, gunyahReady = true))
+        assertEquals(OneiosEngine.XNU, OneiosSystem.engineFor("SM-S938B", OneiosEngine.XNU, null, gunyahReady = true))
         assertEquals(OneiosEngine.IKERNEL, OneiosSystem.engineFor("SM-S928B", OneiosEngine.IKERNEL, null))
         // A pick wins on every phone.
         assertEquals(OneiosEngine.GUNYAH, OneiosSystem.engineFor("SM-S938B", OneiosEngine.XNU, true))
-        assertEquals(OneiosEngine.XNU, OneiosSystem.engineFor("SM-S931B", OneiosEngine.XNU, false))
+        assertEquals(OneiosEngine.XNU, OneiosSystem.engineFor("SM-S931B", OneiosEngine.XNU, false, gunyahReady = true))
         // Gunyah is never written to xnuhost.conf: the conf keeps hosted XNU.
         assertEquals(OneiosConf.enginePlan(OneiosEngine.XNU), OneiosConf.enginePlan(OneiosEngine.GUNYAH))
         assertEquals("a=1\n", OneiosConf.applyEngine("a=1\nengine=ikernel\n", OneiosEngine.GUNYAH))

@@ -40,7 +40,7 @@ class SettingsPreferenceFragment : InsetPreferenceFragment() {
         }
         val b = AppUpdater.observe { if (isAdded) onCreatePreferences(null, null) }
         val c = UpdateCheck.observe { if (isAdded) onCreatePreferences(null, null) }
-        val d = OneiosJob.observeBy({ listOf(it.offered, it.status?.runtime?.version, it.status?.engine, it.status?.ikernelReady) }) {
+        val d = OneiosJob.observeBy({ listOf(it.offered, it.status?.runtime?.version, it.status?.engine, it.status?.gunyahReady, it.status?.ikernelReady) }) {
             if (isAdded) onCreatePreferences(null, null)
         }
         var writingEngine = OneiosConfJob.state.writing
@@ -120,7 +120,7 @@ class SettingsPreferenceFragment : InsetPreferenceFragment() {
                 key = "setting_oneios_engine"
                 setTitle(R.string.settings_oneios_engine_title)
                 summary = if (iosStatus?.runtime != null) {
-                    OneiosActions.engineSummary(ctx, OneiosGunyahPrefs.engine(ctx, iosStatus.engine), iosStatus.ikernelReady)
+                    OneiosActions.engineSummary(ctx, OneiosGunyahPrefs.engine(ctx, iosStatus), iosStatus.ikernelReady)
                 } else {
                     getString(R.string.settings_oneios_engine_no_runtime)
                 }

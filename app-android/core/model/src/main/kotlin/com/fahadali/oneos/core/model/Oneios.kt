@@ -138,19 +138,24 @@ object OneiosSystem {
     const val GUNYAH_STAGE = "/data/local/tmp/oneos-ios"
 
     /**
-     * The phones where Gunyah is the default engine: the Galaxy S25 (SM-S931*), the phone Cris booted iOS 27 on with
-     * it. Every other phone can pick Gunyah, marked not tested.
+     * Only the base Galaxy S25 (SM-S931*) can default to Gunyah when staged. Cris booted iOS 27 on
+     * the SM-S931B. Other phones offer Gunyah as an untested option.
      */
     fun gunyahTestedOn(model: String?): Boolean = model?.trim()?.uppercase(Locale.ROOT)?.startsWith("SM-S931") == true
 
     /**
      * The engine a switch uses. [gunyahChoice] is the user's own pick (true: Gunyah, false: the xnuhost.conf engine,
-     * null: no pick yet). With no pick, Gunyah on the Galaxy S25 and [confEngine] everywhere else.
+     * null: no pick yet). With no pick, only a ready Galaxy S25 defaults to Gunyah.
      */
-    fun engineFor(model: String?, confEngine: OneiosEngine, gunyahChoice: Boolean?): OneiosEngine = when (gunyahChoice) {
+    fun engineFor(
+        model: String?,
+        confEngine: OneiosEngine,
+        gunyahChoice: Boolean?,
+        gunyahReady: Boolean = false,
+    ): OneiosEngine = when (gunyahChoice) {
         true -> OneiosEngine.GUNYAH
         false -> confEngine
-        null -> if (gunyahTestedOn(model)) OneiosEngine.GUNYAH else confEngine
+        null -> if (gunyahReady && gunyahTestedOn(model)) OneiosEngine.GUNYAH else confEngine
     }
 
     /** Plain-text labels for the native iKernel runtime engine option. */

@@ -60,7 +60,7 @@ internal object OneiosSwitchConfirm {
                 append("\n\n").append(a.getString(R.string.oneios_updated_data))
             }
         }
-        val engine = OneiosGunyahPrefs.engine(a, s.status?.engine)
+        val engine = OneiosGunyahPrefs.engine(a, s.status)
         val engineNote = a.getString(
             R.string.oneios_engine_switch_note,
             when (engine) {

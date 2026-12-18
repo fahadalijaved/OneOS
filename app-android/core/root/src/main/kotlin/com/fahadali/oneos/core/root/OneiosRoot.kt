@@ -448,6 +448,8 @@ data class OneiosStatus(
     /** Native root identity, separate from the hosted image. "runtime" needs a newer verifier. */
     val nativeBuild: String? = null,
     val nativeCompanionMissing: Boolean = false,
+    /** Root confirmed the Gunyah device, runtime and guest files. Older status output leaves this false. */
+    val gunyahReady: Boolean = false,
 ) {
     /**
      * One UI is already back and `oneios_return.sh` is only finishing Gate C's post-unlock stability check
@@ -511,6 +513,7 @@ data class OneiosStatus(
                     "rtkb" -> if (w.size >= 3 && Regex("^[0-9A-Z]{3,20}$").matches(w[1]) && Regex("^[0-9a-f]{64}$").matches(w[2])) {
                         s = s.copy(runtimeKbs = s.runtimeKbs + (w[1] to OneiosKb(w[1], "iPhone18,2", w[2], "lib/kb/${w[1]}")))
                     }
+                    "gunyah" -> s = s.copy(gunyahReady = w.getOrNull(1) == "1")
                     "engine" -> if (w.size >= 3) s = s.copy(
                         engine = OneiosEngine.of(w[1]),
                         ikernelAvailable = w[2] == "1",

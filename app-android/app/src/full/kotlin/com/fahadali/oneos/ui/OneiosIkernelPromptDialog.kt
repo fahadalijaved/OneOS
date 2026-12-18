@@ -12,6 +12,7 @@ import com.fahadali.oneos.R
 import com.fahadali.oneos.core.model.OneiosEngine
 import com.fahadali.oneos.core.model.OneiosIkernelPrompt
 import com.fahadali.oneos.session.OneiosConfJob
+import com.fahadali.oneos.session.OneiosGunyahPrefs
 import com.fahadali.oneos.session.OneiosIkernelPrefs
 import com.fahadali.oneos.session.OneiosJob
 import com.fahadali.oneos.session.OneiosToolJob
@@ -30,6 +31,7 @@ internal object OneiosIkernelPromptDialog {
         if (a.isFinishing || a.isDestroyed) return null
         val job = OneiosJob.state
         val st = job.status
+        if (OneiosGunyahPrefs.engine(a, st) == OneiosEngine.GUNYAH) return null
         val audience = OneiosIkernelPrompt.audienceToOffer(
             OneiosIkernelPrompt.Input(
                 offered = job.offered == true,
@@ -102,6 +104,7 @@ internal object OneiosIkernelPromptDialog {
             .setTitle(R.string.oneios_ikernel_prompt_title)
             .setView(ScrollView(a).apply { addView(root) })
             .setPositiveButton(R.string.oneios_ikernel_prompt_try) { _, _ ->
+                OneiosGunyahPrefs.pickConfEngine(a)
                 if (ikernelReady && OneiosConfJob.canWrite()) {
                     OneiosIkernelPrefs.recordTryIkernel(a, appliedImmediately = true)
                     OneiosConfJob.setEngine(a, OneiosEngine.IKERNEL)
@@ -112,6 +115,7 @@ internal object OneiosIkernelPromptDialog {
                 }
             }
             .setNegativeButton(negativeLabel) { _, _ ->
+                OneiosGunyahPrefs.pickConfEngine(a)
                 OneiosIkernelPrefs.recordKeepXnu(a)
             }
             .setOnCancelListener {
@@ -126,6 +130,7 @@ internal object OneiosIkernelPromptDialog {
      */
     fun applyPendingIfReady(a: EdgeToEdgeActivity) {
         val st = OneiosJob.state.status ?: return
+        if (OneiosGunyahPrefs.choice(a) == true) return
         val shouldApply = OneiosIkernelPrompt.shouldApplyPendingIkernel(
             pendingIkernel = OneiosIkernelPrefs.pendingIkernel(a),
             currentEngine = st.engine,
@@ -136,6 +141,7 @@ internal object OneiosIkernelPromptDialog {
         )
         if (!shouldApply) return
         OneiosIkernelPrefs.clearPending(a)
+        OneiosGunyahPrefs.pickConfEngine(a)
         OneiosConfJob.setEngine(a, OneiosEngine.IKERNEL)
     }
 

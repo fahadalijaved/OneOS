@@ -210,7 +210,7 @@ internal object OneiosActions {
             return
         }
         val confEngine = OneiosConfJob.state.show?.let { OneiosConf.engineOf(it) } ?: st?.engine ?: OneiosEngine.XNU
-        val active = current ?: OneiosGunyahPrefs.engine(a, confEngine)
+        val active = current ?: OneiosGunyahPrefs.engine(a, st, confEngine)
         val available = st?.ikernelReady == true
         val xnuTitle = a.getString(R.string.oneios_engine_xnu).let {
             if (active == OneiosEngine.XNU) a.getString(R.string.oneios_engine_selected, it) else it
