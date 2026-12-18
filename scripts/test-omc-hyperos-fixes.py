@@ -13,6 +13,8 @@ class OmcHyperosFixesTest(unittest.TestCase):
         self.assertIn('ONEOS_GUEST_OMC_SETUP', SWITCH)
         self.assertIn('pm disable com.samsung.android.app.omcagent/com.samsung.android.app.omcagent.rna.ui.SUWActivity 2>/dev/null | grep -q disabled', SWITCH)
         self.assertIn('the OMC agent setup screen off (no carrier files for this SKU in the image)', SWITCH)
+        self.assertIn('/system/bin/pm disable com.samsung.android.app.omcagent 2>/dev/null', SWITCH)
+        self.assertIn('OMC agent package off (carrier switch popup)', SWITCH)
 
     def test_hyperos_fingerprint_vendor_overrides_empty_or_none(self):
         self.assertIn('echo "$k=goodix" >> "$NEW"', PROPS)

@@ -3850,6 +3850,11 @@ while true; do
             if [ $GUEST_ONEUI = 1 ] && [ \"${ONEOS_GUEST_OMC_SETUP:-0}\" != 1 ]; then
                 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/pm disable com.samsung.android.app.omcagent/com.samsung.android.app.omcagent.rna.ui.SUWActivity 2>/dev/null | grep -q disabled &&
                     echo '[UI Activator] One UI: the OMC agent setup screen off (no carrier files for this SKU in the image)'
+                # 0.5.77 (#493): a US S23 Ultra on a T-Mobile SIM got OMC's "Restart and switch carrier" popup
+                # instead of the setup screen; its "Please wait" cannot finish inside the container. The
+                # guest uses the image's own CSC, so the whole OMC agent can be off for the session.
+                $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/pm disable com.samsung.android.app.omcagent 2>/dev/null | grep -q disabled &&
+                    echo '[UI Activator] One UI: OMC agent package off (carrier switch popup)'
             fi
             # The camera hole for the size the guest runs the panel at
             # (guest_panel_fit.sh, see where the switch writes it): the switch
@@ -7252,7 +7257,7 @@ if [ "$RETURN_MAX" -gt 0 ]; then
     $BB sh -c "
         echo \$\$ > /sys/fs/cgroup/cgroup.procs 2>/dev/null
         echo -1000 > /proc/\$\$/oom_score_adj 2>/dev/null
-        t=0; total=0; dead=0; sfgone=0; prev_failed=0; sf_since=\$(date +%s); homebase=0; wmbase=0; wmseen=0; sui=0
+        t=0; total=0; dead=0; sfgone=0; prev_failed=0; sf_since=\$(date +%s); homebase=0; wmbase=0; wmseen=0; sui=0; ss=0
         while [ \$t -lt $RETURN_MAX ]; do
             # 0.5.28: an app's kernel tool (libtimer.so, see the preflight) started during the session is
             # stopped too (S24 Ultra e4e21a83: the kernel panicked in such a thread 8 minutes in).
@@ -7345,7 +7350,7 @@ if [ "$RETURN_MAX" -gt 0 ]; then
                 setprop oneos.guest.powerctl ''
                 echo \"\$(date) guest requested a soft reboot (\$req) after \${total}s\"
                 if BB=$BB timeout 120 /system/bin/sh $STAGE/tmp/guest_softreboot.sh \"\$req\"; then
-                    t=0; dead=-60; sfgone=-30; prev_failed=0; sf_since=\$(date +%s); wmseen=0; hwcarm=0; rm -f $STAGE/data/oneos_hwc_forced
+                    t=0; dead=-60; sfgone=-30; prev_failed=0; sf_since=\$(date +%s); wmseen=0; sui=0; ss=0; hwcarm=0; rm -f $STAGE/data/oneos_hwc_forced
                     homebase=\$(grep -c 'Home activated' /data/local/tmp/ui_activator.log 2>/dev/null)
                     wmbase=\$(grep -c 'Dismissing bootanim' /data/local/tmp/ui_activator.log 2>/dev/null)
                     continue
@@ -7765,7 +7770,11 @@ if [ "$RETURN_MAX" -gt 0 ]; then
             # (11-19 report 24e2628b, A17 on One UI 9.5: returned at 150 s, 1 s after SystemUI and the setup
             # wizard started, the boot animation already gone and the activator's dismissal not yet logged).
             if pidof com.android.systemui >/dev/null; then sui=\$((sui + 10)); else sui=0; fi
-            if [ \$t -ge $RETURN_BLACK ] && { ! pidof surfaceflinger >/dev/null || [ \$new_failed -gt 100 ] || { [ \$home = 0 ] && [ -z \"\$ba\" ] && { [ \$sui = 0 ] || [ \$sui -ge 60 ]; } && { [ \$wm = 0 ] || [ \$wmseen -ge 120 ]; }; }; }; then
+            # 0.5.77 (S24 FE ColorOS 17 first boot, issue #501): system_server was up only 10 s when the 150 s
+            # black-screen timer fired, with mSystemReady=false and the launcher still compiling. A booting
+            # system_server gets 120 s to reach SystemUI or home before the black-screen return counts.
+            if pidof system_server >/dev/null; then ss=\$((ss + 10)); else ss=0; fi
+            if [ \$t -ge $RETURN_BLACK ] && { ! pidof surfaceflinger >/dev/null || [ \$new_failed -gt 100 ] || { [ \$home = 0 ] && [ -z \"\$ba\" ] && { [ \$sui = 0 ] || [ \$sui -ge 60 ]; } && { [ \$ss = 0 ] || [ \$ss -ge 120 ]; } && { [ \$wm = 0 ] || [ \$wmseen -ge 120 ]; }; }; }; then
                 echo \"\$(date) black screen after \${t}s (surfaceflinger: \$(pidof surfaceflinger), bootanimation: \$(pidof bootanimation), new failed frames: \$new_failed), returning to One UI\"
                 exec /system/bin/sh $STAGE/return_to_oneui.sh
             fi
