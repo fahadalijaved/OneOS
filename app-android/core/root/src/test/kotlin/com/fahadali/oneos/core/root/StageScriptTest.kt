@@ -1156,54 +1156,67 @@ class StageScriptTest {
         }
     }
 
-    /**
-     * 0.4.11: the Galaxy S26 (SM-S942 and the Japanese SC-51G, m1q, SM8850)
-     * takes the S Ultra's two sets; the S24 Ultra (SM-S928, e3q, SM8650), S23
-     * (SM-S911, dm1q) and S23+ (SM-S916, dm2q, SM8550) take the X9U set only.
-     */
+    // Separate methods allow CI to shard these profiles while keeping every shell in each case.
     @Test
-    fun galaxyS26S24UltraAndS23sTakeTheSUltraSets() {
-        for ((p, model) in listOf(
-            Profiles.S_8850 to "SM-S942B",
-            Profiles.S_8850_JP to "SC-51G",
-            Profiles.S_ULTRA_8650 to "SM-S928B",
-            Profiles.S_8550 to "SM-S911B",
-            Profiles.S_PLUS_8550 to "SM-S916U",
-            Profiles.S_PLUS_8850 to "SM-S947U",
-            // 0.4.17: the Exynos S26+ and Z Flip7 (root compares ro.soc.model as Android reports it).
-            Profiles.S_PLUS_9965 to "SM-S947B",
-            // 0.4.52: the Exynos Galaxy S26.
-            Profiles.S_9965 to "SM-S942B",
-            Profiles.FLIP7 to "SM-F766U",
-            // 0.4.29: the Galaxy A57.
-            Profiles.A57 to "SM-A576B",
-            // 0.4.31: the Galaxy A56.
-            Profiles.A56 to "SM-A566B",
-            Profiles.FLIP5 to "SM-F731B",
-            // 0.4.35: the Galaxy Z Flip8 and A36.
-            Profiles.FLIP8 to "SM-F776B",
-            Profiles.A36 to "SM-A366B",
-        )) {
-            eachShell { fr ->
-                fr.props["ro.product.model"] = model
-                fr.props["ro.product.device"] = p.codename
-                fr.props["ro.soc.model"] = p.socModel
-                fr.writeProps()
-                val s = Stager(fr, p)
-                assertEquals(p.id, PackageSets.X9U_IN_1105_SULTRA, s.set)
-                assertEquals(p.id, PackageSets.X9U_IN_1105_SULTRA, Stager(fr, p, Images.ID_FIND_X9U_IN_1105).set)
-                if (p.choice(Images.ID_PIXEL_KODIAK) != null) {
-                    assertEquals(p.id, PackageSets.PIXEL_SULTRA, Stager(fr, p, Images.ID_PIXEL_KODIAK).set)
-                } else {
-                    refused(fr.run(RootScript.Verb.BEGIN, "keep", p.id, Images.ID_PIXEL_KODIAK, PackageSets.ID_PIXEL_SULTRA, "4"), "does not run pixel11pro-kodiak")
-                }
-                refused(fr.run(RootScript.Verb.BEGIN, "keep", p.id, Images.ID_FIND_N6, PackageSets.ID_N6_F8U, "4"), "does not run coloros17-findn6")
-                s.prepare()
-                val m = StageMarker.parse(File(fr.stage, StageMarker.FILE_NAME).readText())!!
-                assertEquals(StageMarker(4, p.id, Images.ID_FIND_X9U_IN_1105, PackageSets.ID_X9U_IN_1105_SULTRA, m.createdEpoch), m)
-                refused(s.launch(), "test root: every launch check passed")
-            }
+    fun galaxyS26SnapdragonTakesTheSUltraSets() = assertSUltraSets(Profiles.S_8850, "SM-S942B")
+
+    @Test
+    fun galaxyS26JapanTakesTheSUltraSets() = assertSUltraSets(Profiles.S_8850_JP, "SC-51G")
+
+    @Test
+    fun galaxyS24UltraTakesTheSUltraSets() = assertSUltraSets(Profiles.S_ULTRA_8650, "SM-S928B")
+
+    @Test
+    fun galaxyS23TakesTheSUltraSets() = assertSUltraSets(Profiles.S_8550, "SM-S911B")
+
+    @Test
+    fun galaxyS23PlusTakesTheSUltraSets() = assertSUltraSets(Profiles.S_PLUS_8550, "SM-S916U")
+
+    @Test
+    fun galaxyS26PlusSnapdragonTakesTheSUltraSets() = assertSUltraSets(Profiles.S_PLUS_8850, "SM-S947U")
+
+    @Test
+    fun galaxyS26PlusExynosTakesTheSUltraSets() = assertSUltraSets(Profiles.S_PLUS_9965, "SM-S947B")
+
+    @Test
+    fun galaxyS26ExynosTakesTheSUltraSets() = assertSUltraSets(Profiles.S_9965, "SM-S942B")
+
+    @Test
+    fun galaxyZFlip7TakesTheSUltraSets() = assertSUltraSets(Profiles.FLIP7, "SM-F766U")
+
+    @Test
+    fun galaxyA57TakesTheSUltraSets() = assertSUltraSets(Profiles.A57, "SM-A576B")
+
+    @Test
+    fun galaxyA56TakesTheSUltraSets() = assertSUltraSets(Profiles.A56, "SM-A566B")
+
+    @Test
+    fun galaxyZFlip5TakesTheSUltraSets() = assertSUltraSets(Profiles.FLIP5, "SM-F731B")
+
+    @Test
+    fun galaxyZFlip8TakesTheSUltraSets() = assertSUltraSets(Profiles.FLIP8, "SM-F776B")
+
+    @Test
+    fun galaxyA36TakesTheSUltraSets() = assertSUltraSets(Profiles.A36, "SM-A366B")
+
+    private fun assertSUltraSets(p: PhoneProfile, model: String) = eachShell { fr ->
+        fr.props["ro.product.model"] = model
+        fr.props["ro.product.device"] = p.codename
+        fr.props["ro.soc.model"] = p.socModel
+        fr.writeProps()
+        val s = Stager(fr, p)
+        assertEquals(p.id, PackageSets.X9U_IN_1105_SULTRA, s.set)
+        assertEquals(p.id, PackageSets.X9U_IN_1105_SULTRA, Stager(fr, p, Images.ID_FIND_X9U_IN_1105).set)
+        if (p.choice(Images.ID_PIXEL_KODIAK) != null) {
+            assertEquals(p.id, PackageSets.PIXEL_SULTRA, Stager(fr, p, Images.ID_PIXEL_KODIAK).set)
+        } else {
+            refused(fr.run(RootScript.Verb.BEGIN, "keep", p.id, Images.ID_PIXEL_KODIAK, PackageSets.ID_PIXEL_SULTRA, "4"), "does not run pixel11pro-kodiak")
         }
+        refused(fr.run(RootScript.Verb.BEGIN, "keep", p.id, Images.ID_FIND_N6, PackageSets.ID_N6_F8U, "4"), "does not run coloros17-findn6")
+        s.prepare()
+        val m = StageMarker.parse(File(fr.stage, StageMarker.FILE_NAME).readText())!!
+        assertEquals(StageMarker(4, p.id, Images.ID_FIND_X9U_IN_1105, PackageSets.ID_X9U_IN_1105_SULTRA, m.createdEpoch), m)
+        refused(s.launch(), "test root: every launch check passed")
     }
 
     /** The CN builds have no Google services: neither env nor launch may hide them, and a refused launch changes nothing.
