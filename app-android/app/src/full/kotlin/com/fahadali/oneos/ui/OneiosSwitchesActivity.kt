@@ -21,6 +21,7 @@ import com.fahadali.oneos.core.model.OneiosConf
 import com.fahadali.oneos.core.model.OneiosConfLint.Issue
 import com.fahadali.oneos.core.model.OneiosEngine
 import com.fahadali.oneos.session.OneiosConfJob
+import com.fahadali.oneos.session.OneiosGunyahPrefs
 import com.fahadali.oneos.session.OneiosJob
 import com.fahadali.oneos.session.OneiosToolJob
 import dev.oneuiproject.oneui.layout.ToolbarLayout
@@ -122,9 +123,13 @@ class OneiosSwitchesActivity : EdgeToEdgeActivity() {
             }
         }
         if (status?.runtime != null) {
-            val engine = show?.let { OneiosConf.engineOf(it) } ?: status.engine
+            val engine = OneiosGunyahPrefs.engine(this, show?.let { OneiosConf.engineOf(it) } ?: status.engine)
             val engineCard = PrebootCards.section(column, getString(R.string.oneios_engine_title))
-            val engineTitle = if (engine == OneiosEngine.IKERNEL) getString(R.string.oneios_engine_ikernel_badge) else engine.label
+            val engineTitle = when (engine) {
+                OneiosEngine.IKERNEL -> getString(R.string.oneios_engine_ikernel_badge)
+                OneiosEngine.GUNYAH -> getString(if (OneiosGunyahPrefs.testedHere()) R.string.oneios_engine_gunyah_badge else R.string.oneios_engine_gunyah_untested_badge)
+                OneiosEngine.XNU -> engine.label
+            }
             PrebootCards.row(
                 engineCard,
                 engineTitle,

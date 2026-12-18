@@ -126,6 +126,32 @@ object OneiosSystem {
     const val ENGINE_XNU = "xnu"
     const val ENGINE_IKERNEL = "ikernel"
 
+    /**
+     * The Gunyah engine word. Not an `xnuhost.conf` value: the app keeps the choice itself and passes the word on the
+     * switch verb. The switch then starts the Gunyah session of OneiOS `gunyah/` (by Cris; `gunyah/README.md` there) and not xnuhost.
+     */
+    const val ENGINE_GUNYAH = "gunyah"
+    const val GUNYAH_TITLE = "Gunyah (native VM)"
+
+    /** Where OneiOS `gunyah/scripts/install-ksu-module.sh` stages the Gunyah session (run-kms.sh, crosvm). */
+    const val GUNYAH_STAGE = "/data/local/tmp/oneos-ios"
+
+    /**
+     * The phones where Gunyah is the default engine: the Galaxy S25 (SM-S931*), the phone Cris booted iOS 27 on with
+     * it. Every other phone can pick Gunyah, marked not tested.
+     */
+    fun gunyahTestedOn(model: String?): Boolean = model?.trim()?.uppercase(Locale.ROOT)?.startsWith("SM-S931") == true
+
+    /**
+     * The engine a switch uses. [gunyahChoice] is the user's own pick (true: Gunyah, false: the xnuhost.conf engine,
+     * null: no pick yet). With no pick, Gunyah on the Galaxy S25 and [confEngine] everywhere else.
+     */
+    fun engineFor(model: String?, confEngine: OneiosEngine, gunyahChoice: Boolean?): OneiosEngine = when (gunyahChoice) {
+        true -> OneiosEngine.GUNYAH
+        false -> confEngine
+        null -> if (gunyahTestedOn(model)) OneiosEngine.GUNYAH else confEngine
+    }
+
     /** Plain-text labels for the native iKernel runtime engine option. */
     const val IKERNEL_TITLE = "iKernel (Native)"
     const val IKERNEL_SUMMARY = "Native iKernel engine (xnuhost --mode ikernel). Automatically uses takeover mode " +
@@ -173,10 +199,12 @@ object OneiosSystem {
     /**
      * Root's switch verb's arguments: the versionCode, the tick, the mode (takeover for Android takeover or whenever
      * [engine] is [OneiosEngine.IKERNEL]), and the engine word only for [OneiosEngine.IKERNEL] (hosted XNU: two or
-     * three words, unchanged).
+     * three words, unchanged). [OneiosEngine.GUNYAH]: hosted and the engine word, since the Gunyah session stops One
+     * UI itself.
      */
     fun switchArgs(versionCode: Int, takeover: Boolean, engine: OneiosEngine = OneiosEngine.XNU): List<String> = when (engine) {
         OneiosEngine.IKERNEL -> listOf(versionCode.toString(), "1", MODE_TAKEOVER, engine.word)
+        OneiosEngine.GUNYAH -> listOf(versionCode.toString(), "1", MODE_HOSTED, engine.word)
         OneiosEngine.XNU -> listOf(versionCode.toString(), "1") + if (takeover) listOf(MODE_TAKEOVER) else emptyList()
     }
 
@@ -288,7 +316,8 @@ enum class OneiosKind(val word: String, val manifestName: String, val label: Str
  */
 enum class OneiosEngine(val word: String, val label: String) {
     XNU(OneiosSystem.ENGINE_XNU, "Hosted XNU"),
-    IKERNEL(OneiosSystem.ENGINE_IKERNEL, OneiosSystem.IKERNEL_TITLE);
+    IKERNEL(OneiosSystem.ENGINE_IKERNEL, OneiosSystem.IKERNEL_TITLE),
+    GUNYAH(OneiosSystem.ENGINE_GUNYAH, OneiosSystem.GUNYAH_TITLE);
 
     companion object {
         /** Relative path of the iKernel executable inside a staged runtime package. */
@@ -310,6 +339,7 @@ enum class OneiosEngine(val word: String, val label: String) {
         fun parseOrNull(word: String?): OneiosEngine? = when (word?.trim()?.lowercase(Locale.ROOT)) {
             XNU.word -> XNU
             IKERNEL.word -> IKERNEL
+            GUNYAH.word -> GUNYAH
             else -> null
         }
     }

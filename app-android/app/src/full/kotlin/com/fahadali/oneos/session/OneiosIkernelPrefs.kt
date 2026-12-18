@@ -46,6 +46,7 @@ object OneiosIkernelPrefs {
         when (engine) {
             OneiosEngine.IKERNEL -> recordTryIkernel(ctx, appliedImmediately = true)
             OneiosEngine.XNU -> recordKeepXnu(ctx)
+            OneiosEngine.GUNYAH -> Unit
         }
     }
 }

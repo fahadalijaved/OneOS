@@ -12,6 +12,7 @@ import com.fahadali.oneos.R
 import com.fahadali.oneos.session.AppUpdater
 import com.fahadali.oneos.session.LogJob
 import com.fahadali.oneos.session.OneiosConfJob
+import com.fahadali.oneos.session.OneiosGunyahPrefs
 import com.fahadali.oneos.session.OneiosJob
 import com.fahadali.oneos.session.RemoveJob
 import com.fahadali.oneos.session.SessionPrefs
@@ -119,7 +120,7 @@ class SettingsPreferenceFragment : InsetPreferenceFragment() {
                 key = "setting_oneios_engine"
                 setTitle(R.string.settings_oneios_engine_title)
                 summary = if (iosStatus?.runtime != null) {
-                    OneiosActions.engineSummary(ctx, iosStatus.engine, iosStatus.ikernelReady)
+                    OneiosActions.engineSummary(ctx, OneiosGunyahPrefs.engine(ctx, iosStatus.engine), iosStatus.ikernelReady)
                 } else {
                     getString(R.string.settings_oneios_engine_no_runtime)
                 }
@@ -127,7 +128,7 @@ class SettingsPreferenceFragment : InsetPreferenceFragment() {
                 setOnPreferenceClickListener {
                     val act = activity as? AppCompatActivity
                     if (iosStatus?.runtime != null && act != null) {
-                        OneiosActions.askEngine(act, iosStatus.engine)
+                        OneiosActions.askEngine(act)
                     } else {
                         startActivity(OneiosActivity.intent(ctx))
                     }

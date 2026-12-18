@@ -385,7 +385,8 @@ object OneiosConf {
             ),
             unsets = OneiosEngine.IKERNEL_CLEARED_RAM_KEYS.map { Change.Unset(it) },
         )
-        OneiosEngine.XNU -> if (explicitXnu) {
+        // Gunyah is not an xnuhost.conf engine (OneiosSystem.ENGINE_GUNYAH): the conf keeps hosted XNU.
+        OneiosEngine.XNU, OneiosEngine.GUNYAH -> if (explicitXnu) {
             EnginePlan(sets = listOf(Change.Put("engine", OneiosEngine.XNU.word)), unsets = emptyList())
         } else {
             EnginePlan(sets = emptyList(), unsets = listOf(Change.Unset("engine")))
@@ -400,7 +401,7 @@ object OneiosConf {
     fun applyEngine(text: String, engine: OneiosEngine, explicitXnu: Boolean = false): String {
         val drop = when (engine) {
             OneiosEngine.IKERNEL -> (setOf("engine", "session-mode") + OneiosEngine.IKERNEL_CLEARED_RAM_KEYS)
-            OneiosEngine.XNU -> setOf("engine")
+            OneiosEngine.XNU, OneiosEngine.GUNYAH -> setOf("engine")
         }
         val kept = mutableListOf<String>()
         for (raw in text.split('\n')) {
@@ -419,7 +420,7 @@ object OneiosConf {
                 kept += "engine=${OneiosEngine.IKERNEL.word}"
                 kept += "session-mode=${OneiosSystem.MODE_TAKEOVER}"
             }
-            OneiosEngine.XNU -> if (explicitXnu) {
+            OneiosEngine.XNU, OneiosEngine.GUNYAH -> if (explicitXnu) {
                 kept += "engine=${OneiosEngine.XNU.word}"
             }
         }

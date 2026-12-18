@@ -1,0 +1,47 @@
+# The app's Gunyah engine option. The Gunyah stack itself (by Cris) is in OneiOS, gunyah/, with its own CI there.
+#   app-engine: the model and root tests of the app, with the Gunyah engine's switch arguments and its default
+#               (Galaxy S25 only).
+# No phone and no Apple files.
+name: gunyah
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "app-android/core/model/**"
+      - "app-android/core/root/**"
+      - "app-android/app/src/full/assets/root/oneios_root.sh"
+      - ".github/workflows/gunyah.yml"
+  push:
+    branches: [oneios]
+    paths:
+      - "app-android/core/model/**"
+      - "app-android/core/root/**"
+      - "app-android/app/src/full/assets/root/oneios_root.sh"
+      - ".github/workflows/gunyah.yml"
+permissions:
+  contents: read
+concurrency:
+  group: gunyah-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  app-engine:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read
+    env:
+      GH_PACKAGES_USER: ${{ github.actor }}
+      GH_PACKAGES_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-provider: basic
+      - name: Model and root tests
+        working-directory: app-android
+        run: ./gradlew --console=plain :core:model:test :core:root:test

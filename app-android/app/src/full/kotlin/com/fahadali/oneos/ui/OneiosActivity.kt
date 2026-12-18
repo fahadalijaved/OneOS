@@ -26,6 +26,7 @@ import com.fahadali.oneos.core.root.OneiosSteps
 import com.fahadali.oneos.session.AppUpdater
 import com.fahadali.oneos.session.OneiosAuto
 import com.fahadali.oneos.session.OneiosConfJob
+import com.fahadali.oneos.session.OneiosGunyahPrefs
 import com.fahadali.oneos.session.OneiosIkernelPrefs
 import com.fahadali.oneos.session.OneiosJob
 import com.fahadali.oneos.session.OneiosLogsJob
@@ -277,16 +278,16 @@ class OneiosActivity : EdgeToEdgeActivity() {
             OneiosConfJob.state.takeIf { it.lastOp == "engine" && !it.busy }?.problem?.let { why ->
                 val issue = OneiosFailure(getString(R.string.oneios_error_engine), why, getString(R.string.oneios_error_engine_hint))
                 OneiosErrors.row(this, state, issue, if (!engineCanChange) null else OneiosErrors.Action(getString(R.string.oneios_engine_title)) {
-                    OneiosActions.askEngine(this, st.engine)
+                    OneiosActions.askEngine(this)
                 })
             }
             PrebootCards.row(
                 state,
                 getString(R.string.oneios_engine_title),
-                OneiosActions.engineSummary(this, st.engine, st.ikernelReady),
+                OneiosActions.engineSummary(this, OneiosGunyahPrefs.engine(this, st.engine), st.ikernelReady),
                 chevron = true,
                 enabled = engineCanChange,
-            ) { OneiosActions.askEngine(this, st.engine) }
+            ) { OneiosActions.askEngine(this) }
             if (st.image != null) {
                 PrebootCards.row(
                     state,

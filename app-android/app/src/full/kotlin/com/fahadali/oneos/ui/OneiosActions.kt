@@ -19,6 +19,7 @@ import com.fahadali.oneos.core.model.Units
 import com.fahadali.oneos.core.root.OneiosCorefp
 import com.fahadali.oneos.core.root.OneiosFlow
 import com.fahadali.oneos.session.OneiosConfJob
+import com.fahadali.oneos.session.OneiosGunyahPrefs
 import com.fahadali.oneos.session.OneiosIkernelPrefs
 import com.fahadali.oneos.session.OneiosJob
 import com.fahadali.oneos.session.OneiosToolJob
@@ -176,6 +177,7 @@ internal object OneiosActions {
     fun engineSummary(a: android.content.Context, engine: OneiosEngine, ikernelAvailable: Boolean): String = a.getString(
         when (engine) {
             OneiosEngine.IKERNEL -> if (ikernelAvailable) R.string.oneios_engine_state_ikernel_avail else R.string.oneios_engine_state_ikernel_missing
+            OneiosEngine.GUNYAH -> if (OneiosGunyahPrefs.testedHere()) R.string.oneios_engine_state_gunyah else R.string.oneios_engine_state_gunyah_untested
             OneiosEngine.XNU -> when {
                 !ikernelAvailable && OneiosIkernelPrefs.pendingIkernel(a) -> R.string.oneios_engine_state_ikernel_pending
                 ikernelAvailable -> R.string.oneios_engine_state_xnu_avail
@@ -207,7 +209,8 @@ internal object OneiosActions {
             OneiosErrors.show(a, R.string.oneios_error_engine, a.getString(R.string.oneios_error_busy), R.string.oneios_error_engine_hint)
             return
         }
-        val active = current ?: OneiosConfJob.state.show?.let { OneiosConf.engineOf(it) } ?: st?.engine ?: OneiosEngine.XNU
+        val confEngine = OneiosConfJob.state.show?.let { OneiosConf.engineOf(it) } ?: st?.engine ?: OneiosEngine.XNU
+        val active = current ?: OneiosGunyahPrefs.engine(a, confEngine)
         val available = st?.ikernelReady == true
         val xnuTitle = a.getString(R.string.oneios_engine_xnu).let {
             if (active == OneiosEngine.XNU) a.getString(R.string.oneios_engine_selected, it) else it
@@ -216,11 +219,16 @@ internal object OneiosActions {
             if (active == OneiosEngine.IKERNEL) a.getString(R.string.oneios_engine_selected, it) else it
         }
         val ikernelLine = a.getString(if (available) R.string.oneios_engine_ikernel_line else R.string.oneios_engine_ikernel_missing)
+        val gunyahTitle = a.getString(if (OneiosGunyahPrefs.testedHere()) R.string.oneios_engine_gunyah_badge else R.string.oneios_engine_gunyah_untested_badge).let {
+            if (active == OneiosEngine.GUNYAH) a.getString(R.string.oneios_engine_selected, it) else it
+        }
+        val gunyahLine = a.getString(if (OneiosGunyahPrefs.testedHere()) R.string.oneios_engine_gunyah_line else R.string.oneios_engine_gunyah_untested_line)
         choose(
             a,
             R.string.oneios_engine_title,
             listOf(
                 pair(a, xnuTitle, a.getString(R.string.oneios_engine_xnu_line)) to {
+                    OneiosGunyahPrefs.pickConfEngine(a)
                     OneiosIkernelPrefs.recordKeepXnu(a)
                     OneiosConfJob.setEngine(a, OneiosEngine.XNU)
                 },
@@ -228,8 +236,13 @@ internal object OneiosActions {
                     if (!available) {
                         OneiosErrors.show(a, R.string.oneios_error_engine, a.getString(R.string.oneios_engine_ikernel_missing), R.string.oneios_engine_unavailable_toast)
                     } else {
+                        OneiosGunyahPrefs.pickConfEngine(a)
                         OneiosConfJob.setEngine(a, OneiosEngine.IKERNEL)
                     }
+                },
+                pair(a, gunyahTitle, gunyahLine) to {
+                    OneiosGunyahPrefs.pickGunyah(a)
+                    OneiosJob.refresh(a)
                 },
             ),
         )

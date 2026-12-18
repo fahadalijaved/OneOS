@@ -296,6 +296,10 @@ class OneiosTest {
         assertEquals(OneiosEngine.IKERNEL, OneiosEngine.of("ikernel"))
         assertEquals(OneiosEngine.IKERNEL, OneiosEngine.of("  IKERNEL "))
         assertNull(OneiosEngine.parseOrNull("other"))
+        // Gunyah: hosted plus the engine word, never the Android takeover of xnuhost.
+        assertEquals(listOf("4100", "1", "hosted", "gunyah"), OneiosSystem.switchArgs(4100, takeover = false, engine = OneiosEngine.GUNYAH))
+        assertEquals(listOf("4100", "1", "hosted", "gunyah"), OneiosSystem.switchArgs(4100, takeover = true, engine = OneiosEngine.GUNYAH))
+        assertEquals(OneiosEngine.GUNYAH, OneiosEngine.of(" Gunyah "))
         assertEquals(listOf("ram", "ram-percent", "ram-session-reserve", "ram-giveback"), OneiosEngine.IKERNEL_CLEARED_RAM_KEYS)
         // The warning says what it takes, what it writes and the way back, restart as the fallback only.
         val w = OneiosSystem.TAKEOVER_WARNING
@@ -1109,5 +1113,21 @@ class OneiosTest {
         for (bad in listOf("", "{", "{\"a\":}", "{\"a\":1,}", "[1,]", "{\"a\":1} x", "{'a':1}", "\"abc", "01x", "{\"a\":1,\"a\":2}", "[" .repeat(100))) {
             assertTrue(bad, runCatching { JsonRead.parse(bad) }.isFailure)
         }
+    }
+
+    @Test
+    fun gunyahIsTheDefaultOnTheGalaxyS25OnlyAndAnOptionElsewhere() {
+        for (m in listOf("SM-S931B", "SM-S931U", "sm-s931n")) assertTrue(m, OneiosSystem.gunyahTestedOn(m))
+        for (m in listOf("SM-S938B", "SM-S936B", "SM-S928B", "SM-A556B", "", null)) assertFalse("$m", OneiosSystem.gunyahTestedOn(m))
+        // No pick yet: Gunyah on the S25, the xnuhost.conf engine elsewhere (the S25 Ultra included).
+        assertEquals(OneiosEngine.GUNYAH, OneiosSystem.engineFor("SM-S931B", OneiosEngine.XNU, null))
+        assertEquals(OneiosEngine.XNU, OneiosSystem.engineFor("SM-S938B", OneiosEngine.XNU, null))
+        assertEquals(OneiosEngine.IKERNEL, OneiosSystem.engineFor("SM-S928B", OneiosEngine.IKERNEL, null))
+        // A pick wins on every phone.
+        assertEquals(OneiosEngine.GUNYAH, OneiosSystem.engineFor("SM-S938B", OneiosEngine.XNU, true))
+        assertEquals(OneiosEngine.XNU, OneiosSystem.engineFor("SM-S931B", OneiosEngine.XNU, false))
+        // Gunyah is never written to xnuhost.conf: the conf keeps hosted XNU.
+        assertEquals(OneiosConf.enginePlan(OneiosEngine.XNU), OneiosConf.enginePlan(OneiosEngine.GUNYAH))
+        assertEquals("a=1\n", OneiosConf.applyEngine("a=1\nengine=ikernel\n", OneiosEngine.GUNYAH))
     }
 }

@@ -1071,7 +1071,8 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
             update(state.copy(last = OneiosFlow.Job.SWITCH, failed = true, failureAt = null, failure = "$why is still running. Wait for it to finish, then switch again."))
             return
         }
-        val effectiveTakeover = takeover || engine == OneiosEngine.IKERNEL
+        // Gunyah's own session stops One UI: never the Android takeover of xnuhost.
+        val effectiveTakeover = (takeover && engine != OneiosEngine.GUNYAH) || engine == OneiosEngine.IKERNEL
         job(ctx, Phase.SWITCHING, OneiosFlow.Job.SWITCH, "Checking phone profile and switch gates…") { app ->
             val facts = FactProbe(app).collect(RootProbe(app).signals())
             val profile = Profiles.resolve(facts).profile
@@ -1124,6 +1125,7 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
             val name = OneiosSystem.shortName(state.status?.bootVersion ?: OneiosImageChoice.of(profile).version)
             when {
                 engine == OneiosEngine.IKERNEL -> "Switching to $name (iKernel Native)…"
+                engine == OneiosEngine.GUNYAH -> "Switching to iOS 27 (Gunyah)…"
                 effectiveTakeover -> "Switching to $name (Android takeover)…"
                 else -> "Switching to $name…"
             }
