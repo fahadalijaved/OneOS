@@ -284,6 +284,24 @@ class OneiosFlowTest {
     }
 
     @Test
+    fun nativeUpdateRefreshesMissingCompanionAndRechecksBeforeMigration() {
+        val update = OneiosNativeUpdate()
+        val partial = status("stage present", runtime, "image 1 27.2.1 24B156 12345", "engine ikernel 1 1",
+            "native 24B156", "native-companion missing", "ready 1")
+        assertTrue(partial.canUpdateNative && partial.needsNativeRuntime)
+        val steps = mutableListOf<String>()
+        val refusal = runCatching {
+            update.install(partial, { partial }, { error("must not enter migration") })
+        }.exceptionOrNull()
+        assertTrue(refusal?.message.orEmpty().contains("companion kit"))
+        val complete = partial.copy(nativeCompanionMissing = false)
+        update.install(partial, { steps += it; complete }, { steps += "migrate"; listOf("native 24C69") })
+        assertEquals(listOf("0.1.6", "migrate"), steps)
+        update.install(complete, { error("already complete") }, { listOf("native 24C69") })
+        assertFalse(partial.copy(nativeBuild = "24C69").needsNativeRuntime)
+    }
+
+    @Test
     fun bootOfferNeedsSuccessfulUpdateAndAnIndependentReadyStatusAndAppearsOnce() {
         val update = OneiosNativeUpdate()
         val job = OneiosFlow.Job.UPDATE_IKERNEL

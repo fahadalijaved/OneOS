@@ -447,6 +447,7 @@ data class OneiosStatus(
     val checking: Boolean = false,
     /** Native root identity, separate from the hosted image. "runtime" needs a newer verifier. */
     val nativeBuild: String? = null,
+    val nativeCompanionMissing: Boolean = false,
 ) {
     /**
      * One UI is already back and `oneios_return.sh` is only finishing Gate C's post-unlock stability check
@@ -460,6 +461,7 @@ data class OneiosStatus(
     val canUpdateNative: Boolean
         get() = engine == OneiosEngine.IKERNEL && ikernelReady && runtime != null && image?.build == "24B156" &&
             !sessionOpen && !checking && (nativeBuild == "24B156" || nativeBuild == "runtime")
+    val needsNativeRuntime: Boolean get() = nativeBuild == "runtime" || (nativeBuild == "24B156" && nativeCompanionMissing)
     val nativeUpdated: Boolean get() = engine == OneiosEngine.IKERNEL && nativeBuild == "24C69"
     val bootVersion: String? get() = if (nativeUpdated) "27.3" else image?.version
 
@@ -483,7 +485,10 @@ data class OneiosStatus(
     companion object {
         fun parse(results: List<String>): OneiosStatus {
             val native = results.singleOrNull { it.startsWith("native ") }?.removePrefix("native ")
-            var s = OneiosStatus(nativeBuild = native?.takeIf { it in setOf("24B156", "24C69", "runtime") })
+            var s = OneiosStatus(
+                nativeBuild = native?.takeIf { it in setOf("24B156", "24C69", "runtime") },
+                nativeCompanionMissing = "native-companion missing" in results,
+            )
             for (line in results) {
                 val w = line.trim().split(' ')
                 val rest = { n: Int -> w.drop(n).joinToString(" ").takeIf { it.isNotBlank() } }

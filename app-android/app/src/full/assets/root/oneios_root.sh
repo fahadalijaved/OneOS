@@ -333,6 +333,24 @@ run_preflight() {
     done
 }
 
+# update-v54 --check identifies the active root, not whether this runtime
+# includes the complete OneiOS.app needed by the migration. This fast probe
+# only routes the prerequisite. update-v54 still validates hashes and content.
+native_companion_present() {
+    guest=lib/guest/ikernel/24B156/Applications/OneiOS.app
+    for part in OneiOS Info.plist AppIcon60x60-2x.png AppIcon60x60-3x.png; do
+        file="$STAGE/runtime/$guest/$part"
+        [ -f "$file" ] && [ -s "$file" ] && mine "$file" || return 1
+    done
+    awk -v p="$guest/" '
+        $2 == p "OneiOS" { code=1 }
+        $2 == p "Info.plist" { plist=1 }
+        $2 == p "AppIcon60x60-2x.png" { x2=1 }
+        $2 == p "AppIcon60x60-3x.png" { x3=1 }
+        END { exit !(code && plist && x2 && x3) }
+    ' "$STAGE/runtime.sha256" 2>/dev/null
+}
+
 do_status() {
     [ $# -eq 0 ] || usage "status"
     if [ ! -d "$STAGE" ]; then
@@ -433,7 +451,9 @@ do_status() {
         # The hosted manifest stays on 24B156 even after a native update.
         if native=$("$TOOL_BIN" phone ikernel update-v54 --local "$STAGE" --check </dev/null 2>/dev/null); then
             case "$native" in
-                "iKernel: installed 24B156") say "@@RESULT native 24B156" ;;
+                "iKernel: installed 24B156")
+                    say "@@RESULT native 24B156"
+                    native_companion_present || say "@@RESULT native-companion missing" ;;
                 "iKernel: installed 24C69") say "@@RESULT native 24C69" ;;
             esac
         elif ! "$TOOL_BIN" phone ikernel update-v54 --help </dev/null >/dev/null 2>&1; then

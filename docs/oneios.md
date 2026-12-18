@@ -181,9 +181,14 @@ Alongside the default **Hosted XNU** engine (`engine=xnu`), OneOS supports switc
   runtime-packaged `oneios_switch.sh`. All return-to-One-UI safeguards (volume-key chord, host watcher, wakelock,
   watchdog feeder, and `oneios_return.sh` in-place restore / reboot failsafe) stay active.
 - **Update to iOS 27.3** is available on the iOS page in One UI for a prepared default iPhone18,2 native
-  iOS 27.2.1 (24B156) installation. If the staged tool predates the update command, tapping this row first checks
-  for and installs a newer OneiOS runtime through the normal release downloader. The app checks the native build
-  again before downloading firmware. A matching runtime must be published or imported for this to work.
+  iOS 27.2.1 (24B156) installation. If the staged tool predates the update command **or** the staged runtime
+  lacks a complete OneiOS.app, the row first checks for and installs a newer OneiOS runtime through the normal
+  release downloader. Status reports `native-companion missing` for a missing, empty, unowned or unlisted
+  executable, Info.plist or app icon. This quick check does not replace the installer's verification.
+  The app checks the native build and prerequisites again before downloading firmware. If no newer release
+  supplies the companion, import a complete runtime before retrying. Do not erase the existing iOS files.
+  Finish or cancel an in-progress OneOS APK installation before starting an upgrade; replacing the app can
+  stop the migration worker.
   Allow 11.9 GB of downloads from Apple and 36 GiB free plus room for a copy of your iOS data. The verified
   runtime tool checks the pinned firmware and installs a separate native root and disk, keeping the old pair.
   Interrupted downloads can resume. A previous migration or existing slot blocks replacement to protect user data.
@@ -339,6 +344,21 @@ reuses OneOS's One UI layouts and components:
   `gpuctl`, `displayctl`, `brightctl`, `camctl`) while One UI keeps running, classifying results via `oneios-tool checks
   classify` (with local fallback), enforcing per-check timeouts, and restoring backlight/ALS/display state on stop or
   timeout.
+- **Failed iOS upgrades:** Open **Reports and issue progress → Last failed iOS upgrade** to read or copy
+  the most recent filtered upgrade log, even without a tracker key. **Report failed iOS upgrades automatically**
+  is off by default, independent of performance telemetry and manual log sharing. Choose once at a native update
+  or change it in **Log sharing settings**. Turning it off clears queued uploads. Cancelled tasks do not file
+  reports. A later status check can recover an interrupted native upgrade if its original build is still
+  active; it does not assume a failed migration when it cannot verify the active build.
+  With consent, failed native, runtime, image, kernel and add-on operations send a single private
+  `upgrade.txt` ZIP member with known versions, step timings, classified errors, selected numerical codes,
+  space requirements when available, and the observed active version when known. No raw tool output,
+  identifiers, paths, files or session logs. The tracker may open a public GitHub issue with the general
+  cause only. A scoped reporting key and an explicit `upgrade_failure: true` response to the existing tracker
+  challenge are required before uploading to `POST /api/reports`. No fallback to ordinary public reports.
+  Up to six reports are retained for retries on later checks, at most four attempts per report over 24 hours.
+  Retries reuse the same ZIP and random incident token but get a fresh challenge. An APK update is not
+  an iOS upgrade and does not generate this report.
 - **Session logs & bug reports (`OneiosLogsActivity`, `OneiosLogActivity`, `OneiosBugReport`, `OneiosReporting`, `OneiosTrackerReport`):** Views
   `session/xnuhost.log`, the five prior rotated logs, and switch/return/display/feeder logs with chunked loading, search,
   and level chips (`E`, `!!`, `panic`, `guest`). Summarizes boot progress, panics, and exit causes via `oneios-tool

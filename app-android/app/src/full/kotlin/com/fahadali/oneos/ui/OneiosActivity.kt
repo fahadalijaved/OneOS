@@ -238,11 +238,11 @@ class OneiosActivity : EdgeToEdgeActivity() {
             ticker.postDelayed(tick, 1000)
         }
         if (idle && !toolBusy && st?.canUpdateNative == true && !AppUpdater.state.busy && !OneiosConfJob.state.busy) {
-            val runtime = if (st.nativeBuild == "runtime") getString(R.string.oneios_update_ikernel_runtime) + "\n" else ""
+            val runtime = if (st.needsNativeRuntime) getString(R.string.oneios_update_ikernel_runtime) + "\n" else ""
             PrebootCards.row(
                 state, getString(R.string.oneios_update_ikernel),
                 runtime + getString(R.string.oneios_update_ikernel_about), chevron = true,
-            ) { OneiosJob.updateIkernel(this) }
+            ) { OneiosReporting.startNativeUpgrade(this) }
         }
         val showUpdateRow = avail.any && (avail.needsPage || AppUpdater.shouldShowBanner(this, UpdateCheck.app))
         if (showUpdateRow && idle && !toolBusy && st?.sessionOpen != true && !AppUpdater.state.busy) {

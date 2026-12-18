@@ -122,6 +122,7 @@ object AppUpdater : BackgroundJob<AppUpdater.State>(State(), "oneos-update") {
 
     /** Stores [code] (empty: test channel off); false when it is no test channel code. */
     fun setTestCode(ctx: Context, code: String): Boolean {
+        if (replacingApp) return false
         val c = code.trim()
         if (c.isNotEmpty() && AppUpdate.testUrl(c) == null) return false
         ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
@@ -133,8 +134,11 @@ object AppUpdater : BackgroundJob<AppUpdater.State>(State(), "oneos-update") {
 
     fun dir(ctx: Context): File = File(ctx.applicationContext.filesDir, "oneos-update").apply { mkdirs() }
 
+    internal val replacingApp: Boolean
+        get() = state.phase == Phase.DOWNLOADING || state.phase == Phase.INSTALLING || state.phase == Phase.CONFIRM
+
     private fun othersBusy() =
-        StageCheck.state.busy || PrepareJob.state.busy || LaunchJob.state.busy || LogJob.state.busy ||
+        OneiosJob.state.busy || OneiosToolJob.state.busy || StageCheck.state.busy || PrepareJob.state.busy || LaunchJob.state.busy || LogJob.state.busy ||
             OldStagesJob.state.busy || RemoveJob.state.busy
 
     /**
@@ -142,7 +146,7 @@ object AppUpdater : BackgroundJob<AppUpdater.State>(State(), "oneos-update") {
      * GitHub releases through [UpdateCheck] (signed with the OneiOS debug key, shared with the runtime check).
      */
     fun check(ctx: Context, force: Boolean = false) {
-        if (state.busy) return
+        if (state.busy || state.phase == Phase.CONFIRM) return
         val app = ctx.applicationContext
         val testUrl = AppUpdate.testUrl(testCode(app))
         if (testUrl == null) {
@@ -172,7 +176,7 @@ object AppUpdater : BackgroundJob<AppUpdater.State>(State(), "oneos-update") {
     /** Publish metadata from the selected source; download/install still verifies hash, package, newer code and signer. */
     internal fun offer(app: Context, candidate: Result<AppUpdate?>) {
         if (testCode(app) != null) return
-        if (state.phase == Phase.DOWNLOADING || state.phase == Phase.INSTALLING || state.phase == Phase.CONFIRM) return
+        if (replacingApp) return
         val failure = candidate.exceptionOrNull()
         val u = candidate.getOrNull()?.takeIf { it.newerThan(BuildConfig.VERSION_CODE) }
         update(
@@ -186,7 +190,7 @@ object AppUpdater : BackgroundJob<AppUpdater.State>(State(), "oneos-update") {
     }
 
     internal fun markChecking(app: Context, force: Boolean) {
-        if (testCode(app) != null || state.busy) return
+        if (testCode(app) != null || state.busy || state.phase == Phase.CONFIRM) return
         if (force || state.phase == Phase.IDLE) update(state.copy(phase = Phase.CHECKING, message = null))
     }
 
@@ -217,7 +221,7 @@ object AppUpdater : BackgroundJob<AppUpdater.State>(State(), "oneos-update") {
     /** Downloads, checks and installs [State.update]; the app is replaced and reopened. */
     fun install(ctx: Context) {
         val u = state.update ?: return
-        if (state.busy || !u.newerThan(BuildConfig.VERSION_CODE)) return
+        if (state.busy || state.phase == Phase.CONFIRM || !u.newerThan(BuildConfig.VERSION_CODE)) return
         if (othersBusy()) {
             update(State(Phase.FAILED, u, message = AppText.get(R.string.job_update_busy)))
             return

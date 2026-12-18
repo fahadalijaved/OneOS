@@ -18,6 +18,7 @@ object OneiosTrackerReport {
         val sig: String,
         val expiresAt: String,
         val difficulty: Int,
+        val upgradeFailure: Boolean = false,
     )
 
     data class Payload(
@@ -44,7 +45,7 @@ object OneiosTrackerReport {
         val expiresAt = (root["expires_at"] as? String)?.takeIf { it.isNotBlank() }
             ?: return Result.failure(IllegalStateException("Tracker challenge missing expires_at."))
         val difficulty = (root["difficulty"] as? Number)?.toInt() ?: 16
-        return Result.success(Challenge(nonce, sig, expiresAt, difficulty))
+        return Result.success(Challenge(nonce, sig, expiresAt, difficulty, root["upgrade_failure"] == true))
     }
 
     data class Submitted(

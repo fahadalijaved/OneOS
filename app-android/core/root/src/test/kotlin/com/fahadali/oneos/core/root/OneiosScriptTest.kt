@@ -1951,6 +1951,19 @@ class OneiosScriptTest {
         assertEquals("app", app.readText())
         assertNull(status("bad").nativeBuild)
         assertTrue(status().canUpdateNative)
+        assertTrue(status().needsNativeRuntime)
+        val kit = File(f.stage, "runtime/lib/guest/ikernel/24B156/Applications/OneiOS.app").apply { mkdirs() }
+        val sums = File(f.stage, "runtime.sha256")
+        val parts = listOf("OneiOS", "Info.plist", "AppIcon60x60-2x.png", "AppIcon60x60-3x.png")
+        for (name in parts) {
+            val part = File(kit, name).apply { writeText("fixture") }
+            assertTrue(status().needsNativeRuntime) // Missing from the recorded kit.
+            sums.appendText("${Hashes.sha256(part)}  lib/guest/ikernel/24B156/Applications/OneiOS.app/$name\n")
+        }
+        assertFalse(status().needsNativeRuntime)
+        File(kit, parts.last()).writeText("")
+        assertTrue(status().needsNativeRuntime)
+        File(kit, parts.last()).writeText("fixture")
         f.control.mkdirs()
         File(f.control, "boot").writeText("boot-1\n")
         val state = File(f.control, "state")

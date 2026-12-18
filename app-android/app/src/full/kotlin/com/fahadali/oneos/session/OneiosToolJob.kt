@@ -5,6 +5,9 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.os.SystemClock
 import com.fahadali.oneos.core.model.OneiosFailure
+import com.fahadali.oneos.core.model.OneiosUpgrade
+import com.fahadali.oneos.core.model.OneiosUpgrade.Stage
+import com.fahadali.oneos.ui.OneiosUpgradeReports
 import com.fahadali.oneos.core.model.OneiosImageChoice
 import com.fahadali.oneos.core.model.OneiosKb
 import com.fahadali.oneos.core.model.OneiosManifests
@@ -149,7 +152,7 @@ object OneiosToolJob : BackgroundJob<OneiosToolJob.State>(State(), "oneos-oneios
 
     @Volatile private var pause: OneiosToolPause? = null
 
-    fun canStart(): Boolean = !state.busy && OneiosJob.canStart() && !OneiosChecksJob.state.busy && !OneiosConfJob.state.writing
+    fun canStart(): Boolean = !AppUpdater.replacingApp && !state.busy && OneiosJob.canStart() && !OneiosChecksJob.state.busy && !OneiosConfJob.state.writing
 
     /** The flow that was running when the app was last ended (by Android, a crash, a swipe); null when none. */
     fun interrupted(ctx: Context): Flow? = if (state.busy) null else
@@ -187,7 +190,15 @@ object OneiosToolJob : BackgroundJob<OneiosToolJob.State>(State(), "oneos-oneios
         executor.execute { work(app, flow, pick) }
     }
 
+    private var upgrade: OneiosUpgradeReports.Trace? = null
+
     private fun work(app: Context, flow: Flow, build: String?) {
+        val kind = when (flow) {
+            Flow.KERNEL -> OneiosUpgrade.Kind.KERNEL
+            Flow.MAKE_IMAGE -> OneiosUpgrade.Kind.IMAGE
+            else -> null
+        }
+        upgrade = kind?.let { OneiosUpgradeReports.Trace(app, it, OneiosJob.state.status, build) }
         var watch: (() -> Unit)? = null
         // False only when the tool went away in the middle of a request: then the flow stays remembered for a Resume.
         var answered = true
@@ -197,6 +208,7 @@ object OneiosToolJob : BackgroundJob<OneiosToolJob.State>(State(), "oneos-oneios
             statusProblem?.let { return problem(it) }
             // Update the kernel: what it needs before the tool starts (an image set of the pinned build, a runtime with a kernel).
             val status = OneiosStatus.parse(statusLines)
+            upgrade?.installed(status)
             if (flow == Flow.KERNEL) update(state.copy(stepDetail = "Checking kernel pairing files…"))
             val kernel = if (flow == Flow.KERNEL) kernelUpdate(app, status) ?: return else null
             // Make iOS image: its own order, its tool sessions its own ([OneiosMakeImage]).
@@ -253,6 +265,9 @@ object OneiosToolJob : BackgroundJob<OneiosToolJob.State>(State(), "oneos-oneios
             // Keep a refusal that arrived before a close error.
             if (state.problem == null && state.plain == null && state.refusals.isEmpty()) problem(OneiosFailure.cause(e))
         } finally {
+            val why = state.problem ?: state.refusals.lastOrNull() ?: state.plain?.title
+            runCatching { upgrade?.end(why, null, stop || state.view.end == OneiosToolFlow.End.CANCELLED) }
+            upgrade = null
             if (answered) remember(app, null, null)
             update(state.copy(flow = null, starting = false, stopping = false, pausedByUser = false, stepDetail = null, stepFraction = null))
         }
@@ -355,7 +370,15 @@ object OneiosToolJob : BackgroundJob<OneiosToolJob.State>(State(), "oneos-oneios
             override fun root(verb: OneiosRoot.Verb, args: List<String>, data: ByteArray?): String? =
                 rootReply(app, verb, args, 10 * 60_000L, data).first
 
-            override fun phase(phase: OneiosKernelUpdate.Phase) = update(state.copy(kernelPhase = phase, stepDetail = null, stepFraction = null))
+            override fun phase(phase: OneiosKernelUpdate.Phase) {
+                upgrade?.step(when (phase) {
+                    OneiosKernelUpdate.Phase.DOWNLOAD -> Stage.DOWNLOAD
+                    OneiosKernelUpdate.Phase.BUILD -> Stage.BUILD
+                    OneiosKernelUpdate.Phase.DECODE -> Stage.VERIFY
+                    else -> Stage.STAGE
+                })
+                update(state.copy(kernelPhase = phase, stepDetail = null, stepFraction = null))
+            }
 
             override fun detail(text: String, done: Long, total: Long) = update(
                 state.copy(
@@ -450,7 +473,17 @@ object OneiosToolJob : BackgroundJob<OneiosToolJob.State>(State(), "oneos-oneios
                 return view
             }
 
-            override fun phase(phase: OneiosMakeImage.Phase) = update(state.copy(makePhase = phase, starting = false))
+            override fun phase(phase: OneiosMakeImage.Phase) {
+                upgrade?.step(when (phase) {
+                    OneiosMakeImage.Phase.STATUS -> Stage.CHECK
+                    OneiosMakeImage.Phase.RUNTIME -> Stage.RUNTIME
+                    OneiosMakeImage.Phase.KERNELCACHE -> Stage.DOWNLOAD
+                    OneiosMakeImage.Phase.BUILD -> Stage.BUILD
+                    OneiosMakeImage.Phase.FINISH -> Stage.ACTIVATE
+                    else -> Stage.STAGE
+                }, image.build)
+                update(state.copy(makePhase = phase, starting = false))
+            }
 
             override fun done(line: String) = update(state.copy(results = state.results + line))
 

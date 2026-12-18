@@ -78,9 +78,26 @@ object OneiosReporting {
             .show()
     }
 
+    /** A one-time choice for future iOS upgrades, never inferred from session sharing. */
+    fun startNativeUpgrade(a: EdgeToEdgeActivity) {
+        if (!trackerAvailable || !OneiosUpgradeReports.undecided(a)) return OneiosJob.updateIkernel(a)
+        fun start(share: Boolean) {
+            OneiosUpgradeReports.setEnabled(a, share)
+            OneiosJob.updateIkernel(a)
+        }
+        AlertDialog.Builder(a)
+            .setTitle(R.string.oneios_upgrade_ask)
+            .setMessage(R.string.oneios_upgrade_explain)
+            .setPositiveButton(R.string.oneios_upgrade_yes) { _, _ -> start(true) }
+            .setNegativeButton(R.string.oneios_upgrade_no) { _, _ -> start(false) }
+            .setNeutralButton(android.R.string.cancel, null)
+            .show()
+    }
+
     fun menu(a: EdgeToEdgeActivity) {
         val items = buildList {
             add(R.string.oneios_reporting_write)
+            if (OneiosUpgradeReports.last(a) != null) add(R.string.oneios_upgrade_last)
             add(R.string.oneios_reporting_session_picker)
             add(R.string.oneios_reporting_track)
             add(R.string.oneios_reporting_settings)
@@ -92,6 +109,14 @@ object OneiosReporting {
             .setItems(items.map { a.getString(it) }.toTypedArray()) { _, which ->
                 when (items[which]) {
                     R.string.oneios_reporting_write -> edit(a)
+                    R.string.oneios_upgrade_last -> OneiosUpgradeReports.last(a)?.let { text ->
+                        val label = a.getString(R.string.oneios_upgrade_last)
+                        AlertDialog.Builder(a).setTitle(label).setMessage(text)
+                            .setPositiveButton(R.string.oneios_switch_copy_error) { _, _ ->
+                                OneiosErrors.copyContent(a, label, text, R.string.oneios_switch_error_copied)
+                            }
+                            .setNegativeButton(R.string.setup_close, null).show()
+                    }
                     R.string.oneios_reporting_session_picker -> sessionPicker(a) { session -> sessionActions(a, session) }
                     R.string.oneios_reporting_track -> issues(a)
                     R.string.oneios_reporting_settings -> settings(a)
@@ -134,11 +159,12 @@ object OneiosReporting {
 
     private fun settings(a: EdgeToEdgeActivity) {
         val p = prefs(a)
-        val choices = booleanArrayOf(p.getBoolean(ZIP, false), OneiosTelemetry.enabled(a))
+        val choices = booleanArrayOf(p.getBoolean(ZIP, false), OneiosTelemetry.enabled(a), OneiosUpgradeReports.enabled(a))
         val failure = OneiosTelemetry.lastFailure(a)
         val explain = buildString {
             append(a.getString(R.string.oneios_reporting_opt_explain))
             append("\n\n").append(a.getString(R.string.oneios_reporting_telemetry_explain))
+            append("\n\n").append(a.getString(R.string.oneios_upgrade_explain))
             OneiosTelemetry.lastResult(a)?.let { append("\n\n").append(a.getString(R.string.oneios_telemetry_last, it)) }
             failure?.let { append("\n").append(it.advice) }
             if (!trackerAvailable) append("\n\n").append(a.getString(R.string.oneios_reporting_no_tracker))
@@ -146,13 +172,15 @@ object OneiosReporting {
         val builder = AlertDialog.Builder(a)
             .setTitle(R.string.oneios_reporting_settings)
             .setMultiChoiceItems(
-                arrayOf(a.getString(R.string.oneios_reporting_opt_enable), a.getString(R.string.oneios_reporting_opt_telemetry)),
+                arrayOf(a.getString(R.string.oneios_reporting_opt_enable), a.getString(R.string.oneios_reporting_opt_telemetry),
+                    a.getString(R.string.oneios_upgrade_enable)),
                 choices,
             ) { _, which, checked -> choices[which] = checked }
             .setView(explainView(a, explain))
             .setPositiveButton(android.R.string.ok) { _, _ ->
                 p.edit().putBoolean(ZIP, choices[0]).apply()
                 OneiosTelemetry.setEnabled(a, choices[1])
+                OneiosUpgradeReports.setEnabled(a, choices[2])
             }
             .setNegativeButton(android.R.string.cancel, null)
         if (failure != null) builder.setNeutralButton(R.string.oneios_switch_copy_error, null)
@@ -505,6 +533,19 @@ object OneiosReporting {
         payload: OneiosTrackerReport.Payload,
         bundleFile: File?,
     ): Result<OneiosTrackerReport.Submitted> {
+        if (bundleFile != null) {
+            return upload(bundleFile.length(), OneiosTrackerReport.rawMetadataHeader(payload)) { stream ->
+                bundleFile.inputStream().use { it.copyTo(stream, 64 * 1024) }
+            }
+        }
+        val body = OneiosTrackerReport.jsonBody(payload)
+        return upload(body.size.toLong(), null) { it.write(body) }
+    }
+
+    internal fun upload(
+        bytes: Long, metadata: String?, write: (java.io.OutputStream) -> Unit,
+    ): Result<OneiosTrackerReport.Submitted> {
+        require(bytes in 1..OneiosTrackerReport.MAX_BUNDLE_BYTES) { "The compressed log ZIP must be at most 100 MB." }
         val connection = URL("$trackerUrl/api/reports").openConnection() as HttpURLConnection
         return try {
             connection.requestMethod = "POST"
@@ -512,28 +553,19 @@ object OneiosReporting {
             connection.instanceFollowRedirects = false
             connection.connectTimeout = 15_000
             // A ZIP up to 100 MB is stored and checked before the tracker answers: 60 s ended good uploads.
-            connection.readTimeout = if (bundleFile != null) 180_000 else 60_000
+            connection.readTimeout = if (metadata != null) 180_000 else 60_000
             connection.setRequestProperty("Authorization", "Bearer ${BuildConfig.ONEIOS_TRACKER_KEY}")
             connection.setRequestProperty("User-Agent", "OneOS-OneiOS/${BuildConfig.VERSION_NAME}")
             connection.setRequestProperty("Accept", "application/json")
 
-            if (bundleFile != null) {
-                val bytes = bundleFile.length()
-                require(bytes in 1..OneiosTrackerReport.MAX_BUNDLE_BYTES) { "The compressed log ZIP must be at most 100 MB." }
+            if (metadata != null) {
                 connection.setRequestProperty("Content-Type", "application/zip")
-                connection.setRequestProperty(
-                    OneiosTrackerReport.RAW_METADATA_HEADER, OneiosTrackerReport.rawMetadataHeader(payload),
-                )
-                connection.setFixedLengthStreamingMode(bytes)
-                connection.outputStream.use { output ->
-                    bundleFile.inputStream().use { it.copyTo(output, 64 * 1024) }
-                }
+                connection.setRequestProperty(OneiosTrackerReport.RAW_METADATA_HEADER, metadata)
             } else {
-                val body = OneiosTrackerReport.jsonBody(payload)
                 connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                connection.setFixedLengthStreamingMode(body.size)
-                connection.outputStream.use { it.write(body) }
             }
+            connection.setFixedLengthStreamingMode(bytes)
+            connection.outputStream.use(write)
 
             val code = connection.responseCode
             // An error without a body has no errorStream, and inputStream then throws FileNotFoundException with the
@@ -563,7 +595,8 @@ object OneiosReporting {
         return out.toString()
     }
 
-    private fun rememberSubmitted(ctx: Context, sent: OneiosTrackerReport.Submitted) {
+    @Synchronized
+    internal fun rememberSubmitted(ctx: Context, sent: OneiosTrackerReport.Submitted) {
         val p = prefs(ctx)
         val reports = p.getString(REPORTS, "").orEmpty().split(",").mapNotNull(OneiosTrackerReport::reportId)
         val edit = p.edit().putString(REPORTS, OneiosTrackerReport.rememberReport(reports, sent.reportId).joinToString(","))
