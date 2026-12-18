@@ -399,7 +399,7 @@ mount | grep -q "$ROOTFS/proc " || $BB mount -t proc proc "$ROOTFS/proc"
 # live on the system server classpath (services.jar and family), not the zygote boot classpath, and the guest zygote
 # died preloading them (NoClassDefFoundError). The image is read-only and SHA-pinned, so a scrubbed copy is bound over
 # it for the session; system_server still loads those classes itself. Tab A9 only; nothing when no line matches.
-case "${ONEOS_PROFILE:-}" in gta9|gta9wifi)
+case "${ONEOS_PROFILE:-}" in gta9|gta9wifi|gta11wifi)
     pc="$ROOTFS/system/etc/preloaded-classes"
     if [ -f "$pc" ] && ! grep -q " $pc " /proc/self/mountinfo 2>/dev/null; then
         before=$(wc -l < "$pc")
@@ -530,7 +530,7 @@ GUEST_SYSTEM_EXT="$ROOTFS/system_ext"
 GUEST_PRODUCT="$ROOTFS/system/product"
 [ -L "$GUEST_PRODUCT" ] && GUEST_PRODUCT="$ROOTFS/product"
 ONEUI95_IMAGE=0
-if grep -qxE 'ro.build.PDA=S948BXXU6ZZK[NU]' "$ROOTFS/system/build.prop" 2>/dev/null; then
+if grep -qxE 'ro.build.version.oneui=905[0-9][0-9]' "$ROOTFS/system/build.prop" 2>/dev/null; then
     ONEUI95_IMAGE=1
 fi
 ONEUI95_FOLD8=0
@@ -2019,6 +2019,11 @@ if { [ -d /system_ext/apex ] && [ -d "$GUEST_SYSTEM_EXT" ]; } || [ $INJ = 1 ] ||
                 [ "${ONEOS_GUEST_VIVO_SYSEXT:-1}" = 1 ]; then
             SE_LIST="app/OneOSGuest:OneOSGuest.apk"
             [ -f "$ROOTFS/system/framework/vivo-services.jar" ] && SE_LIST="$SE_LIST overlay/OneOSFoldCutout:OneOSFoldCutout.apk"
+            # 0.5.77: the refresh default (120 Hz: no 60 Hz default vote) and the empty HIDL biometric list (no
+            # FingerprintHandler loop at 93 % CPU on an AIDL-only phone) staged in /oem never reached OriginOS
+            # (owner's A36 12-14: still the PRIORITY_DEFAULT_REFRESH_RATE 0-60 vote with OneOSDefaultRefresh.apk in /oem).
+            [ -f "$ROOTFS/system/framework/vivo-services.jar" ] &&
+                SE_LIST="$SE_LIST overlay/OneOSDefaultRefresh:OneOSDefaultRefresh.apk overlay/OneOSNoHidlBiometrics:OneOSNoHidlBiometrics.apk"
             for n in $SE_LIST; do
                 d=${n%%:*}; f=${n#*:}
                 # The OneOS app is staged as OneOSGuest.apk or guest_manager.apk (the /oem step names either OneOSGuest.apk).
@@ -2776,7 +2781,7 @@ if [ "$ONEUI95_FOLD8" = 1 ]; then
     fold8_settings="$STAGE/Fold8OneUI95Settings.apk"
     donor_settings="$ROOTFS/system/priv-app/SecSettings/SecSettings.apk"
     if [ -s "$fold8_settings" ] && [ -f "$donor_settings" ] && [ ! -L "$donor_settings" ] &&
-       { h=$($BB sha256sum "$donor_settings" | cut -d' ' -f1); [ "$h" = "24c88f7d4a264305063630b955332925cb322bf425963bee6b07498ca9f9ac67" ]; }; then
+       { h=$($BB sha256sum "$donor_settings" | cut -d' ' -f1); [ "$h" = "9dac1d996527cd60f897425ced141235554224d23b5e961df09f76536b010e95" ]; }; then
         if chmod 644 "$fold8_settings" &&
            $BB chcon u:object_r:system_file:s0 "$fold8_settings" &&
            $BB mount --bind "$fold8_settings" "$donor_settings"; then
@@ -2789,7 +2794,7 @@ if [ "$ONEUI95_FOLD8" = 1 ]; then
     fold8_home="$STAGE/Fold8OneUI95Home.apk"
     donor_home="$ROOTFS/system/priv-app/TouchWizHome_2017/TouchWizHome_2017.apk"
     if [ -s "$fold8_home" ] && [ -f "$donor_home" ] && [ ! -L "$donor_home" ] &&
-       { h=$($BB sha256sum "$donor_home" | cut -d' ' -f1); [ "$h" = "52b00632ff6dc1291aa48a0a50e3069a47c02beb686594b0f59e8ae7d09fbcea" ]; }; then
+       { h=$($BB sha256sum "$donor_home" | cut -d' ' -f1); [ "$h" = "55d5c1b9ac02f3f20fb54cf01763bf57f06ed059f433213dc8b34e42fa070faf" ]; }; then
         if chmod 644 "$fold8_home" &&
            $BB chcon u:object_r:system_file:s0 "$fold8_home" &&
            $BB mount --bind "$fold8_home" "$donor_home"; then
@@ -2809,9 +2814,10 @@ if [ "$ONEUI95_IMAGE" = 1 ]; then
         fold8_systemui="$STAGE/Fold8OneUI95SystemUI.apk"
         if [ "$ONEUI95_FOLD8" = 1 ] && [ -s "$fold8_systemui" ] &&
            case "$($BB sha256sum "$oneui_systemui" | cut -d' ' -f1)" in
-               # beta 2 (S948BXXU6ZZKU) only: set r6 has Josh's changes ported onto beta 2's own SystemUI, Settings and Home
-               # (his beta 1 builds died over beta 2 on its resource ids, F8U 12-02: Resources$NotFoundException 0x10505f5).
-               6fd61af4e951006a26bcab1704df793f3d4d5fc7759a574493295d1984d0365f) true ;;
+               # beta 3 (S948BXXU7ZZLC) only: set r13 has Josh's changes ported onto beta 3's own SystemUI, Settings and Home
+               # (r6-r12 had them on beta 2's; his beta 1 builds died over beta 2 on its resource ids, F8U 12-02:
+               # Resources$NotFoundException 0x10505f5).
+               9c2d16d77a71844f34090643ec8c8e71d721dab6405bcf9fa50399ce3be7099f) true ;;
                *) false ;; esac; then
             systemui_source="$fold8_systemui"
         fi
@@ -2909,7 +2915,9 @@ fold8_services="$STAGE/Fold8OneUI95Services.jar"
 # setWallpaperPhysicalDisplayId at the first wallpaper (F971U 486f3ee7).
 case "$($BB sha256sum "$guarded_services" 2>/dev/null | cut -d' ' -f1)" in
     # 0.5.57: set oneui95-f8 r4 (beta 2): its Fold8 jar is set oneui95 r13's services_patched.jar plus Josh's Fold8 paths.
-    ce59d491204e82af0e8d40fc1da07867ace9fbe116ecef2b296c261983eb80f2|90ab78f0a3fbb175c4607883f7359ed7ab305257e816ae27dabf3af527a88d6a|5aa6f0b1ba34db2cffb8f2b6df824ac97d46ec07496eb06c0fd564b89ad94e7a)
+    # 0.5.78: set oneui95-f8 r13 (beta 3): set oneui95 r15's services_patched.jar plus the same paths, merged onto it.
+    # 0.5.80: set oneui95-f8 r14: r13's jars + the vibrator's DEFAULT_AMPLITUDE resolved (patches/guest_vibrator_default_amplitude.py) in both.
+    ce59d491204e82af0e8d40fc1da07867ace9fbe116ecef2b296c261983eb80f2|90ab78f0a3fbb175c4607883f7359ed7ab305257e816ae27dabf3af527a88d6a|5aa6f0b1ba34db2cffb8f2b6df824ac97d46ec07496eb06c0fd564b89ad94e7a|9379e9bfd905217d021cb270ef8b3d93ee5752875dc127907326746c761568d8|8c5f705c3a3ecf5f43a5b6f96ead05f1f5f26e46bbf0e94c47d7b001ce2a4489)
         [ "$ONEUI95_FOLD8" = 1 ] && [ -s "$fold8_services" ] && guarded_services="$fold8_services" ;;
     *) [ "$ONEUI95_FOLD8" = 1 ] && echo "!!! Fold8 services.jar: services_patched.jar is not one the Fold8 jar was built on; the plain one" ;;
 esac
@@ -3314,6 +3322,32 @@ if [ -f "$STAGE/BBKLauncher2_patched.apk" ] && [ -f "$VLA" ] && [ ! -L "$VLA" ] 
         fi
     fi
 fi
+# FingerprintUI_patched.apk (OriginOS, 0.5.77; switcher/patches/vivo_fpui_ext_check.py): vivo's FingerprintUI took
+# the Galaxy fingerprint HAL's extension (Samsung's ISehBiometricsFingerprint) for vivo's own and its first call
+# failed, so the persistent com.vivo.biometrics process (FaceUI + FingerprintUI) died and restarted every 0.5-5 s
+# (owner's A36 12-15: 1,204 crashes in one session, system_server 94-130 % CPU, every animation stuttering). Only
+# over the very APK it was made from (FingerprintUI_patched.apk.src_sha256, written by make-overlays.sh).
+# ONEOS_GUEST_VIVO_FPUI=0 keeps the image's.
+VFU="$ROOTFS/system/app/FingerprintUI/FingerprintUI.apk"
+if [ -f "$STAGE/FingerprintUI_patched.apk" ] && [ ! -L "$STAGE/FingerprintUI_patched.apk" ] && [ -f "$VFU" ] && [ ! -L "$VFU" ] &&
+   [ ! -L "$ROOTFS/system/app" ] && [ "${ONEOS_GUEST_VIVO_FPUI:-1}" = 1 ]; then
+    $BB umount -l "$VFU" 2>/dev/null || true
+    VFU_SUM=$(sha256sum "$VFU" 2>/dev/null | cut -d' ' -f1)
+    VFU_SRC=$(cat "$STAGE/FingerprintUI_patched.apk.src_sha256" 2>/dev/null)
+    if [ -z "$VFU_SUM" ] || [ "$VFU_SRC" != "$VFU_SUM" ]; then
+        echo "vivo FingerprintUI: the staged FingerprintUI_patched.apk was made from another FingerprintUI.apk (${VFU_SRC:-no .src_sha256}); the image's own stays"
+    else
+        chmod 644 "$STAGE/FingerprintUI_patched.apk"
+        $BB chcon u:object_r:system_file:s0 "$STAGE/FingerprintUI_patched.apk" 2>/dev/null || true
+        $BB mount --bind "$STAGE/FingerprintUI_patched.apk" "$VFU" &&
+            $BB mount -o remount,bind,ro "$STAGE/FingerprintUI_patched.apk" "$VFU" 2>/dev/null
+        if [ "$(stat -c %d:%i "$VFU" 2>/dev/null)" = "$(stat -c %d:%i "$STAGE/FingerprintUI_patched.apk")" ]; then
+            echo "Bound FingerprintUI_patched.apk -> $VFU (Samsung's fingerprint HAL extension not taken for vivo's)"
+        else
+            echo "!!! WARNING: FingerprintUI_patched.apk is not in place; com.vivo.biometrics may crash in a loop"
+        fi
+    fi
+fi
 # OplusGestureUI_patched.apk (ColorOS, 0.5.32; switcher/patches/coloros_lift_wake.py): raise to wake from the
 # Galaxy's pick-up gesture sensor. ColorOS's gesture service took every Galaxy tilt for "put down" (OPPO's sensor
 # sends 0 for a lift, Samsung's 1.0 for any tilt), so the screen never woke (S24 FE, report 44afc238). Only over
@@ -3487,20 +3521,91 @@ apm_a2dp() {
         0) apm_mod=0 ;;
         1) apm_mod=1 ;;
         *) apm_mod=1
-           if [ "$(getprop ro.soc.manufacturer)" = QTI ] && [ "$(getprop ro.soc.model)" != SM8550 ]; then apm_mod=0; fi
+           case "$(getprop ro.soc.manufacturer):$(getprop ro.soc.model)" in
+               QTI:SM8550|QTI:SM8450) ;;
+               QTI:*) apm_mod=0 ;;
+           esac
            if apm_s24u_module; then apm_mod=1; apm_s24u=1; fi ;;
     esac
     if [ "$apm_mod" = 1 ]; then
         apm_bt=/vendor/etc/bluetooth_audio_policy_configuration.xml
-        case "$(apm_format "$2")" in
+        apm_fmt=$(apm_format "$2")
+        case "$apm_fmt" in
             7.*) if $BB grep -qs 'AUDIO_DEVICE_OUT_BLUETOOTH_A2DP"' "${apm_bt%.xml}_7_0.xml"; then apm_bt="${apm_bt%.xml}_7_0.xml"; fi ;;
         esac
         if $BB grep -qs 'AUDIO_DEVICE_OUT_BLUETOOTH_A2DP"' "$apm_bt" && apm_hw_lib bluetooth \
-           && $BB grep -rqs -E 'ISehBluetoothAudioProviderFactory|IBluetoothAudioProviderFactory' /vendor/etc/vintf/ \
-           && apm_include "$2" "$apm_bt" "Bluetooth A2DP through the vendor's own Bluetooth audio module"; then
-            APM_NOTE="Bluetooth A2DP outputs added with the vendor's Bluetooth module (${apm_bt##*/})"
-            APM_ADDED=1
-            return 0
+           && $BB grep -rqs -E 'ISehBluetoothAudioProviders?Factory|IBluetoothAudioProviderFactory' /vendor/etc/vintf/; then
+            case "$apm_fmt:$apm_bt" in
+                7.*:*_7_0.xml) ;;
+                7.*:*)
+                    if $BB grep -qE '(samplingRates|channelMasks|encodedFormats)="[^"]*,[^"]*"' "$apm_bt"; then
+                        rm -f "$2.bt7"
+                        if awk '
+                            function blank(n,  s) { s = ""; while (n-- > 0) s = s " "; return s }
+                            { doc = doc $0 "\n" }
+                            END {
+                                w = doc
+                                while ((i = index(w, "<!--")) > 0) {
+                                    j = index(substr(w, i), "-->"); if (!j) exit 1
+                                    w = substr(w, 1, i - 1) blank(j + 2) substr(w, i + j + 2)
+                                }
+                                p = index(w, "</modules>"); if (!p || index(substr(w, p + 1), "</modules>")) exit 1
+                                b = p; while (b > 1 && substr(doc, b - 1, 1) != "\n") b--
+                                ind = substr(doc, b, p - b); lead = ""
+                                if (ind !~ /^[ \t]*$/) { ind = "    "; lead = "\n" ind }
+                                printf "%s", substr(doc, 1, p - 1) lead "    <!-- OneOS: Bluetooth A2DP through the vendor'\''s own Bluetooth audio module (7.0 syntax) -->\n" \
+                                    ind "    <module name=\"bluetooth\" halVersion=\"2.0\">\n" \
+                                    ind "        <mixPorts>\n" \
+                                    ind "            <mixPort name=\"a2dp output\" role=\"source\"/>\n" \
+                                    ind "            <mixPort name=\"hearing aid output\" role=\"source\">\n" \
+                                    ind "                <profile name=\"\" format=\"AUDIO_FORMAT_PCM_16_BIT\"\n" \
+                                    ind "                         samplingRates=\"24000 16000\"\n" \
+                                    ind "                         channelMasks=\"AUDIO_CHANNEL_OUT_STEREO\"/>\n" \
+                                    ind "            </mixPort>\n" \
+                                    ind "        </mixPorts>\n" \
+                                    ind "        <devicePorts>\n" \
+                                    ind "            <devicePort tagName=\"BT A2DP Out\" type=\"AUDIO_DEVICE_OUT_BLUETOOTH_A2DP\" role=\"sink\">\n" \
+                                    ind "                <profile name=\"\" format=\"AUDIO_FORMAT_PCM_16_BIT\" samplingRates=\"48000\" channelMasks=\"AUDIO_CHANNEL_OUT_STEREO\"/>\n" \
+                                    ind "                <profile name=\"\" format=\"AUDIO_FORMAT_PCM_24_BIT_PACKED\" samplingRates=\"48000\" channelMasks=\"AUDIO_CHANNEL_OUT_STEREO\"/>\n" \
+                                    ind "                <profile name=\"\" format=\"AUDIO_FORMAT_PCM_8_24_BIT\" samplingRates=\"48000\" channelMasks=\"AUDIO_CHANNEL_OUT_STEREO\"/>\n" \
+                                    ind "                <profile name=\"\" format=\"AUDIO_FORMAT_PCM_32_BIT\" samplingRates=\"48000\" channelMasks=\"AUDIO_CHANNEL_OUT_STEREO\"/>\n" \
+                                    ind "            </devicePort>\n" \
+                                    ind "            <devicePort tagName=\"BT A2DP Headphones\" type=\"AUDIO_DEVICE_OUT_BLUETOOTH_A2DP_HEADPHONES\" role=\"sink\">\n" \
+                                    ind "                <profile name=\"\" format=\"AUDIO_FORMAT_PCM_16_BIT\" samplingRates=\"48000\" channelMasks=\"AUDIO_CHANNEL_OUT_STEREO\"/>\n" \
+                                    ind "                <profile name=\"\" format=\"AUDIO_FORMAT_PCM_24_BIT_PACKED\" samplingRates=\"48000\" channelMasks=\"AUDIO_CHANNEL_OUT_STEREO\"/>\n" \
+                                    ind "                <profile name=\"\" format=\"AUDIO_FORMAT_PCM_8_24_BIT\" samplingRates=\"48000\" channelMasks=\"AUDIO_CHANNEL_OUT_STEREO\"/>\n" \
+                                    ind "                <profile name=\"\" format=\"AUDIO_FORMAT_PCM_32_BIT\" samplingRates=\"48000\" channelMasks=\"AUDIO_CHANNEL_OUT_STEREO\"/>\n" \
+                                    ind "            </devicePort>\n" \
+                                    ind "            <devicePort tagName=\"BT A2DP Speaker\" type=\"AUDIO_DEVICE_OUT_BLUETOOTH_A2DP_SPEAKER\" role=\"sink\">\n" \
+                                    ind "                <profile name=\"\" format=\"AUDIO_FORMAT_PCM_16_BIT\" samplingRates=\"48000\" channelMasks=\"AUDIO_CHANNEL_OUT_STEREO\"/>\n" \
+                                    ind "                <profile name=\"\" format=\"AUDIO_FORMAT_PCM_24_BIT_PACKED\" samplingRates=\"48000\" channelMasks=\"AUDIO_CHANNEL_OUT_STEREO\"/>\n" \
+                                    ind "                <profile name=\"\" format=\"AUDIO_FORMAT_PCM_8_24_BIT\" samplingRates=\"48000\" channelMasks=\"AUDIO_CHANNEL_OUT_STEREO\"/>\n" \
+                                    ind "                <profile name=\"\" format=\"AUDIO_FORMAT_PCM_32_BIT\" samplingRates=\"48000\" channelMasks=\"AUDIO_CHANNEL_OUT_STEREO\"/>\n" \
+                                    ind "            </devicePort>\n" \
+                                    ind "            <devicePort tagName=\"BT Hearing Aid Out\" type=\"AUDIO_DEVICE_OUT_HEARING_AID\" role=\"sink\"/>\n" \
+                                    ind "        </devicePorts>\n" \
+                                    ind "        <routes>\n" \
+                                    ind "            <route type=\"mix\" sink=\"BT A2DP Out\" sources=\"a2dp output\"/>\n" \
+                                    ind "            <route type=\"mix\" sink=\"BT A2DP Headphones\" sources=\"a2dp output\"/>\n" \
+                                    ind "            <route type=\"mix\" sink=\"BT A2DP Speaker\" sources=\"a2dp output\"/>\n" \
+                                    ind "            <route type=\"mix\" sink=\"BT Hearing Aid Out\" sources=\"hearing aid output\"/>\n" \
+                                    ind "        </routes>\n" \
+                                    ind "    </module>\n" ind substr(doc, p)
+                            }' "$2" > "$2.bt7" && [ "$($BB grep -c 'AUDIO_DEVICE_OUT_BLUETOOTH_A2DP' "$2.bt7")" -ge 3 ]; then
+                            cat "$2.bt7" > "$2"
+                            rm -f "$2.bt7"
+                            APM_NOTE="Bluetooth A2DP outputs added with the vendor's Bluetooth module (inlined 7.0)"
+                            APM_ADDED=1
+                            return 0
+                        fi
+                        rm -f "$2.bt7"
+                    fi ;;
+            esac
+            if apm_include "$2" "$apm_bt" "Bluetooth A2DP through the vendor's own Bluetooth audio module"; then
+                APM_NOTE="Bluetooth A2DP outputs added with the vendor's Bluetooth module (${apm_bt##*/})"
+                APM_ADDED=1
+                return 0
+            fi
         fi
         if [ "$apm_s24u" = 1 ]; then
             APM_NOTE="no A2DP outputs added (S24 Ultra: the vendor's Bluetooth module is missing, and the primary module's play on the speaker)"; return 0
@@ -3783,12 +3888,79 @@ apm_speaker_deep_buffer() {
     return 0
 }
 
+# apm_sco <copy>: add AUDIO_DEVICE_OUT_BLUETOOTH_SCO (and _CARKIT) when the
+# vendor's plain policy file only declares _SCO_HEADSET.
+apm_sco() {
+    [ "${ONEOS_GUEST_APM_SCO:-1}" = 1 ] || return 0
+    apm_inc=$($BB grep -o 'href="/[^" ]*"' "$1" | $BB sed -e 's/^href="//' -e 's/"$//')
+    $BB grep -qs 'AUDIO_DEVICE_OUT_BLUETOOTH_SCO"' "$1" $apm_inc && return 0
+    $BB grep -qs 'AUDIO_DEVICE_OUT_BLUETOOTH_SCO_HEADSET"' "$1" || return 0
+    rm -f "$1.sco"
+    if awk '
+        function blank(n,  s) { s = ""; while (n-- > 0) s = s " "; return s }
+        function attr(tag, name,  v, q) {
+            if (!match(tag, "[ \t\n]" name "[ \t\n]*=[ \t\n]*\"[^\"]*\"")) return ""
+            v = substr(tag, RSTART, RLENGTH); q = index(v, "\"")
+            return substr(v, q + 1, length(v) - q - 1)
+        }
+        function tagwith(m, el, key, val, want,  p, i, j, tag) {
+            p = m
+            while ((i = index(p, "<" el)) > 0) {
+                p = substr(p, i); j = index(p, ">"); if (!j) return ""
+                tag = substr(p, 1, j)
+                if (attr(tag, key) == val) return attr(tag, want)
+                p = substr(p, j + 1)
+            }
+            return ""
+        }
+        { doc = doc $0 "\n" }
+        END {
+            w = doc
+            while ((i = index(w, "<!--")) > 0) {
+                j = index(substr(w, i), "-->"); if (!j) exit 1
+                w = substr(w, 1, i - 1) blank(j + 2) substr(w, i + j + 2)
+            }
+            if (index(w, "OneOS BT SCO")) exit 1
+            if (!match(w, "<module[^>]*[ \t\n]name[ \t\n]*=[ \t\n]*\"primary\"[^>]*>")) exit 1
+            ms = RSTART; me = index(substr(w, ms), "</module>"); if (!me) exit 1
+            m = substr(w, ms, me - 1)
+            if (index(m, "AUDIO_DEVICE_OUT_BLUETOOTH_SCO\"") > 0) exit 1
+            hs = tagwith(m, "devicePort", "type", "AUDIO_DEVICE_OUT_BLUETOOTH_SCO_HEADSET", "tagName")
+            if (hs == "") exit 1
+            src = tagwith(m, "route", "sink", hs, "sources")
+            if (src == "") exit 1
+            dp = index(m, "</devicePorts>"); rt = index(m, "</routes>")
+            if (!dp || rt < dp) exit 1
+            DP = ms + dp - 1; RT = ms + rt - 1
+            ind = "                "
+            ports = "<!-- OneOS BT SCO: add missing SCO output device types -->\n" ind \
+                "<devicePort role=\"sink\" tagName=\"OneOS BT SCO\" type=\"AUDIO_DEVICE_OUT_BLUETOOTH_SCO\">\n" \
+                ind "    <profile channelMasks=\"AUDIO_CHANNEL_OUT_STEREO\" format=\"AUDIO_FORMAT_PCM_16_BIT\" name=\"\" samplingRates=\"48000\" />\n" \
+                ind "</devicePort>\n" ind
+            routes = "<route sink=\"OneOS BT SCO\" sources=\"" src "\" type=\"mix\" />\n" ind
+            if (index(m, "AUDIO_DEVICE_OUT_BLUETOOTH_SCO_CARKIT\"") == 0) {
+                ports = ports "<devicePort role=\"sink\" tagName=\"OneOS BT SCO Car Kit\" type=\"AUDIO_DEVICE_OUT_BLUETOOTH_SCO_CARKIT\">\n" \
+                    ind "    <profile channelMasks=\"AUDIO_CHANNEL_OUT_STEREO\" format=\"AUDIO_FORMAT_PCM_16_BIT\" name=\"\" samplingRates=\"48000\" />\n" \
+                    ind "</devicePort>\n" "            "
+                routes = routes "<route sink=\"OneOS BT SCO Car Kit\" sources=\"" src "\" type=\"mix\" />\n" "            "
+            }
+            printf "%s", substr(doc, 1, DP - 1) ports substr(doc, DP, RT - DP) routes substr(doc, RT)
+        }' "$1" > "$1.sco" && [ "$($BB grep -c 'tagName="OneOS BT SCO' "$1.sco")" -ge 1 ]; then
+        cat "$1.sco" > "$1"
+        APM_SCO="Bluetooth SCO (0x10/0x40) outputs added on $($BB sed -n 's/.*sink="OneOS BT SCO" sources="\([^"]*\)".*/\1/p' "$1.sco")"
+        APM_ADDED=1
+    fi
+    rm -f "$1.sco"
+    return 0
+}
+
 apm_copy() {
     APM_NOTE=""
     APM_USB=""
     APM_DEEP=""
+    APM_SCO=""
     APM_ADDED=0
-    rm -f "$2" "$2.a2dp" "$2.inc" "$2.deep"
+    rm -f "$2" "$2.a2dp" "$2.inc" "$2.deep" "$2.sco"
     [ -f "$1" ] || return 1
     $BB sed -e "s#href=\"\([^/\"][^\"]*\)\"#href=\"${1%/*}/\1\"#g" "$1" > "$2" || return 1
     [ -s "$2" ] || return 1
@@ -3796,6 +3968,7 @@ apm_copy() {
     apm_a2dp "$1" "$2"
     apm_usb "$2"
     apm_speaker_deep_buffer "$2"
+    apm_sco "$2"
     [ -s "$2" ]
 }
 
@@ -4075,6 +4248,10 @@ if [ ! -e "$MIUI_FW/miui-services.jar" ] && [ ! -L "$MIUI_FW/miui-services.jar" 
                     GAPM_SAID="${GAPM_SAID:+$GAPM_SAID; }$APM_DEEP"
                     GAPM_LOST="${GAPM_LOST:+$GAPM_LOST, }Speaker stays 16-bit primary/fast"
                 fi
+                if [ -n "$APM_SCO" ]; then
+                    GAPM_SAID="${GAPM_SAID:+$GAPM_SAID; }$APM_SCO"
+                    GAPM_LOST="${GAPM_LOST:+$GAPM_LOST, }BT SCO calls unavailable"
+                fi
                 [ -n "$GAPM_SAID" ] || GAPM_SAID="${APM_NOTE}${APM_USB:+; $APM_USB}"
                 [ -n "$GAPM_LOST" ] || GAPM_LOST="custom audio routing"
                 chown 0:0 "$GAPM_OV/audio_policy_configuration.xml" && chmod 644 "$GAPM_OV/audio_policy_configuration.xml"
@@ -4089,7 +4266,11 @@ if [ ! -e "$MIUI_FW/miui-services.jar" ] && [ ! -L "$MIUI_FW/miui-services.jar" 
                             # and record guest_bt_mod on any SoC so guest_props.sh never overrides
                             # HIDL Exynos (e.g. S24 FE) into AIDL A2DP hardware offload mode.
                             echo module > "$STAGE/guest_bt_mod"
-                            [ "$(getprop ro.soc.manufacturer)" = QTI ] && echo module > "$STAGE/guest_bt_sw"
+                            if [ "$(getprop ro.soc.manufacturer)" = QTI ] ||
+                               { ! $BB grep -rqs -E 'ISehBluetoothAudioProviderFactory|IBluetoothAudioProviderFactory' /vendor/etc/vintf/ &&
+                                 $BB grep -rqs 'ISehBluetoothAudioProvidersFactory' /vendor/etc/vintf/; }; then
+                                echo module > "$STAGE/guest_bt_sw"
+                            fi
                             # ColorOS and OxygenOS (libaudiopolicycomponents) read
                             # /vendor/etc/audio/sku_<sku>_qssi/ before this file: every
                             # S23 ColorOS session loaded sku_kalama_qssi's (Config source
@@ -4933,6 +5114,14 @@ if [ -f "$FEAT" ]; then
                     chmod 644 "$PSUI_BIND"
                     $BB chcon u:object_r:system_file:s0 "$PSUI_BIND" 2>/dev/null || true
                     $BB umount -l "$PAPK" 2>/dev/null || true
+                    # Pull request #535 (issues #445, #467): every stacked bind an earlier prepare left too
+                    # (S23+ 0.5.62 report: two layers on SystemUI.apk, unmounting one still left the
+                    # patched APK). At most 8 more, and only while /proc/mounts still lists it.
+                    _pun=0
+                    while [ $_pun -lt 8 ] && "$BB" grep -qF " $PAPK " /proc/mounts 2>/dev/null; do
+                        $BB umount -l "$PAPK" 2>/dev/null || break
+                        _pun=$((_pun + 1))
+                    done
                     $BB mount --bind "$PSUI_BIND" "$PAPK" &&
                         $BB mount -o remount,bind,ro "$PSUI_BIND" "$PAPK" 2>/dev/null
                     if [ "$(stat -c %d:%i "$PAPK" 2>/dev/null)" = "$(stat -c %d:%i "$PSUI_BIND")" ]; then
@@ -5676,6 +5865,37 @@ if [ -f "$STAGE/OneOSDefaultRefresh.apk" ] && [ ! -L "$STAGE/OneOSDefaultRefresh
         OEM_FILES="$OEM_FILES overlay/OneOSDefaultRefresh.apk" &&
         echo "Refresh rate: framework default 120 Hz (OneOSDefaultRefresh.apk)"
 fi
+# Wired headphones from the kernel's jack input device (0.5.77, switcher/overlays/jack_input): where the phone has a
+# 'Jack' input device and no h2w switch, config_useDevInputEventForAudioJack true from boot. The A15 (rust10l R3402)
+# kept sound on the speaker on 0.5.76: oneos_switch.sh's fabricated overlay came back only before SystemUI, after
+# WiredAccessoryManager had read the value. Harmless where the image already says true. ONEOS_GUEST_JACK_INPUT=0
+# leaves it out.
+rm -f "$STAGE/oem/overlay/OneOSJackInput.apk"
+if [ -f "$STAGE/OneOSJackInput.apk" ] && [ ! -L "$STAGE/OneOSJackInput.apk" ] && [ "${ONEOS_GUEST_JACK_INPUT:-1}" = 1 ] &&
+   [ ! -e /sys/class/switch/h2w ] && grep -q '^N: Name=.*Jack' /proc/bus/input/devices 2>/dev/null &&
+   ! grep -q '^ro.build.version.oneui=' "$ROOTFS/system/build.prop" 2>/dev/null; then
+    mkdir -p "$STAGE/oem/overlay" &&
+        cp "$STAGE/OneOSJackInput.apk" "$STAGE/oem/overlay/" &&
+        chmod 755 "$STAGE/oem" "$STAGE/oem/overlay" && chmod 644 "$STAGE/oem/overlay/OneOSJackInput.apk" &&
+        OEM_FILES="$OEM_FILES overlay/OneOSJackInput.apk" &&
+        echo "Wired headphones: the jack input device used from boot (OneOSJackInput.apk)"
+fi
+# No HIDL biometric sensors from OriginOS's own list (0.5.77, switcher/overlays/no_hidl_biometrics): OriginOS lists a
+# HIDL fingerprint and face sensor (config_biometric_sensors "0:2:15", "1:8:4095"); on a phone with only an AIDL
+# fingerprint HAL (A36, owner 12-14: "super laggy", "hot") FingerprintService's HIDL adapter asked for the absent HIDL
+# daemon ~100 times a second (FingerprintHandler 93 % CPU, system_server 225 %). With the list empty it uses the AIDL
+# HAL only. Phones with Samsung's HIDL fingerprint HAL (the S23s, Fold5/Flip5) keep the list. ONEOS_GUEST_NO_HIDL_BIO=0
+# leaves it out.
+rm -f "$STAGE/oem/overlay/OneOSNoHidlBiometrics.apk"
+if [ -f "$STAGE/OneOSNoHidlBiometrics.apk" ] && [ ! -L "$STAGE/OneOSNoHidlBiometrics.apk" ] &&
+   [ "${ONEOS_GUEST_NO_HIDL_BIO:-1}" = 1 ] && [ -e "$ROOTFS/system/framework/vivo-services.jar" ] &&
+   ! lshal --neat -i 2>/dev/null | grep -q 'android.hardware.biometrics.fingerprint@2'; then
+    mkdir -p "$STAGE/oem/overlay" &&
+        cp "$STAGE/OneOSNoHidlBiometrics.apk" "$STAGE/oem/overlay/" &&
+        chmod 755 "$STAGE/oem" "$STAGE/oem/overlay" && chmod 644 "$STAGE/oem/overlay/OneOSNoHidlBiometrics.apk" &&
+        OEM_FILES="$OEM_FILES overlay/OneOSNoHidlBiometrics.apk" &&
+        echo "Biometrics: OriginOS's HIDL sensor list emptied, the phone's AIDL fingerprint HAL only (OneOSNoHidlBiometrics.apk)"
+fi
 # PixelOS's screen corners at this phone's radius (0.5.36, switcher/overlays/pixel_corners): its
 # SystemUI's corner images are AOSP's 8 dp, so apps rounding to the display's radius (One UI's,
 # 118 px on the A36) left grey corners the panel did not hide (owner, A36: "that grey area is coming
@@ -5912,7 +6132,7 @@ if [ "${ONEOS_GUEST_APP:-1}" = 1 ]; then
     GUEST_APP_APK="$STAGE/OneOSGuest.apk"
     # The 9.5 set's manager omits the OxygenOS-only Knox provider stub:
     # Samsung's android package already owns that provider authority.
-    if ! grep -qxE 'ro.build.PDA=S948BXXU6ZZK[NU]' "$ROOTFS/system/build.prop" 2>/dev/null &&
+    if ! grep -qxE 'ro.build.version.oneui=905[0-9][0-9]' "$ROOTFS/system/build.prop" 2>/dev/null &&
        [ -f "$STAGE/guest_manager.apk" ]; then
         GUEST_APP_APK="$STAGE/guest_manager.apk"
     fi
@@ -6502,6 +6722,23 @@ if [ $FPO_JAR = 1 ] && [ "${ONEOS_GUEST_FP_OWN:-$FPO_DEF}" = 1 ]; then
                 echo "$BIO_IMG" > "$BIO_KEEP/current"
                 echo "Guest biometrics: $BIO_CUR's faces and prints put away, $BIO_IMG's own in place"
             fi
+        fi
+        # 0.5.77 (owner's A36, ColorOS, 12-14): the guest's face list (its settings_face.xml) had lost the 12-07 face while
+        # the face HAL's folder kept 1tmpl.dat; the new enrolment became face 2, and every unlock stopped at face 1
+        # ("sendTemplate faceId(1) failed result=-2023", initAuthenticate failed, no frame compared). A template the
+        # guest's list does not name is set aside under $BIO_KEEP/orphans (kept, not deleted) and the HAL restarts.
+        FXML="$STAGE/data/system/users/0/settings_face.xml"
+        FDIR=/data/vendor_de/90/facedata
+        if [ -f "$FXML" ] && [ ! -L "$FXML" ] && [ -d "$FDIR" ] && [ ! -L "$FDIR" ] && grep -q '<faces' "$FXML" 2>/dev/null; then
+            fids=" $(sed -n 's/.*faceId="\([0-9]*\)".*/\1/p' "$FXML" | tr '\n' ' ')"
+            for t in "$FDIR"/*tmpl.dat; do
+                [ -f "$t" ] && [ ! -L "$t" ] || continue
+                n=$(basename "$t" tmpl.dat)
+                case "$n" in ''|*[!0-9]*) continue ;; esac
+                case "$fids" in *" $n "*) continue ;; esac
+                mkdir -p "$BIO_KEEP/orphans" && mv "$t" "$BIO_KEEP/orphans/${BIO_IMG}-$(date +%m%d%H%M)-$n.tmpl.dat" &&
+                    BIO_MOVED=1 && echo "Guest biometrics: face $n set aside (not in $BIO_IMG's face list; it would block every face unlock)"
+            done
         fi
         if [ $BIO_MOVED = 1 ]; then
             for svc in $(getprop | grep -E '^\[init\.svc_debug_pid\.[^]]*(face|finger|biometric)[^]]*\]: \[[0-9]+\]$' |
@@ -7180,11 +7417,27 @@ if [ -f "$AHL" ] && [ ! -L "$AHL" ] && [ "${ONEOS_GUEST_AUDIO_BUFFER_SCALING:-0}
     if $BB awk -v m="$AHL" '$5 == m { f = 1 } END { exit !f }' /proc/self/mountinfo 2>/dev/null; then
         $BB umount -l "$AHL" 2>/dev/null || true
     fi
-    if [ "$($BB sha256sum "$AHL" 2>/dev/null | $BB cut -c1-64)" != 81df53b19c28a84ecbd204735a52ad436e3f93113473eca52fa3a79d00c226a3 ]; then
-        echo "Audio buffers: the image's libaudiohal@aidl.so is not the known One UI 9.5 one; left as it is"
+    # Known builds (the lsr #3 is at 0x15bd18 in each): sha256 before -> after the nop.
+    # 0.5.79 (owner, A36 One UI 9.5 beta 3 12-16, "still hella laggy"): beta 3's library is another build with
+    # the same instruction at the same place; it was left alone ("not the known One UI 9.5 one"), so the guest
+    # ran 120/24-frame buffers and its audio threads woke 8 times as often (audio HAL + audioserver about 85 %
+    # of one core while typing). Patched live: 960/960/192/144, the same as One UI 9.0 on the phone.
+    case "$($BB sha256sum "$AHL" 2>/dev/null | $BB cut -c1-64)" in
+        81df53b19c28a84ecbd204735a52ad436e3f93113473eca52fa3a79d00c226a3) AHS_NEW=63d55b95e12f3bfec30930e5a26e4824653df60347b41906d149e7e9bbfe01c9 ;;
+        6d458fc3e8cd14f30d2d5ccbe4430c4094dc943d72e4692340820fb396a982fa) AHS_NEW=968dbef8a2ade5d4d56f4472b236714a8e130de07c11c64acb495cc3408ecf40 ;;
+        *) AHS_NEW="" ;;
+    esac
+    # The new instruction: nop (the HAL's whole buffer), or for beta 3 lsr #1 (half of it). 0.5.80 (owner, A36 12-17):
+    # with the whole buffer the main output mixed every 20 ms (960 frames, as One UI 9.0 on the phone) and keyboard
+    # clicks, 44.1 kHz sound effects the fast path cannot take, came late ("sound delay in keyboard typing"); half of
+    # it, 480/96 frames, "keyboard sounds seem better", still a quarter of the wake-ups of the 1/8 buffers.
+    AHS_INS='\037\040\003\325'
+    case "$AHS_NEW" in 968dbef8*) AHS_INS='\010\375\101\323' ;; esac
+    if [ -z "$AHS_NEW" ]; then
+        echo "Audio buffers: the image's libaudiohal@aidl.so is not a known One UI 9.5 one; left as it is"
     elif cp "$AHL" "$AHS" &&
-         $BB printf '\037\040\003\325' | $BB dd of="$AHS" bs=1 seek=1424664 count=4 conv=notrunc 2>/dev/null &&
-         [ "$($BB sha256sum "$AHS" 2>/dev/null | $BB cut -c1-64)" = 63d55b95e12f3bfec30930e5a26e4824653df60347b41906d149e7e9bbfe01c9 ] &&
+         $BB printf "$AHS_INS" | $BB dd of="$AHS" bs=1 seek=1424664 count=4 conv=notrunc 2>/dev/null &&
+         [ "$($BB sha256sum "$AHS" 2>/dev/null | $BB cut -c1-64)" = "$AHS_NEW" ] &&
          chmod 644 "$AHS" && chown 0:0 "$AHS" &&
          { $BB chcon u:object_r:system_lib_file:s0 "$AHS" 2>/dev/null || true; } &&
          $BB mount --bind "$AHS" "$AHL"; then
@@ -7208,7 +7461,11 @@ fi
 AHC_OLD=b056128f615cfea0e5b124b9038fe5871baf18230bd0119d0c1c2c07c3f5220d
 AHC_NEW=31604333cc8a25db683471fe96e8115ca3bd74434090cf0e4f56ceff9c8e0df6
 AHC="$STAGE/libaudiohal_aidl_volcurve.so"
-if [ "${ONEOS_GUEST_AIDL_VOL_CURVE_PATCH:-1}" = 1 ] && [ -f "$AHL" ] && [ ! -L "$AHL" ] &&
+# 0.5.80 (A36 One UI 9.5 beta 3 12-17: 120/24-frame buffers again after "Audio buffers: ... keeps the HAL's whole
+# stream buffer"): this block unmounted whatever was bound on the library before it checked for ColorOS's, so since
+# PR #456 (12-06) it took the One UI 9.5 copy above off again in every One UI 9.5 session on an AIDL audio HAL
+# (A56, A57, S26 FE, A36) and the guest ran 1/8 buffers. Not when that copy was made this start.
+if [ "${ONEOS_GUEST_AIDL_VOL_CURVE_PATCH:-1}" = 1 ] && [ ! -f "$AHS" ] && [ -f "$AHL" ] && [ ! -L "$AHL" ] &&
    { $BB grep -rqs 'android.hardware.audio.core' /vendor/etc/vintf/ /odm/etc/vintf/ /apex/*/etc/vintf/ 2>/dev/null ||
      $BB timeout 5 service check android.hardware.audio.core.IModule/default 2>/dev/null | grep -q ': found'; }; then
     if $BB awk -v m="$AHL" '$5 == m { f = 1 } END { exit !f }' /proc/self/mountinfo 2>/dev/null; then
@@ -8670,7 +8927,7 @@ if grep -q '^  "image": "coloros17-findn6",$' "$STAGE/.oneos_stage" &&
     FOLD8_HINGE=1
 elif case "${ONEOS_PROFILE:-}" in f8|f8u) true ;; *) false ;; esac && [ "$FORM" = fold ] &&
         grep -q -e '^  "set": "oneui95",$' -e '^  "set": "oneui95-f8",$' "$STAGE/.oneos_stage" &&
-        grep -qxE 'ro.build.PDA=S948BXXU6ZZK[NU]' "$ROOTFS/system/build.prop" 2>/dev/null; then
+        grep -qxE 'ro.build.version.oneui=905[0-9][0-9]' "$ROOTFS/system/build.prop" 2>/dev/null; then
     # The 9.5 donor uses Android's DeviceStateProviderImpl. Read the Fold8's
     # continuous sensor directly and keep the lid switch authoritative for
     # closed. Use the Flex Restore module's entry range for tabletop.
@@ -9914,7 +10171,7 @@ usable() {
 tdev() {
     case "$1" in
         ''|*[!0-9]*) echo "$1" ;;
-        *) ip route show table "$1" 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "dev") { print $(i + 1); exit }}' ;;
+        *) { ip route show table "$1"; ip -6 route show table "$1"; } 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "dev") { d = $(i + 1); if (d != "lo") { print d; f = 1; exit }; if (!fb) fb = d }} END { if (!f && fb) print fb }' ;;
     esac
 }
 iface=""
@@ -9991,22 +10248,39 @@ esac
 # iif lo lookup rmnet_dataN"), which come after 14999. 0.4.60 S918B Viettel
 # (65e30c5c): every REGISTER to 10.204.64.81 left through table 4242's
 # rmnet_data0 and ended in TimerF; the one REGISTER sent while 4242 happened to
-# use the IMS interface got its 401 at once. The same rules again at 14998, so
-# they win over 4242; a table without a matching route falls through to 14999
-# as before. Only mobile interfaces; kept in step with netd's.
-want=$(ip rule show 2>/dev/null | awk '$1 == "16000:" && / iif lo / && / fwmark / { $1 = ""; sub(/^ +/, ""); print }' |
-    while read -r r; do case "$(tdev "${r##* }")" in rmnet_data*) echo "$r" ;; esac; done)
-have=$(ip rule show 2>/dev/null | awk '$1 == "14998:" { $1 = ""; sub(/^ +/, ""); print }')
-# No mobile explicit-network rule read (netd between networks, or tables not resolved): leave 14998 as it is.
-[ -n "$want" ] || exit 0
-echo "$have" | while read -r r; do
-    [ -n "$r" ] || continue
-    printf '%s\n' "$want" | grep -qxF "$r" || { ip rule del $r priority 14998 2>/dev/null && echo "net route: dropped 14998: $r"; }
-done
-echo "$want" | while read -r r; do
-    [ -n "$r" ] || continue
-    printf '%s\n' "$have" | grep -qxF "$r" || { ip rule add $r priority 14998 2>/dev/null && echo "net route: 14998: $r (bound sockets keep their network)"; }
-done
+# use the IMS interface got its 401 at once. VPN apps (VpnService tun*) also
+# rely on netd's explicit (16000) and bypassable-VPN (24000) rules, which sit
+# after 14999 and would otherwise leak straight out of table 4242 (Issue #495).
+# Mirror those rules at 14998 so they win over 4242; protected sockets (fwmark
+# with 0x10000/0x20000) and excluded UIDs skip the tun* rules and fall through
+# to 14999 as before. Kept in step with netd's whenever netd has live rules.
+want_14998() {
+    printf '%s\n' "$1" | awk '
+        ($1 == "16000:" && / iif lo / && / fwmark /) || ($1 == "24000:" && / lookup /) {
+            p = $1; tbl = ""
+            for (i = 2; i < NF; i++) if ($i == "lookup") { tbl = $(i + 1); break }
+            $1 = ""; sub(/^ +/, "")
+            if (tbl != "") print p, tbl, $0
+        }' | while read -r p tbl r; do
+            d=$(tdev "$tbl")
+            case "$p$d" in
+                16000:rmnet_data*|16000:tun*|24000:tun*) printf '%s\n' "$r" ;;
+            esac
+        done
+}
+rules=$(ip rule show 2>/dev/null)
+if printf '%s\n' "$rules" | awk '($1 == "16000:" && / iif lo / && / fwmark /) || ($1 == "24000:" && / lookup /) { f = 1; exit } END { exit !f }'; then
+    want=$(want_14998 "$rules")
+    have=$(printf '%s\n' "$rules" | awk '$1 == "14998:" { $1 = ""; sub(/^ +/, ""); print }')
+    printf '%s\n' "$have" | while read -r r; do
+        [ -n "$r" ] || continue
+        printf '%s\n' "$want" | grep -qxF "$r" || { ip rule del $r priority 14998 2>/dev/null && echo "net route: dropped 14998: $r"; }
+    done
+    printf '%s\n' "$want" | while read -r r; do
+        [ -n "$r" ] || continue
+        printf '%s\n' "$have" | grep -qxF "$r" || { ip rule add $r priority 14998 2>/dev/null && echo "net route: 14998: $r (bound sockets keep their network)"; }
+    done
+fi
 exit 0
 NETFIX
 chmod 755 "$STAGE/data/local/tmp/net_fix.sh" 2>/dev/null || true
@@ -10069,6 +10343,21 @@ while true; do
     # turns it off. 0.5.66 (owner: ColorOS's smoothness for Pixel 18 and the other AOSP systems): every guest, with
     # the AOSP UI apps' folders too (A36 PixelOS 17 12-10: the Pixel launcher and Settings ran status=verify; "cmd
     # package compile -m speed" made both speed).
+    # 0.5.79 (owner, A36 One UI 9.5 beta 3 12-16: "laggy", "9.0 runs so smoothly on the other side"): One UI's own UI
+    # apps were never in the list (453 of 470 apps status=verify, One UI Home among them; SystemUI only matched by its
+    # folder name): One UI Home, Settings, AOD, Edge panel, the lock screen and the biometrics screens added, and the
+    # mark is "ui3" so every phone compiles once more.
+    # 0.5.77 (OriginOS on the A36, owner 12-14): OriginOS kept the panel at 60 Hz with its own setting at 120
+    # (DisplayModeDirector's PRIORITY_DEFAULT_REFRESH_RATE vote 0-60 over OneOSDefaultRefresh.apk); the user's minimum
+    # at the peak holds it there, as ColorOS's Auto-select at 120 does (PR #456). Not when the user picked 60 Hz in
+    # OriginOS (vivo_screen_refresh_rate_mode 60). A guest file /data/oneos_refresh_min.disable turns it off.
+    if [ $up -eq 6 ] && [ -f /system/framework/vivo-services.jar ] && [ ! -f /data/oneos_refresh_min.disable ]; then
+        pk=$(settings get system peak_refresh_rate 2>/dev/null); vm=$(settings get global vivo_screen_refresh_rate_mode 2>/dev/null)
+        case "$pk" in ''|null|60*|*[!0-9.]*) ;; *)
+            [ "$vm" = 60 ] || { settings put system min_refresh_rate "$pk" 2>/dev/null &&
+                echo "$(date) refresh: OriginOS held at $pk Hz (min_refresh_rate)" >> /data/app_storage.log; } ;;
+        esac
+    fi
     if [ $up -eq 6 ] && [ ! -f /data/oneos_dexopt_ui.disable ] &&
         [ ! -f /data/oneos_dexopt.enable ]; then
         # 0.5.76: the mark is "<framework.jar md5> ui2". 0.5.75 (S23 FE ColorOS, Zeydush R3361 14:05:18; F55
@@ -10076,11 +10365,16 @@ while true; do
         # (md5 only) was written anyway, so the UI apps ran uncompiled for that framework ("laggy again, back
         # to how it was"). The new mark makes every phone marked that way compile once more; the list is asked
         # for up to 5 minutes, and the mark is written only after a run that compiled something.
+        # 0.5.80 (owner, A36 One UI 9.5 test 5 12-17: "still stutters a bit"): an app's compiled code is made for one
+        # boot image and dropped when it changes; after guest_start.sh's new boot image SystemUI, One UI Home and the
+        # keyboard ran status=verify again with the framework.jar mark still current. The boot image (size and time
+        # of boot.oat) is part of the mark now.
         uikey=$(cat /system/framework/framework.jar 2>/dev/null | md5sum | cut -d' ' -f1)
-        if [ -n "$uikey" ] && [ "$(cat /data/oneos_dexopt_ui.done 2>/dev/null)" != "$uikey ui2" ]; then
+        [ -n "$uikey" ] && uikey="$uikey-$(ls -lnL /data/misc/apexdata/com.android.art/dalvik-cache/arm64/boot.oat 2>/dev/null | awk '{ print $5 "-" $6 $7 $8 }')"
+        if [ -n "$uikey" ] && [ "$(cat /data/oneos_dexopt_ui.done 2>/dev/null)" != "$uikey ui3" ]; then
             ( n=0; uipkgs=""
               while [ $n -lt 30 ]; do
-                  uipkgs=$(pm list packages -f 2>/dev/null | grep -E '/(OplusLauncher|SystemUI|ColorPanoramicSystemUI|Settings|WirelessSettings|OplusGestureUI|Aod|AssistantScreen|SmartSideBar|VariUIEngine|OplusSecurityKeyboard|KeKeThemeSpace|Wallpapers|SystemUIGoogle|SettingsGoogle|NexusLauncherRelease|Launcher3QuickStep|Launcher3|TrebuchetQuickStep|Trebuchet|Lawnchair|ParanoidLauncher|WallpaperPickerGoogleRelease|ThemePicker)/[^/=]*\.apk=' | sed 's/.*=//')
+                  uipkgs=$(pm list packages -f 2>/dev/null | grep -E '/(OplusLauncher|SystemUI|ColorPanoramicSystemUI|Settings|WirelessSettings|OplusGestureUI|Aod|AssistantScreen|SmartSideBar|VariUIEngine|OplusSecurityKeyboard|KeKeThemeSpace|Wallpapers|SystemUIGoogle|SettingsGoogle|NexusLauncherRelease|Launcher3QuickStep|Launcher3|TrebuchetQuickStep|Trebuchet|Lawnchair|ParanoidLauncher|WallpaperPickerGoogleRelease|ThemePicker|BBKLauncher2|UpSlide|GlobalAnimation|VivoSmartMultiWindow|SystemUIPlugin|TouchWizHome_2017|SecSettings|AODService_v80|TaskEdgePanel_v3.2|DynamicLockscreen|BiometricSetting)/[^/=]*\.apk=' | sed 's/.*=//')
                   [ -n "$uipkgs" ] && break
                   n=$((n + 1)); sleep 10
               done
@@ -10091,10 +10385,32 @@ while true; do
                   case "$ime" in ''|null) ;; *) uipkgs="$uipkgs $ime" ;; esac
                   echo "$(date) dexopt-ui: compiling the UI apps:" $uipkgs >> /data/app_storage.log
                   ok=0
+                  # 0.5.77 (OriginOS on the A36, owner 12-14): the list came before ART Service did ("ART Service
+                  # is not ready. Please try again later" for both apps, 0 compiled): each app is tried again for up
+                  # to 5 minutes while ART says that. OriginOS's launcher and UI folders are in the list above too.
                   for p in $uipkgs; do
-                      cmd package compile -m speed "$p" >> /data/oneos_dexopt_ui.log 2>&1 && ok=$((ok + 1))
+                      t=0
+                      while :; do
+                          r=$(cmd package compile -m speed "$p" 2>&1); echo "$p: $r" >> /data/oneos_dexopt_ui.log
+                          case "$r" in *"ART Service is not ready"*) [ $t -lt 30 ] || break; t=$((t + 1)); sleep 10 ;; *) break ;; esac
+                      done
+                      case "$r" in *Success*) ok=$((ok + 1)) ;; esac
                   done
-                  [ $ok -gt 0 ] && echo "$uikey ui2" > /data/oneos_dexopt_ui.done
+                  # A running app keeps the code it opened at its start: SystemUI, the home app and the keyboard in
+                  # use, always running, are restarted once after their compile (a blink of the status bar), else they
+                  # run uncompiled until the next start (A36 One UI 9.5 12-17: status=speed after "cmd package
+                  # compile", the restart made the difference).
+                  if [ $ok -gt 0 ]; then
+                      home=$(cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME 2>/dev/null | tail -n 1 | cut -d/ -f1)
+                      for p in $ime $home com.android.systemui; do
+                          case " $(echo $uipkgs) " in *" $p "*) ;; *) continue ;; esac
+                          grep -q -s "^$p: Success" /data/oneos_dexopt_ui.log || continue
+                          for pid in $(pidof "$p"); do
+                              kill "$pid" 2>/dev/null && echo "$(date) dexopt-ui: restarted $p ($pid) to load its compiled code" >> /data/app_storage.log
+                          done
+                      done
+                  fi
+                  [ $ok -gt 0 ] && echo "$uikey ui3" > /data/oneos_dexopt_ui.done
                   echo "$(date) dexopt-ui: done ($ok compiled)" >> /data/app_storage.log
               fi ) < /dev/null > /dev/null 2>&1 &
         fi
@@ -10475,9 +10791,60 @@ if [ "${ONEOS_GUEST_OPTICS:-1}" = 1 ] && grep -q '^ro.build.version.oneui=' "$RO
     # One UI mounts /optics read-only itself; the extra read-only remount is only belt and braces.
     if $BB mount --bind /optics "$ROOTFS/optics"; then
         $BB mount -o remount,bind,ro "$ROOTFS/optics" 2>/dev/null
+        # A slave of One UI's /optics (shared): One UI's changes still reach the guest, but a mount made under the
+        # guest's copy (the CSC features' cscfeature.xml below) no longer propagates back into One UI's own /optics
+        # (0.5.77, S22 and A56 12-17: "the setup mounted over One UI's own partitions: /optics/.../cscfeature.xml").
+        $BB mount --make-rslave "$ROOTFS/optics" 2>/dev/null
         echo "One UI guest: One UI's carrier configuration (/optics) bound"
     else
         echo "!!! One UI guest: One UI's carrier configuration (/optics) could not be bound"
+    fi
+fi
+# One UI guests: CSC features other countries' CSCs have, in the guest's copy of the phone's own CSC (owner 12-17: "gather
+# all the CSC features that can be enabled and add them under flags"). The phone's cscfeature.xml (mdc.system.path,
+# gzip'd and scrambled by Samsung) goes through OneOSCsc.dex (switcher/patches/OneOSCsc.java): each feature set or
+# added, written back the same way, and bound over the file in the guest's /optics only; One UI keeps its own. The
+# values are the CSCs' own, tested live on the A36 (KSA, One UI 9.5 beta 3, 12-17), one app flag each:
+# - ONEOS_GUEST_CSC_RECORDING: call recording, THL's RecordingAllowed (no announcement to the other side; INS adds a
+#   disclaimer, others hide it).
+# - ONEOS_GUEST_CSC_SCAM: Google's Scam detection (google_scam). Google's call service also checks the country:
+#   guest_props.sh gives it INS/India where the phone's country is not one Google takes (patches/guest_csc_spoof.py).
+# - ONEOS_GUEST_CSC_LIVE_TRANSLATE / ONEOS_GUEST_CSC_TEXT_CALL: Live Translate and Bixby text call in the Phone app
+#   (XAA's/EUX's operator styles).
+# - ONEOS_GUEST_CSC_MSG_CATEGORIES: Samsung Messages' suggested categories.
+CSC_SYS=$(getprop mdc.system.path)
+CSC_HOST="$CSC_SYS/cscfeature.xml"
+CSC_OUT="$STAGE/data/oneos_cscfeature.xml"
+rm -f "$CSC_OUT"
+# One word per feature (no value has a space).
+CSC_ARGS=""
+[ "${ONEOS_GUEST_CSC_RECORDING:-1}" = 1 ] && CSC_ARGS="$CSC_ARGS CscFeature_VoiceCall_ConfigRecording=RecordingAllowed"
+[ "${ONEOS_GUEST_CSC_SCAM:-1}" = 1 ] && CSC_ARGS="$CSC_ARGS CscFeature_VoiceCall_ConfigScamDetectionSolution=google_scam,en-US"
+[ "${ONEOS_GUEST_CSC_LIVE_TRANSLATE:-1}" = 1 ] &&
+    CSC_ARGS="$CSC_ARGS CscFeature_VoiceCall_ConfigOpStyleForLiveTranslate=true,en-US,de-DE,default_on"
+[ "${ONEOS_GUEST_CSC_TEXT_CALL:-1}" = 1 ] &&
+    CSC_ARGS="$CSC_ARGS CscFeature_VoiceCall_ConfigOpStyleForBixbyTextCall=true,en-US,default_on,consent_com,true"
+[ "${ONEOS_GUEST_CSC_MSG_CATEGORIES:-1}" = 1 ] && CSC_ARGS="$CSC_ARGS CscFeature_Message_SupportSuggestedCategory=TRUE"
+if [ -n "$CSC_ARGS" ] && [ -n "$CSC_SYS" ] && [ -f "$CSC_HOST" ] && [ -f "$ROOTFS$CSC_HOST" ] && [ -f "$STAGE/OneOSCsc.dex" ] &&
+   grep -q '^ro.build.version.oneui=' "$ROOTFS/system/build.prop" 2>/dev/null; then
+    if CSC_LOG=$(CLASSPATH="$STAGE/OneOSCsc.dex" app_process /system/bin OneOSCsc "$CSC_HOST" "$CSC_OUT" $CSC_ARGS 2>&1) &&
+       [ -s "$CSC_OUT" ]; then
+        chown 0:0 "$CSC_OUT"; chmod 644 "$CSC_OUT"
+        chcon "$(ls -Z "$CSC_HOST" | awk '{ print $1 }')" "$CSC_OUT" 2>/dev/null
+        # Never through a mount shared with One UI: the bind would land in One UI's own /optics too.
+        CSC_MNT=$(awk -v f="$ROOTFS$CSC_HOST" '{ m = $5; if (index(f, m "/") == 1 && length(m) > length(best)) { best = m; opt = $0 } }
+                  END { print (opt ~ / shared:[0-9]+/) ? "shared" : "ok" }' /proc/self/mountinfo)
+        if [ "$CSC_MNT" != ok ]; then
+            rm -f "$CSC_OUT"
+            echo "!!! CSC features: the guest's $CSC_HOST sits on a mount shared with One UI; the guest keeps it as it is"
+        elif { $BB umount -l "$ROOTFS$CSC_HOST" 2>/dev/null; $BB mount --bind "$CSC_OUT" "$ROOTFS$CSC_HOST"; }; then
+            echo "CSC features in the guest's $CSC_HOST: $(echo "$CSC_LOG" | sed 's/CscFeature_//' | tr '\n' ' ')"
+        else
+            echo "!!! CSC features: could not bind the guest's $CSC_HOST"
+        fi
+    else
+        rm -f "$CSC_OUT"
+        echo "!!! CSC features: the phone's $CSC_HOST not rewritten ($(echo "$CSC_LOG" | tail -n 1)); the guest keeps it as it is"
     fi
 fi
 # One UI 9.5 audio routes: the guest's audio policy reads the device's audio layout from One UI 9's audio
@@ -10877,7 +11244,8 @@ fi
 # (Galaxy A06 on One UI 8, board R1545) the wait never returned, every Bluetooth binder call blocked behind it and
 # the watchdog killed system_server 12 minutes in. Bound only when the host has no such service and the guest's
 # jar is the one the patch was made from. ONEOS_GUEST_SEHBT_NOWAIT=0: off.
-SBT_ORIG=f14691d1655cd4a2641e41d16ee3b905982c2c3e73e1433b5c8efe97340537b4
+# Beta 2's jar (set r11) and beta 3's (S948BXXU7ZZLC, set oneui95-a16 r12).
+SBT_ORIG="f14691d1655cd4a2641e41d16ee3b905982c2c3e73e1433b5c8efe97340537b4 620d5345bddcf9bbaff10d7bcf8ddd80b5d60f09b9279271a36ec6c7fba8571d"
 if [ -f "$STAGE/service-bluetooth_patched.jar" ] && [ "${ONEOS_GUEST_SEHBT_NOWAIT:-1}" = 1 ]; then
     if $BB timeout 5 service check vendor.samsung.hardware.bluetooth.ISehBluetooth/default 2>/dev/null | grep -q ': found'; then
         echo "Bluetooth: One UI has ISehBluetooth; the image's service-bluetooth.jar is left as it is"
@@ -10888,7 +11256,7 @@ if [ -f "$STAGE/service-bluetooth_patched.jar" ] && [ "${ONEOS_GUEST_SEHBT_NOWAI
             SBJ="$vdir/javalib/service-bluetooth.jar"
             [ -f "$SBJ" ] && [ ! -L "$SBJ" ] || continue
             SBT_SUM=$($BB sha256sum "$SBJ" 2>/dev/null | cut -c1-64)
-            [ "$SBT_SUM" = "$SBT_ORIG" ] || $BB cmp -s "$SBJ" "$STAGE/service-bluetooth_patched.jar" || continue
+            case " $SBT_ORIG " in *" $SBT_SUM "*) ;; *) $BB cmp -s "$SBJ" "$STAGE/service-bluetooth_patched.jar" || continue ;; esac
             $BB umount -l "$SBJ" 2>/dev/null || true
             $BB mount --bind "$STAGE/service-bluetooth_patched.jar" "$SBJ" && SBT_DONE=1
         done
@@ -11099,6 +11467,18 @@ if [ -f "$STAGE/google_apps/active" ] || { [ "$TAB_S9_FE_HOST" = 1 ] && [ "$GMS_
     done
 fi
 
+# Recursive bind (issue #496, pull request #535). A KernelSU Magic Mount
+# module under /system/priv-app turns it into a tmpfs of 0-byte placeholders
+# with each stock APK bind-mounted on top; the non-recursive --bind left out
+# those child mounts, so the guest got 0-byte NetworkStackGoogle APKs and no
+# Wi-Fi or data (Z Fold8 Ultra, 0.5.68). Without such child mounts (no module,
+# Magisk, overlayfs) --rbind binds the same as --bind. The bind of a shared
+# host mount joins its peer group: --make-rslave keeps mounts made in the
+# guest's copy out of One UI.
+bind_host_dir() {
+    $BB mount --rbind "$1" "$2" || return 1
+    $BB mount --make-rslave "$2" 2>/dev/null || true
+}
 # The android.uid.networkstack group has to come from one signer. With the
 # host's tethering (Google-signed) and cellbroadcast APEXes kept, use the
 # host's NetworkStackGoogle and CaptivePortalLoginGoogle in place of ColorOS's
@@ -11127,7 +11507,7 @@ bind_host_app() {
         done
     fi
     if [ $ok = 1 ]; then
-        $BB mount --bind "$1" "$2" && echo "Host $(basename "$1") -> $2"
+        bind_host_dir "$1" "$2" && echo "Host $(basename "$1") -> $2"
         return 0
     fi
     echo "!!! host $(basename "$1"): ${a:-no APK} is not a readable APK ($($BB stat -c %s "$a" 2>/dev/null || echo none) bytes)"
@@ -11141,7 +11521,7 @@ bind_host_app() {
         $BB umount -l "$2" 2>/dev/null
     fi
     echo "!!! no readable $3 from One UI either; binding $1 as it is"
-    $BB mount --bind "$1" "$2" && echo "Host $(basename "$1") -> $2"
+    bind_host_dir "$1" "$2" && echo "Host $(basename "$1") -> $2"
 }
 bind_host_app /system/priv-app/NetworkStackGoogle "$ROOTFS/system/priv-app/NetworkStack" com.google.android.networkstack
 bind_host_app /system/app/CaptivePortalLoginGoogle "$ROOTFS/system/app/CaptivePortalLogin" com.google.android.captiveportallogin
@@ -11200,13 +11580,37 @@ fi
 # - SamsungDeviceHealthManagerService (com.sec.android.sdhms): the image's thermal (SIOP) tables
 #   are the S26 Ultra's; on another phone SiopExpression read a null array, 95 crashes. The
 #   session's heat cap (oneos_switch.sh) does the thermal limiting.
+#   0.5.77: hidden, Device Care's battery usage stayed empty (screen on/off 0 m, no app use: the
+#   page reads SemDeviceHealthManager.getBatteryStats from SDHMS; A36 One UI 9.5 beta 3, S22/S22U).
+#   A set that carries SamsungDeviceHealthManagerService_patched.apk (switcher/patches/
+#   oneui_sdhms_guest.py: a SIOP limiter the phone has no table for is skipped, update_engine's
+#   absence is survived) binds it over the image's own when guards.txt names that image APK
+#   ("# oneos-sdhms-source <sha256>"): A36 12-17, no crash, screen time and app use recorded, and
+#   the guest smoother (the image's SDHMS had crashed 1500 times in 15 minutes). The A36's own One
+#   UI 9.0 SDHMS is no answer (crashed on a SemUidPowerInfo field One UI 9.5 dropped). Any other
+#   image keeps it hidden. ONEOS_GUEST_SDHMS=0 hides it.
 # - SamsungSmartSuggestions (moneta): Keep storage is unavailable in the guest.
 #   The exact Fold8 patch uses the app's own storage fallback for this process.
 # ONEOS_GUEST_ONEUI_KEEP_APPS=1 keeps them.
 if grep -q '^ro.build.version.oneui=' "$ROOTFS/system/build.prop" 2>/dev/null && [ "${ONEOS_GUEST_ONEUI_KEEP_APPS:-0}" != 1 ]; then
+    SDHMS_ONEUI=0
+    sd_img="$ROOTFS/system/priv-app/SamsungDeviceHealthManagerService"
+    sd_new="$STAGE/SamsungDeviceHealthManagerService_patched.apk"
+    sd_src=$(awk '$1 == "#" && $2 == "oneos-sdhms-source" { print $3; exit }' "$STAGE/guards.txt" 2>/dev/null)
+    sd_sum=$(awk '/^#/ { next } $2 == "SamsungDeviceHealthManagerService_patched.apk" { print $1; exit }' "$STAGE/guards.txt" 2>/dev/null)
+    if [ "${ONEOS_GUEST_SDHMS:-1}" = 1 ] && [ -n "$sd_src" ] && [ -n "$sd_sum" ] && [ -f "$sd_new" ] && [ ! -L "$sd_img" ] &&
+       [ -f "$sd_img/SamsungDeviceHealthManagerService.apk" ] &&
+       [ "$(sha256sum "$sd_img/SamsungDeviceHealthManagerService.apk" | cut -d' ' -f1)" = "$sd_src" ] &&
+       [ "$(sha256sum "$sd_new" | cut -d' ' -f1)" = "$sd_sum" ] &&
+       chmod 644 "$sd_new" && chown 0:0 "$sd_new" && { $BB chcon u:object_r:system_file:s0 "$sd_new" 2>/dev/null || true; } &&
+       $BB mount --bind "$sd_new" "$sd_img/SamsungDeviceHealthManagerService.apk"; then
+        SDHMS_ONEUI=1
+        echo "One UI: guest SamsungDeviceHealthManagerService patched for this phone (SIOP limiters without a hardware table skipped; Device Care's battery usage; ONEOS_GUEST_SDHMS=0 hides it)"
+    fi
     for d in "$ROOTFS"/system/priv-app/KnoxGuard "$ROOTFS"/system/priv-app/SamsungDeviceHealthManagerService \
              "$ROOTFS"/system/priv-app/SamsungSmartSuggestions; do
         [ -d "$d" ] && [ ! -L "$d" ] || continue
+        [ "${d##*/}" = SamsungDeviceHealthManagerService ] && [ "$SDHMS_ONEUI" = 1 ] && continue
         # Josh's framework fallback (SemPassStorageManager.getInstance): set oneui95-f8 r3 (beta 1) for the SM-F971B and
         # 7.4.01.9; r4 (beta 2, 0.5.57) for SM-F97* (Fold8 and F8U) and any version (beta 2 has 7.4.01.35).
         if [ "$ONEUI95_FOLD8" = 1 ] && [ "${d##*/}" = SamsungSmartSuggestions ] &&
@@ -11215,6 +11619,14 @@ if grep -q '^ro.build.version.oneui=' "$ROOTFS/system/build.prop" 2>/dev/null &&
                8dd42046ad9c722accd8975a6dc8bad336e86cef26930615817a30b8826b09a6:98fb655f9c0cdff1f7175352e73a36c7fa08dbf9ee13ab0e895cabeef72073d2) true ;;
                *) false ;; esac; then
             echo "One UI 9.5: kept SamsungSmartSuggestions with its guest-private storage fallback"
+            continue
+        fi
+        # 0.5.79: sets whose framework_patched*.jar return no SemPassStorageManager to the Moneta process on any
+        # model (patches/oneui_moneta_fallback.py) say so in guards.txt; Now Brief and Now Nudge
+        # then run on the app's own storage (A36 One UI 9.5 beta 3, 12-16).
+        if [ "${d##*/}" = SamsungSmartSuggestions ] &&
+           grep -q '^# oneos-moneta-fallback$' "$STAGE/guards.txt" 2>/dev/null; then
+            echo "One UI 9.5: kept SamsungSmartSuggestions (Now Brief, Now Nudge) with its app-private storage fallback"
             continue
         fi
         $BB mount -t tmpfs -o ro,size=4k,mode=755 tmpfs "$d" && \
@@ -11401,6 +11813,31 @@ if grep -q '^ro.build.version.oneui=' "$ROOTFS/system/build.prop" 2>/dev/null &&
             lab=$(ls -Z "/efs/sec_efs/${f##*/}" 2>/dev/null | awk '{print $1}')
             case "$lab" in u:object_r:*) $BB chcon "$lab" "$f" 2>/dev/null ;; esac
         done
+        # Samsung Wallet (A36, One UI 9.5 beta 3, 12-17): its payment framework (com.samsung.android.spayfw) reads
+        # each payment trustlet's PIN random from /efs/pfw_data/<trustlet>.dat. The guest's /efs had none ("Cannot
+        # load PIN random for TA ... cncc_pay, file /efs/pfw_data/cncc_pay.dat not found"), the cncc_pay trustlet then
+        # refused to wrap Wallet's database password ("TZ_wrap failed: cncc_sk_encrypt_wrap error: 0x1:
+        # OPTION_WRAP_FOR_SELF failed"), spayfw killed itself and was restarted every few seconds while Wallet was
+        # open. The trustlets are the phone's own (its /firmware/image, through One UI's payment HAL), so the files
+        # must be One UI's: copied over the guest's each session (owner, mode and label kept), so a reset Wallet on
+        # One UI is followed; files only the guest made stay. Live: card enrolment went through, no restarts.
+        if [ -d /efs/pfw_data ] && [ ! -L /efs/pfw_data ] && [ "${ONEOS_GUEST_PFW_DATA:-1}" = 1 ] && [ ! -L "$EFS_G/pfw_data" ]; then
+            pfw_n=0
+            mkdir -p "$EFS_G/pfw_data"
+            for f in /efs/pfw_data /efs/pfw_data/*; do
+                [ -e "$f" ] && [ ! -L "$f" ] || continue
+                t="$EFS_G/pfw_data${f#/efs/pfw_data}"
+                if [ -f "$f" ]; then
+                    [ -L "$t" ] && continue
+                    cp -a "$f" "$t" 2>/dev/null && pfw_n=$((pfw_n + 1)) || continue
+                fi
+                chown "$(stat -c %u:%g "$f")" "$t" 2>/dev/null
+                chmod "$(stat -c %a "$f")" "$t" 2>/dev/null
+                lab=$(ls -Zd "$f" 2>/dev/null | awk '{print $1}')
+                case "$lab" in u:object_r:*) $BB chcon "$lab" "$t" 2>/dev/null ;; esac
+            done
+            echo "Samsung Wallet: One UI's payment PIN random files (/efs/pfw_data, $pfw_n) copied into the guest's /efs"
+        fi
         if $BB mount --bind "$EFS_G" "$ROOTFS/efs"; then
             $BB mount --make-private "$ROOTFS/efs" 2>/dev/null || true
             echo "IMS settings: the guest's own /efs ($efs_n of One UI's Samsung IMS files /efs/sec_efs/ims_nv_*.xml copied, $efs_kept kept from earlier sessions)"
@@ -11766,11 +12203,16 @@ if grep -q '^ro.build.version.oneui=' "$ROOTFS/system/build.prop" 2>/dev/null &&
         if awk -v pf="$PFF" -v addf="$FF_ADD" '
             BEGIN { while ((getline l < pf) > 0) if (match(l, /<SEC_FLOATING_FEATURE_CAMERA_[A-Z0-9_]+>/)) {
                         k = substr(l, RSTART + 1, RLENGTH - 2); if (!(k in cam)) order[++n] = k; cam[k] = l }
-                    while ((getline l < addf) > 0) if (l ~ /^SEC_FLOATING_FEATURE_CAMERA_[A-Z0-9_]+=/) keep[substr(l, 1, index(l, "=") - 1)] = 1 }
+                    while ((getline l < addf) > 0) if (l ~ /^SEC_FLOATING_FEATURE_CAMERA_[A-Z0-9_]+=/) keep[substr(l, 1, index(l, "=") - 1)] = 1
+                        else if (l ~ /^SEC_FLOATING_FEATURE_[A-Z0-9_]+=/) { k = substr(l, 1, index(l, "=") - 1); if (!(k in sw)) sworder[++m] = k; sw[k] = substr(l, index(l, "=") + 1) } }
             { line = $0
               if (match(line, /<SEC_FLOATING_FEATURE_CAMERA_[A-Z0-9_]+>/)) { k = substr(line, RSTART + 1, RLENGTH - 2)
                   if (!(k in keep)) { if (k in cam) { print cam[k]; done[k] = 1 }; next } }
-              if (line ~ /<\/SecFloatingFeatureSet>/) for (i = 1; i <= n; i++) if (!(order[i] in done) && !(order[i] in keep)) print cam[order[i]]
+              else if (match(line, /<SEC_FLOATING_FEATURE_[A-Z0-9_]+>/)) { k = substr(line, RSTART + 1, RLENGTH - 2)
+                  if (k in sw) { sub(/>.*</, ">" sw[k] "<", line); swdone[k] = 1 } }
+              if (line ~ /<\/SecFloatingFeatureSet>/) {
+                  for (i = 1; i <= n; i++) if (!(order[i] in done) && !(order[i] in keep)) print cam[order[i]]
+                  for (i = 1; i <= m; i++) if (!(sworder[i] in swdone)) print "    <" sworder[i] ">" sw[sworder[i]] "</" sworder[i] ">" }
               print line }' "$SFF" > "$STAGE/data/oneos_system_floating_feature.xml.tmp" &&
            grep -q '</SecFloatingFeatureSet>' "$STAGE/data/oneos_system_floating_feature.xml.tmp"; then
             mv -f "$STAGE/data/oneos_system_floating_feature.xml.tmp" "$STAGE/data/oneos_system_floating_feature.xml"
@@ -11816,7 +12258,7 @@ fi
 # apply to this guest only and preserve the donor's other scanner solutions.
 if case "${ONEOS_PROFILE:-}" in f8|f8u) true ;; *) false ;; esac && [ "$FORM" = fold ] &&
    [ "${ONEOS_ONEUI_FLOATING:-1}" = 1 ] &&
-   grep -qxE 'ro.build.PDA=S948BXXU6ZZK[NU]' "$ROOTFS/system/build.prop" 2>/dev/null; then
+   grep -qxE 'ro.build.version.oneui=905[0-9][0-9]' "$ROOTFS/system/build.prop" 2>/dev/null; then
     oneui95_fold8_features() {
         local input="$1" output="$2" scanner="$3"
         awk -v scanner="$scanner" '

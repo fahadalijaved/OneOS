@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""vivo's refresh-rate manager for an OriginOS session (guest_props.sh add): off where One UI's mode groups are 256 or more."""
+"""vivo's refresh-rate manager for an OriginOS session (guest_props.sh add): off on every phone (0.5.77), ONEOS_GUEST_VIVO_RRM=1 keeps it."""
 from pathlib import Path
 import os
 import subprocess
@@ -63,19 +63,22 @@ class VivoRefreshRateManager(unittest.TestCase):
         _, added, _, _ = self.run_case(S23_ULTRA, new=f'ro.guest.other=1\n{VRM}=true\nro.guest.last=1\n')
         self.assertEqual([VRM + '=false'], added)
 
-    def test_s25_and_fold_keep_the_manager(self):
+    def test_s25_and_fold_switch_the_manager_off_too(self):
+        # 0.5.77 (A36 OriginOS 12-15): the manager held the panel at 60 Hz on a group-0 phone as well.
         for name, log, group in (('S25', S25, '0'), ('Fold', FOLD, '1')):
             with self.subTest(name):
                 out, added, ovr, _ = self.run_case(log)
-                self.assertEqual(([], ''), (added, ovr))
-                self.assertEqual([f"guest_props: vivo's refresh-rate manager kept (One UI's active display mode group: {group})"], out)
+                self.assertEqual(([VRM + '=false'], ''), (added, ovr))
+                self.assertEqual([f"guest_props: {VRM}=false for the session (One UI's active display mode group: {group}; "
+                                  "vivo's refresh-rate manager without vivo's composer held the panel at 60 Hz)"], out)
 
-    def test_without_one_uis_modes_nothing_changes(self):
+    def test_without_one_uis_modes_the_manager_is_off_too(self):
         for name, log in (('no file', None), ('no active mode line', mode(0, '1440x3088', 120, 1440)), ('odd value', '    activeMode={id=1, hwcId=1, group=, x}\n')):
             with self.subTest(name):
                 out, added, _, _ = self.run_case(log)
-                self.assertEqual([], added)
-                self.assertEqual(["guest_props: vivo's refresh-rate manager kept (One UI's active display mode group: not read)"], out)
+                self.assertEqual([VRM + '=false'], added)
+                self.assertEqual([f"guest_props: {VRM}=false for the session (One UI's active display mode group: not read; "
+                                  "vivo's refresh-rate manager without vivo's composer held the panel at 60 Hz)"], out)
 
     def test_another_system_is_left_alone(self):
         self.assertEqual(([], [], '', None), self.run_case(S23_ULTRA, vivo=False))
@@ -91,9 +94,10 @@ class VivoRefreshRateManager(unittest.TestCase):
         self.assertTrue(out[0].startswith(f"guest_props: !!! {VRM} could not be set to false (One UI holds 'true')"), out)
 
     def test_the_switch_can_be_forced_either_way(self):
-        out, added, _, _ = self.run_case(S23_ULTRA, env={'ONEOS_GUEST_VIVO_RRM': '1'})
-        self.assertEqual([], added)
-        self.assertIn('kept', out[0])
+        for log, group in ((S23_ULTRA, '1080'), (S25, '0')):
+            out, added, _, _ = self.run_case(log, env={'ONEOS_GUEST_VIVO_RRM': '1'})
+            self.assertEqual([], added)
+            self.assertEqual([f"guest_props: vivo's refresh-rate manager kept (ONEOS_GUEST_VIVO_RRM=1; One UI's active display mode group: {group})"], out)
         out, added, _, _ = self.run_case(S25, env={'ONEOS_GUEST_VIVO_RRM': '0'})
         self.assertEqual([VRM + '=false'], added)
 

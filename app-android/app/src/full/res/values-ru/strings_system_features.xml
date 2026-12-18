@@ -3,4 +3,9 @@
     <string name="system_features">Дополнительные функции</string>
     <string name="system_feature_dynamic_island_player">Плеер Dynamic Island (со следующего запуска)</string>
     <string name="system_feature_google_apps">Приложения Google (снимите флажок, чтобы отключить их при следующем запуске системы)</string>
-<string name="system_feature_now_playing">Now Playing: распознавание музыки поблизости с отображением названий композиций на экране блокировки (экспериментальная функция; со следующего запуска)</string></resources>
+<string name="system_feature_now_playing">Now Playing: распознавание музыки поблизости с отображением названий композиций на экране блокировки (экспериментальная функция; со следующего запуска)</string>    <string name="system_feature_csc_recording">Запись звонков без уведомления собеседника (со следующего запуска)</string>
+    <string name="system_feature_csc_scam">Обнаружение мошенничества в звонках (Google; со следующего запуска)</string>
+    <string name="system_feature_csc_live_translate">Синхронный перевод в звонках (со следующего запуска)</string>
+    <string name="system_feature_csc_text_call">Текстовый вызов Bixby (со следующего запуска)</string>
+    <string name="system_feature_csc_msg_categories">Сообщения: предлагаемые категории (со следующего запуска)</string>
+</resources>

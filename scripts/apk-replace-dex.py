@@ -25,7 +25,12 @@ old slot is left as it is, unreferenced. ART unpacks that one dex when it loads.
 The APK's own odex/vdex no longer match that dex's checksum; ART then runs the
 APK's dex as it is (JIT), which is slower to start but correct.
 
-Usage: apk-replace-dex.py <in.apk> <entry name, e.g. classes10.dex> <new.dex> <out.apk>
+--add (0.5.78): the entry may be missing, and is then appended as a new stored entry with its own central
+directory record (not with a verity-signed APK, whose signing block cannot move). One UI 9.5 beta 3's SystemUI
+and SecSettings ship one classes.dex in the dex container format, which apktool rebuilds as classes.dex,
+classes2.dex, ...: the APK takes all of them, the first replacing the container.
+
+Usage: apk-replace-dex.py <in.apk> <entry name, e.g. classes10.dex> <new.dex> <out.apk> [--add]
 """
 import struct
 import sys
@@ -70,6 +75,7 @@ def has_verity(block):
 
 def main():
     src, name, dex_path, out = sys.argv[1:5]
+    add = sys.argv[5:] == ["--add"]
     data = open(src, "rb").read()
     new = open(dex_path, "rb").read()
     if new[:4] != b"dex\n":
@@ -91,7 +97,7 @@ def main():
         sys.exit("APK Signing Block sizes disagree")
 
     cd = bytearray(data[cd_off:cd_off + cd_size])
-    pos, found, last_end = 0, None, 0
+    pos, found, last_end, template = 0, None, 0, None
     for _ in range(n_total):
         if cd[pos:pos + 4] != CDH_SIG:
             sys.exit("bad central directory record")
@@ -100,18 +106,32 @@ def main():
         ename = bytes(cd[pos + 46:pos + 46 + nlen]).decode()
         lnlen, lxlen = struct.unpack("<HH", data[lho + 26:lho + 30])
         last_end = max(last_end, lho + 30 + lnlen + lxlen + csize)
+        if template is None and ename.endswith(".dex"):
+            template = (pos, lho, 46 + nlen + xlen + mlen, nlen)
         if ename == name:
             if method != 0:
                 sys.exit(f"{name} is compressed in {src}; only a stored dex is handled")
             found = (pos, lho)
         pos += 46 + nlen + xlen + mlen
-    if found is None:
+    if found is None and not (add and template):
         sys.exit(f"{name} is not in {src}")
     if last_end > sig_start:
         sys.exit("local entries run into the signing block")
 
-    rec, old_lho = found
-    if has_verity(data[sig_start:cd_off]):
+    if found is None:
+        if has_verity(data[sig_start:cd_off]):
+            sys.exit(f"{name} is not in {src}, and its signing block (verity) cannot move to add it")
+        # A copy of the first dex's record, renamed, extra and comment fields dropped; the writer below fills in
+        # the CRC, sizes and offset as for a replaced entry.
+        tpos, old_lho, _tlen, tnlen = template
+        r = bytearray(cd[tpos:tpos + 46]); struct.pack_into("<HHH", r, 28, len(name.encode()), 0, 0)
+        rec = len(cd); cd += r + name.encode(); n_total += 1
+        struct.pack_into("<HH", data_eocd := bytearray(data[eocd:eocd + 22]), 8, n_total, n_total)
+        struct.pack_into("<I", data_eocd, 12, len(cd))
+        data = data[:eocd] + bytes(data_eocd)
+    else:
+        rec, old_lho = found
+    if found is not None and has_verity(data[sig_start:cd_off]):
         in_place(data, cd, rec, old_lho, name, new, eocd, out)
         return
     old_lfh = data[old_lho:old_lho + 30]

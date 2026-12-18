@@ -594,6 +594,15 @@ the home screen.
   `rejectDisplayMode` in `switcher/patches/vivo_guards.py` (a set revision after r17 and
   an upload). What the phone does with vivo's manager off (which rates it offers,
   whether 120 Hz holds) is not known until that report.
+- **0.5.77: off on every phone.** On the A36 (group 0, manager kept) OriginOS stayed at
+  60 Hz with its own setting at 120: while the manager is on, DisplayManagerService
+  (`DesiredDisplayModeSpecsObserver`) and `LocalDisplayAdapter.setDesiredDisplayModeSpecsLocked`
+  send nothing to SurfaceFlinger (`IVivoRrmInjector.isRefreshRateAdjusterSupported`), and the
+  manager's own specs (`rrm.PhysicalDisplay.buildDisplayModeSpecs`) gave SurfaceFlinger a
+  60 Hz default mode with render 60-60 while DisplayModeDirector asked 120-120. Its touch,
+  animation and app boosts need vivo's composer and panel driver. The switch log now says
+  "... =false for the session (...; vivo's refresh-rate manager without vivo's composer held
+  the panel at 60 Hz)"; `ONEOS_GUEST_VIVO_RRM=1` keeps the manager.
 
 #### Host check: the Exynos S24 and S24+ (0.4.83, no session yet)
 

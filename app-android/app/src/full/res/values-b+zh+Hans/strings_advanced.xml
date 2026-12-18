@@ -429,4 +429,6 @@
     <string name="guest_fp_clear_action">移除</string>
     <string name="guest_fp_clear_done">已移除在其他系统中添加的指纹，你的 One UI 指纹保持不变。</string>
     <string name="guest_fp_clear_failed">无法移除：%1$s</string>
+    <string name="advanced_auto_logs_title">每次会话后保存日志</string>
+    <string name="advanced_auto_logs_summary">返回 One UI 后，会保存上次会话的日志以便报告问题。关闭后可免去每次等待；在下次切换前，仍可在“上次会话”中保存这些日志。</string>
 </resources>

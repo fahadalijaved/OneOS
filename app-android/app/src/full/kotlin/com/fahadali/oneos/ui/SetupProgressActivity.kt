@@ -470,6 +470,14 @@ class SetupProgressFragment : Fragment() {
     private var barAnimator: android.animation.ObjectAnimator? = null
 
     /**
+     * 0.5.78 (owner: "it should show the actual file name being downloaded"): " · OneOS_OneUI9.5b3_S26Ultra.img.gz"
+     * after the system's name, so two builds of one system (a new beta, a ColorOS update) differ on screen without a
+     * hand-kept label: the name comes from the image entry the download really uses.
+     */
+    private fun buildTag(image: com.fahadali.oneos.core.model.ImageRef?): String =
+        image?.let { " · " + it.gzName } ?: ""
+
+    /**
      * New look (wr3cckl3ss): the card of the step running now (0.5.57, refreshed 0.5.58): spinner, its name and a "Step 3 of 9" label,
      * the system being set up, a rounded bar with this step's percent, its live numbers as small labels (with the
      * step's elapsed time), and the space the setup takes out of what is free. Above it, the whole setup's percent
@@ -556,7 +564,7 @@ class SetupProgressFragment : Fragment() {
         }
         root.findViewById<TextView>(R.id.setup_now_sub).text = getString(
             if (updating) R.string.setup_now_system_update else R.string.setup_now_system, system ?: getString(R.string.setup_label),
-        )
+        ) + buildTag(image)
 
         val bar = root.findViewById<androidx.appcompat.widget.SeslProgressBar>(R.id.setup_now_bar)
         val fraction = if (s.phase == PrepareJob.Phase.DONE) 1f else s.stepFraction.takeIf { s.step in MEASURED_STEPS }
@@ -671,7 +679,7 @@ class SetupProgressFragment : Fragment() {
         root.findViewById<TextView>(R.id.setup_now_title).text = if (s.phase == PrepareJob.Phase.DONE) getString(R.string.setup_ring_done) else label
         root.findViewById<TextView>(R.id.setup_now_sub).text = getString(
             if (updating) R.string.setup_now_sub_update else R.string.setup_now_sub, system ?: getString(R.string.setup_label), idx + 1, rows.size, label,
-        )
+        ) + buildTag(image)
         val bar = root.findViewById<androidx.appcompat.widget.SeslProgressBar>(R.id.setup_now_bar)
         val fraction = if (s.phase == PrepareJob.Phase.DONE) 1f else s.stepFraction.takeIf { s.step in MEASURED_STEPS }
         bar.isIndeterminate = running && fraction == null

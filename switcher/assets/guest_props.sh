@@ -354,6 +354,19 @@ add)
                 echo "guest_props: $IT could not be set"
             fi
         fi
+        # 0.5.78 (pull request #520, digoxi): SurfaceFlinger's main thread gets uclamp.min 384 while the panel is on
+        # (SurfaceFlinger::setSchedAttr, read when it starts), as ColorOS has from PR #456: composition runs at a
+        # higher clock instead of waiting for the governor. Only the clamp: the 120 Hz durations of that set missed
+        # frames on Pixel 18 (78578f7e). 120 Hz panels only, like that set; One UI's own value wins (MediaTek A07: 234),
+        # and OriginOS has it from the PR #456 block below. ONEOS_GUEST_SF_UCLAMP=0 leaves it out, a number sets it.
+        UCL=${ONEOS_GUEST_SF_UCLAMP:-384}
+        case "$UCL" in [1-9]|[1-9][0-9]|[1-9][0-9][0-9]|[1-9][0-9][0-9][0-9]) [ "$UCL" -le 1024 ] || UCL="" ;; *) UCL="" ;; esac
+        if [ -n "$UCL" ] && [ ! -f "$ROOTFS/system/framework/vivo-services.jar" ] &&
+           grep -qE 'fps=1(19|20)\.' "$STAGE/display_host.txt" 2>/dev/null &&
+           ! grep -qxF ro.surface_flinger.uclamp.min "$HOST" && ! grep -q '^ro\.surface_flinger\.uclamp\.min=' "$NEW"; then
+            echo "ro.surface_flinger.uclamp.min=$UCL" >> "$NEW"
+            echo "guest_props: ro.surface_flinger.uclamp.min=$UCL for the session (SurfaceFlinger's main thread while the panel is on)"
+        fi
     fi
     # ColorOS's animation level. OPPO's launcher turns its material blur on
     # only when persist.sys.oplus.anim_level is a valid level
@@ -766,8 +779,33 @@ add)
     # the S23 family did; the phone's AIDL audio HAL has its own Bluetooth module (IModule/bluetooth) for the
     # software session. Offload off for the session there too.
     if [ "${ONEOS_GUEST_BT_OFFLOAD:-0}" = 0 ] && [ "${ONEOS_PROFILE:-}" = f8u ] &&
-       grep -qxE 'ro.build.PDA=S948BXXU6ZZK[NU]' "$ROOTFS/system/build.prop" 2>/dev/null; then
+       grep -qxE 'ro.build.version.oneui=905[0-9][0-9]' "$ROOTFS/system/build.prop" 2>/dev/null; then
         : > "$STAGE/guest_bt_sw"
+    fi
+    # Qualcomm AIDL phones whose vendor leaves Qualcomm's own offload list empty (12-17): the Galaxy S25 family
+    # (SM8750) and the S24 Ultra. Qualcomm-based guest Bluetooth stacks (ColorOS's soc_bt_controller, HyperOS)
+    # read persist.vendor.qcom.bluetooth.a2dp_offload_cap to set the controller up for hardware offload. One UI
+    # does not need it, and these phones leave it empty: the stack logged "a2dp_offload_Cap = " and "BT
+    # Controller offload V2 command support false", the audio HAL's offload stream "started" (session type 2)
+    # with "slimbus error cnt : failed to open, errno=Permission denied", and the earbuds got nothing (S25 Ultra
+    # ColorOS R3414: start/stop loop; S24 Ultra ColorOS R3453 and R3158: offload SBC/AAC, sound on the speaker).
+    # The A36 (SM6475), the S22s (SM8450) and the M55s/F55 (SM7450) have the list ("sbc-aptx-aptxtws-aptxhd-aac-
+    # ldac-aptxadaptiver2") and play on offload (owner's A36 ColorOS 12-17), so they keep it. The S23 family
+    # takes the vendor module above. The software session goes to the AIDL HAL's own Bluetooth module
+    # (IModule/bluetooth, "a2dp output" in the guest's policy), as on the F8U with One UI 9.5. The S24 and S24+
+    # (also SM8650) played on offload in their reports and keep it.
+    if [ "${ONEOS_GUEST_BT_OFFLOAD:-0}" = 0 ] && [ ! -f "$STAGE/guest_bt_sw" ] &&
+       [ "$(getprop ro.soc.manufacturer)" = QTI ] && [ "$(getprop ro.bluetooth.a2dp_offload.supported)" = true ] &&
+       [ -z "$(getprop persist.vendor.qcom.bluetooth.a2dp_offload_cap)" ]; then
+        bt_qsoc=$(getprop ro.soc.model)
+        case "$bt_qsoc:$(getprop ro.product.model)" in
+            SM8550:*|SM8650:SM-S921*|SM8650:SM-S926*) bt_qsoc="" ;;
+        esac
+        if [ -n "$bt_qsoc" ] &&
+           timeout 3 service check android.hardware.audio.core.IModule/bluetooth 2>/dev/null | grep -q ': found'; then
+            echo qti_nocap > "$STAGE/guest_bt_sw"
+            echo "guest_props: $bt_qsoc without Qualcomm's A2DP offload list: software A2DP through the audio HAL's Bluetooth module for the session"
+        fi
     fi
     if [ "${ONEOS_GUEST_BT_OFFLOAD:-0}" = 0 ] && [ -f "$STAGE/guest_bt_sw" ]; then
         k=persist.bluetooth.a2dp_offload.disabled
@@ -824,7 +862,7 @@ add)
     # watch without needing $STAGE (which is undefined after the pivot).
     rm -f "$STAGE/data/oneos_guest_bt_sw"
     if [ "${ONEOS_GUEST_BT_OFFLOAD:-0}" = 0 ] && \
-       case "${ONEOS_PROFILE:-}" in gta9|gta9wifi) true ;; *) false ;; esac && \
+       case "${ONEOS_PROFILE:-}" in gta9|gta9wifi|gta11wifi) true ;; *) false ;; esac && \
        [ "$(getprop ro.soc.manufacturer)" = Mediatek ] && \
        service check android.hardware.audio.core.IModule/bluetooth 2>/dev/null | grep -q ": found"; then
         : > "$STAGE/data/oneos_guest_bt_sw"
@@ -1782,15 +1820,21 @@ ro.miui.backdrop_sampling_enabled=true"
     # SurfaceFlinger showed an active mode in such a group (display_modes_host.log,
     # oneos_switch.sh). Untested on a real S23/S24 until the first 0.4.85 report: look for
     # this line. ONEOS_GUEST_VIVO_RRM=1 keeps vivo's manager, 0 switches it off on any phone.
+    # 0.5.77 (owner, A36 OriginOS 12-15: "120 Hz and smooth like ColorOS"): off on every phone. With the manager on,
+    # DisplayManagerService's DesiredDisplayModeSpecsObserver and LocalDisplayAdapter's setDesiredDisplayModeSpecsLocked
+    # send nothing to SurfaceFlinger (IVivoRrmInjector.isRefreshRateAdjusterSupported), and the manager's own specs
+    # (rrm.PhysicalDisplay.buildDisplayModeSpecs, from its scene requests: touch minimum 60, DFps) kept the panel at
+    # 60 Hz: SurfaceFlinger's displayManagerPolicy said default mode 60 Hz, render 60-60, while DisplayModeDirector
+    # asked 120-120 (min_refresh_rate = peak, guest_prepare.sh). Its touch, animation and app boosts need vivo's
+    # composer and panel driver (IVivoComposer3, LcmCtl), which a Galaxy does not have. With it off the user's
+    # min/peak rate reaches SurfaceFlinger through Android's own mode director, as on the AOSP-based guests.
     if [ -f "$ROOTFS/system/framework/vivo-services.jar" ]; then
         VRM=persist.sys.vivo.refresh_rate_manager
         VMG=$(grep -F 'activeMode={id=' "$STAGE/display_modes_host.log" 2>/dev/null | sed -n 's/.*, group=\([0-9]*\).*/\1/p' | sort -n | tail -n 1)
-        vrm=keep
-        case "${ONEOS_GUEST_VIVO_RRM:-auto}" in
-            1) ;;
-            0) vrm=off ;;
-            *) case "$VMG" in ''|*[!0-9]*) ;; *) [ "$VMG" -ge 256 ] && vrm=off ;; esac ;;
-        esac
+        vrm=off
+        vwhy="vivo's refresh-rate manager without vivo's composer held the panel at 60 Hz"
+        case "$VMG" in ''|*[!0-9]*) ;; *) [ "$VMG" -lt 256 ] || vwhy="vivo's refresh-rate manager refuses every mode of a group above 255" ;; esac
+        [ "${ONEOS_GUEST_VIVO_RRM:-0}" = 1 ] && vrm=keep
         if [ "$vrm" = off ]; then
             vrs="$VRM=false for the session"
             if grep -qxF "$VRM" "$HOST"; then
@@ -1801,9 +1845,9 @@ ro.miui.backdrop_sampling_enabled=true"
                 sed -i '/^persist\.sys\.vivo\.refresh_rate_manager=/d' "$NEW"
                 echo "$VRM=false" >> "$NEW"
             fi
-            echo "guest_props: $vrs (One UI's active display mode group: ${VMG:-not read}; vivo's refresh-rate manager refuses every mode of a group above 255)"
+            echo "guest_props: $vrs (One UI's active display mode group: ${VMG:-not read}; $vwhy)"
         else
-            echo "guest_props: vivo's refresh-rate manager kept (One UI's active display mode group: ${VMG:-not read})"
+            echo "guest_props: vivo's refresh-rate manager kept (ONEOS_GUEST_VIVO_RRM=1; One UI's active display mode group: ${VMG:-not read})"
         fi
     fi
     # Nothing OS's ringtones: NothingGenerateRingtoneService composes each with a
@@ -1955,6 +1999,20 @@ ro.miui.backdrop_sampling_enabled=true"
         echo "persist.oneos.fp_bright=1" >> "$NEW"
         echo "guest_props: persist.oneos.fp_bright=1 (in-display sensor without local HBM: full brightness while the finger is down)"
     fi
+    # 0.5.77: ColorOS's forced composer brightness (LocalDisplayDevice.loadDisplayDeviceConfig) is skipped only on
+    # MediaTek Galaxies, whose composer refuses it (A16 4G R3168: black screen at the slider). coloros_sc_brightness_auto.py
+    # dropped it on every One UI 8 phone from x9u_in_1105_a16 r17, and app open/close stuttered on the S23 FE and F55
+    # (Zeydush, Harsh 12-14). ONEOS_GUEST_BL_HWC_AUTO=1/0: on/off on any phone.
+    drop_new persist.oneos.bl_hwc_auto
+    case "${ONEOS_GUEST_BL_HWC_AUTO:-}" in
+        1) BHA=1 ;;
+        0) BHA=0 ;;
+        *) [ "$(getprop ro.soc.manufacturer)" = Mediatek ] && BHA=1 || BHA=0 ;;
+    esac
+    if [ $BHA = 1 ]; then
+        echo "persist.oneos.bl_hwc_auto=1" >> "$NEW"
+        echo "guest_props: persist.oneos.bl_hwc_auto=1 (ColorOS brightness: composer only where it answers)"
+    fi
     # Infinity-X's keyguard fingerprint ring (SystemUI_glyph.apk, OneOSGlyphView from vdcoolok's pull request #152;
     # owner 11-28: his fix for Infinity-X): its place as ten-thousandths of the panel's width and height, from this
     # phone's own sensor position (sysfs: bottom margin, x offset, area height in mm, as guest_prepare.sh's
@@ -2025,8 +2083,8 @@ ro.miui.backdrop_sampling_enabled=true"
     # BAD_VALUE (error 7) for AFBC-compressed buffers because plane layout is
     # undefined for compressed formats. This floods the log at 60 fps but does
     # not crash the guest. Set debug.sf.gralloc_metadata_query_mode=0 so the
-    # guest SF skips unsupported metadata queries against the Samsung vendor gralloc.
-    case "${ONEOS_PROFILE:-}" in gta9|gta9wifi)
+    # guest SF skips unsupported metadata queries against the Samsung vendor gralloc. The Tab A11 (gta11wifi) has the same.
+    case "${ONEOS_PROFILE:-}" in gta9|gta9wifi|gta11wifi)
         key=debug.sf.gralloc_metadata_query_mode
         if grep -qxF "$key" "$HOST"; then
             hv=$(getprop "$key")
@@ -2224,7 +2282,9 @@ ro.miui.backdrop_sampling_enabled=true"
     # 0.5.62 (owner: everything from PR #456 for ColorOS): ColorOS on Qualcomm phones too, with SurfaceFlinger's
     # adpf=false (the SF low-latency block); other guests on Qualcomm keep the image's HWUI hints.
     if [ "${ONEOS_GUEST_DISABLE_HWUI_ADPF:-1}" = 1 ] &&
-       { [ "$_qti_soc" = 0 ] || [ -e "$ROOTFS/system/framework/oplus-services.jar" ] || [ -L "$ROOTFS/system/framework/oplus-services.jar" ]; }; then
+       { [ "$_qti_soc" = 0 ] || [ -e "$ROOTFS/system/framework/oplus-services.jar" ] || [ -L "$ROOTFS/system/framework/oplus-services.jar" ] ||
+         [ -f "$ROOTFS/system/framework/vivo-services.jar" ]; }; then
+        # 0.5.77: OriginOS on Qualcomm too (A36 12-15: use_hint_manager true, as ColorOS before PR #456).
         key=debug.hwui.use_hint_manager
         hv=$(getprop "$key")
         if [ "$hv" != false ]; then
@@ -2353,9 +2413,13 @@ ro.miui.backdrop_sampling_enabled=true"
     # ColorOS only: tried on every guest (b8d90ff8), Pixel 18 on the A36 then missed 11,296 frames in 45 min (HWC
     # 11,292, GPU 8,798), its blurred shade not composed within the 6 ms SF duration: quick settings at a 34 ms
     # median (owner 12-10: "unsmooth swiping qs tiles"). The image's own durations for the others.
+    # 0.5.77 (owner, A36 OriginOS 12-15: "animations stutter, do what the ColorOS PR did"): OriginOS too. It ran One
+    # UI's 60 Hz-sized 13.7/10.5 ms at 120 Hz, a three-frame pipeline; launcher 90th percentile 36 ms.
+    # ONEOS_GUEST_VIVO_SF_LOW_LATENCY=0 keeps One UI's for OriginOS.
     if [ "${ONEOS_GUEST_SF_LOW_LATENCY:-1}" = 1 ] &&
        grep -qE 'fps=1(19|20)\.' "$STAGE/display_host.txt" 2>/dev/null &&
-       { [ -e "$ROOTFS/system/framework/oplus-services.jar" ] || [ -L "$ROOTFS/system/framework/oplus-services.jar" ]; }; then
+       { [ -e "$ROOTFS/system/framework/oplus-services.jar" ] || [ -L "$ROOTFS/system/framework/oplus-services.jar" ] ||
+         { [ -f "$ROOTFS/system/framework/vivo-services.jar" ] && [ "${ONEOS_GUEST_VIVO_SF_LOW_LATENCY:-1}" = 1 ]; }; }; then
         for kv in \
             debug.sf.use_phase_offsets_as_durations=1 \
             debug.sf.late.app.duration=10500000 \
@@ -2369,6 +2433,8 @@ ro.miui.backdrop_sampling_enabled=true"
             debug.sf.oplus_display_trace.enable=0 \
             ro.surface_flinger.uclamp.min=384; do
             key=${kv%%=*}; val=${kv#*=}
+            [ "$key" != debug.sf.oplus_display_trace.enable ] || [ -e "$ROOTFS/system/framework/oplus-services.jar" ] ||
+                [ -L "$ROOTFS/system/framework/oplus-services.jar" ] || continue
             h=$(getprop "$key")
             [ "$h" != "$val" ] || continue
             if [ -n "$h" ] && ! grep -qxF "$key" "$ADDED" 2>/dev/null; then
@@ -2379,6 +2445,17 @@ ro.miui.backdrop_sampling_enabled=true"
             "$RP" -n "$key" "$val" 2>/dev/null
         done
         echo "guest_props: SurfaceFlinger 120Hz durations (10.5/6.0ms late, 14.5/8.0ms early, 13.5/11.0ms earlyGl), hwc.min=0, adpf=false, display_trace=0, and uclamp.min=384 enabled"
+    fi
+    # 0.5.77 OriginOS: its image tunes SurfaceFlinger for a MediaTek flagship. One UI holds the frame durations
+    # (13.7/10.5 ms on the A36), so those stay One UI's, but One UI has no debug.sf.hwc.min.duration and the image's
+    # 23 ms (almost three 120 Hz frames held for the composer) was added. 0 as on ColorOS; One UI's own value if
+    # it has one. ONEOS_GUEST_VIVO_HWC_MIN=0 keeps the image's.
+    if [ "${ONEOS_GUEST_VIVO_HWC_MIN:-1}" = 1 ] && [ -f "$ROOTFS/system/framework/vivo-services.jar" ] &&
+       [ -z "$(getprop debug.sf.hwc.min.duration)" -o "$(getprop debug.sf.hwc.min.duration)" = 23000000 ] &&
+       ! grep -q '^debug\.sf\.hwc\.min\.duration=' "$OVR" 2>/dev/null; then
+        grep -qxF debug.sf.hwc.min.duration "$ADDED" 2>/dev/null || echo debug.sf.hwc.min.duration >> "$ADDED"
+        "$RP" -n debug.sf.hwc.min.duration 0 2>/dev/null &&
+            echo "guest_props: OriginOS: debug.sf.hwc.min.duration 0 (the image's 23 ms held the composer almost three 120 Hz frames)"
     fi
     # When auto-OTI is enabled (discrete <=120 Hz panels like S24 FE where Samsung HWC modes lack
     # OPPO LTPO tags and OTI lowers renderRate 120->60 Hz while keeping 120 Hz VSync), let Android's
@@ -2499,6 +2576,20 @@ ro.miui.backdrop_sampling_enabled=true"
             grep -q "^$key=" "$OVR" 2>/dev/null || echo "$key=$h" >> "$OVR"
             "$RP" -n "$key" "$g" 2>/dev/null && echo "guest_props: $key=$g for the session (preview image, shown in Settings; One UI: $h)"
         done
+    fi
+    # A Samsung image's own build number in Settings (owner 12-16, One UI 9.5 beta 3 on the A36: "i dont see ZZLC
+    # anywhere"; Settings showed the phone's CP2A...A366BXXUCDZIF). Build.DISPLAY is read once at the guest's start,
+    # so it is set here, in Samsung's form <build id>.<PDA> (CP4A.261205.010.S948BXXU7ZZLC); MysticGSI rewrote the
+    # image's own display id. Display only: the PDA and incremental keys stay as they are.
+    sg_pda=$(sed -n 's/^ro.build.PDA=//p' "$ROOTFS/system/build.prop" 2>/dev/null | tail -n 1)
+    sg_id=$(sed -n 's/^ro.build.id=//p' "$ROOTFS/system/build.prop" 2>/dev/null | tail -n 1)
+    case "$sg_pda$sg_id" in *[!A-Za-z0-9._-]*) sg_pda="" ;; esac
+    if [ -n "$sg_pda" ] && [ -n "$sg_id" ] && [ "$sg_pda" != "$(getprop ro.build.PDA)" ]; then
+        key=ro.build.display.id; g="$sg_id.$sg_pda"; h=$(getprop "$key")
+        if [ -n "$h" ] && [ "$g" != "$h" ]; then
+            grep -q "^$key=" "$OVR" 2>/dev/null || echo "$key=$h" >> "$OVR"
+            "$RP" -n "$key" "$g" 2>/dev/null && echo "guest_props: $key=$g for the session (the image's build number, shown in Settings; One UI: $h)"
+        fi
     fi
     a17_host=$(getprop ro.build.version.sdk)
     a17_guest=$(sed -n 's/^ro.build.version.sdk=//p' "$ROOTFS/system/build.prop" 2>/dev/null | tail -n 1)
@@ -2640,7 +2731,7 @@ ro.miui.backdrop_sampling_enabled=true"
     esac
     if { case "${ONEOS_PROFILE:-}" in f8|f8u) true ;; *) false ;; esac && [ "${ONEOS_GUEST_FORM:-}" = fold ] ||
          case "${ONEOS_PROFILE:-}" in tab-*) true ;; *) false ;; esac; } &&
-       grep -qxE 'ro.build.PDA=S948BXXU6ZZK[NU]' "$ROOTFS/system/build.prop" 2>/dev/null; then
+       grep -qxE 'ro.build.version.oneui=905[0-9][0-9]' "$ROOTFS/system/build.prop" 2>/dev/null; then
         # Build.VERSION.SEM_PLATFORM_INT and One UI Home read sep, not sem.
         # Use the guest's platform level with the device's own hardware identity
         # (prevents phone-only HoneyBoard / layout scaling on Fold8 and Tab S9 FE).
@@ -2653,7 +2744,7 @@ ro.miui.backdrop_sampling_enabled=true"
     # 0.5.57: One UI 9.5's Status Bar Headline (the Dynamic Island pill) on every One UI 9.5 session, not only the
     # Fold8 and the Galaxy Tabs: SystemUIAppComponentFactoryBase turns it on with persist.debug.sysui.headline (or an AI
     # version of 20271 and up); beta 2 says 20263. Josh's switch (ONEOS_ONEUI_HEADLINE=0 leaves it off) is the only one.
-    if grep -qxE 'ro.build.PDA=S948BXXU6ZZK[NU]' "$ROOTFS/system/build.prop" 2>/dev/null; then
+    if grep -qxE 'ro.build.version.oneui=905[0-9][0-9]' "$ROOTFS/system/build.prop" 2>/dev/null; then
         # SystemUI reads this debug override when its application starts.
         # Use the session property journal so the host value returns with One UI.
         if [ "${ONEOS_ONEUI_HEADLINE:-1}" = 1 ]; then
@@ -2672,6 +2763,35 @@ ro.miui.backdrop_sampling_enabled=true"
             else
                 echo "guest_props: could not enable One UI 9.5 Status Bar Headline"
             fi
+        fi
+    fi
+    # Scam detection (owner 12-17): Google's call service takes the S26 profile only for the countries Canada, India,
+    # JP and USA ("Device not supported ... country code is KSA"; Scam detection spun "temporarily unavailable").
+    # Elsewhere the framework (patches/guest_csc_spoof.py) gives that app alone sales code INS and country India;
+    # Samsung Wallet, the stores and the CSC features keep the phone's. Journalled, so the property goes at the return.
+    # ONEOS_GUEST_CSC_SCAM=0 (the app's flag, with the CSC feature) leaves it out.
+    if [ "${ONEOS_GUEST_CSC_SCAM:-1}" = 1 ] && grep -qxE 'ro.build.version.oneui=905[0-9][0-9]' "$ROOTFS/system/build.prop" 2>/dev/null; then
+        key=sys.oneos.csc_spoof
+        case "$(getprop ro.csc.country_code | tr '[:lower:]' '[:upper:]')" in
+            USA|INDIA|CANADA|JP) echo "guest_props: Scam detection: the phone's own country ($(getprop ro.csc.country_code)) is one Google takes" ;;
+            *)
+                if [ -z "$(getprop "$key")" ]; then
+                    printf '%s\n' "$key" >> "$ADDED" && "$RP" -n "$key" INS,India,com.google.android.callcore 2>/dev/null
+                fi
+                echo "guest_props: Scam detection: Google's call service sees INS/India ($key=$(getprop "$key"))" ;;
+        esac
+    fi
+    # 0.5.80 (owner, A36 One UI 9.5 12-17: "Opening nfc settings just fcs settings"; S23 Ultra R3145 the same): Samsung
+    # Settings' NFC page throws unless the image's SEC_PRODUCT_FEATURE_NFC_CONFIG_ANTENNA_POSITION (a build constant,
+    # 29 in the S26 Ultra's SM-S948B image) equals ro.vendor.nfc.info.antpos ("Value=29 must be equal to value of
+    # ro.vendor.nfc.info.antpos=16", the A36's). The image's value for the session (only the antenna picture on that
+    # page reads it); live on the A36: the page opens.
+    if grep -qx 'ro.product.system.model=SM-S948B' "$ROOTFS/system/build.prop" 2>/dev/null; then
+        key=ro.vendor.nfc.info.antpos
+        h=$(getprop "$key")
+        if [ -n "$h" ] && [ "$h" != 29 ]; then
+            printf '%s=%s\n' "$key" "$h" >> "$OVR" && "$RP" -n "$key" 29 2>/dev/null &&
+                echo "guest_props: $key=29 for the session (One UI: $h; Settings' NFC page checks it against the S26 Ultra image's antenna position)"
         fi
     fi
     # One UI's own version from a One UI image (0.5.22, One UI 9.5 on One UI 9.0 phones): the guest

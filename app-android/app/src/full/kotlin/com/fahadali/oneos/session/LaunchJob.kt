@@ -261,6 +261,7 @@ object LaunchJob : BackgroundJob<LaunchJob.State>(State(), "oneos-launch") {
                 if (SessionPrefs.shareFiles(app)) "1" else "0",
                 if (features.mediaChip) "1" else "0",
                 if (features.nowPlaying) "1" else "0",
+                features.cscMask.toString(),
             ),
             silenceMs = 5 * 60_000L,
         )

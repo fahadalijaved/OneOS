@@ -61,7 +61,7 @@ val packageSets: Map<String, Pair<File, List<String>>> = linkedMapOf(
     // Find X9 Ultra IN image (0.3.3-0.3.6, again from 0.4.11), the bar phones:
     // the CN set's files (shared by hash) and its cell broadcast module.
     // 0.5.02: the newer Find X9 Ultra IN build (CPH2841IN, 2026-11-01), offered next to the older one.
-    "x9u-in-1105-sultra" to (File(repoRoot, "out/overlays_x9u_in_1105_r29") to listOf("tethering_payload.img", "OneOSWallpapersFoldGrid.apk")),
+    "x9u-in-1105-sultra" to (File(repoRoot, "out/overlays_x9u_in_1105_r31") to listOf("tethering_payload.img", "OneOSWallpapersFoldGrid.apk")),
     // Pixel 11 Fold image (0.3.7), Z Fold (F8U): everything a Pixel session uses,
     // OneOSGuest.apk included, and the fold hinge (scripts/make-fold8-pixel.py --variant f8u).
     "pixel-f8u" to (File(repoRoot, "out/overlays_pixel_f8u_r22") to listOf("tethering_payload.img")),
@@ -87,18 +87,18 @@ val packageSets: Map<String, Pair<File, List<String>>> = linkedMapOf(
         "OneOSFoldCutout.apk", "OneOSTabletQs.apk", "oneos-apex-requires.txt")),
     "oxygen17pad" to (File(repoRoot, "out/overlays_oxygen17pad_r4") to listOf("tethering_payload.img", "OneOSWallpapersFoldGrid.apk", "OneOSFoldCutout.apk", "OneOSTabletQs.apk", "oneos-apex-requires.txt")),
     // OriginOS 7 (0.4.73, experimental): set r17 = r14 plus the vivo fold cutout overlay (the cover's lens).
-    "originos" to (File(repoRoot, "out/overlays_originos_cn_r27") to listOf("OneOSWallpapersFoldGrid.apk", "OneOSTabletQs.apk")),
+    "originos" to (File(repoRoot, "out/overlays_originos_cn_r31") to listOf("OneOSWallpapersFoldGrid.apk", "OneOSTabletQs.apk")),
     // LineageOS 24 (0.5.06, experimental): the OnePlus 15 nightly, on every phone that offers Infinity-X. No gmssystem
     // payload (One UI's Google apps are laid over the guest at session time). Tethering never mounts; its source-built
     // cellbroadcast module is left out like Infinity-X's.
     "lineage" to (File(repoRoot, "out/overlays_lineage_r23") to listOf("tethering_payload.img", "cellbroadcast_payload.img")),
     // One UI 9.5 (0.5.22, untested): the Galaxy S26 Ultra build, on the phones on One UI 9. Tethering never mounts.
-    "oneui95" to (File(repoRoot, "out/overlays_oneui95_r14") to listOf("tethering_payload.img")),
-    "oneui95-f8" to (File(repoRoot, "out/overlays_oneui95_f8_r12") to listOf("tethering_payload.img")),
+    "oneui95" to (File(repoRoot, "out/overlays_oneui95_r18") to listOf("tethering_payload.img")),
+    "oneui95-f8" to (File(repoRoot, "out/overlays_oneui95_f8_r14") to listOf("tethering_payload.img")),
     // Tester builds (oneui8test3): One UI 9.5 on One UI 8, the r10 files plus the image's own modules One UI 8 cannot lend (tethering among them).
-    "oneui95-a16" to (File(repoRoot, "out/overlays_oneui95_a16_r11") to listOf("tethering_payload.img")),
+    "oneui95-a16" to (File(repoRoot, "out/overlays_oneui95_a16_r13") to listOf("tethering_payload.img")),
     // ColorOS 17 on the S22s held on One UI 8 (0.5.51): the X9U IN set for One UI 8. Tethering stays One UI's.
-    "x9u-in-1105-a16" to (File(repoRoot, "out/overlays_x9u_in_1105_a16_r20") to listOf("tethering_payload.img", "OneOSWallpapersFoldGrid.apk")),
+    "x9u-in-1105-a16" to (File(repoRoot, "out/overlays_x9u_in_1105_a16_r23") to listOf("tethering_payload.img", "OneOSWallpapersFoldGrid.apk")),
     // Nothing OS 5 on the S22s held on One UI 8 (0.5.59, pull request #416 by ItsJustJoshDev). Tethering stays One UI's.
     "nothing-a-a16" to (File(repoRoot, "out/overlays_nothing_a_a16_r7") to listOf("tethering_payload.img")),
     // PixelOS 17 (0.5.35): the POCO F7 build for the ARMv8.2 Galaxy A series.
@@ -201,6 +201,8 @@ val sessionScripts: Map<String, File> = linkedMapOf(
     "OneOSOverlayDimen.dex" to File(repoRoot, "switcher/assets/OneOSOverlayDimen.dex"),
     // 12-06: Pixel's Now Playing on the fake sound-trigger module (switcher/patches/now-playing, guest_soundtrigger_ambient.py).
     "OneOSAmbientTrigger.dex" to File(repoRoot, "switcher/assets/OneOSAmbientTrigger.dex"),
+    // 12-17: One UI guests' CSC features in the guest's copy of the phone's CSC (switcher/patches/OneOSCsc.java, build_csc.sh).
+    "OneOSCsc.dex" to File(repoRoot, "switcher/assets/OneOSCsc.dex"),
     // 0.5.36: PixelOS's screen corners at the phone's radius (switcher/overlays/pixel_corners,
     // scripts/build-pixel-corners-rro.sh); guest_prepare.sh installs it only on the framework it was linked against.
     "OneOSPixelCorners.apk" to File(repoRoot, "switcher/assets/OneOSPixelCorners.apk"),
@@ -210,6 +212,8 @@ val sessionScripts: Map<String, File> = linkedMapOf(
     "OneOSGsi18Corners.apk" to File(repoRoot, "switcher/assets/OneOSGsi18Corners.apk"),
     "OneOSPixel18Display.apk" to File(repoRoot, "switcher/assets/OneOSPixel18Display.apk"),
     "OneOSDefaultRefresh.apk" to File(repoRoot, "switcher/assets/OneOSDefaultRefresh.apk"),
+    "OneOSJackInput.apk" to File(repoRoot, "switcher/assets/OneOSJackInput.apk"),
+    "OneOSNoHidlBiometrics.apk" to File(repoRoot, "switcher/assets/OneOSNoHidlBiometrics.apk"),
     // 0.5.69: power estimates for the Pixel-family guests (switcher/overlays/power_profile; RRO=power_profile
     // scripts/build-pixel-doze-rro.sh); guest_prepare.sh puts it in the guest's /oem/overlay.
     "OneOSPowerProfile.apk" to File(repoRoot, "switcher/assets/OneOSPowerProfile.apk"),
@@ -633,8 +637,8 @@ android {
         // 0.5.00 (129, published 11-13): every system on the S23 family (SM8550, HIDL audio HAL) plays A2DP through
         // the vendor's Bluetooth module with offload off, as One UI does; 0.4.99's bridge got the session but the
         // offload path failed with -38 (ColorOS 7eeafc87, 5528e31a; Pixel e353ca45). Not tried yet.
-        versionCode = 219
-        versionName = "0.5.76"
+        versionCode = 221
+        versionName = "0.5.78"
         // 0.4.56 (73), TEST CHANNEL ONLY: the Find N6 set's Theme Store logs every OkHttp request and reply (n6g_r7,
         // patches/theme_store_netlog.py) for the owner's "No Data" log; the next public build goes back to n6g_r6.
         // Send to the OneOS team (0.4.29, both editions): the report service's

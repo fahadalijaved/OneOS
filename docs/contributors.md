@@ -33,6 +33,8 @@ This page is generated from `app-android/app/src/full/assets/contributors.json` 
 - **[Shantanu Nautiyal](https://github.com/shantanunautiyal)** (@shantanunautiyal): Galaxy Tab A9 and Tab A9 Wi-Fi: Pixel 18 and ColorOS 17 Pad, with tablet layout, Bluetooth audio and performance tuning.
 - **[nafta121](https://github.com/nafta121)**: Data usage stats on One UI 8 phones running Android 17 systems.
 - **[dvplay973](https://github.com/dvplay973)**: ColorOS 17, Nothing OS 5 and Evolution X on the Galaxy A24.
-- **[CuteCatGYH](https://github.com/CuteCatGYH)**: The Simplified and Traditional Chinese translations of the app.
+- **[CuteCatGYH](https://github.com/CuteCatGYH)**: The Simplified and Traditional Chinese translations of the app, and the VPN fix in the systems (bypassable VPNs no longer leak).
 - **[kyoyacchi](https://github.com/kyoyacchi)**: The Turkish translation of the app.
 - **[AurelioMo](https://github.com/AurelioMo)**: ColorOS 17 on the Galaxy S23: removed apps stay removed, and Bluetooth audio.
+- **[digoxi](https://github.com/digoxi)**: Bluetooth audio on the phones with Samsung's older Bluetooth service (S22s, A25, A33), and smoother display threads in the AOSP systems.
+- **[Ravanbro](https://github.com/Ravanbro)**: The ColorOS fingerprint animation crash fix, host apps in the systems with KernelSU modules, and the heat limiter retry.

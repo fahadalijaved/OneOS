@@ -284,6 +284,16 @@ BUILDS = [
         "service.incremental.so": "c678f8c861e7da22197e5daf71df2c18076e6ac686f49a10aa3523a89fb220a6",
         "crashrecovery-google-compressed.apex": "cea3c0da6cee8430656b637b5b6419c9a0ca7cb65a98550f0362604e379780fc",
     }, [("vold", 0x12f57, NAME), ("vold", 0xa313c, TRY_START), ("service.incremental.so", 0x666aa, NAME)]),
+    # One UI 9.5 beta 3 (S948BXXU7ZZLC, FOTA delta from beta 2 ZZKU, 2026-12-05 patch): vold and the crashrecovery
+    # capex rebuilt, service.incremental.so beta 2's byte for byte. vold's only "\0vold\0" is at 0x12f75; try_start's
+    # tbz w19, #0, +0xd4 is the binary's only one, at 0xa3390, right after isDeclared("android.system.vold.IVold/default",
+    # adr 0x1f2db at 0xa3344) through the service manager's vtable +0x48. The capex keeps AOSP's RescueParty.isDisabled
+    # (persist.sys.enable_rescue, the DeviceConfig flag, eng/userdebug, persist.sys.disable_rescue).
+    ("One UI 9.5 S948BXXU7ZZLC (Galaxy S26 Ultra, beta 3)", {
+        "vold": "a60e511034192a3dc1b7406bd11f1591562061363cab2fbb07f973c24c187b7f",
+        "service.incremental.so": "c678f8c861e7da22197e5daf71df2c18076e6ac686f49a10aa3523a89fb220a6",
+        "crashrecovery-google-compressed.apex": "8314947f076cf8073d7f3cb4fb0271986712759283f37b666b635b5e2545771f",
+    }, [("vold", 0x12f75, NAME), ("vold", 0xa3390, TRY_START), ("service.incremental.so", 0x666aa, NAME)]),
     # PixelOS 17.0 (onyx, Redmi Turbo 4 Pro / POCO F7, CP2A.260605.016, PixelOS_onyx-17.0-20261115-0723, 0.5.35):
     # VoldNativeService::start() takes "vold" at 0xe00c (adrp 0xe000 + add 0xc at 0x63a60, then String16 and
     # operator new; the binary's only "\0vold\0", its other references are log tags around 0xa1154). try_start's
@@ -475,6 +485,10 @@ KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/guest_webview_zygote_sa
 # zygote_next (S25 Ultra, Pixel 9 Pro XL, app 0.4.25: Chrome's renderer held
 # every process start of the session; patches/guest_no_native_services.py).
 KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/guest_no_native_services.py" "$WORK/services")"
+# Real-time audio threads for the guest audioserver, which runs as root (0.5.79, patches/guest_sched_policy_root.py:
+# SchedulingPolicyService granted SCHED_FIFO only to uids 1001/1002/1041/1047, so FastMixer and the apps' audio
+# threads ran as ordinary threads and the speaker broke up under UI load; A36 One UI 9.5 beta 3, 12-16).
+KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/guest_sched_policy_root.py" "$WORK/services")"
 # Samsung's VoLTE app (com.sec.imsservice) keeps android.uid.system in the guest,
 # but only from the staged read-only path /system_ext/priv-app/OneOSSecIms
 # (guest_prepare.sh, ONEOS_GUEST_SEC_IMS=1): verifySignatures admits that one
@@ -500,6 +514,22 @@ KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/battery_charge_power.py
 # (patches/vivo_guards.py; vivo-services.jar below).
 if in_image /system/framework/vivo-services.jar; then
     KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/vivo_guards.py" services "$WORK/services")"
+    # 0.5.77: vivo's sensor helper is null until vivo's sensor service is up, late on a Samsung vendor; the first
+    # window transition's notifyTransition killed system_server (Z Fold5 R3399; patches/vivo_sensor_null.py).
+    KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/vivo_sensor_null.py" "$WORK/services")"
+    # 0.5.77: vivo's own haptic effect ids and stepless strengths mapped to what a Galaxy's vibrator HAL performs
+    # (owner's A36: "ExtPrebakedSegment=134 ... ignored_unsupported", no OriginOS haptics; patches/vivo_haptics_map.py).
+    KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/vivo_haptics_map.py" "$WORK/services")"
+    # vivo's haptics like ColorOS's O-Haptics: vivo's effect ids played on Samsung's prebaked waveforms with vivo's
+    # stepless strength (swipe and scroll ids a strong tick, several pulses where vivo's effect has them), and its
+    # RichTap HE patterns, silent without vivo's RichTap HAL, as pulses too (OneOSVivoLinearHaptics,
+    # patches/vivo_ohaptics_wire.py, after vivo_haptics_map.py; persist.oneos.vivo_haptics_rich=0 on the phone or
+    # ONEOS_VIVO_OHAPTICS=0 here leaves the mapping alone).
+    VIVO_OHAPTICS=0
+    if [ "${ONEOS_VIVO_OHAPTICS:-1}" = 1 ]; then
+        KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/vivo_ohaptics_wire.py" "$WORK/services" "$ROOT/switcher/patches/vivohaptics")"
+        VIVO_OHAPTICS=1
+    fi
 fi
 # The guest's own vold as "gvld", with vold_patched above; no guest call left
 # that reaches One UI's "vold" (patches/guest_own_vold.py).
@@ -1324,12 +1354,20 @@ fi
 JARS=""
 # Looper.getThreadGroup answers -1 when Process.getProcessGroup throws (patches/looper_thread_group_guard.py: system_server
 # died on the first slow message, A56 HyperOS 13e7240b, OriginOS 67ab3849), on every framework_patched*.jar built above.
+MONETA=0
 for j in "$OUT"/framework_patched*.jar; do
     [ -f "$j" ] || continue
     APKTOOL="$APKTOOL" "$ROOT/scripts/patch-built-jar.sh" "$j" "$ROOT/switcher/patches/looper_thread_group_guard.py" "$j.lpg" &&
         mv -f "$j.lpg" "$j" || { rm -f "$j.lpg"; echo "$(basename "$j"): Looper guard not applied (already there or another shape)"; }
     # 0.5.74: ColorOS/OxygenOS frameworks only (ICameraExt.getComponentName in Camera.cameraInit; others are left as
     # they are): old-API cameras keep the app's package name (patches/coloros_camera1_package.py, A34 R3219).
+    # 0.5.79: One UI frameworks: Smart Suggestions' Moneta process (Now Brief, Now Nudge) on its own storage
+    # (patches/oneui_moneta_fallback.py); guards.txt says so and guest_prepare.sh keeps the app.
+    if unzip -p "$j" 'classes*.dex' 2>/dev/null | grep -a -q 'Lcom/samsung/android/security/SemPassStorageManager;' &&
+       ! unzip -p "$j" 'classes*.dex' 2>/dev/null | grep -a -q 'smartsuggestions:moneta'; then
+        APKTOOL="$APKTOOL" "$ROOT/scripts/patch-built-jar.sh" "$j" "$ROOT/switcher/patches/oneui_moneta_fallback.py" "$j.mon" &&
+            mv -f "$j.mon" "$j" && MONETA=1 || { rm -f "$j.mon"; echo "$(basename "$j"): Moneta fallback not applied"; exit 1; }
+    fi
     if unzip -p "$j" 'classes*.dex' 2>/dev/null | grep -a -q 'Landroid/hardware/ICameraExt;'; then
         APKTOOL="$APKTOOL" "$ROOT/scripts/patch-built-jar.sh" "$j" "$ROOT/switcher/patches/coloros_camera1_package.py" "$j.cam1" &&
             mv -f "$j.cam1" "$j" || { rm -f "$j.cam1"; echo "$(basename "$j"): camera package fix not applied"; exit 1; }
@@ -1361,7 +1399,10 @@ if [ "${ONEOS_GUEST_FP_CHAIN:-0}" = 1 ]; then
 fi
     echo "# installd and IOemNetd codes read on the phone at runtime (OneOSInstalldCodes, OneOSOemNetdCodes): One UI 9.0 and 9.5 phones"
     echo "# charger power from Samsung's charging_type in BatteryService (OneOSChargePower)"
+    echo "# audio threads: SchedulingPolicyService grants real-time priority to the guest audioserver (root) too (patches/guest_sched_policy_root.py)"
+    [ "${MONETA:-0}" = 1 ] && echo "# oneos-moneta-fallback"
     [ "${OHAPTICS:-0}" = 1 ] && echo "# O-Haptics: oplus-services_patched.jar plays OPPO's linear-motor and RichTap effects on the Galaxy's vibrator (OneOSLinearHaptics, patches/coloros_ohaptics_wire.py)"
+    [ "${VIVO_OHAPTICS:-0}" = 1 ] && echo "# vivo haptics: services_patched.jar plays vivo's effect ids and RichTap HE patterns on the Galaxy's vibrator (OneOSVivoLinearHaptics, patches/vivo_ohaptics_wire.py)"
     [ "$VOLD_GVLD" = 1 ] && echo "# guest vold name: gvld (vold_patched, service.incremental_patched.so and services_patched.jar)"
     # HyperOS images (miui-services_patched.jar) and Pixel images list their
     # files in the order and with the notes each set was built with.
@@ -1649,6 +1690,19 @@ if in_image /system/framework/vivo-services.jar && in_image /system/app/BBKLaunc
     [ ! -f "$OUT/BBKLauncher2_patched.apk" ] ||
         sha256sum "$WORK/BBKLauncher2.apk" | cut -d' ' -f1 > "$OUT/BBKLauncher2_patched.apk.src_sha256"
     rm -f "$WORK/BBKLauncher2.apk"
+fi
+
+# vivo's FingerprintUI (switcher/patches/vivo_fpui_ext_check.py, 0.5.77): Samsung's fingerprint HAL extension is not
+# taken for vivo's (the persistent com.vivo.biometrics process crashed in a loop). guest_prepare.sh binds
+# FingerprintUI_patched.apk only over the APK it was made from (FingerprintUI_patched.apk.src_sha256).
+rm -f "$OUT/FingerprintUI_patched.apk" "$OUT/FingerprintUI_patched.apk.src_sha256"
+if in_image /system/framework/vivo-services.jar && in_image /system/app/FingerprintUI/FingerprintUI.apk; then
+    "$DEBUGFS" -R "dump /system/app/FingerprintUI/FingerprintUI.apk $WORK/FingerprintUI.apk" "$IMG" 2>/dev/null
+    patch_apk_dex "$WORK/FingerprintUI.apk" "$OUT/FingerprintUI_patched.apk" vivo_fpui_ext_check.py \
+        "HalBabun" "vivo's fingerprint HAL extension only"
+    [ ! -f "$OUT/FingerprintUI_patched.apk" ] ||
+        sha256sum "$WORK/FingerprintUI.apk" | cut -d' ' -f1 > "$OUT/FingerprintUI_patched.apk.src_sha256"
+    rm -f "$WORK/FingerprintUI.apk"
 fi
 
 # HyperOS's wallpaper app on a one-panel phone (switcher/patches/
@@ -2352,6 +2406,8 @@ if in_image /system/framework/vivo-framework.jar &&
     DIRS=$(python3 -I "$ROOT/switcher/patches/vivo_brightness.py" "$WORK/vf")
     # vivo's secure TEE (sectee) and other vivo vendor HALs: no endless wait (vivo_no_wait.py).
     NEW=$(python3 -I "$ROOT/switcher/patches/vivo_no_wait.py" "$WORK/vf")
+    # 0.5.77: vivo's sensor helper looked up without its class lock (system_server deadlock, A36 12-15; vivo_sensor_nolock.py).
+    NEW="$NEW $(python3 -I "$ROOT/switcher/patches/vivo_sensor_nolock.py" "$WORK/vf")"
     DIRS=$(printf '%s\n' $DIRS $NEW | sort -u)
     java -jar "$APKTOOL" b -q -o "$WORK/vf-rebuilt.jar" "$WORK/vf"
     cp "$WORK/vivo-framework.jar" "$WORK/vivo-framework_patched.jar"
