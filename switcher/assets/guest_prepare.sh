@@ -4440,6 +4440,22 @@ if [ "${ONEOS_GUEST_BT_OFFLOAD:-0}" = 0 ] && [ "$_ex_sam" = 1 ] && [ ! -f "$STAG
     fi
 fi
 
+# Qualcomm AIDL hosts on SM6475 (Galaxy A36/A27, issue #517): Samsung's QTI PAL
+# opens a hardware-offload A2DP session (btaudio_offload_aidl "session type: 2")
+# that has no Bluetooth provider session ("bluetooth provider session is not
+# avail", ret -19), so audio falls back to the speaker. Turning A2DP offload
+# off in the guest's Bluetooth stack (persist.bluetooth.a2dp_offload.disabled,
+# the same switch Developer Options toggles) makes it open the software session,
+# as One UI does. Only this SoC: the S25s' QTI offload path works and must stay
+# on. guest_props.sh turns the marker into the property; return_to_oneui.sh
+# restores One UI's value.
+if [ "${ONEOS_GUEST_BT_OFFLOAD:-0}" = 0 ] && [ ! -f "$STAGE/guest_bt_sw" ] &&
+   [ "$(getprop ro.soc.manufacturer)" = QTI ] && [ "$(getprop ro.soc.model)" = SM6475 ] &&
+   $BB timeout 3 service check android.hardware.audio.core.IModule/bluetooth 2>/dev/null | $BB grep -q ": found"; then
+    echo qti_aidl > "$STAGE/guest_bt_sw"
+    echo "Guest audio policy: QTI AIDL SM6475 -> software A2DP for the session (guest_bt_sw)"
+fi
+
 # ims-ext-common.jar with a 60 s QtiImsExtConnector bind retry instead of 500 ms
 # (patches/qti_ims_ext_backoff.py). The guest skips Qualcomm's ims.apk (it needs
 # persist.oplus.qspa.modem=enabled), so in run 34 com.android.phone's main thread

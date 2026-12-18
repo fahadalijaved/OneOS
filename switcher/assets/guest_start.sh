@@ -80,17 +80,34 @@ if [ "${ONEOS_SHARE_FILES:-0}" = 1 ]; then
 fi
 # OneOS: stash resetprop and host sdk_full before unmounting /postinstall so we can
 # switch ro.build.version.sdk_full after host netd restarts and before guest zygote starts.
-case "${ONEOS_PROFILE:-}" in gta9|gta9wifi)
-for _rp in /postinstall/data/adb/ksud /postinstall/data/adb/ap/bin/resetprop /postinstall/debug_ramdisk/resetprop /postinstall/sbin/resetprop; do
-    if [ -x "$_rp" ]; then
-        cp -L "$_rp" /data/resetprop 2>/dev/null && chmod 0755 /data/resetprop 2>/dev/null
-        _h_sdk_full=$(getprop ro.build.version.sdk_full)
-        [ -n "$_h_sdk_full" ] && [ -d /postinstall/data/local/tmp/oneos ] && \
-            echo "ro.build.version.sdk_full=$_h_sdk_full" >> /postinstall/data/local/tmp/oneos/guest_props.overridden 2>/dev/null || true
-        break
-    fi
-done
-;; esac
+# 0.5.77 (#523): One UI 9.5/ColorOS17 on an SDK 36 phone (A17_ON_A16) sets the guest's Android version
+# props (sdk 37, release 17, ...) before guest_start. Host netd's libnetd_updatable refuses "26Q3+ platform
+# with kernel version < 5.15.0" (S22 Exynos 5.10) when restarted under SDK 37, so for those sessions the
+# host's own version props are saved too and restored only while host netd starts.
+_STASH_RP=0
+case "${ONEOS_PROFILE:-}" in gta9|gta9wifi) _STASH_RP=1 ;; esac
+[ -f /postinstall/data/local/tmp/oneos/data/oneos_a17_on_a16 ] && _STASH_RP=1
+if [ "$_STASH_RP" = 1 ]; then
+    for _rp in /postinstall/data/adb/ksud /postinstall/data/adb/ap/bin/resetprop /postinstall/debug_ramdisk/resetprop /postinstall/sbin/resetprop; do
+        if [ -x "$_rp" ]; then
+            cp -L "$_rp" /data/resetprop 2>/dev/null && chmod 0755 /data/resetprop 2>/dev/null
+            case "${ONEOS_PROFILE:-}" in gta9|gta9wifi)
+                _h_sdk_full=$(getprop ro.build.version.sdk_full)
+                [ -n "$_h_sdk_full" ] && [ -d /postinstall/data/local/tmp/oneos ] && \
+                    echo "ro.build.version.sdk_full=$_h_sdk_full" >> /postinstall/data/local/tmp/oneos/guest_props.overridden 2>/dev/null || true
+                ;;
+            esac
+            break
+        fi
+    done
+fi
+if [ -f /postinstall/data/local/tmp/oneos/data/oneos_a17_on_a16 ]; then
+    _OSDK_KEYS="ro.build.version.sdk ro.build.version.sdk_full ro.build.version.release ro.build.version.release_or_codename ro.build.version.release_or_preview_display ro.build.version.codename"
+    _ovr=/postinstall/data/local/tmp/oneos/guest_props.overridden
+    [ -f "$_ovr" ] && grep -E '^ro\.build\.version\.(sdk|sdk_full|release|release_or_codename|release_or_preview_display|codename)=' "$_ovr" > /data/oneos_host_version_props 2>/dev/null
+    : > /data/oneos_guest_version_props
+    for _k in $_OSDK_KEYS; do echo "$_k=$(getprop "$_k")" >> /data/oneos_guest_version_props; done
+fi
 $BB umount -l /postinstall 2>/dev/null
 if awk '$5 ~ "^/postinstall(/|$)"' /proc/self/mountinfo | grep -q .; then
     echo "[Pivoted Root] FATAL: host mounts still under /postinstall. Not starting the guest."
@@ -843,6 +860,14 @@ LEDBL=0
 # 928: about 135 nits on a Fold's inner panel (max/4 was ~660 nits); 40% of a smaller range.
 BLMAX=$(cat $BL/max_brightness 2>/dev/null); BLON=928
 case "$BLMAX" in ''|*[!0-9]*) [ $LEDBL = 1 ] && { BLMAX=255; BLON=102; } ;; *) [ "$BLMAX" -lt 928 ] && BLON=$((BLMAX * 2 / 5)) ;; esac
+# 0.5.77 (S24 FE ColorOS 17 first boot, issue #501): a non-zero panel node can
+# still be almost dark (brightness 623 of 8670, actual_brightness 81) when the
+# guest's first boot outlasts the 150 s black-screen timer. Keep the panel at
+# least a visible boot level while the boot animation runs, until the
+# activator sets service.bootanim.exit and the guest's own brightness takes
+# over. Zero-only kept the old inherited level, which looked like no display.
+BOOTBL=$BLON
+case "$BLMAX" in ''|*[!0-9]*) ;; *) [ $LEDBL = 0 ] && { BOOTBL=$((BLMAX / 5)); [ "$BOOTBL" -lt "$BLON" ] && BOOTBL=$BLON; } ;; esac
 # The cover panel's own bridge: the Galaxy Z Fold4 as a fold only (pull request
 # #361, jinkun1998: OxygenOS 16 left the cover at one dim level). Every other
 # phone passes no cover node, and its bridge is the one described below.
@@ -863,12 +888,20 @@ fi
 if [ -w "$KBL/brightness" ]; then
     $BB sh -c "
         i=0
-        while [ \$i -lt 60 ]; do
+        while [ \$i -lt 200 ]; do
             # ColorOS drives the panel itself once the UI activator ran.
             [ \"\$(getprop service.bootanim.exit)\" = 1 ] && break
-            if [ \"\$(cat $KBL/brightness)\" = 0 ]; then
-                echo $BLON > $KBL/brightness
-                echo \"\$(date +%T) $KNAME backlight was 0, set to \$(cat $KBL/brightness)\"
+            v=\$(cat $KBL/brightness 2>/dev/null)
+            low=0
+            case \"\$v\" in
+                ''|*[!0-9]*) ;;
+                0) [ $LEDBL = 1 ] && low=1 ;;
+                *) [ $LEDBL = 0 ] && [ \"\$v\" -lt $BOOTBL ] && low=1 ;;
+            esac
+            if [ \$low = 1 ]; then
+                a=\$(cat $KBL/actual_brightness 2>/dev/null)
+                echo $BOOTBL > $KBL/brightness
+                echo \"\$(date +%T) \$KNAME backlight was \$v (actual \${a:-not readable}), set to \$(cat $KBL/brightness) of $BLMAX while booting\"
             fi
             sleep 3; i=\$((i + 1))
         done
@@ -1717,7 +1750,10 @@ if [ -f /data/guest_audio.flag ]; then
     if [ "${ONEOS_GUEST_A2DP_NUDGE:-1}" = 1 ] &&
        { service check android.hardware.audio.core.IModule/bluetooth 2>/dev/null | grep -q ": found" ||
          [ "$_a2dp_sam" = 1 ]; }; then
-        echo "=== $(date '+%F %T') session: Bluetooth stream watch (sam=$_a2dp_sam aidl=$_a2dp_aidl sw=$_a2dp_sw; A2dpSuspended=false / Exynos offload --exynos-module + --reroute)" >> /data/oneos_a2dp.log
+        _a2dp_watch="A2dpSuspended=false"
+        [ "$_a2dp_sam" = 1 ] && [ "$_a2dp_aidl" = 1 ] &&
+            _a2dp_watch="A2dpSuspended=false / Exynos offload --exynos-module + --reroute"
+        echo "=== $(date '+%F %T') session: Bluetooth stream watch (sam=$_a2dp_sam aidl=$_a2dp_aidl sw=$_a2dp_sw; $_a2dp_watch)" >> /data/oneos_a2dp.log
         # 0.5.59 (A56 ColorOS 003a2832): One UI global log.tag=E hides HAL messages; enable session log tags (restored on return).
         for tl in audio_hw_playback:W audio_hw_HalOdmAdapter:I audio_hw_a2dp_proxy:I audio_hw_proxy2:I AHAL_StreamBluetooth:D AHAL_BluetoothAudioPort:I; do
             setprop "log.tag.${tl%%:*}" "${tl#*:}" 2>/dev/null
@@ -2495,6 +2531,14 @@ echo "[Pivoted Root] App storage sweeper started..."
 # zygote sockets are removed just below, before the guest's launcher binds
 # its own. Wifi is already down while the guest boots.
 echo "[Pivoted Root] Restarting the host netd for a fresh DNS resolver..."
+# 0.5.77 (#523): host netd (S22 Exynos kernel 5.10) refuses to start under the guest's SDK 37. Give it One UI's
+# version props for the restart, then put the guest's back before its system_server/zygote starts.
+if [ -f /data/oneos_a17_on_a16 ] && [ -s /data/oneos_host_version_props ] && [ -x /data/resetprop ]; then
+    while IFS= read -r _vline; do
+        [ -n "$_vline" ] && /data/resetprop -n "${_vline%%=*}" "${_vline#*=}" 2>/dev/null
+    done < /data/oneos_host_version_props
+    echo "[Pivoted Root] netd: One UI's version props for the host netd start (SDK $(getprop ro.build.version.sdk), kernel $(uname -r))"
+fi
 setprop ctl.restart netd
 n=0
 while [ $n -lt 50 ]; do
@@ -2503,6 +2547,13 @@ while [ $n -lt 50 ]; do
     n=$((n + 1)); sleep 0.2
 done
 echo "[Pivoted Root] netd: $(getprop init.svc.netd), dnsresolver: $(service check dnsresolver 2>/dev/null | cut -d: -f2) after $((n / 5))s"
+if [ -f /data/oneos_a17_on_a16 ] && [ -s /data/oneos_guest_version_props ] && [ -x /data/resetprop ]; then
+    while IFS= read -r _vline; do
+        [ -n "$_vline" ] && /data/resetprop -n "${_vline%%=*}" "${_vline#*=}" 2>/dev/null
+    done < /data/oneos_guest_version_props
+    rm -f /data/oneos_host_version_props /data/oneos_guest_version_props
+    echo "[Pivoted Root] netd: guest's version props restored after netd started (SDK $(getprop ro.build.version.sdk))"
+fi
 setprop ctl.stop zygote 2>/dev/null || true
 [ -n "$(getprop init.svc.zygote_secondary)" ] && setprop ctl.stop zygote_secondary 2>/dev/null || true
 setprop ctl.stop bootanim 2>/dev/null || true
