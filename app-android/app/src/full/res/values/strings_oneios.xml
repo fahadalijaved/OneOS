@@ -397,8 +397,8 @@
     <string name="oneios_engine_state_ikernel_pending">iKernel (Alpha · Recommended) queued · activates once a compatible runtime is staged</string>
     <string name="oneios_engine_gunyah_badge">Gunyah (native VM) · Galaxy S25 default</string>
     <string name="oneios_engine_gunyah_untested_badge">Gunyah (native VM) · not tested on this phone</string>
-    <string name="oneios_engine_gunyah_line">iOS 27 in a native VM on Gunyah, by Cris. Tested on the Galaxy S25 (SM-S931B). Needs the Gunyah session from OneiOS gunyah/scripts/install-ksu-module.sh.</string>
-    <string name="oneios_engine_gunyah_untested_line">iOS 27 in a native VM on Gunyah, by Cris. Tested only on the Galaxy S25 (SM-S931B). On this phone it may not boot or draw. Needs /dev/gunyah and the Gunyah session from OneiOS gunyah/scripts/install-ksu-module.sh.</string>
+    <string name="oneios_engine_gunyah_line">iOS 27 in a native VM on Gunyah, by Cris. Tested on the Galaxy S25 (SM-S931B). Needs a OneiOS runtime built with the Gunyah engine.</string>
+    <string name="oneios_engine_gunyah_untested_line">iOS 27 in a native VM on Gunyah, by Cris. Tested only on the Galaxy S25 (SM-S931B). On this phone it may not boot or draw. Needs /dev/gunyah and a OneiOS runtime built with the Gunyah engine.</string>
     <string name="oneios_engine_state_gunyah">Gunyah (native VM) · the Galaxy S25 default</string>
     <string name="oneios_engine_state_gunyah_untested">Gunyah (native VM) · not tested on this phone</string>
     <string name="oneios_engine_gunyah_ack">Gunyah is not tested on this phone. It was tested only on the Galaxy S25 (SM-S931B). It may not boot or draw. The Gunyah session returns to One UI by itself, or by a restart.</string>

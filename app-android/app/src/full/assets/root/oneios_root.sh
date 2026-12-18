@@ -98,7 +98,7 @@
 #                               ONEIOS_SESSION_MODE=takeover; ikernel = native
 #                               iKernel engine, forces takeover and exports
 #                               ONEIOS_ENGINE=ikernel; gunyah = the Gunyah
-#                               session of OneiOS gunyah/ (by Cris), hosted, exports
+#                               runtime of OneiOS (by Cris), hosted, exports
 #                               ONEIOS_ENGINE=gunyah; hosted/xnu or omitted:
 #                               xnuhost.conf decides)
 #   return                      Back to One UI: runs oneios_return.sh, detached,
@@ -2053,8 +2053,8 @@ do_switch() {
     stage_ok
     session_open && refuse "an iOS session is already running"
     ENGINE=""
-    # Gunyah (the app's pick, never xnuhost.conf's): the Gunyah session of OneiOS gunyah/ stops One UI itself, so no takeover.
-    # The switch's preflight checks /dev/gunyah and the staged run-kms.sh and crosvm.
+    # Gunyah (the app's pick, never xnuhost.conf's): the Gunyah session (OneiOS runtime/scripts/oneios_gunyah.sh) stops One UI itself, so no takeover.
+    # The switch's preflight checks /dev/gunyah, the session, bin/oneios-gunyah, lib/gunyah/crosvm and the staged images.
     if [ "$ENG_ARG" = gunyah ]; then
         ENGINE=gunyah
         SMODE=""

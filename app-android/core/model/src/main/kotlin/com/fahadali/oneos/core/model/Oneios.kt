@@ -128,12 +128,13 @@ object OneiosSystem {
 
     /**
      * The Gunyah engine word. Not an `xnuhost.conf` value: the app keeps the choice itself and passes the word on the
-     * switch verb. The switch then starts the Gunyah session of OneiOS `gunyah/` (by Cris; `gunyah/README.md` there) and not xnuhost.
+     * switch verb. The switch then starts OneiOS's Gunyah session (by Cris; `runtime/scripts/oneios_gunyah.sh`,
+     * `docs/gunyah.md` section 9 there) and not xnuhost.
      */
     const val ENGINE_GUNYAH = "gunyah"
     const val GUNYAH_TITLE = "Gunyah (native VM)"
 
-    /** Where OneiOS `gunyah/scripts/install-ksu-module.sh` stages the Gunyah session (run-kms.sh, crosvm). */
+    /** Where OneiOS's `oneios-tool build gunyah stage` puts the Gunyah images and boot disk (ONEIOS_GUNYAH_STAGE). */
     const val GUNYAH_STAGE = "/data/local/tmp/oneos-ios"
 
     /**

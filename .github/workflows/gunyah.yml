@@ -1,4 +1,4 @@
-# The app's Gunyah engine option. The Gunyah stack itself (by Cris) is in OneiOS, gunyah/, with its own CI there.
+# The app's Gunyah engine option. The Gunyah runtime itself (by Cris) is in OneiOS (runtime/gunyah), with its own CI there.
 #   app-engine: the model and root tests of the app, with the Gunyah engine's switch arguments and its default
 #               (Galaxy S25 only).
 # No phone and no Apple files.
