@@ -27,9 +27,11 @@ import com.fahadali.oneos.session.OneiosJob
  * time, and on a phone that is not the Galaxy S24 Ultra the device warning (the owner, 2026-11-16:
  * another phone may try it, told what to expect), the Galaxy A56 too ([OneiosJob.tested]), with what is known of
  * the phone ([OneiosJob.notThisPhoneNote]). Switch is on only with all. On a phone whose profile offers it
- * ([OneiosJob.takeoverOffered]: the Galaxy S24 Ultra, the Galaxy S26 Ultra) one more box, unticked every time and not
+ * ([OneiosJob.takeoverOffered]: every phone since 2026-12-18) one more box, unticked every time and not
  * needed for Switch: the Android takeover's toggle with its warning ([OneiosSystem.TAKEOVER_WARNING]; docs/oneios.md,
- * "Android takeover"). Then [OneiosJob.switch]:
+ * "Android takeover"). Where the takeover was not tested ([OneiosJob.takeoverTested] false), the
+ * [OneiosSystem.TAKEOVER_UNTESTED_ACK] tick shows while the takeover is on (iKernel, or the toggle ticked) and is
+ * needed for Switch then. Then [OneiosJob.switch]:
  * the same root verbs and preflight as before; a refusal comes back in plain words on the switching screen.
  */
 internal object OneiosSwitchConfirm {
@@ -139,6 +141,15 @@ internal object OneiosSwitchConfirm {
             }
             else -> null
         }
+        // The Android takeover on a phone where it was not tested (every phone may run it since 2026-12-18): one more
+        // tick, shown while the switch would use the takeover (iKernel, or the toggle on), and needed for Switch then.
+        val takeoverUntestedBox = if (engine != OneiosEngine.GUNYAH && OneiosJob.takeoverTested == false && takeoverBox != null) {
+            (inflater.inflate(R.layout.home_switch_ack, ackList, false) as CheckBox).apply {
+                text = OneiosSystem.TAKEOVER_UNTESTED_ACK
+                ackList.addView(this)
+            }
+        } else null
+        fun takeoverUntestedNeeded() = takeoverUntestedBox != null && takeoverBox?.isChecked == true
         ackList.visibility = View.VISIBLE
 
         val dialog = AlertDialog.Builder(a).setView(view).create()
@@ -146,16 +157,21 @@ internal object OneiosSwitchConfirm {
         go.setText(if (updated) R.string.oneios_switch_updated else R.string.oneios_switch)
         if (afterUpdate) view.findViewById<Button>(R.id.switch_cancel).setText(R.string.oneios_update_later)
         fun update() {
-            go.isEnabled = readBox.isChecked && experimentalBox.isChecked && (deviceBox?.isChecked ?: true) && (gunyahBox?.isChecked ?: true)
+            takeoverUntestedBox?.visibility = if (takeoverUntestedNeeded()) View.VISIBLE else View.GONE
+            go.isEnabled = readBox.isChecked && experimentalBox.isChecked && (deviceBox?.isChecked ?: true) && (gunyahBox?.isChecked ?: true) &&
+                (!takeoverUntestedNeeded() || takeoverUntestedBox?.isChecked == true)
         }
         readBox.setOnCheckedChangeListener { _, _ -> update() }
         experimentalBox.setOnCheckedChangeListener { _, _ -> update() }
         deviceBox?.setOnCheckedChangeListener { _, _ -> update() }
         gunyahBox?.setOnCheckedChangeListener { _, _ -> update() }
+        takeoverBox?.setOnCheckedChangeListener { _, _ -> update() }
+        takeoverUntestedBox?.setOnCheckedChangeListener { _, _ -> update() }
         update()
         view.findViewById<Button>(R.id.switch_cancel).setOnClickListener { dialog.dismiss() }
         go.setOnClickListener {
             if (!readBox.isChecked || !experimentalBox.isChecked || deviceBox?.isChecked == false || gunyahBox?.isChecked == false) return@setOnClickListener
+            if (takeoverUntestedNeeded() && takeoverUntestedBox?.isChecked != true) return@setOnClickListener
             if (OneiosJob.state.busy) {
                 OneiosErrors.busy(a, R.string.oneios_running_switch)
                 return@setOnClickListener

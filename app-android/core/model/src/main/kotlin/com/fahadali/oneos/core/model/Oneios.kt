@@ -177,10 +177,25 @@ object OneiosSystem {
         "returns to One UI in place; only when the return in place cannot put One UI back does the phone restart into " +
         "One UI. Not tried on a phone yet."
 
-    /** Whether the Switch sheet offers the Android takeover's toggle on this phone. */
-    fun takeoverOfferedOn(profile: PhoneProfile?, hostDevice: HostDeviceRow? = null): Boolean =
-        profile?.id !in setOf(Profiles.ID_A55, Profiles.ID_A35) && hostDevice?.name !in setOf("galaxy-a55", "galaxy-a35") &&
-            ((hostDevice?.takeover == true) || (profile != null && profile.enabled && profile.id in TAKEOVER_PROFILE_IDS))
+    /** The tick the Switch sheet asks for when the Android takeover runs on a phone where it was not tested. */
+    const val TAKEOVER_UNTESTED_ACK = "The Android takeover is not tested on this phone. I understand that the touchscreen " +
+        "grab, the service stops and the way back to One UI may not work here, and that the phone may need a restart " +
+        "to get back to One UI."
+
+    /**
+     * Whether the Switch sheet offers the Android takeover's toggle on this phone: on every phone since 2026-12-18
+     * (OneiOS's runtime runs it everywhere and warns where its host table has not tested it). Where
+     * [takeoverTestedOn] is false, the sheet adds the [TAKEOVER_UNTESTED_ACK] tick before a takeover switch.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    fun takeoverOfferedOn(profile: PhoneProfile?, hostDevice: HostDeviceRow? = null): Boolean = true
+
+    /**
+     * Whether the Android takeover was tested on this phone: its row of OneiOS's host table (`devices.json`) says
+     * `takeover: true`, or its profile is one of [TAKEOVER_PROFILE_IDS].
+     */
+    fun takeoverTestedOn(profile: PhoneProfile?, hostDevice: HostDeviceRow? = null): Boolean =
+        (hostDevice?.takeover == true) || (profile != null && profile.enabled && profile.id in TAKEOVER_PROFILE_IDS)
 
     /** An A55 switch requires the image the experimental hosted profile was designed for. */
     fun a55ImageProblem(profile: PhoneProfile?, imageBuild: String?): String? =

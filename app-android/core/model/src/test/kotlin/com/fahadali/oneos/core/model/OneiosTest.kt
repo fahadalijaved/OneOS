@@ -59,7 +59,8 @@ class OneiosTest {
         assertFalse(OneiosSystem.offeredOn(profile, devices, "SM-A356B-test", "s5e8835", "a35x"))
         assertFalse(OneiosSystem.offeredOn(profile, devices, "SM-A356B", "s5e8835", "a54x"))
         assertFalse(OneiosSystem.offeredOn(profile, devices, "SM-A356B", "s5e8845", "a35x"))
-        assertFalse(OneiosSystem.takeoverOfferedOn(profile, row))
+        assertTrue(OneiosSystem.takeoverOfferedOn(profile, row))
+        assertFalse(OneiosSystem.takeoverTestedOn(profile, row))
         assertFalse(OneiosSystem.testedOn(profile, row))
         assertEquals(listOf(OneiosImageChoice.IOS_16_5_A56), OneiosImageChoice.choicesOf(profile))
         assertEquals(OneiosImageChoice.IOS_16_5_A56, OneiosImageChoice.of(profile, "24B156"))
@@ -127,7 +128,8 @@ class OneiosTest {
         assertTrue(OneiosSystem.offeredOn(a55))
         assertFalse(OneiosSystem.offeredOn("SM-A556E", "a56x", "s5e8855"))
         assertFalse(OneiosSystem.testedOn(a55))
-        assertFalse(OneiosSystem.takeoverOfferedOn(a55))
+        assertTrue(OneiosSystem.takeoverOfferedOn(a55))
+        assertFalse(OneiosSystem.takeoverTestedOn(a55))
         assertEquals(Level.WARN, OneiosSystem.gate(a55, ticked = true).level)
         assertEquals(Level.OK, OneiosSystem.gate(a55, ticked = true, notThisPhoneTicked = true).level)
         assertTrue(OneiosSystem.notThisPhoneNote(a55)!!.contains("galaxy-a55"))
@@ -273,19 +275,30 @@ class OneiosTest {
     }
 
     /**
-     * The Android takeover's toggle (docs/oneios.md, "Android takeover"): offered on the Galaxy S24 Ultra (every model
-     * number) and the Galaxy S26 Ultra, nowhere else; root's switch gets a third word only for it.
+     * The Android takeover's toggle (docs/oneios.md, "Android takeover"): offered on every phone since 2026-12-18.
+     * It is tested on the Galaxy S24 Ultra (every model number), the Galaxy S26 Ultra and the rows of OneiOS's host
+     * table with takeover: true; anywhere else the Switch sheet asks for the untested tick. Root's switch gets a third
+     * word only for it.
      */
     @Test
-    fun theAndroidTakeoverIsOfferedOnTheS24AndS26UltraOnly() {
+    fun theAndroidTakeoverIsOfferedEverywhereAndTestedOnSomePhones() {
         for (m in listOf("SM-S928B", "SM-S928U", "SM-S928U1", "SM-S928W", "SM-S928N", "SM-S9280")) {
             assertTrue(m, OneiosSystem.takeoverOfferedOn(Profiles.resolve(m, "e3q", "SM8650").profile))
+            assertTrue(m, OneiosSystem.takeoverTestedOn(Profiles.resolve(m, "e3q", "SM8650").profile))
         }
-        assertTrue(OneiosSystem.takeoverOfferedOn(Profiles.resolve("SM-S948B", "m3q", "SM8850").profile))
-        assertFalse(OneiosSystem.takeoverOfferedOn(Profiles.resolve("SM-S938B", "pa3q", "SM8750").profile))
-        assertFalse(OneiosSystem.takeoverOfferedOn(Profiles.resolve("SM-S931B", "pa1q", "SM8750").profile))
-        assertFalse(OneiosSystem.takeoverOfferedOn(Profiles.F8U))
-        assertFalse(OneiosSystem.takeoverOfferedOn(null))
+        assertTrue(OneiosSystem.takeoverTestedOn(Profiles.resolve("SM-S948B", "m3q", "SM8850").profile))
+        val s25u = Profiles.resolve("SM-S938B", "pa3q", "SM8750").profile
+        assertTrue(OneiosSystem.takeoverOfferedOn(s25u))
+        assertFalse(OneiosSystem.takeoverTestedOn(s25u))
+        assertTrue(OneiosSystem.takeoverTestedOn(s25u, HostDeviceRow("galaxy-s25-ultra", listOf("SM-S938B"), listOf("SM8750"), takeover = true)))
+        val fold5 = HostDeviceRow("galaxy-fold5", listOf("SM-F946B"), listOf("SM8550"), takeover = false)
+        assertTrue(OneiosSystem.takeoverOfferedOn(null, fold5))
+        assertFalse(OneiosSystem.takeoverTestedOn(null, fold5))
+        assertTrue(OneiosSystem.takeoverOfferedOn(Profiles.F8U))
+        assertFalse(OneiosSystem.takeoverTestedOn(Profiles.F8U))
+        assertTrue(OneiosSystem.takeoverOfferedOn(null))
+        assertFalse(OneiosSystem.takeoverTestedOn(null))
+        assertTrue(OneiosSystem.TAKEOVER_UNTESTED_ACK.startsWith("The Android takeover is not tested on this phone."))
         assertEquals(listOf("4100", "1"), OneiosSystem.switchArgs(4100, takeover = false))
         assertEquals(listOf("4100", "1", "takeover"), OneiosSystem.switchArgs(4100, takeover = true))
         assertEquals(listOf("4100", "1", "takeover", "ikernel"), OneiosSystem.switchArgs(4100, takeover = false, engine = OneiosEngine.IKERNEL))

@@ -293,6 +293,14 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
         private set
 
     /**
+     * Whether the Android takeover was tested on this phone ([OneiosSystem.takeoverTestedOn]): false adds the
+     * [OneiosSystem.TAKEOVER_UNTESTED_ACK] tick to the Switch sheet before a takeover (iKernel, or the toggle on).
+     * Read with [offered]; null until then.
+     */
+    @Volatile var takeoverTested: Boolean? = null
+        private set
+
+    /**
      * Whether this phone is the one iOS is mainly tested on ([OneiosSystem.testedOn]): false on an offered phone
      * that is not (the Galaxy A56), so the Switch sheet shows the not-this-phone tick that [OneiosSystem.gate] asks
      * for, with [notThisPhoneNote]. Read with [offered]; null until then.
@@ -336,6 +344,7 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
             val devices = OneiosDevices.current(app).devices
             val hostRow = OneiosSystem.hostDeviceFor(devices, facts.model, facts.socProps.model, facts.device)
             takeoverOffered = OneiosSystem.takeoverOfferedOn(profile, hostRow)
+            takeoverTested = OneiosSystem.takeoverTestedOn(profile, hostRow)
             tested = OneiosSystem.testedOn(profile, hostRow)
             notThisPhoneNote = OneiosSystem.notThisPhoneNote(profile, hostRow)
             val image = OneiosImageChoice.of(profile)

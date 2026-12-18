@@ -157,9 +157,13 @@ Every safety mechanism for returning to One UI runs on One UI's side of the kern
 
 ### Optional Android takeover mode
 
-On profiles that support it (`s-ultra-8650`, `s-ultra-8850`), the Switch confirm sheet offers an opt-in **Android
-takeover** toggle (`session-mode=takeover`). Before stopping One UI, preflight verifies `xnuhost --host-info` reports
-`takeover=yes`. In takeover mode, `xnuhost` grabs only the touchscreen (`sec_touchscreen`, never key devices), the
+The Switch confirm sheet offers an opt-in **Android takeover** toggle (`session-mode=takeover`) on every phone (since
+2026-12-18; before, only the `s-ultra-8650` and `s-ultra-8850` profiles). It was tested only where OneiOS's host
+table (`devices.json`) has `takeover: true`, or on those two profiles. On any other phone, the sheet shows one more
+tick, `OneiosSystem.TAKEOVER_UNTESTED_ACK`, while the takeover is on (iKernel, or the toggle ticked), and Switch
+needs it then. Before stopping One UI, preflight verifies that `xnuhost --host-info` reports `takeover=yes` or
+`takeover=untested` (it warns on `untested`). A runtime up to 0.1.94 reports `takeover=no` there, and the switch
+refuses it. In takeover mode, `xnuhost` grabs only the touchscreen (`sec_touchscreen`, never key devices), the
 switch stops non-critical services listed in `takeover-stops` (restarted in Gate B), optionally reclaims caches, and
 runs a host-side battery-temperature CPU cap (50 °C / 52 °C / 55 °C return trigger). All state is restored on return.
 
