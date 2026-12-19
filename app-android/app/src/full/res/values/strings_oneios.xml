@@ -417,9 +417,9 @@
     <string name="oneios_gunyah_alpha_message">Gunyah was tested only on the Galaxy S25 (SM-S931B). On this phone iOS may not boot or draw, and the phone may freeze or restart. OneOS blocks phones known to refuse the VM, such as a Galaxy S24 Ultra with a locked bootloader. It cannot know in advance whether an untested phone will. If a start is refused or restarts the phone, Gunyah is turned off here.\n\nLeaving iOS restarts the phone into One UI. If the screen stays black, hold Volume Down and Power until it restarts.\n\nOneOS asks this once.</string>
     <string name="oneios_gunyah_alpha_accept">I understand, continue</string>
     <string name="oneios_gunyah_prepare">Prepare Gunyah guest</string>
-    <string name="oneios_gunyah_prepare_line">Only for the Gunyah engine (alpha). It runs its own separate test copy of iOS, and 27.0.1 is the only version that works there so far. The iOS you use with iKernel or Hosted XNU is not changed or downgraded.</string>
-    <string name="oneios_gunyah_prepare_confirm">You do not need this for iKernel or Hosted XNU. Setup downloads iOS 27.0.1 (several gigabytes) from Apple as a separate guest for Gunyah. Your installed iOS, its version and its data stay as they are.\n\nUse Wi-Fi and keep One UI running while oneios-tool verifies, patches, and stages the Gunyah guest. You can switch in a separate step after setup.</string>
-    <string name="oneios_gunyah_prepare_start">Download and prepare</string>
+    <string name="oneios_gunyah_prepare_line">Only for the Gunyah engine (alpha). It uses the iOS that is already installed, without a second copy.</string>
+    <string name="oneios_gunyah_prepare_confirm">You do not need this for iKernel or Hosted XNU. Setup builds a Gunyah boot disk for the iOS image that is already installed. It downloads iOS from Apple only when no iOS image is installed. Gunyah keeps its own apps and data, separate from your other engines.\n\nKeep One UI running until it is done. You can switch in a separate step after setup.</string>
+    <string name="oneios_gunyah_prepare_start">Prepare</string>
     <string name="oneios_gunyah_prepare_check">Checking the staged Gunyah setup kit…</string>
     <string name="oneios_gunyah_prepare_running">Preparing Gunyah guest…</string>
     <string name="oneios_gunyah_prepare_done">Gunyah guest is staged.</string>
