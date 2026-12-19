@@ -70,7 +70,7 @@ class OneiosActivity : EdgeToEdgeActivity() {
         override fun run() {
             if (isDestroyed) return
             val s = OneiosJob.state
-            val checkBusy = s.job == OneiosFlow.Job.CHECK || s.job == OneiosFlow.Job.REPAIR_IKERNEL || s.job == OneiosFlow.Job.UPDATE_IKERNEL || s.waitingFor != null
+            val checkBusy = showsStandaloneProgress(s)
             val toolBusy = OneiosToolJob.state.busy
             if (!checkBusy && !toolBusy) return
             if (checkBusy) busyRow?.summary = busyLine(s)
@@ -159,6 +159,12 @@ class OneiosActivity : EdgeToEdgeActivity() {
         s.since.takeIf { it > 0 }?.let { getString(R.string.oneios_seconds, ((SystemClock.elapsedRealtime() - it) / 1000).toInt()) },
     ).joinToString(" · ")
 
+    private fun showsStandaloneProgress(s: OneiosJob.State): Boolean = when (s.job) {
+        OneiosFlow.Job.CHECK, OneiosFlow.Job.REPAIR_IKERNEL, OneiosFlow.Job.UPDATE_IKERNEL, OneiosFlow.Job.GUNYAH_PREPARE -> true
+        null -> s.waitingFor != null
+        else -> false
+    }
+
     private fun render() {
         if (isDestroyed) return
         val logsState = OneiosLogsJob.state
@@ -230,7 +236,7 @@ class OneiosActivity : EdgeToEdgeActivity() {
 
         // On this phone: the one place for the phone's iOS state, and what stops the switch with its fix.
         val state = PrebootCards.section(column, getString(R.string.oneios_page_state))
-        if (s.job == OneiosFlow.Job.CHECK || s.job == OneiosFlow.Job.REPAIR_IKERNEL || s.job == OneiosFlow.Job.UPDATE_IKERNEL || (s.job == null && s.waitingFor != null)) {
+        if (showsStandaloneProgress(s)) {
             busyRow = PrebootCards.row(state, s.job?.let { OneiosActions.runningTitle(this, it) } ?: getString(R.string.oneios_waiting_title), busyLine(s))
                 as dev.oneuiproject.oneui.widget.CardItemView
             ticker.postDelayed(tick, 1000)
@@ -258,8 +264,11 @@ class OneiosActivity : EdgeToEdgeActivity() {
         }
         val problem = flow.problem
         if (s.offered == false) PrebootCards.row(state, getString(R.string.oneios_not_this_phone_title), getString(R.string.oneios_not_this_phone))
-        if (idle && problem != null && (!problem.isNextStep || s.failed)) {
+        val gunyahReady = s.offered == true && OneiosGunyahPrefs.readyToCheck(this, st)
+        if (idle && problem != null && (s.failed || (!gunyahReady && !problem.isNextStep))) {
             OneiosErrors.row(this, state, OneiosErrors.root(this, s, problem), fix(problem))
+        } else if (gunyahReady && idle) {
+            PrebootCards.row(state, getString(R.string.oneios_gunyah_prepare_done), getString(R.string.oneios_gunyah_switch_check))
         } else if (flow.ready && idle && s.offered != false) {
             PrebootCards.row(state, getString(R.string.oneios_ready), getString(R.string.oneios_ready_line))
         }
@@ -288,6 +297,12 @@ class OneiosActivity : EdgeToEdgeActivity() {
                 chevron = true,
                 enabled = engineCanChange,
             ) { OneiosActions.askEngine(this) }
+            if (st.gunyahPrepareAvailable && !st.gunyahReady) {
+                PrebootCards.row(
+                    state, getString(R.string.oneios_gunyah_prepare),
+                    getString(R.string.oneios_gunyah_prepare_line), chevron = true, enabled = engineCanChange,
+                ) { OneiosActions.askPrepareGunyah(this) }
+            }
             if (st.image != null) {
                 PrebootCards.row(
                     state,
@@ -466,6 +481,8 @@ class OneiosActivity : EdgeToEdgeActivity() {
                 spin = true
                 set(b, s.job?.let { OneiosActions.runningTitle(this, it) } ?: getString(R.string.oneios_page_working), enabled = false)
             }
+            s.offered == true && OneiosGunyahPrefs.readyToCheck(this, s.status) ->
+                set(b, getString(R.string.oneios_switch)) { OneiosSwitchConfirm.show(this) }
             next != null -> {
                 // The runtime takes the flow's own fix when it names one (Download again, Choose the runtime file).
                 val fix = next == OneiosSteps.Id.RUNTIME && flowNext in setOf(OneiosFlow.Next.DOWNLOAD_RUNTIME, OneiosFlow.Next.IMPORT_RUNTIME)

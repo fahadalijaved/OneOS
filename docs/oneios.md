@@ -1,5 +1,10 @@
 # iOS (OneiOS)
 
+With a runtime that includes the Galaxy S25 Gunyah guest kit, use **Prepare Gunyah guest** in the iOS page.
+OneOS asks before downloading from Apple and shows preparation progress while One UI remains running.
+Setup stages the guest separately from the hosted image and keeps any existing Gunyah data. Switching is
+a separate action. [Gunyah setup guide](https://github.com/akshaynexus/OneiOS/blob/main/docs/gunyah.md#on-phone-setup-with-the-guest-kit)
+
 OneiOS integrates Apple's iOS as a OneOS-style session alongside One UI. Unlike OneOS's Android guests, OneiOS is not an
 `ImageRef` and uses no Android framework overlays or guard jars: One UI's framework stops, and the session starts
 **`xnuhost`** — OneiOS's source-built XNU running as a userspace Linux process on One UI's kernel — against an iOS image

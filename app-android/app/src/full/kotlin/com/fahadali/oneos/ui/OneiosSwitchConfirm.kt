@@ -38,14 +38,15 @@ internal object OneiosSwitchConfirm {
     fun show(a: AppCompatActivity, afterUpdate: Boolean = false) {
         val s = OneiosJob.state
         if (s.busy) return OneiosErrors.busy(a, R.string.oneios_running_switch)
-        if (!s.flow.ready) {
+        if (!s.flow.ready && !(s.offered == true && OneiosGunyahPrefs.readyToCheck(a, s.status))) {
             // Root's last check no longer passes (the page shows why): check again instead of asking.
             OneiosJob.refresh(a)
             return
         }
         val inflater = LayoutInflater.from(a)
         val view = inflater.inflate(R.layout.dialog_switch, null)
-        val updated = s.status?.nativeUpdated == true
+        val engine = OneiosGunyahPrefs.engine(a, s.status)
+        val updated = engine != OneiosEngine.GUNYAH && s.status?.nativeUpdated == true
         val title = when {
             afterUpdate && updated -> a.getString(R.string.oneios_updated_title)
             updated -> a.getString(R.string.confirm_switch_title, OneiosSystem.shortName(s.status?.bootVersion))
@@ -60,7 +61,6 @@ internal object OneiosSwitchConfirm {
                 append("\n\n").append(a.getString(R.string.oneios_updated_data))
             }
         }
-        val engine = OneiosGunyahPrefs.engine(a, s.status)
         val engineNote = a.getString(
             R.string.oneios_engine_switch_note,
             when (engine) {
@@ -72,8 +72,11 @@ internal object OneiosSwitchConfirm {
         val notes = listOfNotNull(
             s.flow.runtimeLine?.let { a.getString(R.string.oneios_switch_note_runtime, it) },
             engineNote,
-            if (updated) a.getString(R.string.oneios_native_current)
-            else s.flow.imageLine?.let { a.getString(R.string.oneios_switch_note_image, it) },
+            when {
+                engine == OneiosEngine.GUNYAH -> a.getString(R.string.oneios_gunyah_prepare_done)
+                updated -> a.getString(R.string.oneios_native_current)
+                else -> s.flow.imageLine?.let { a.getString(R.string.oneios_switch_note_image, it) }
+            },
         )
         view.findViewById<TextView>(R.id.switch_notes).apply {
             text = notes.joinToString("\n")

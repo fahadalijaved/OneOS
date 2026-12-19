@@ -34,4 +34,9 @@ object OneiosGunyahPrefs {
 
     /** Gunyah is tested on this phone (the Galaxy S25). */
     fun testedHere(): Boolean = OneiosSystem.gunyahTestedOn(Build.MODEL)
+
+    /** The real switch still checks runtime integrity, battery, and the way back to One UI. */
+    fun readyToCheck(ctx: Context, status: OneiosStatus?): Boolean =
+        status != null && status.gunyahReady && status.runtime?.placeholder == false &&
+            !status.sessionOpen && !status.checking && engine(ctx, status) == OneiosEngine.GUNYAH
 }

@@ -202,6 +202,16 @@ internal object OneiosActions {
         else OneiosErrors.show(a, R.string.oneios_running_repair_ikernel, a.getString(R.string.oneios_repair_ikernel_busy), R.string.oneios_error_check)
     }
 
+    fun askPrepareGunyah(a: AppCompatActivity) {
+        if (!OneiosJob.canStart()) return OneiosErrors.busy(a, R.string.oneios_gunyah_prepare)
+        AlertDialog.Builder(a)
+            .setTitle(R.string.oneios_gunyah_prepare)
+            .setMessage(R.string.oneios_gunyah_prepare_confirm)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.oneios_gunyah_prepare_start) { _, _ -> OneiosJob.prepareGunyah(a) }
+            .show()
+    }
+
     /** Picker for switching between Hosted XNU (`xnu`) and iKernel (Native) (`ikernel`) in `config/xnuhost.conf`. */
     fun askEngine(a: AppCompatActivity, current: OneiosEngine? = null) {
         val st = OneiosJob.state.status
@@ -418,6 +428,7 @@ internal object OneiosActions {
             OneiosFlow.Job.CHECK -> R.string.oneios_running_check
             OneiosFlow.Job.REPAIR_IKERNEL -> R.string.oneios_running_repair_ikernel
             OneiosFlow.Job.UPDATE_IKERNEL -> R.string.oneios_running_update_ikernel
+            OneiosFlow.Job.GUNYAH_PREPARE -> R.string.oneios_gunyah_prepare_running
             OneiosFlow.Job.DOWNLOAD_RUNTIME -> R.string.oneios_running_download
             OneiosFlow.Job.IMPORT_RUNTIME -> R.string.oneios_running_import_runtime
             OneiosFlow.Job.IMPORT_IMAGE -> R.string.oneios_running_import_image

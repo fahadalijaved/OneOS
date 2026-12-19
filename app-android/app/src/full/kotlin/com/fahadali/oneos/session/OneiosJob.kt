@@ -3,6 +3,7 @@ package com.fahadali.oneos.session
 import android.content.Context
 import android.net.Uri
 import com.fahadali.oneos.BuildConfig
+import com.fahadali.oneos.R
 import android.os.SystemClock
 import com.fahadali.oneos.core.device.FactProbe
 import com.fahadali.oneos.core.model.TransferMeter
@@ -858,6 +859,19 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
                 ),
             )
             "iKernel files verified."
+        }
+
+    /** Download and stage the Gunyah guest in One UI. Switching remains a separate user action. */
+    fun prepareGunyah(ctx: Context) =
+        job(ctx, Phase.STAGING, OneiosFlow.Job.GUNYAH_PREPARE, ctx.getString(R.string.oneios_gunyah_prepare_check)) { app ->
+            must(
+                root(
+                    app, OneiosRoot.Verb.GUNYAH_PREPARE,
+                    silenceMs = 30 * 60_000L, firstLineMs = ROOT_FIRST_LINE_MS,
+                    onLine = { reply -> reply.steps.lastOrNull()?.takeIf { it != state.message }?.let(::say) },
+                ),
+            )
+            app.getString(R.string.oneios_gunyah_prepare_done)
         }
 
     /** Back to the kept kernel set after a kernel update, with its own receipt. */

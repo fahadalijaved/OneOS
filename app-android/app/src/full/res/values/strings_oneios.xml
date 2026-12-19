@@ -402,6 +402,14 @@
     <string name="oneios_engine_state_gunyah">Gunyah (native VM) · Galaxy S25</string>
     <string name="oneios_engine_state_gunyah_untested">Gunyah (native VM) · not tested on this phone</string>
     <string name="oneios_engine_gunyah_ack">Gunyah is not tested on this phone. It was tested only on the Galaxy S25 (SM-S931B). It may not boot or draw. The Gunyah session returns to One UI by itself, or by a restart.</string>
+    <string name="oneios_gunyah_prepare">Prepare Gunyah guest</string>
+    <string name="oneios_gunyah_prepare_line">Download iOS 27.0.1 from Apple and assemble the separate Gunyah guest on this phone.</string>
+    <string name="oneios_gunyah_prepare_confirm">Setup downloads several gigabytes from Apple. Use Wi-Fi and keep One UI running while oneios-tool verifies, patches, and stages the Gunyah guest. You can switch in a separate step after setup.</string>
+    <string name="oneios_gunyah_prepare_start">Download and prepare</string>
+    <string name="oneios_gunyah_prepare_check">Checking the staged Gunyah setup kit…</string>
+    <string name="oneios_gunyah_prepare_running">Preparing Gunyah guest…</string>
+    <string name="oneios_gunyah_prepare_done">Gunyah guest is staged.</string>
+    <string name="oneios_gunyah_switch_check">OneOS checks the Gunyah guest and the way back to One UI when you switch.</string>
     <string name="oneios_engine_selected">%1$s (selected)</string>
     <string name="oneios_engine_unavailable_toast">Update to a runtime with iKernel and its GPU host first.</string>
     <string name="oneios_engine_switch_note">Runtime engine: %1$s</string>

@@ -44,6 +44,7 @@ object OneiosRoot {
         FINISH("finish", Stdin.NONE),
         REPAIR_IKERNEL("repair-ikernel", Stdin.NONE),
         UPDATE_IKERNEL("update-ikernel", Stdin.NONE),
+        GUNYAH_PREPARE("gunyah-prepare", Stdin.NONE),
         IKERNEL_STORAGE("ikernel-storage", Stdin.NONE),
         SWITCH("switch", Stdin.NONE),
 
@@ -196,7 +197,8 @@ object OneiosRoot {
             args.getOrNull(i)?.let { if (!OneiosManifests.validPath(it)) p += "${verb.word}: '${it.take(40)}' is not a plain relative path" }
         }
         when (verb) {
-            Verb.STATUS, Verb.REMOVE, Verb.RETURN, Verb.LOGS, Verb.UNTOOL, Verb.KBCLEAN, Verb.REPAIR_IKERNEL, Verb.UPDATE_IKERNEL -> need(0)
+            Verb.STATUS, Verb.REMOVE, Verb.RETURN, Verb.LOGS, Verb.UNTOOL, Verb.KBCLEAN,
+            Verb.REPAIR_IKERNEL, Verb.UPDATE_IKERNEL, Verb.GUNYAH_PREPARE -> need(0)
             Verb.IKERNEL_STORAGE -> {
                 need(1)
                 arg(0, Regex("show|auto|[1-9][0-9]{0,9}"), "show, auto or a positive number of GiB")
@@ -450,6 +452,8 @@ data class OneiosStatus(
     val nativeCompanionMissing: Boolean = false,
     /** Root confirmed the Gunyah device, runtime and guest files. Older status output leaves this false. */
     val gunyahReady: Boolean = false,
+    /** The phone and staged runtime have the components for on-device Gunyah guest preparation. */
+    val gunyahPrepareAvailable: Boolean = false,
 ) {
     /**
      * One UI is already back and `oneios_return.sh` is only finishing Gate C's post-unlock stability check
@@ -514,6 +518,7 @@ data class OneiosStatus(
                         s = s.copy(runtimeKbs = s.runtimeKbs + (w[1] to OneiosKb(w[1], "iPhone18,2", w[2], "lib/kb/${w[1]}")))
                     }
                     "gunyah" -> s = s.copy(gunyahReady = w.getOrNull(1) == "1")
+                    "gunyah-prepare" -> s = s.copy(gunyahPrepareAvailable = w.getOrNull(1) == "1")
                     "engine" -> if (w.size >= 3) s = s.copy(
                         engine = OneiosEngine.of(w[1]),
                         ikernelAvailable = w[2] == "1",

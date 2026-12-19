@@ -88,6 +88,8 @@
 #     Restore supported cache files with the verified runtime tool, then verify; never start a session.
 #   update-ikernel
 #     Download, migrate and verify native iOS 27.3. Switching is a separate user action.
+#   gunyah-prepare
+#     Download and assemble the separate Gunyah guest using the staged runtime's verified kit.
 #   ikernel-storage show|auto|<GiB>
 #     Read iKernel storage or change the shared capacity while iOS is stopped.
 #   switch <versionCode> <ack> [hosted|takeover] [xnu|ikernel|gunyah]
@@ -307,6 +309,23 @@ gunyah_ready() {
     [ ! -L "$gh_stage/data.img" ] || return 1
     [ ! -e "$gh_stage/data.img" ] || { [ -f "$gh_stage/data.img" ] && [ -s "$gh_stage/data.img" ]; }
 }
+# Readiness here only controls whether the app offers setup. The prepare verb
+# verifies the kit manifests against the staged runtime before invoking Rust.
+gunyah_kit_present() {
+    [ -e "$T/dev/gunyah" ] && runtime_bin_present bin/oneios-tool || return 1
+    for gh_bin in scripts/oneios_gunyah.sh bin/oneios-gunyah lib/gunyah/crosvm; do
+        runtime_bin_present "$gh_bin" && [ -s "$STAGE/runtime/$gh_bin" ] || return 1
+    done
+    for gh_manifest in lib/gunyah/loaders/manifest.json lib/gunyah/kernel-seed/manifest.json; do
+        [ -f "$STAGE/runtime/$gh_manifest" ] && [ -s "$STAGE/runtime/$gh_manifest" ] &&
+            mine "$STAGE/runtime/$gh_manifest" || return 1
+    done
+    awk '
+        $2 == "lib/gunyah/loaders/manifest.json" { loaders = 1 }
+        $2 == "lib/gunyah/kernel-seed/manifest.json" { seed = 1 }
+        END { exit !(loaders && seed) }
+    ' "$STAGE/runtime.sha256" 2>/dev/null
+}
 # Verify both native executables before enabling iKernel or starting a session.
 ikernel_bins_ok() {
     for ik_bin in bin/ikernel bin/ikernel-gpuhost; do
@@ -462,6 +481,7 @@ do_status() {
     ik_engine=$(conf_engine_read)
     say "@@RESULT engine $ik_engine $ik_has $ik_gpu"
     if gunyah_ready; then say "@@RESULT gunyah 1"; else say "@@RESULT gunyah 0"; fi
+    if gunyah_kit_present; then say "@@RESULT gunyah-prepare 1"; else say "@@RESULT gunyah-prepare 0"; fi
     st=$(cat "$STAGE/control/state" 2>/dev/null)
     if session_open; then say "@@RESULT session open ${st:-running}"; else say "@@RESULT session none ${st:-never}"; fi
     if [ "$ik_engine:$ik_has:$ik_gpu" = ikernel:1:1 ] && ! session_open &&
@@ -2017,6 +2037,54 @@ do_repair_ikernel() {
     say "@@OK repair-ikernel"
 }
 
+gunyah_prepare_progress() {
+    gh_error=
+    while IFS= read -r gh_line; do
+        case "$gh_line" in
+            "gunyah prepare: "*) printf '@@STEP %s\n' "$(clean_text "${gh_line#gunyah prepare: }")" >&3 ;;
+            "gunyah prepare failed: "*) gh_error=$(clean_text "${gh_line#gunyah prepare failed: }") ;;
+            "oneios-tool build gunyah: "*) gh_error=$(clean_text "${gh_line#oneios-tool build gunyah: }") ;;
+            GUNYAH_PREPARE_EXIT=*) printf '%s\n' "$gh_line" ;;
+        esac
+    done
+    printf '%s\n' "$gh_error"
+}
+
+do_gunyah_prepare() {
+    [ $# -eq 0 ] || usage "gunyah-prepare"
+    stage_ok
+    session_open && refuse "an iOS session is running: return to One UI first"
+    require_unmounted_stage
+    gunyah_kit_present || refuse "Gunyah setup needs /dev/gunyah and a runtime with the guest setup kit."
+    say "@@STEP Verifying the staged Gunyah setup kit…"
+    tool_check
+    gh_kernel=kernel
+    [ ! -f "$STAGE/runtime/kernel/24A446/xnu.macho.build.json" ] || gh_kernel=kernel/24A446
+    for gh_input in lib/gunyah/loaders/manifest.json lib/gunyah/kernel-seed/manifest.json \
+        lib/profiles/ios-27.0.1-iPhone18-2.toml "$gh_kernel/xnu.macho.build.json" \
+        "$gh_kernel/gpuaddon" "$gh_kernel/gpuaddon.cdhashes"; do
+        gh_file="$STAGE/runtime/$gh_input"
+        gh_want=$(awk -v p="$gh_input" '$2 == p { print $1 }' "$STAGE/runtime.sha256")
+        [ -f "$gh_file" ] && [ ! -L "$gh_file" ] && mine "$gh_file" &&
+            is_hex64 "$gh_want" && [ "$(sha "$gh_file")" = "$gh_want" ] ||
+            refuse "Gunyah setup kit changed: stage the runtime again"
+    done
+    # Stream bounded progress lines only. Preserve the actual tool exit status.
+    exec 3>&1
+    gh_report=$({
+        "$TOOL_BIN" build gunyah prepare --runtime "$STAGE/runtime" </dev/null 2>&1
+        printf '\nGUNYAH_PREPARE_EXIT=%s\n' "$?"
+    } | gunyah_prepare_progress)
+    exec 3>&-
+    gh_exit=$(printf '%s\n' "$gh_report" | sed -n 's/^GUNYAH_PREPARE_EXIT=//p')
+    if [ "$gh_exit" != 0 ]; then
+        gh_why=$(printf '%s\n' "$gh_report" | sed '/^GUNYAH_PREPARE_EXIT=/d' | tail -n 1)
+        refuse "Gunyah setup failed. ${gh_why:-Check the runtime and try again.}"
+    fi
+    gunyah_ready || refuse "Gunyah setup finished, but the staged guest could not be verified"
+    say "@@OK gunyah-prepare"
+}
+
 do_ikernel_storage() {
     [ $# -eq 1 ] || usage "ikernel-storage show|auto|<GiB>"
     case "$1" in
@@ -2897,6 +2965,7 @@ case "$verb" in
     restore) do_restore_kernel "$@" ;;
     repair-ikernel) do_repair_ikernel "$@" ;;
     update-ikernel) do_update_ikernel "$@" ;;
+    gunyah-prepare) do_gunyah_prepare "$@" ;;
     ikernel-storage) do_ikernel_storage "$@" ;;
     switch) do_switch "$@" ;;
     return) do_return "$@" ;;
