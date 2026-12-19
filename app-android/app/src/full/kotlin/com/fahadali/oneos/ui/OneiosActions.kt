@@ -202,7 +202,27 @@ internal object OneiosActions {
         else OneiosErrors.show(a, R.string.oneios_running_repair_ikernel, a.getString(R.string.oneios_repair_ikernel_busy), R.string.oneios_error_check)
     }
 
-    fun askPrepareGunyah(a: AppCompatActivity) {
+    /**
+     * Runs [go] once the user accepted that Gunyah is alpha and not tested on this phone. The question comes once per
+     * phone, before the first thing that uses Gunyah: the engine pick, the guest's setup or a switch. Never on the
+     * Galaxy S25, where it was tested.
+     */
+    fun withGunyahDisclaimer(a: AppCompatActivity, go: () -> Unit) {
+        if (!OneiosGunyahPrefs.needsDisclaimer(a)) return go()
+        AlertDialog.Builder(a)
+            .setTitle(R.string.oneios_gunyah_alpha_title)
+            .setMessage(R.string.oneios_gunyah_alpha_message)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.oneios_gunyah_alpha_accept) { _, _ ->
+                OneiosGunyahPrefs.acceptDisclaimer(a)
+                go()
+            }
+            .show()
+    }
+
+    fun askPrepareGunyah(a: AppCompatActivity) = withGunyahDisclaimer(a) { confirmPrepareGunyah(a) }
+
+    private fun confirmPrepareGunyah(a: AppCompatActivity) {
         if (!OneiosJob.canStart()) return OneiosErrors.busy(a, R.string.oneios_gunyah_prepare)
         AlertDialog.Builder(a)
             .setTitle(R.string.oneios_gunyah_prepare)
@@ -212,7 +232,10 @@ internal object OneiosActions {
             .show()
     }
 
-    /** Picker for switching between Hosted XNU (`xnu`) and iKernel (Native) (`ikernel`) in `config/xnuhost.conf`. */
+    /**
+     * Picker for switching between Hosted XNU (`xnu`) and iKernel (Native) (`ikernel`) in `config/xnuhost.conf`, and
+     * Gunyah (alpha, on every phone with /dev/gunyah), which the app keeps itself ([OneiosGunyahPrefs]).
+     */
     fun askEngine(a: AppCompatActivity, current: OneiosEngine? = null) {
         val st = OneiosJob.state.status
         if (st?.sessionOpen == true || st?.sessionReturning == true || !OneiosConfJob.canWrite()) {
@@ -232,7 +255,14 @@ internal object OneiosActions {
         val gunyahTitle = a.getString(if (OneiosGunyahPrefs.testedHere()) R.string.oneios_engine_gunyah_badge else R.string.oneios_engine_gunyah_untested_badge).let {
             if (active == OneiosEngine.GUNYAH) a.getString(R.string.oneios_engine_selected, it) else it
         }
-        val gunyahLine = a.getString(if (OneiosGunyahPrefs.testedHere()) R.string.oneios_engine_gunyah_line else R.string.oneios_engine_gunyah_untested_line)
+        val gunyahMissing = st?.gunyahDevice == false
+        val gunyahLine = a.getString(
+            when {
+                gunyahMissing -> R.string.oneios_engine_gunyah_no_device
+                OneiosGunyahPrefs.testedHere() -> R.string.oneios_engine_gunyah_line
+                else -> R.string.oneios_engine_gunyah_untested_line
+            },
+        )
         choose(
             a,
             R.string.oneios_engine_title,
@@ -251,8 +281,14 @@ internal object OneiosActions {
                     }
                 },
                 pair(a, gunyahTitle, gunyahLine) to {
-                    OneiosGunyahPrefs.pickGunyah(a)
-                    OneiosJob.refresh(a)
+                    if (gunyahMissing) {
+                        OneiosErrors.show(a, R.string.oneios_error_engine, a.getString(R.string.oneios_engine_gunyah_no_device), R.string.oneios_engine_unavailable_toast)
+                    } else {
+                        withGunyahDisclaimer(a) {
+                            OneiosGunyahPrefs.pickGunyah(a)
+                            OneiosJob.refresh(a)
+                        }
+                    }
                 },
             ),
         )

@@ -452,6 +452,8 @@ data class OneiosStatus(
     val nativeCompanionMissing: Boolean = false,
     /** Root confirmed the Gunyah device, runtime and guest files. Older status output leaves this false. */
     val gunyahReady: Boolean = false,
+    /** The phone has /dev/gunyah. Null: the staged root script is older and did not say. */
+    val gunyahDevice: Boolean? = null,
     /** The phone and staged runtime have the components for on-device Gunyah guest preparation. */
     val gunyahPrepareAvailable: Boolean = false,
 ) {
@@ -518,6 +520,7 @@ data class OneiosStatus(
                         s = s.copy(runtimeKbs = s.runtimeKbs + (w[1] to OneiosKb(w[1], "iPhone18,2", w[2], "lib/kb/${w[1]}")))
                     }
                     "gunyah" -> s = s.copy(gunyahReady = w.getOrNull(1) == "1")
+                    "gunyah-device" -> s = s.copy(gunyahDevice = w.getOrNull(1) == "1")
                     "gunyah-prepare" -> s = s.copy(gunyahPrepareAvailable = w.getOrNull(1) == "1")
                     "engine" -> if (w.size >= 3) s = s.copy(
                         engine = OneiosEngine.of(w[1]),

@@ -264,7 +264,7 @@ class OneiosActivity : EdgeToEdgeActivity() {
         }
         val problem = flow.problem
         if (s.offered == false) PrebootCards.row(state, getString(R.string.oneios_not_this_phone_title), getString(R.string.oneios_not_this_phone))
-        val gunyahReady = s.offered == true && OneiosGunyahPrefs.readyToCheck(this, st)
+        val gunyahReady = s.offered != null && OneiosGunyahPrefs.readyToCheck(this, st)
         if (idle && problem != null && (s.failed || (!gunyahReady && !problem.isNextStep))) {
             OneiosErrors.row(this, state, OneiosErrors.root(this, s, problem), fix(problem))
         } else if (gunyahReady && idle) {
@@ -481,7 +481,7 @@ class OneiosActivity : EdgeToEdgeActivity() {
                 spin = true
                 set(b, s.job?.let { OneiosActions.runningTitle(this, it) } ?: getString(R.string.oneios_page_working), enabled = false)
             }
-            s.offered == true && OneiosGunyahPrefs.readyToCheck(this, s.status) ->
+            s.offered != null && OneiosGunyahPrefs.readyToCheck(this, s.status) ->
                 set(b, getString(R.string.oneios_switch)) { OneiosSwitchConfirm.show(this) }
             next != null -> {
                 // The runtime takes the flow's own fix when it names one (Download again, Choose the runtime file).

@@ -481,6 +481,7 @@ do_status() {
     ik_engine=$(conf_engine_read)
     say "@@RESULT engine $ik_engine $ik_has $ik_gpu"
     if gunyah_ready; then say "@@RESULT gunyah 1"; else say "@@RESULT gunyah 0"; fi
+    if [ -e "$T/dev/gunyah" ]; then say "@@RESULT gunyah-device 1"; else say "@@RESULT gunyah-device 0"; fi
     if gunyah_kit_present; then say "@@RESULT gunyah-prepare 1"; else say "@@RESULT gunyah-prepare 0"; fi
     st=$(cat "$STAGE/control/state" 2>/dev/null)
     if session_open; then say "@@RESULT session open ${st:-running}"; else say "@@RESULT session none ${st:-never}"; fi

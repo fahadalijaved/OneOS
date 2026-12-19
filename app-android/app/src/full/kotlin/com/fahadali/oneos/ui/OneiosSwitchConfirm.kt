@@ -38,14 +38,18 @@ internal object OneiosSwitchConfirm {
     fun show(a: AppCompatActivity, afterUpdate: Boolean = false) {
         val s = OneiosJob.state
         if (s.busy) return OneiosErrors.busy(a, R.string.oneios_running_switch)
-        if (!s.flow.ready && !(s.offered == true && OneiosGunyahPrefs.readyToCheck(a, s.status))) {
+        if (!s.flow.ready && !(s.offered != null && OneiosGunyahPrefs.readyToCheck(a, s.status))) {
             // Root's last check no longer passes (the page shows why): check again instead of asking.
             OneiosJob.refresh(a)
             return
         }
+        val engine = OneiosGunyahPrefs.engine(a, s.status)
+        // Gunyah picked before this app asked: its one-time alpha disclaimer comes first.
+        if (engine == OneiosEngine.GUNYAH && OneiosGunyahPrefs.needsDisclaimer(a)) {
+            return OneiosActions.withGunyahDisclaimer(a) { show(a, afterUpdate) }
+        }
         val inflater = LayoutInflater.from(a)
         val view = inflater.inflate(R.layout.dialog_switch, null)
-        val engine = OneiosGunyahPrefs.engine(a, s.status)
         val updated = engine != OneiosEngine.GUNYAH && s.status?.nativeUpdated == true
         val title = when {
             afterUpdate && updated -> a.getString(R.string.oneios_updated_title)
@@ -120,13 +124,6 @@ internal object OneiosSwitchConfirm {
                 ackList.addView(this)
             }
         } else null
-        // Gunyah on a phone other than the Galaxy S25: one more box, since it is not tested there.
-        val gunyahBox = if (engine == OneiosEngine.GUNYAH && !OneiosGunyahPrefs.testedHere()) {
-            (inflater.inflate(R.layout.home_switch_ack, ackList, false) as CheckBox).apply {
-                setText(R.string.oneios_engine_gunyah_ack)
-                ackList.addView(this)
-            }
-        } else null
         // The Android takeover: automatic (and locked on) for iKernel; an opt-in toggle for Hosted XNU; none for Gunyah
         // (its own session stops One UI).
         val takeoverBox = when {
@@ -161,19 +158,18 @@ internal object OneiosSwitchConfirm {
         if (afterUpdate) view.findViewById<Button>(R.id.switch_cancel).setText(R.string.oneios_update_later)
         fun update() {
             takeoverUntestedBox?.visibility = if (takeoverUntestedNeeded()) View.VISIBLE else View.GONE
-            go.isEnabled = readBox.isChecked && experimentalBox.isChecked && (deviceBox?.isChecked ?: true) && (gunyahBox?.isChecked ?: true) &&
+            go.isEnabled = readBox.isChecked && experimentalBox.isChecked && (deviceBox?.isChecked ?: true) &&
                 (!takeoverUntestedNeeded() || takeoverUntestedBox?.isChecked == true)
         }
         readBox.setOnCheckedChangeListener { _, _ -> update() }
         experimentalBox.setOnCheckedChangeListener { _, _ -> update() }
         deviceBox?.setOnCheckedChangeListener { _, _ -> update() }
-        gunyahBox?.setOnCheckedChangeListener { _, _ -> update() }
         takeoverBox?.setOnCheckedChangeListener { _, _ -> update() }
         takeoverUntestedBox?.setOnCheckedChangeListener { _, _ -> update() }
         update()
         view.findViewById<Button>(R.id.switch_cancel).setOnClickListener { dialog.dismiss() }
         go.setOnClickListener {
-            if (!readBox.isChecked || !experimentalBox.isChecked || deviceBox?.isChecked == false || gunyahBox?.isChecked == false) return@setOnClickListener
+            if (!readBox.isChecked || !experimentalBox.isChecked || deviceBox?.isChecked == false) return@setOnClickListener
             if (takeoverUntestedNeeded() && takeoverUntestedBox?.isChecked != true) return@setOnClickListener
             if (OneiosJob.state.busy) {
                 OneiosErrors.busy(a, R.string.oneios_running_switch)

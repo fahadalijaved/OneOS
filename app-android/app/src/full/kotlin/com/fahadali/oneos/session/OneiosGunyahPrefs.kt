@@ -14,6 +14,7 @@ import com.fahadali.oneos.core.root.OneiosStatus
 object OneiosGunyahPrefs {
     private const val PREFS = "oneios_gunyah"
     private const val KEY_CHOICE = "choice"
+    private const val KEY_ALPHA_ACCEPTED = "alpha_accepted"
 
     private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -31,6 +32,12 @@ object OneiosGunyahPrefs {
     /** The engine a switch on this phone uses, given the `xnuhost.conf` engine [confEngine]. */
     fun engine(ctx: Context, status: OneiosStatus?, confEngine: OneiosEngine? = status?.engine): OneiosEngine =
         OneiosSystem.engineFor(Build.MODEL, confEngine ?: OneiosEngine.XNU, choice(ctx), status?.gunyahReady == true)
+
+    /** The one-time alpha disclaimer is still to be accepted: Gunyah is not tested on this phone. */
+    fun needsDisclaimer(ctx: Context): Boolean =
+        OneiosSystem.gunyahNeedsDisclaimer(Build.MODEL, prefs(ctx).getBoolean(KEY_ALPHA_ACCEPTED, false))
+
+    fun acceptDisclaimer(ctx: Context) = prefs(ctx).edit().putBoolean(KEY_ALPHA_ACCEPTED, true).apply()
 
     /** Gunyah is tested on this phone (the Galaxy S25). */
     fun testedHere(): Boolean = OneiosSystem.gunyahTestedOn(Build.MODEL)

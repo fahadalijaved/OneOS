@@ -2395,7 +2395,7 @@ class OneiosScriptTest {
     fun statusLinesParse() {
         val s = OneiosStatus.parse(
             listOf(
-                "stage present", "runtime 0.1.0 1 bin/xnuhost 1,2", "image 1 27.0.1 24A446 12345", "engine ikernel 1 1", "session open running",
+                "stage present", "runtime 0.1.0 1 bin/xnuhost 1,2", "image 1 27.0.1 24A446 12345", "engine ikernel 1 1", "gunyah-device 1", "session open running",
                 "outcome failsafe 1700000000 processes still in the session's namespace: 12", "ready 0 an iOS session of this boot is still open (running)",
             ),
         )
@@ -2403,6 +2403,7 @@ class OneiosScriptTest {
         assertEquals("1,2", s.runtime?.imageFormats)
         assertEquals(12345L, s.image?.bytes)
         assertEquals(OneiosEngine.IKERNEL, s.engine)
+        assertEquals(true, s.gunyahDevice)
         assertTrue(s.ikernelAvailable)
         assertTrue(s.ikernelGpuHostAvailable)
         assertTrue(s.sessionOpen)
@@ -2410,6 +2411,7 @@ class OneiosScriptTest {
         assertEquals("processes still in the session's namespace: 12", s.lastReturnDetail)
         assertEquals("an iOS session of this boot is still open (running)", s.notReady)
         val none = OneiosStatus.parse(listOf("stage present", "runtime none", "image none", "session none never", "outcome none", "ready 1"))
+        assertEquals(null, none.gunyahDevice)
         assertEquals(null, none.runtime)
         assertEquals(null, none.image)
         assertTrue(none.ready)

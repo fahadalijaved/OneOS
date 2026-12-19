@@ -139,9 +139,13 @@ object OneiosSystem {
 
     /**
      * Only the base Galaxy S25 (SM-S931*) can default to Gunyah when staged. Cris booted iOS 27 on
-     * the SM-S931B. Other phones offer Gunyah as an untested option.
+     * the SM-S931B. Every other phone offers Gunyah as an alpha option behind a one-time disclaimer
+     * ([gunyahNeedsDisclaimer]).
      */
     fun gunyahTestedOn(model: String?): Boolean = model?.trim()?.uppercase(Locale.ROOT)?.startsWith("SM-S931") == true
+
+    /** Gunyah asks once, before its first use on a phone where it is not tested. [accepted]: the user said yes before. */
+    fun gunyahNeedsDisclaimer(model: String?, accepted: Boolean): Boolean = !accepted && !gunyahTestedOn(model)
 
     /**
      * The engine a switch uses. [gunyahChoice] is the user's own pick (true: Gunyah, false: the xnuhost.conf engine,

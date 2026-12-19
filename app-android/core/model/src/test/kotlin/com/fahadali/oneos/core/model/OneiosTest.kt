@@ -1132,6 +1132,12 @@ class OneiosTest {
     fun gunyahIsTheDefaultOnTheGalaxyS25OnlyAndAnOptionElsewhere() {
         for (m in listOf("SM-S931B", "SM-S931U", "sm-s931n")) assertTrue(m, OneiosSystem.gunyahTestedOn(m))
         for (m in listOf("SM-S938B", "SM-S936B", "SM-S928B", "SM-A556B", "", null)) assertFalse("$m", OneiosSystem.gunyahTestedOn(m))
+        // The disclaimer: once, and never on the tested phone.
+        for (m in listOf("SM-S938B", "SM-S928B", "Pixel 9", "", null)) {
+            assertTrue("$m", OneiosSystem.gunyahNeedsDisclaimer(m, accepted = false))
+            assertFalse("$m", OneiosSystem.gunyahNeedsDisclaimer(m, accepted = true))
+        }
+        assertFalse(OneiosSystem.gunyahNeedsDisclaimer("SM-S931B", accepted = false))
         // An older root status or an incomplete stage keeps the configured engine.
         assertEquals(OneiosEngine.XNU, OneiosSystem.engineFor("SM-S931B", OneiosEngine.XNU, null))
         assertEquals(OneiosEngine.IKERNEL, OneiosSystem.engineFor("SM-S931B", OneiosEngine.IKERNEL, null, gunyahReady = false))

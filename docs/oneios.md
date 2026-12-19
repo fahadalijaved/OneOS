@@ -1,6 +1,11 @@
 # iOS (OneiOS)
 
-With a runtime that includes the Galaxy S25 Gunyah guest kit, use **Prepare Gunyah guest** in the iOS page.
+**Gunyah (native VM)** is an alpha engine that every phone with `/dev/gunyah` can pick in **Runtime engine**. It was
+tested only on the Galaxy S25 (SM-S931B). On any other phone OneOS shows a disclaimer once, before the first engine
+pick, guest setup or switch, and then does not ask again (`OneiosGunyahPrefs`, `alpha_accepted`). A phone without
+`/dev/gunyah` is told so in the picker. Only a ready Galaxy S25 selects Gunyah by itself.
+
+With a runtime that includes the Gunyah guest kit, use **Prepare Gunyah guest** in the iOS page.
 OneOS asks before downloading from Apple and shows preparation progress while One UI remains running.
 Setup stages the guest separately from the hosted image and keeps any existing Gunyah data. Switching is
 a separate action. [Gunyah setup guide](https://github.com/akshaynexus/OneiOS/blob/main/docs/gunyah.md#on-phone-setup-with-the-guest-kit)

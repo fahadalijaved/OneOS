@@ -67,8 +67,9 @@ with Cris's credits and licences). This app only
 offers it. With no manual selection, only the base Galaxy S25 (SM-S931*)
 defaults to Gunyah, and only when root finds /dev/gunyah, the runtime
 components and the separate guest files in `/data/local/tmp/oneos-ios`.
-Otherwise the configured engine stays active. Gunyah remains an untested
-option on other phones, and the switch gets `engine=gunyah`.
+Otherwise the configured engine stays active. Every other phone can pick
+Gunyah as an alpha option after a one-time disclaimer that it is not tested
+there, and the switch gets `engine=gunyah`.
 
 ## The OneOS website, by fouadd
 
