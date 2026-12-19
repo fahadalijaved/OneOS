@@ -847,6 +847,20 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
             result
         }
 
+    /** Deletes the iOS copy the 27.3 update replaced. Root checks iOS 27.3 first and refuses during a session. */
+    fun removeOldIos(ctx: Context) =
+        job(ctx, Phase.STAGING, OneiosFlow.Job.REMOVE_OLD_IOS, "Checking iOS 27.3…") { app ->
+            val done = must(
+                root(
+                    app, OneiosRoot.Verb.REMOVE_OLD_IOS,
+                    silenceMs = 30 * 60_000L, firstLineMs = ROOT_FIRST_LINE_MS,
+                    onLine = { reply -> reply.steps.lastOrNull()?.takeIf { it != state.message }?.let(::say) },
+                ),
+            )
+            val bytes = OneiosNativeUpdate.freed(done.reply.results) ?: throw Failed("Root did not confirm that the old iOS copy is gone.")
+            if (bytes == 0L) "There was no old iOS copy." else "Old iOS copy deleted: ${Units.bytes(bytes)} freed."
+        }
+
     /** Local repair, not a switch: leave the phone in One UI and refresh preflight afterwards. */
     fun repairIkernel(ctx: Context) =
         job(ctx, Phase.STAGING, OneiosFlow.Job.REPAIR_IKERNEL, "Checking the staged runtime and image…") { app ->

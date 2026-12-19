@@ -13,6 +13,7 @@ object OneiosIkernelPrefs {
     private const val PREFS = "oneios_ikernel_prompt"
     private const val KEY_CHOICE = "choice"
     private const val KEY_PENDING = "pending_ikernel"
+    private const val KEY_LATEST = "pending_latest"
 
     private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -20,6 +21,11 @@ object OneiosIkernelPrefs {
         OneiosIkernelPrompt.Choice.parseOrNull(prefs(ctx).getString(KEY_CHOICE, null))
 
     fun pendingIkernel(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_PENDING, false)
+
+    /** A new install picked iOS 27.3: OneiosAuto starts that update once the 24B156 image is made and iKernel is on. */
+    fun pendingLatest(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_LATEST, false)
+
+    fun setPendingLatest(ctx: Context, on: Boolean) = prefs(ctx).edit().putBoolean(KEY_LATEST, on).apply()
 
     /** User tapped "Try iKernel (Recommended)". */
     fun recordTryIkernel(ctx: Context, appliedImmediately: Boolean) {
@@ -34,6 +40,7 @@ object OneiosIkernelPrefs {
         prefs(ctx).edit()
             .putString(KEY_CHOICE, OneiosIkernelPrompt.Choice.KEEP_XNU.word)
             .putBoolean(KEY_PENDING, false)
+            .putBoolean(KEY_LATEST, false)
             .apply()
     }
 

@@ -88,6 +88,9 @@
 #     Restore supported cache files with the verified runtime tool, then verify; never start a session.
 #   update-ikernel
 #     Download, migrate and verify native iOS 27.3. Switching is a separate user action.
+#     With no native iOS yet, it first makes the 24B156 one from the staged image.
+#   remove-old-ios
+#     Delete the iOS copy the 27.3 update replaced, once 27.3 is installed and whole.
 #   gunyah-prepare
 #     Download and assemble the separate Gunyah guest using the staged runtime's verified kit.
 #   ikernel-storage show|auto|<GiB>
@@ -504,9 +507,24 @@ do_status() {
                 "iKernel: installed 24B156")
                     say "@@RESULT native 24B156"
                     native_companion_present || say "@@RESULT native-companion missing" ;;
-                "iKernel: installed 24C69") say "@@RESULT native 24C69" ;;
+                "iKernel: installed 24C69")
+                    say "@@RESULT native 24C69"
+                    # The installation the update replaced, kept beside the new one.
+                    for old_ios in "$STAGE"/.v54-*/root; do
+                        if [ -d "$old_ios" ]; then say "@@RESULT native-old 1"; break; fi
+                    done ;;
             esac
         elif ! "$TOOL_BIN" phone ikernel update-v54 --help </dev/null >/dev/null 2>&1; then
+            say "@@RESULT native runtime"
+        fi
+    elif [ "$ik_engine:$ik_has:$ik_gpu" = ikernel:1:1 ] && ! session_open && [ ! -e "$STAGE/ikernel-root" ] &&
+        mine "$STAGE/image" && mine "$STAGE/image.conf" && [ "$(conf "$STAGE/image.conf" build)" = 24B156 ] &&
+        mine "$STAGE/runtime/bin" && (tool_check) >/dev/null 2>&1; then
+        # A new install: the update makes the native 24B156 root first.
+        if "$TOOL_BIN" phone ikernel update-v54 --help </dev/null >/dev/null 2>&1; then
+            say "@@RESULT native unprepared"
+            native_companion_present || say "@@RESULT native-companion missing"
+        else
             say "@@RESULT native runtime"
         fi
     fi
@@ -2002,6 +2020,15 @@ do_update_ikernel() {
     mine "$STAGE/image" && mine "$STAGE/image.conf" && [ "$(conf "$STAGE/image.conf" build)" = 24B156 ] ||
         refuse "The iOS 27.3 update needs the original 24B156 image."
 
+    if [ ! -e "$STAGE/ikernel-root" ]; then
+        say "@@STEP Preparing iKernel from your iOS image…"
+        report=$("$TOOL_BIN" phone ikernel prepare-v54 --local "$STAGE" </dev/null 2>&1) || {
+            reason=$(ikernel_reason "$report")
+            printf '@@REFUSED iOS update failed. %s\n' "${reason:-Check the runtime and try again.}"
+            exit "$EXIT_REFUSED"
+        }
+    fi
+
     # Keep the tool's exit status through the progress pipe. Never relay raw
     # tool output as a protocol line, even on download or validation failure.
     exec 3>&1
@@ -2019,6 +2046,33 @@ exit=0" ]; then
     fi
     say "@@RESULT native 24C69"
     say "@@OK update-ikernel"
+}
+
+do_remove_old_ios() {
+    [ $# -eq 0 ] || usage "remove-old-ios"
+    stage_ok
+    session_open && refuse "Return to One UI before deleting the old iOS copy."
+    require_unmounted_stage
+    [ "$(conf_engine_read)" = ikernel ] || refuse "Select iKernel first."
+    mine "$STAGE/runtime/bin" && runtime_bin_present bin/oneios-tool ||
+        refuse "Update the OneiOS runtime first."
+    tool_check
+    "$TOOL_BIN" phone ikernel old-v54 --help </dev/null >/dev/null 2>&1 ||
+        refuse "Update the OneiOS runtime to delete the old iOS copy."
+    say "@@STEP Checking iOS 27.3, then deleting the old copy…"
+    old_log=$("$TOOL_BIN" phone ikernel old-v54 --local "$STAGE" --remove </dev/null 2>&1) || {
+        reason=$(ikernel_reason "$old_log")
+        printf '@@REFUSED %s\n' "${reason:-The old iOS copy was not deleted.}"
+        exit "$EXIT_REFUSED"
+    }
+    case "$old_log" in
+        *"iKernel: no old iOS copy"*) say "@@RESULT native-old-freed 0" ;;
+        *)
+            old_bytes=$(printf '%s\n' "$old_log" | sed -n 's/^iKernel: deleted old iOS [0-9A-Za-z]* \([0-9][0-9]*\)$/\1/p')
+            is_dec "$old_bytes" || refuse "The old iOS copy was not deleted. Check the runtime and try again."
+            say "@@RESULT native-old-freed $old_bytes" ;;
+    esac
+    say "@@OK remove-old-ios"
 }
 
 do_repair_ikernel() {
@@ -2982,6 +3036,7 @@ case "$verb" in
     restore) do_restore_kernel "$@" ;;
     repair-ikernel) do_repair_ikernel "$@" ;;
     update-ikernel) do_update_ikernel "$@" ;;
+    remove-old-ios) do_remove_old_ios "$@" ;;
     gunyah-prepare) do_gunyah_prepare "$@" ;;
     ikernel-storage) do_ikernel_storage "$@" ;;
     switch) do_switch "$@" ;;
@@ -3002,5 +3057,5 @@ case "$verb" in
     sapd-place) do_sapd_place "$@" ;;
     sapd-kit) do_sapd_kit "$@" ;;
     corefetch) do_corefetch "$@" ;;
-    *) usage "oneios_root.sh status|begin|receive|script|kbinput|kbcache|kbclean|finish|restore|repair-ikernel|update-ikernel|ikernel-storage|gunyah-prepare|switch|return|remove|check|uncheck|checkfile|logs|switchlog|logfile|tool|untool|conf|corefp-place|patches|addon-merge|sapd-place|sapd-kit|corefetch" ;;
+    *) usage "oneios_root.sh status|begin|receive|script|kbinput|kbcache|kbclean|finish|restore|repair-ikernel|update-ikernel|remove-old-ios|ikernel-storage|gunyah-prepare|switch|return|remove|check|uncheck|checkfile|logs|switchlog|logfile|tool|untool|conf|corefp-place|patches|addon-merge|sapd-place|sapd-kit|corefetch" ;;
 esac

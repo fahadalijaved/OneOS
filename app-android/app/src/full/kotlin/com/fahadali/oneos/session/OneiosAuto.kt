@@ -2,6 +2,7 @@ package com.fahadali.oneos.session
 
 import android.content.Context
 import com.fahadali.oneos.core.root.OneiosFlow
+import com.fahadali.oneos.core.root.OneiosNativeUpdate
 import com.fahadali.oneos.core.root.OneiosSteps
 
 /**
@@ -11,7 +12,7 @@ import com.fahadali.oneos.core.root.OneiosSteps
  * (root's finish kernel); stage a newer release's runtime (Get the runtime's own download); build the kernel when the
  * image's is not the staged runtime's (Update the kernel's own flow); look for a newer release via [UpdateCheck] (at
  * most once an hour, shared with the app APK check). Each start is the same job a tap starts, shown on its step with
- * its progress and Cancel. Each is tried once per app run: a failure stays on its step with its reason, and the user's
+ * its progress and Cancel. A new install that picked iOS 27.3 gets that update first, once ([OneiosNativeUpdate]). Each is tried once per app run: a failure stays on its step with its reason, and the user's
  * tap tries again. Nothing starts during an iOS session.
  */
 object OneiosAuto {
@@ -35,6 +36,12 @@ object OneiosAuto {
             if (input.job.last == OneiosFlow.Job.FINISH_KERNEL && input.tool.builtKc != null) {
                 tried += OneiosSteps.autoKey(OneiosSteps.Auto.ACTIVATE, input, null)
             }
+            return
+        }
+        if (OneiosNativeUpdate.startLatest(OneiosIkernelPrefs.pendingLatest(app), input.status) && !OneiosConfJob.state.busy) {
+            // Once: after a failure the page's Update to iOS 27.3 row is the retry.
+            OneiosIkernelPrefs.setPendingLatest(app, false)
+            OneiosJob.updateIkernel(app)
             return
         }
         val latest = latest(app)

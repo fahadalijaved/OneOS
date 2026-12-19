@@ -113,7 +113,7 @@ paths).
 | **Read-only inspection** | `status`, `logs`, `logfile`, `switchlog <offset>` | `status` answers without creating a stage if absent and runs quick stat/id preflight (`ONEIOS_CHECK_QUICK=1`). Log reads require a single-link regular file, reject symlinks and have time limits. The switch follower reads only `switch.log` and accepts a decimal byte offset. |
 | **Package & kernel staging** | `begin`, `receive`, `script`, `finish` (`runtime\|image\|kernel`), `restore kernel`, `kbinput`, `kbcache`, `kbclean`, `remove` | Writes only inside `$STAGE`. Verifies byte count and SHA-256 on every file received. `script` stages only the pinned boot-status assets (`boot_status.sh`, `OneOSBootStatus.dex`, `oneos_boot_icon.png`). `remove` refuses during an active session. |
 | **Session config** | `conf` (`load\|show\|check\|set\|unset\|write\|write-force\|restore\|engine`) | Reads/edits `$STAGE/config/xnuhost.conf` atomically via the staged `oneios-tool` (and `conf engine` for `xnu` vs `ikernel`) without modifying `image/` or `manifest.json`. |
-| **Native iOS update** | `update-ikernel` | Downloads, migrates, selects and verifies iOS 27.3 while stopped. A separate switch requires user confirmation. |
+| **Native iOS update** | `update-ikernel`, `remove-old-ios` | `update-ikernel` downloads, migrates, selects and verifies iOS 27.3 while stopped (with no native root yet it first makes the 24B156 one from the staged image). A separate switch requires user confirmation. `remove-old-ios` deletes the copy that update replaced (`oneios-tool phone ikernel old-v54 --remove`), only with 27.3 whole and iOS stopped. |
 | **Native iOS storage** | `ikernel-storage show\|auto\|<GiB>` | Measures the prepared iKernel root or updates the shared capacity with the verified runtime tool while iOS is stopped. |
 | **On-phone tooling & checks** | `tool`, `untool`, `check`, `uncheck`, `checkfile` | Runs verified `runtime/bin/oneios-tool serve` (stdio JSON-RPC) or staged hardware check tools beside One UI. Refuses during an active session; `uncheck` restores backlight/ALS/display state after a stop or timeout. |
 | **Session control** | `switch <versionCode> <ack> [hosted\|takeover] [xnu\|ikernel]`, `return` | Executes verified `$STAGE/runtime/scripts/oneios_switch.sh` and `oneios_return.sh` detached in `init`'s mount namespace. `switch` runs full preflight hashing before touching One UI. With `ikernel` active, root verifies `runtime/bin/ikernel` and `runtime/bin/ikernel-gpuhost`, forces `ONEIOS_SESSION_MODE=takeover`, and exports `ONEIOS_ENGINE=ikernel`. `return` is a no-op if no session is open. |
@@ -214,14 +214,21 @@ Alongside the default **Hosted XNU** engine (`engine=xnu`), OneOS supports switc
   The runtime prerequisite replaces the runtime files only. The native installer handles the separate copy of
   guest data and registration of the OneiOS app in the new installation.
   After a successful update and fresh preflight, choose **Switch to iOS 27.3** with the normal safety checks
-  or **Later** to stay in One UI. No firmware download or switch starts automatically.
+  or **Later** to stay in One UI. No switch starts automatically, and no download beyond a new install's own 27.3 pick.
 
   On first start, iOS may ask you to finish setup. Follow the prompts without erasing data. Check your apps,
   including OneiOS, and your personal files. The retained installation is a separate copy. Changes made after
   the upgrade do not sync between versions. **Remove the iOS files** deletes both installations and their data.
+  **Delete the old iOS 27.2.1 copy** (shown while status says `native-old 1`) deletes only the replaced system, its
+  disk and its data copy, after a confirmation. There is no way back to it.
 
-  The optional `status` record `native 24B156`, `native 24C69` or `native runtime` comes from a verified staged
-  tool check. The last value means that the tool lacks `update-v54`. The root verb accepts no arguments and runs
+  **New installs** (no image, no native iOS, no earlier session) see **iOS 27.3 (24C69), latest** first in **Make iOS
+  image**. It makes the 24B156 image, selects iKernel, then starts this update once from the iOS page; a failure
+  leaves iOS 27.2.1 and the manual row. Existing installs are never moved. 27.3 has booted only on the S24 Ultra.
+
+  The optional `status` record `native 24B156`, `native 24C69`, `native unprepared` or `native runtime` comes from a
+  verified staged tool check. `unprepared`: iKernel is selected and the 24B156 image has no native root yet.
+  `runtime`: the tool lacks `update-v54`. The root verb accepts no arguments and runs
   `$STAGE/runtime/bin/oneios-tool phone ikernel update-v54 --local "$STAGE"`. OneOS requires success and a single
   `native 24C69` result, then repeats status before presenting the switch dialog. Host-tested only. The app flow
   has not been booted on a phone.

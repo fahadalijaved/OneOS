@@ -44,6 +44,9 @@ object OneiosRoot {
         FINISH("finish", Stdin.NONE),
         REPAIR_IKERNEL("repair-ikernel", Stdin.NONE),
         UPDATE_IKERNEL("update-ikernel", Stdin.NONE),
+
+        /** The iOS copy the 27.3 update replaced, deleted once 27.3 is installed and whole. */
+        REMOVE_OLD_IOS("remove-old-ios", Stdin.NONE),
         GUNYAH_PREPARE("gunyah-prepare", Stdin.NONE),
         IKERNEL_STORAGE("ikernel-storage", Stdin.NONE),
         SWITCH("switch", Stdin.NONE),
@@ -198,7 +201,7 @@ object OneiosRoot {
         }
         when (verb) {
             Verb.STATUS, Verb.REMOVE, Verb.RETURN, Verb.LOGS, Verb.UNTOOL, Verb.KBCLEAN,
-            Verb.REPAIR_IKERNEL, Verb.UPDATE_IKERNEL, Verb.GUNYAH_PREPARE -> need(0)
+            Verb.REPAIR_IKERNEL, Verb.UPDATE_IKERNEL, Verb.REMOVE_OLD_IOS, Verb.GUNYAH_PREPARE -> need(0)
             Verb.IKERNEL_STORAGE -> {
                 need(1)
                 arg(0, Regex("show|auto|[1-9][0-9]{0,9}"), "show, auto or a positive number of GiB")
@@ -447,9 +450,14 @@ data class OneiosStatus(
      * the stage and "checking" for the last check ([partial]). Never set by [parse].
      */
     val checking: Boolean = false,
-    /** Native root identity, separate from the hosted image. "runtime" needs a newer verifier. */
+    /**
+     * Native root identity, separate from the hosted image. "runtime" needs a newer verifier; "unprepared": no native
+     * iOS yet, and the update makes it from the staged 24B156 image first.
+     */
     val nativeBuild: String? = null,
     val nativeCompanionMissing: Boolean = false,
+    /** The iOS copy the 27.3 update replaced is still on the phone. */
+    val nativeOldCopy: Boolean = false,
     /** Root confirmed the Gunyah device, runtime and guest files. Older status output leaves this false. */
     val gunyahReady: Boolean = false,
     /** The phone has /dev/gunyah. Null: the staged root script is older and did not say. */
@@ -470,8 +478,8 @@ data class OneiosStatus(
     val ikernelReady: Boolean get() = ikernelAvailable && ikernelGpuHostAvailable
     val canUpdateNative: Boolean
         get() = engine == OneiosEngine.IKERNEL && ikernelReady && runtime != null && image?.build == "24B156" &&
-            !sessionOpen && !checking && (nativeBuild == "24B156" || nativeBuild == "runtime")
-    val needsNativeRuntime: Boolean get() = nativeBuild == "runtime" || (nativeBuild == "24B156" && nativeCompanionMissing)
+            !sessionOpen && !checking && nativeBuild in setOf("24B156", "unprepared", "runtime")
+    val needsNativeRuntime: Boolean get() = nativeBuild == "runtime" || (nativeBuild in setOf("24B156", "unprepared") && nativeCompanionMissing)
     val nativeUpdated: Boolean get() = engine == OneiosEngine.IKERNEL && nativeBuild == "24C69"
     val bootVersion: String? get() = if (nativeUpdated) "27.3" else image?.version
 
@@ -496,8 +504,9 @@ data class OneiosStatus(
         fun parse(results: List<String>): OneiosStatus {
             val native = results.singleOrNull { it.startsWith("native ") }?.removePrefix("native ")
             var s = OneiosStatus(
-                nativeBuild = native?.takeIf { it in setOf("24B156", "24C69", "runtime") },
+                nativeBuild = native?.takeIf { it in setOf("24B156", "24C69", "unprepared", "runtime") },
                 nativeCompanionMissing = "native-companion missing" in results,
+                nativeOldCopy = "native-old 1" in results,
             )
             for (line in results) {
                 val w = line.trim().split(' ')

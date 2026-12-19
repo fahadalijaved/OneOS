@@ -18,6 +18,7 @@ import com.fahadali.oneos.core.model.OneiosPlain
 import com.fahadali.oneos.core.model.Units
 import com.fahadali.oneos.core.root.OneiosCorefp
 import com.fahadali.oneos.core.root.OneiosFlow
+import com.fahadali.oneos.core.root.OneiosNativeUpdate
 import com.fahadali.oneos.core.root.OneiosStatus
 import com.fahadali.oneos.session.OneiosConfJob
 import com.fahadali.oneos.session.OneiosGunyahPrefs
@@ -92,6 +93,9 @@ internal class OneiosPicker(private val a: AppCompatActivity, saved: Bundle?) {
  * its progress on Set up iOS 27 (OneiosSetupActivity), as an Android system's setup does on Setting up.
  */
 internal object OneiosActions {
+    /** An estimate: the 24B156 image and its native root beside the 27.3 update's own 36 GiB. The tools check the room. */
+    private const val LATEST_ROOM_BYTES = 72L shl 30
+
     /** The button text for [next]; null when there is no button. */
     fun label(a: AppCompatActivity, next: OneiosFlow.Next): String? = when (next) {
         OneiosFlow.Next.WAIT, OneiosFlow.Next.NOT_THIS_PHONE -> null
@@ -299,6 +303,7 @@ internal object OneiosActions {
                     } else {
                         withGunyahDisclaimer(a) {
                             OneiosGunyahPrefs.pickGunyah(a)
+                            OneiosIkernelPrefs.setPendingLatest(a, false)
                             OneiosJob.refresh(a)
                         }
                     }
@@ -352,7 +357,12 @@ internal object OneiosActions {
         }
         val choices = OneiosJob.imageChoices()
         if (choices.size == 1) return confirmMakeImage(a, choices.first())
-        val items = choices.map { c ->
+        val base = OneiosImageChoice.IOS_27_2
+        val latest = if (base !in choices || !OneiosNativeUpdate.offerLatest(OneiosJob.state.status)) emptyList() else {
+            val line = a.getString(R.string.oneios_make_latest_line, Units.bytes(base.downloadBytes + OneiosNativeUpdate.DOWNLOAD_BYTES), Units.bytes(LATEST_ROOM_BYTES))
+            listOf(pair(a, a.getString(R.string.oneios_make_latest), line) to { confirmMakeLatest(a, base) })
+        }
+        val items = latest + choices.map { c ->
             val line = a.getString(R.string.oneios_make_image_pick_line, Units.bytes(c.downloadBytes), Units.bytes(c.roomBytes))
             pair(a, c.label, line) to { confirmMakeImage(a, c) }
         }
@@ -376,9 +386,26 @@ internal object OneiosActions {
             }
         }
         val d = AlertDialog.Builder(a).setTitle(image.title).setMessage(text)
-            .setPositiveButton(R.string.oneios_make_image_start) { _, _ -> OneiosToolActivity.start(a, OneiosToolJob.Flow.MAKE_IMAGE, image.build) }
+            .setPositiveButton(R.string.oneios_make_image_start) { _, _ ->
+                OneiosIkernelPrefs.setPendingLatest(a, false)
+                OneiosToolActivity.start(a, OneiosToolJob.Flow.MAKE_IMAGE, image.build)
+            }
             .setNegativeButton(android.R.string.cancel, null)
         d.show()
+    }
+
+    /** iOS 27.3 on a new install: [base]'s image, then iKernel, then the native update ([OneiosAuto]). */
+    private fun confirmMakeLatest(a: AppCompatActivity, base: OneiosImageChoice) {
+        val total = Units.bytes(base.downloadBytes + OneiosNativeUpdate.DOWNLOAD_BYTES)
+        AlertDialog.Builder(a).setTitle(R.string.oneios_make_latest)
+            .setMessage(a.getString(R.string.oneios_make_latest_confirm, total, Units.bytes(LATEST_ROOM_BYTES)))
+            .setPositiveButton(R.string.oneios_make_image_start) { _, _ ->
+                OneiosGunyahPrefs.pickConfEngine(a)
+                OneiosIkernelPrefs.recordTryIkernel(a, appliedImmediately = OneiosJob.state.status?.engine == OneiosEngine.IKERNEL)
+                OneiosIkernelPrefs.setPendingLatest(a, true)
+                OneiosToolActivity.start(a, OneiosToolJob.Flow.MAKE_IMAGE, base.build)
+            }
+            .setNegativeButton(android.R.string.cancel, null).show()
     }
 
     /** A list item of two lines: [title] and a smaller, dimmer [line] (as [choice]'s). */
@@ -411,6 +438,14 @@ internal object OneiosActions {
         AlertDialog.Builder(a).setTitle(R.string.oneios_remove).setMessage(R.string.oneios_remove_confirm)
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(R.string.oneios_remove_run) { _, _ -> OneiosJob.remove(a) }.show()
+    }
+
+    /** The iOS 27.2.1 copy the 27.3 update replaced. There is no way back to it, so it is asked first. */
+    fun confirmRemoveOldIos(a: AppCompatActivity) {
+        if (!OneiosJob.canStart() || OneiosToolJob.state.busy) return OneiosErrors.busy(a, R.string.oneios_old_ios)
+        AlertDialog.Builder(a).setTitle(R.string.oneios_old_ios).setMessage(R.string.oneios_old_ios_confirm)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.oneios_old_ios_run) { _, _ -> OneiosJob.removeOldIos(a) }.show()
     }
 
     /** The kept kernel set becomes the image's again (root's `restore kernel`, with its own receipt). */
@@ -477,6 +512,7 @@ internal object OneiosActions {
             OneiosFlow.Job.CHECK -> R.string.oneios_running_check
             OneiosFlow.Job.REPAIR_IKERNEL -> R.string.oneios_running_repair_ikernel
             OneiosFlow.Job.UPDATE_IKERNEL -> R.string.oneios_running_update_ikernel
+            OneiosFlow.Job.REMOVE_OLD_IOS -> R.string.oneios_running_old_ios
             OneiosFlow.Job.GUNYAH_PREPARE -> R.string.oneios_gunyah_prepare_running
             OneiosFlow.Job.DOWNLOAD_RUNTIME -> R.string.oneios_running_download
             OneiosFlow.Job.IMPORT_RUNTIME -> R.string.oneios_running_import_runtime

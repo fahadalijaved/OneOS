@@ -2001,6 +2001,68 @@ class OneiosScriptTest {
     }
 
     @Test
+    fun aNewInstallIsPreparedBeforeItsUpdateAndTheOldCopyCanBeDeleted() = each { f ->
+        val tool = """
+            case "${'$'}2 ${'$'}3" in
+                "ikernel prepare-v54")
+                    [ "${'$'}MODE" != noroom ] || { echo "error: not enough space" >&2; exit 1; }
+                    mkdir "${'$'}5/ikernel-root"; echo 24B156 > "${'$'}5/ikernel-root/.system-volume" ;;
+                "ikernel update-v54")
+                    [ "${'$'}4" != --help ] || exit 0
+                    if [ "${'$'}6" != --check ]; then
+                        [ -f "${'$'}5/ikernel-root/.system-volume" ] || exit 1
+                        mkdir -p "${'$'}5/.v54-24C69/root"; touch "${'$'}5/selected"
+                    fi
+                    if [ -f "${'$'}5/selected" ]; then echo "iKernel: installed 24C69"
+                    else echo "iKernel: installed 24B156"; fi ;;
+                "ikernel old-v54")
+                    [ "${'$'}MODE" != old ] || exit 2
+                    [ "${'$'}4" != --help ] || exit 0
+                    [ "${'$'}4 ${'$'}6" = "--local --remove" ] || exit 91
+                    [ "${'$'}MODE" != broken ] || { echo "error: iOS 24C69 is not whole" >&2; exit 1; }
+                    rm -r "${'$'}5/.v54-24C69/root"
+                    echo "iKernel: freed about 20 GiB" >&2
+                    echo "iKernel: deleted old iOS 24B156 21474836480" ;;
+            esac
+        """.trimIndent()
+        val update = OneiosRoot.Verb.UPDATE_IKERNEL
+        val remove = OneiosRoot.Verb.REMOVE_OLD_IOS
+        assertTrue(OneiosRoot.problems(remove, listOf("/custom")).isNotEmpty())
+        runtimeWith(f, mapOf("ikernel" to "exit 0", "ikernel-gpuhost" to "exit 0", "oneios-tool" to tool))
+        assertOk(f.image())
+        File(f.stage, "config").mkdirs()
+        val conf = File(f.stage, "config/xnuhost.conf").apply { writeText("engine=xnu\n") }
+        fun status() = f.verb(OneiosRoot.Verb.STATUS).status
+        assertNull(status().nativeBuild)
+        assertRefused(f.verb(remove), "Select iKernel")
+        conf.writeText("engine=ikernel\n")
+        assertNull(status().nativeBuild) // 24A446: no update from it.
+        val image = File(f.stage, "image.conf")
+        image.writeText(image.readText().replace("24A446", "24B156"))
+        assertEquals("unprepared", status().nativeBuild)
+        assertTrue(status().canUpdateNative)
+        assertRefused(f.verb(update, env = mapOf("MODE" to "noroom")), "not enough space")
+        assertEquals("unprepared", status().nativeBuild)
+        val done = f.verb(update)
+        assertOk(done)
+        assertEquals("Preparing iKernel from your iOS image…", done.reply.steps[1])
+        assertTrue(status().nativeUpdated && status().nativeOldCopy)
+        assertRefused(f.verb(remove, env = mapOf("MODE" to "old")), "Update the OneiOS runtime")
+        assertRefused(f.verb(remove, env = mapOf("MODE" to "broken")), "is not whole")
+        assertTrue(status().nativeOldCopy)
+        f.control.mkdirs()
+        File(f.control, "boot").writeText("boot-1\n")
+        val state = File(f.control, "state").apply { writeText("running\n") }
+        assertRefused(f.verb(remove), "Return to One UI")
+        state.writeText("returned\n")
+        val gone = f.verb(remove)
+        assertOk(gone)
+        assertEquals(21_474_836_480L, OneiosNativeUpdate.freed(gone.reply.results))
+        assertTrue(status().nativeUpdated)
+        assertFalse(status().nativeOldCopy)
+    }
+
+    @Test
     fun repairUsesOnlyTheStagedToolAndRequiresAnIndependentReadyCheck() = each { f ->
         val verb = OneiosRoot.Verb.REPAIR_IKERNEL
         assertTrue(OneiosRoot.problems(verb, listOf("/custom")).isNotEmpty())

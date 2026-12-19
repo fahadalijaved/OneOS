@@ -160,7 +160,8 @@ class OneiosActivity : EdgeToEdgeActivity() {
     ).joinToString(" · ")
 
     private fun showsStandaloneProgress(s: OneiosJob.State): Boolean = when (s.job) {
-        OneiosFlow.Job.CHECK, OneiosFlow.Job.REPAIR_IKERNEL, OneiosFlow.Job.UPDATE_IKERNEL, OneiosFlow.Job.GUNYAH_PREPARE -> true
+        OneiosFlow.Job.CHECK, OneiosFlow.Job.REPAIR_IKERNEL, OneiosFlow.Job.UPDATE_IKERNEL,
+        OneiosFlow.Job.REMOVE_OLD_IOS, OneiosFlow.Job.GUNYAH_PREPARE -> true
         null -> s.waitingFor != null
         else -> false
     }
@@ -317,6 +318,12 @@ class OneiosActivity : EdgeToEdgeActivity() {
                 state, getString(R.string.oneios_native_image),
                 getString(R.string.oneios_native_current) + "\n" + getString(R.string.oneios_updated_setup),
             )
+            if (st.nativeOldCopy) {
+                PrebootCards.row(
+                    state, getString(R.string.oneios_old_ios), getString(R.string.oneios_old_ios_line), chevron = true,
+                    enabled = idle && !toolBusy && !st.sessionOpen && !st.sessionReturning && !OneiosConfJob.state.busy,
+                ) { OneiosActions.confirmRemoveOldIos(this) }
+            }
         }
         val imageLabel = if (st?.nativeUpdated == true) R.string.oneios_hosted_image else R.string.oneios_page_image
         PrebootCards.row(state, getString(imageLabel), flow.imageLine ?: getString(R.string.oneios_page_none))

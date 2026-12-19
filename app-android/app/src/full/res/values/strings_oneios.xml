@@ -21,7 +21,7 @@
     <string name="oneios_step_runtime">Get the OneiOS runtime</string>
     <string name="oneios_step_runtime_about">Holds xnuhost, the program that runs iOS. From OneiOS\'s releases, or your own file.</string>
     <string name="oneios_step_image">Make your iOS image</string>
-    <string name="oneios_step_image_about">This phone downloads iOS from Apple (iOS 27.0.1, tested, or iOS 27.2.1, not booted yet) and builds the image itself. Or use an image set you already have.</string>
+    <string name="oneios_step_image_about">This phone downloads iOS from Apple (iOS 27.3 for a new install, iOS 27.2.1 or iOS 27.0.1) and builds the image itself. Or use an image set you already have.</string>
     <string name="oneios_step_data">iOS\'s own data</string>
     <string name="oneios_step_data_about">Made at the first switch and kept after that</string>
     <string name="oneios_step_ready">Last check before the switch</string>
@@ -45,7 +45,7 @@
     <string name="oneios_runtime_choice_file_line">A oneios-runtime-…-arm64.tar.zst you built or downloaded</string>
     <string name="oneios_image_choose_title">Where should the iOS image come from?</string>
     <string name="oneios_image_choice_make">Make it on this phone</string>
-    <string name="oneios_image_choice_make_line">Recommended. Downloads iOS from Apple (about 11 GB, once: iOS 27.2.1 or 27.0.1, your pick) and builds the image here. No PC.</string>
+    <string name="oneios_image_choice_make_line">Recommended. Downloads iOS from Apple (iOS 27.3 on a new install, or iOS 27.2.1 or 27.0.1; 11 GB or more, once) and builds the image here. No PC.</string>
     <string name="oneios_image_choice_file">Use an image set I have</string>
     <string name="oneios_image_choice_file_line">An image set (.tar.zst) you built before. It is checked against its manifest.json.</string>
     <!-- The steps on iOS 27's page while something is missing (OneiosActivity.stepper). -->
@@ -115,13 +115,21 @@
     <string name="oneios_running_update_ikernel">Updating to iOS 27.3</string>
     <string name="oneios_update_ikernel">Update to iOS 27.3</string>
     <string name="oneios_update_ikernel_runtime">OneOS will check for a newer runtime with the complete OneiOS app before downloading iOS.</string>
-    <string name="oneios_update_ikernel_about">Downloads 11.9 GB from Apple on this connection. Allow 36 GiB free plus room for a copy of your iOS data. Your old installation stays on the phone.</string>
+    <string name="oneios_update_ikernel_about">Downloads 11.9 GB from Apple on this connection. Allow 36 GiB free plus room for a copy of your iOS data. Your old installation stays on the phone until you delete it.</string>
+    <string name="oneios_old_ios">Delete the old iOS 27.2.1 copy</string>
+    <string name="oneios_old_ios_line">Frees the space of the installation that iOS 27.3 replaced. Do this when iOS 27.3 works for you.</string>
+    <string name="oneios_old_ios_confirm">This deletes the old iOS 27.2.1 system and its own copy of your data. iOS 27.3 and its data stay. OneOS checks that iOS 27.3 is complete first.\n\nYou cannot go back to the old copy afterwards. Anything you only saved in iOS 27.2.1 after the update is lost.</string>
+    <string name="oneios_old_ios_run">Delete old copy</string>
+    <string name="oneios_running_old_ios">Deleting the old iOS copy</string>
+    <string name="oneios_make_latest">iOS 27.3 (24C69), latest</string>
+    <string name="oneios_make_latest_line">Uses iKernel. About %1$s to download, about %2$s free. Started so far only on the Galaxy S24 Ultra.</string>
+    <string name="oneios_make_latest_confirm">This phone downloads iOS 27.2.1 from Apple and builds it, selects iKernel, then updates it to iOS 27.3: about %1$s in all. Keep about %2$s free (an estimate; each step checks the exact room first).\n\niOS 27.3 has started so far only on the Galaxy S24 Ultra. If the update does not work on this phone, you keep iOS 27.2.1.\n\nUse Wi-Fi, keep the phone charging, and come back to this page after the image is made: the update starts from here.</string>
     <string name="oneios_native_image">Native iOS</string>
     <string name="oneios_native_current">iOS 27.3 (24C69) is installed</string>
     <string name="oneios_hosted_image">Hosted image</string>
     <string name="oneios_updated_title">iOS 27.3 is ready. Switch now?</string>
     <string name="oneios_updated_setup">If iOS asks you to finish setup on first start, follow the prompts without erasing your data.</string>
-    <string name="oneios_updated_data">The previous installation stays on this phone. Changes do not sync between versions. Removing the iOS files deletes both copies.</string>
+    <string name="oneios_updated_data">The previous installation stays on this phone until you delete it on the iOS page. Changes do not sync between versions. Removing the iOS files deletes both copies.</string>
     <string name="oneios_switch_updated">Switch to iOS 27.3</string>
     <string name="oneios_update_later">Later</string>
     <string name="oneios_repair_ikernel_title">Repair iKernel?</string>
@@ -409,8 +417,8 @@
     <string name="oneios_gunyah_alpha_message">Gunyah was tested only on the Galaxy S25 (SM-S931B). On this phone iOS may not boot or draw, and the phone may freeze or restart. OneOS blocks phones known to refuse the VM, such as a Galaxy S24 Ultra with a locked bootloader. It cannot know in advance whether an untested phone will. If a start is refused or restarts the phone, Gunyah is turned off here.\n\nLeaving iOS restarts the phone into One UI. If the screen stays black, hold Volume Down and Power until it restarts.\n\nOneOS asks this once.</string>
     <string name="oneios_gunyah_alpha_accept">I understand, continue</string>
     <string name="oneios_gunyah_prepare">Prepare Gunyah guest</string>
-    <string name="oneios_gunyah_prepare_line">Download iOS 27.0.1 from Apple and assemble the separate Gunyah guest on this phone.</string>
-    <string name="oneios_gunyah_prepare_confirm">Setup downloads several gigabytes from Apple. Use Wi-Fi and keep One UI running while oneios-tool verifies, patches, and stages the Gunyah guest. You can switch in a separate step after setup.</string>
+    <string name="oneios_gunyah_prepare_line">Only for the Gunyah engine (alpha). It runs its own separate test copy of iOS, and 27.0.1 is the only version that works there so far. The iOS you use with iKernel or Hosted XNU is not changed or downgraded.</string>
+    <string name="oneios_gunyah_prepare_confirm">You do not need this for iKernel or Hosted XNU. Setup downloads iOS 27.0.1 (several gigabytes) from Apple as a separate guest for Gunyah. Your installed iOS, its version and its data stay as they are.\n\nUse Wi-Fi and keep One UI running while oneios-tool verifies, patches, and stages the Gunyah guest. You can switch in a separate step after setup.</string>
     <string name="oneios_gunyah_prepare_start">Download and prepare</string>
     <string name="oneios_gunyah_prepare_check">Checking the staged Gunyah setup kit…</string>
     <string name="oneios_gunyah_prepare_running">Preparing Gunyah guest…</string>

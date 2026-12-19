@@ -284,6 +284,28 @@ class OneiosFlowTest {
     }
 
     @Test
+    fun onlyAPhoneWithNoIosIsOfferedTheLatestFirst() {
+        val fresh = status("stage present", "engine xnu 0 0", "session none never", "outcome none", "ready 0 nothing yet")
+        assertTrue(OneiosNativeUpdate.offerLatest(fresh))
+        assertTrue(OneiosNativeUpdate.offerLatest(status("stage none")))
+        assertFalse(OneiosNativeUpdate.offerLatest(null))
+        assertFalse(OneiosNativeUpdate.offerLatest(fresh.copy(checking = true)))
+        assertFalse(OneiosNativeUpdate.offerLatest(fresh.copy(sessionState = "returned")))
+        assertFalse(OneiosNativeUpdate.offerLatest(fresh.copy(lastReturn = "inplace")))
+        val image = status("stage present", runtime, "image 1 27.2.1 24B156 12345", "engine ikernel 1 1", "native unprepared", "ready 1")
+        assertFalse(OneiosNativeUpdate.offerLatest(image))
+        // The pick starts the update only when the image is made and iKernel is on, and only when it was picked.
+        assertTrue(OneiosNativeUpdate.startLatest(true, image))
+        assertFalse(OneiosNativeUpdate.startLatest(false, image))
+        assertFalse(OneiosNativeUpdate.startLatest(true, image.copy(engine = com.fahadali.oneos.core.model.OneiosEngine.XNU)))
+        assertFalse(OneiosNativeUpdate.startLatest(true, image.copy(nativeBuild = "24C69")))
+        assertEquals(21_474_836_480L, OneiosNativeUpdate.freed(listOf("native-old-freed 21474836480")))
+        assertNull(OneiosNativeUpdate.freed(emptyList()))
+        assertTrue(status("native 24C69", "native-old 1").nativeOldCopy)
+        assertFalse(status("native 24C69").nativeOldCopy)
+    }
+
+    @Test
     fun nativeUpdateRefreshesMissingCompanionAndRechecksBeforeMigration() {
         val update = OneiosNativeUpdate()
         val partial = status("stage present", runtime, "image 1 27.2.1 24B156 12345", "engine ikernel 1 1",
