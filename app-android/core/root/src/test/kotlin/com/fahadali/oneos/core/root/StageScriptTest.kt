@@ -2427,11 +2427,10 @@ class StageScriptTest {
      * shipped script refuses the pair; the tester copy prepares and launches it with One UI 8.0's and 8.5's tables,
      * and still refuses another Android 17 system on that phone.
      */
-    @Test
-    fun oneUi95OnOneUi8OnlyInTheTesterScript() {
+    // Each Android 16 scenario has its own fake phone and script, so ParallelMethods can schedule them independently.
+    private class Android16Tester {
         val shipped = Shipped.rootScript.readBytes()
         val testerScript = Shipped.rootScriptText.replace("\nONEOS_A17_ON_A16=0\n", "\nONEOS_A17_ON_A16=1\n").toByteArray()
-        assertFalse(shipped.contentEquals(testerScript))
         val tester = Profiles.withOneUi95OnA16(Profiles.STABLE)
         val patches = Shipped.installdFixture.parentFile
         val a85 = File(patches, "host_installd_a16.txt").readText()
@@ -2460,14 +2459,33 @@ class StageScriptTest {
             return out
         }
         val s22u = tester.first { it.id == Profiles.S_ULTRA_8450.id }
-        // The shipped script: the S22 Ultra does not run One UI 9.5.
-        eachShell(shipped) { fr ->
-            phone(fr, "SM-S908B", "b0q", "SM8450")
-            refused(Stager(fr, s22u, Images.ID_ONEUI95).begin(), "does not run")
-        }
-        // One UI 8.0's table (S22 Ultra, BP2A), core/model's test fixture.
         val a80 = File("../model/src/test/resources/host_installd_oneui80.txt").readText()
-        for (installd in listOf(a85, a80)) eachShell(testerScript) { fr ->
+        val s22uColor = Profiles.withColorOsOnA16(tester).first { it.id == Profiles.S_ULTRA_8450.id }
+        val aospScript = Shipped.rootScriptText.replace("\nONEOS_A17_ON_A16=0\n", "\nONEOS_A17_ON_A16=1\n")
+            .replace("\nONEOS_AOSP_ON_A16=0\n", "\nONEOS_AOSP_ON_A16=1\n").toByteArray()
+        val s22uEvox = Profiles.withAospOnA16(tester).first { it.id == Profiles.S_ULTRA_8450.id }
+    }
+
+    @Test
+    fun shippedScriptRefusesOneUi95OnS22UltraAndroid16() {
+        val fixture = Android16Tester()
+        with(fixture) {
+            assertFalse(shipped.contentEquals(testerScript))
+            eachShell(shipped) { fr ->
+                phone(fr, "SM-S908B", "b0q", "SM8450")
+                refused(Stager(fr, s22u, Images.ID_ONEUI95).begin(), "does not run")
+            }
+        }
+    }
+
+    @Test
+    fun oneUi95LaunchesOnOneUi85() = Android16Tester().let { checkOneUi95OnAndroid16(it, it.a85) }
+
+    @Test
+    fun oneUi95LaunchesOnOneUi80() = Android16Tester().let { checkOneUi95OnAndroid16(it, it.a80) }
+
+    private fun checkOneUi95OnAndroid16(fixture: Android16Tester, installd: String) = with(fixture) {
+        eachShell(testerScript) { fr ->
             phone(fr, "SM-S908B", "b0q", "SM8450")
             val s = Stager(fr, s22u, Images.ID_ONEUI95)
             for (r in stage(fr, s, installd)) s.ok(r)
@@ -2478,45 +2496,71 @@ class StageScriptTest {
             fr.writeProps()
             refused(s.launch(), "not its file set")
         }
-        // The Galaxy A56 on One UI 8.5 in the tester build: One UI 9.5 launches, its usual Android 17 system does not.
+    }
+
+    @Test
+    fun colorOsLaunchesOnOneUi85() = Android16Tester().let { checkColorOsOnAndroid16(it, it.a85) }
+
+    @Test
+    fun colorOsLaunchesOnOneUi80() = Android16Tester().let { checkColorOsOnAndroid16(it, it.a80) }
+
+    private fun checkColorOsOnAndroid16(fixture: Android16Tester, installd: String) = with(fixture) {
         eachShell(testerScript) { fr ->
-            phone(fr, "SM-A566B", "a56x", "s5e8855")
-            val color = Stager(fr, Profiles.A56)
-            val runs = stage(fr, color, a85)
-            for (r in runs.dropLast(3)) color.ok(r)
-            refused(runs[runs.size - 3], "installd table differs")
-        }
-        eachShell(testerScript) { fr ->
-            phone(fr, "SM-A566B", "a56x", "s5e8855")
-            val color = Stager(fr, Profiles.A56)
-            for (r in stage(fr, color, File(patches, "host_installd.txt").readText())) color.ok(r)
-            refused(color.launch(), "Android SDK 36, the image is 37")
-        }
-        // 0.5.51's ColorOS testing APK: ColorOS 17 on an S22 Ultra held on One UI 8 takes One UI 8.0's and 8.5's tables
-        // (tester abhera, 11-26: refused "installd table differs" at Get app installs ready).
-        val s22uColor = Profiles.withColorOsOnA16(tester).first { it.id == Profiles.S_ULTRA_8450.id }
-        for (installd in listOf(a85, a80)) eachShell(testerScript) { fr ->
             phone(fr, "SM-S908B", "b0q", "SM8450")
             val s = Stager(fr, s22uColor, Images.ID_FIND_X9U_IN_1105)
             for (r in stage(fr, s, installd)) s.ok(r)
             refused(s.launch(), "test root: every launch check passed")
         }
-        // 0.5.57's Evolution X testing APK (-Poneos.aospOnA16=true: ONEOS_AOSP_ON_A16=1 too): Evolution X with evox-a16 on
-        // the S22 Ultra held on One UI 8 prepares and launches with One UI 8.0's and 8.5's tables; the a17OnA16-only copy
-        // refuses it.
-        val aospScript = Shipped.rootScriptText.replace("\nONEOS_A17_ON_A16=0\n", "\nONEOS_A17_ON_A16=1\n")
-            .replace("\nONEOS_AOSP_ON_A16=0\n", "\nONEOS_AOSP_ON_A16=1\n").toByteArray()
-        val s22uEvox = Profiles.withAospOnA16(tester).first { it.id == Profiles.S_ULTRA_8450.id }
+    }
+
+    @Test
+    fun evolutionXLaunchesOnOneUi85() = Android16Tester().let { checkEvolutionXOnAndroid16(it, it.a85) }
+
+    @Test
+    fun evolutionXLaunchesOnOneUi80() = Android16Tester().let { checkEvolutionXOnAndroid16(it, it.a80) }
+
+    private fun checkEvolutionXOnAndroid16(fixture: Android16Tester, installd: String) = with(fixture) {
         assertEquals(PackageSets.ID_EVOX_A16, s22uEvox.choice(Images.ID_EVOX_GARNET)?.packageSetId)
-        for (installd in listOf(a85, a80)) eachShell(aospScript) { fr ->
+        eachShell(aospScript) { fr ->
             phone(fr, "SM-S908B", "b0q", "SM8450")
             val s = Stager(fr, s22uEvox, Images.ID_EVOX_GARNET)
             for (r in stage(fr, s, installd)) s.ok(r)
             refused(s.launch(), "test root: every launch check passed")
         }
-        eachShell(testerScript) { fr ->
-            phone(fr, "SM-S908B", "b0q", "SM8450")
-            refused(Stager(fr, s22uEvox, Images.ID_EVOX_GARNET).begin(), "")
+    }
+
+    @Test
+    fun galaxyA56RejectsWrongInstalldOnAndroid16() {
+        with(Android16Tester()) {
+            eachShell(testerScript) { fr ->
+                phone(fr, "SM-A566B", "a56x", "s5e8855")
+                val color = Stager(fr, Profiles.A56)
+                val runs = stage(fr, color, a85)
+                for (r in runs.dropLast(3)) color.ok(r)
+                refused(runs[runs.size - 3], "installd table differs")
+            }
+        }
+    }
+
+    @Test
+    fun galaxyA56RejectsAndroid17ImageOnAndroid16() {
+        with(Android16Tester()) {
+            eachShell(testerScript) { fr ->
+                phone(fr, "SM-A566B", "a56x", "s5e8855")
+                val color = Stager(fr, Profiles.A56)
+                for (r in stage(fr, color, File(patches, "host_installd.txt").readText())) color.ok(r)
+                refused(color.launch(), "Android SDK 36, the image is 37")
+            }
+        }
+    }
+
+    @Test
+    fun evolutionXIsRefusedWithoutTheAospTesterFlag() {
+        with(Android16Tester()) {
+            eachShell(testerScript) { fr ->
+                phone(fr, "SM-S908B", "b0q", "SM8450")
+                refused(Stager(fr, s22uEvox, Images.ID_EVOX_GARNET).begin(), "")
+            }
         }
     }
 }
