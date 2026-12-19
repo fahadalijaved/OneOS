@@ -2985,5 +2985,5 @@ case "$verb" in
     sapd-place) do_sapd_place "$@" ;;
     sapd-kit) do_sapd_kit "$@" ;;
     corefetch) do_corefetch "$@" ;;
-    *) usage "oneios_root.sh status|begin|receive|script|kbinput|kbcache|kbclean|finish|restore|repair-ikernel|update-ikernel|ikernel-storage|switch|return|remove|check|uncheck|checkfile|logs|switchlog|logfile|tool|untool|conf|corefp-place|patches|addon-merge|sapd-place|sapd-kit|corefetch" ;;
+    *) usage "oneios_root.sh status|begin|receive|script|kbinput|kbcache|kbclean|finish|restore|repair-ikernel|update-ikernel|ikernel-storage|gunyah-prepare|switch|return|remove|check|uncheck|checkfile|logs|switchlog|logfile|tool|untool|conf|corefp-place|patches|addon-merge|sapd-place|sapd-kit|corefetch" ;;
 esac
