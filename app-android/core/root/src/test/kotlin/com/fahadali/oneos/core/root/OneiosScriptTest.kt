@@ -2479,6 +2479,58 @@ class OneiosScriptTest {
         }
     }
 
+    /** A setup whose app is gone is ended by the next one, and a reset deletes all but the record of the last start. */
+    @Test
+    fun aLeftoverGunyahSetupIsEndedAndReset() = each { f ->
+        assumeTrue(File("/proc/self/stat").exists())
+        File(f.root, "dev").mkdirs()
+        File(f.root, "dev/gunyah").writeText("")
+        val tool = "#!/bin/sh\n[ -z \"\$HANG\" ] || { echo up; while :; do sleep 1; done; }\n" +
+            "echo 'gunyah prepare failed: ran again'\nexit 1\n"
+        val files = listOf(
+            "bin/xnuhost" to ELF, "scripts/oneios_gunyah.sh" to "#!/bin/sh\nexit 0\n".toByteArray(),
+            "bin/oneios-tool" to tool.toByteArray(), "bin/oneios-gunyah" to ELF, "lib/gunyah/crosvm" to ELF,
+        )
+        val kit = listOf(
+            "lib/gunyah/loaders/manifest.json", "lib/gunyah/kernel-seed/manifest.json", "lib/profiles/ios-27.0.1-iPhone18-2.toml",
+            "kernel/24A446/xnu.macho.build.json", "kernel/24A446/gpuaddon", "kernel/24A446/gpuaddon.cdhashes",
+        )
+        assertOk(f.verb(OneiosRoot.Verb.BEGIN, listOf("runtime")))
+        assertOk(f.receive("runtime", "runtime.json", "{}".toByteArray()))
+        for ((name, body) in files) assertOk(f.receive("runtime", name, body, "0755"))
+        for (name in kit) assertOk(f.receive("runtime", name, "{}".toByteArray()))
+        assertOk(f.verb(OneiosRoot.Verb.FINISH, listOf("runtime", (files.size + kit.size + 1).toString(), "0.1.0", "1", "bin/xnuhost", "1", "0", "none", "none", "none")))
+        fun hang(): Process {
+            val cmd = listOf(File(f.stage, "runtime/bin/oneios-tool").path, "build", "gunyah", "prepare", "--runtime", "x")
+            val old = ProcessBuilder(cmd).also { it.environment()["HANG"] = "1" }.start()
+            assertEquals("up", old.inputStream.bufferedReader().readLine())
+            return old
+        }
+        assertFalse(f.verb(OneiosRoot.Verb.STATUS).status.gunyahFiles)
+
+        var old = hang()
+        val again = f.verb(OneiosRoot.Verb.GUNYAH_PREPARE)
+        assertTrue(again.text, "Stopping an earlier Gunyah setup…" in again.reply.steps)
+        assertRefused(again, "ran again")
+        assertTrue(old.waitFor(5, java.util.concurrent.TimeUnit.SECONDS))
+
+        val guest = File(f.root, "data/local/tmp/oneos-ios").apply { mkdirs() }
+        val work = File(f.root, "data/local/tmp/.oneos-ios.prepare/ipsw").apply { mkdirs() }
+        val image = File(f.root, "installed.img").apply { writeText("iOS") }
+        java.nio.file.Files.createLink(File(guest, "os.img").toPath(), image.toPath())
+        File(guest, "logs").mkdirs()
+        File(guest, "data.img").writeText("data")
+        File(guest, ".gunyah-start").writeText("reset\n")
+        assertTrue(f.verb(OneiosRoot.Verb.STATUS).status.gunyahFiles)
+        old = hang()
+        assertOk(f.verb(OneiosRoot.Verb.GUNYAH_RESET))
+        assertTrue(old.waitFor(5, java.util.concurrent.TimeUnit.SECONDS))
+        assertEquals(listOf(".gunyah-start"), guest.list()!!.toList())
+        assertFalse(work.parentFile.exists())
+        assertEquals("iOS", image.readText())
+        assertFalse(f.verb(OneiosRoot.Verb.STATUS).status.gunyahFiles)
+    }
+
     @Test
     fun statusLinesParse() {
         val s = OneiosStatus.parse(

@@ -92,7 +92,10 @@
 #   remove-old-ios
 #     Delete the iOS copy the 27.3 update replaced, once 27.3 is installed and whole.
 #   gunyah-prepare
-#     Download and assemble the separate Gunyah guest using the staged runtime's verified kit.
+#     Assemble the Gunyah guest over the installed iOS image, with the staged runtime's verified kit. Ends a setup that
+#     still runs without its app.
+#   gunyah-reset
+#     Delete the Gunyah guest, its iOS data and what a failed setup left. The installed iOS image stays.
 #   ikernel-storage show|auto|<GiB>
 #     Read iKernel storage or change the shared capacity while iOS is stopped.
 #   switch <versionCode> <ack> [hosted|takeover] [xnu|ikernel|gunyah]
@@ -496,6 +499,7 @@ do_status() {
     gh_block=$(gunyah_blocked)
     [ -z "$gh_block" ] || say "@@RESULT gunyah-blocked $gh_block"
     if gunyah_kit_present; then say "@@RESULT gunyah-prepare 1"; else say "@@RESULT gunyah-prepare 0"; fi
+    if gunyah_leftovers; then say "@@RESULT gunyah-files 1"; fi
     st=$(cat "$STAGE/control/state" 2>/dev/null)
     if session_open; then say "@@RESULT session open ${st:-running}"; else say "@@RESULT session none ${st:-never}"; fi
     if [ "$ik_engine:$ik_has:$ik_gpu" = ikernel:1:1 ] && ! session_open &&
@@ -2115,6 +2119,53 @@ gunyah_prepare_progress() {
     printf '%s\n' "$gh_error"
 }
 
+# A setup can outlive the app that started it: it holds the setup's lock and nobody reads it any more, so a new setup
+# would be refused until it ends. The app runs one job at a time, so any setup still running here is such a leftover.
+gunyah_end_setup() {
+    pids=$(tool_pids "build gunyah prepare")
+    [ -n "$pids" ] || return 0
+    say "@@STEP Stopping an earlier Gunyah setup…"
+    end_tool_pids "$pids"
+}
+
+# Deletes the guest, its iOS data and what a failed setup left. The record of the last start stays (.gunyah-start: the
+# session script reads it to keep a phone that reset or refused from trying again).
+do_gunyah_reset() {
+    [ $# -eq 0 ] || usage "gunyah-reset"
+    stage_ok
+    session_open && refuse "an iOS session is running: return to One UI first"
+    gh_dir="$T/data/local/tmp/oneos-ios"
+    gh_work="$T/data/local/tmp/.oneos-ios.prepare"
+    for m in "$T/proc/1/mountinfo" "$T/proc/self/mountinfo"; do
+        [ -r "$m" ] || refuse "could not read $m"
+        mounted=$(awk -v a="${gh_dir#$T}" -v b="${gh_work#$T}" '
+            $5 == a || $5 == b || index($5, a "/") == 1 || index($5, b "/") == 1 { print "mounted"; exit }' "$m") ||
+            refuse "could not read $m"
+        [ -z "$mounted" ] || refuse "something is mounted in the Gunyah guest: restart the phone first"
+    done
+    gunyah_end_setup
+    say "@@STEP Deleting the Gunyah guest…"
+    # A link is removed, never followed.
+    rm -rf "$gh_work" || die "could not delete $gh_work"
+    if [ -d "$gh_dir" ] && [ ! -L "$gh_dir" ]; then
+        for gh_file in "$gh_dir"/* "$gh_dir"/.[!.]*; do
+            case "${gh_file##*/}" in .gunyah-start) continue ;; esac
+            rm -rf "$gh_file" || die "could not delete $gh_file"
+        done
+        rmdir "$gh_dir" 2>/dev/null
+    else
+        rm -f "$gh_dir" || die "could not delete $gh_dir"
+    fi
+    say "@@OK gunyah-reset"
+}
+
+# Something a reset would delete.
+gunyah_leftovers() {
+    [ -e "$T/data/local/tmp/.oneos-ios.prepare" ] && return 0
+    for gh_file in "$T/data/local/tmp/oneos-ios"/*; do [ -e "$gh_file" ] && return 0; done
+    return 1
+}
+
 do_gunyah_prepare() {
     [ $# -eq 0 ] || usage "gunyah-prepare"
     stage_ok
@@ -2127,6 +2178,7 @@ do_gunyah_prepare() {
         reset) refuse "the phone restarted during its last Gunyah start. Use Hosted XNU or iKernel, or set gunyah-force=1 to try again." ;;
         refused) refuse "this phone's firmware refused the last Gunyah VM. Use Hosted XNU or iKernel, or set gunyah-force=1 to try again." ;;
     esac
+    gunyah_end_setup
     say "@@STEP Verifying the staged Gunyah setup kit…"
     tool_check
     gh_kernel=kernel
@@ -2826,15 +2878,15 @@ do_checkfile() {
 # ends what is left when the app could not end it (the app's own backstop, as
 # `uncheck` is for the checks). What each request may write is in its README.
 TOOL_BIN="$STAGE/runtime/bin/oneios-tool"
-tool_pids() { # the processes of the staged bin/oneios-tool serve (by their command line) and theirs
+tool_pids() { # tool_pids COMMAND: the processes of the staged bin/oneios-tool COMMAND (by their command line) and theirs
     # One grep over every command line (a fork per process would take seconds on the phone). The arguments are
-    # NUL-separated there, so the match is the path; a process is the tool's when its command line also says serve.
+    # NUL-separated there, so the match is the path; a process is the tool's when its command line also says COMMAND.
     found=
     for f in $(grep -l -F -- "$TOOL_BIN" /proc/[0-9]*/cmdline 2>/dev/null); do
         p=${f#/proc/}
         p=${p%/cmdline}
         [ "$p" = "$$" ] && continue
-        { tr '\0' ' ' < "$f"; } 2>/dev/null | grep -q -F "$TOOL_BIN serve" && found="$found $p"
+        { tr '\0' ' ' < "$f"; } 2>/dev/null | grep -q -F "$TOOL_BIN $1" && found="$found $p"
     done
     [ -n "$found" ] || return 0
     # Their children, four levels down (the parent is field 4 of /proc/PID/stat; a name with spaces sits in (...)).
@@ -2874,11 +2926,8 @@ do_tool() {
     TMPDIR="$tmp" exec nice -n 10 "$TOOL_BIN" serve --stage "$STAGE"
 }
 
-do_untool() {
-    [ $# -eq 0 ] || usage "untool"
-    stage_ok
-    pids=$(tool_pids)
-    [ -n "$pids" ] || { say "@@OK untool nothing"; return; }
+end_tool_pids() { # SIGTERM to these, then SIGKILL to what is left
+    pids=$1
     # shellcheck disable=SC2086
     kill -TERM $pids 2>/dev/null
     # Up to 2 s for them to go (only the processes found: no second scan of /proc), then SIGKILL.
@@ -2892,6 +2941,14 @@ do_untool() {
     done
     # shellcheck disable=SC2086
     [ -z "$left" ] || kill -KILL $left 2>/dev/null
+}
+
+do_untool() {
+    [ $# -eq 0 ] || usage "untool"
+    stage_ok
+    pids=$(tool_pids serve)
+    [ -n "$pids" ] || { say "@@OK untool nothing"; return; }
+    end_tool_pids "$pids"
     say "@@OK untool $(echo $pids | wc -w | tr -d ' ')"
 }
 
@@ -3038,6 +3095,7 @@ case "$verb" in
     update-ikernel) do_update_ikernel "$@" ;;
     remove-old-ios) do_remove_old_ios "$@" ;;
     gunyah-prepare) do_gunyah_prepare "$@" ;;
+    gunyah-reset) do_gunyah_reset "$@" ;;
     ikernel-storage) do_ikernel_storage "$@" ;;
     switch) do_switch "$@" ;;
     return) do_return "$@" ;;
@@ -3057,5 +3115,5 @@ case "$verb" in
     sapd-place) do_sapd_place "$@" ;;
     sapd-kit) do_sapd_kit "$@" ;;
     corefetch) do_corefetch "$@" ;;
-    *) usage "oneios_root.sh status|begin|receive|script|kbinput|kbcache|kbclean|finish|restore|repair-ikernel|update-ikernel|remove-old-ios|ikernel-storage|gunyah-prepare|switch|return|remove|check|uncheck|checkfile|logs|switchlog|logfile|tool|untool|conf|corefp-place|patches|addon-merge|sapd-place|sapd-kit|corefetch" ;;
+    *) usage "oneios_root.sh status|begin|receive|script|kbinput|kbcache|kbclean|finish|restore|repair-ikernel|update-ikernel|remove-old-ios|ikernel-storage|gunyah-prepare|gunyah-reset|switch|return|remove|check|uncheck|checkfile|logs|switchlog|logfile|tool|untool|conf|corefp-place|patches|addon-merge|sapd-place|sapd-kit|corefetch" ;;
 esac

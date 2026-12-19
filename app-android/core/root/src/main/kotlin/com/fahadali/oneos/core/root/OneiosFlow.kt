@@ -55,7 +55,7 @@ object OneiosFlow {
 
     /** What the app runs for the iOS system (one at a time). */
     enum class Job(val kind: OneiosKind? = null) {
-        CHECK, REPAIR_IKERNEL, UPDATE_IKERNEL, REMOVE_OLD_IOS, GUNYAH_PREPARE, DOWNLOAD_RUNTIME(OneiosKind.RUNTIME), IMPORT_RUNTIME(OneiosKind.RUNTIME), IMPORT_IMAGE(OneiosKind.IMAGE), SWITCH, RETURN, REMOVE,
+        CHECK, REPAIR_IKERNEL, UPDATE_IKERNEL, REMOVE_OLD_IOS, GUNYAH_PREPARE, GUNYAH_RESET, DOWNLOAD_RUNTIME(OneiosKind.RUNTIME), IMPORT_RUNTIME(OneiosKind.RUNTIME), IMPORT_IMAGE(OneiosKind.IMAGE), SWITCH, RETURN, REMOVE,
 
         /** The prelink inputs into the stage: the app's kb/ assets and the Apple kernelcache the user hands over. */
         STAGE_KB,

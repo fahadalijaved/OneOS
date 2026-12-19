@@ -48,6 +48,8 @@ object OneiosRoot {
         /** The iOS copy the 27.3 update replaced, deleted once 27.3 is installed and whole. */
         REMOVE_OLD_IOS("remove-old-ios", Stdin.NONE),
         GUNYAH_PREPARE("gunyah-prepare", Stdin.NONE),
+        /** The Gunyah guest, its data and what a failed setup left, deleted. The installed iOS image stays. */
+        GUNYAH_RESET("gunyah-reset", Stdin.NONE),
         IKERNEL_STORAGE("ikernel-storage", Stdin.NONE),
         SWITCH("switch", Stdin.NONE),
 
@@ -201,7 +203,7 @@ object OneiosRoot {
         }
         when (verb) {
             Verb.STATUS, Verb.REMOVE, Verb.RETURN, Verb.LOGS, Verb.UNTOOL, Verb.KBCLEAN,
-            Verb.REPAIR_IKERNEL, Verb.UPDATE_IKERNEL, Verb.REMOVE_OLD_IOS, Verb.GUNYAH_PREPARE -> need(0)
+            Verb.REPAIR_IKERNEL, Verb.UPDATE_IKERNEL, Verb.REMOVE_OLD_IOS, Verb.GUNYAH_PREPARE, Verb.GUNYAH_RESET -> need(0)
             Verb.IKERNEL_STORAGE -> {
                 need(1)
                 arg(0, Regex("show|auto|[1-9][0-9]{0,9}"), "show, auto or a positive number of GiB")
@@ -466,6 +468,8 @@ data class OneiosStatus(
     val gunyahBlocked: String? = null,
     /** The phone and staged runtime have the components for on-device Gunyah guest preparation. */
     val gunyahPrepareAvailable: Boolean = false,
+    /** There is a Gunyah guest, or something a failed setup left, for [OneiosRoot.Verb.GUNYAH_RESET] to delete. */
+    val gunyahFiles: Boolean = false,
 ) {
     /**
      * One UI is already back and `oneios_return.sh` is only finishing Gate C's post-unlock stability check
@@ -534,6 +538,7 @@ data class OneiosStatus(
                     "gunyah-device" -> s = s.copy(gunyahDevice = w.getOrNull(1) == "1")
                     "gunyah-blocked" -> s = s.copy(gunyahBlocked = w.getOrNull(1)?.takeIf { it in setOf("firmware", "reset", "refused") })
                     "gunyah-prepare" -> s = s.copy(gunyahPrepareAvailable = w.getOrNull(1) == "1")
+                    "gunyah-files" -> s = s.copy(gunyahFiles = w.getOrNull(1) == "1")
                     "engine" -> if (w.size >= 3) s = s.copy(
                         engine = OneiosEngine.of(w[1]),
                         ikernelAvailable = w[2] == "1",

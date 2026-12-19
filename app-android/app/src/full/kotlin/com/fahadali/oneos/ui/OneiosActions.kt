@@ -249,6 +249,14 @@ internal object OneiosActions {
             .show()
     }
 
+    /** The guest's own iOS data goes too, so it is asked first. */
+    fun confirmResetGunyah(a: AppCompatActivity) {
+        if (!OneiosJob.canStart() || OneiosToolJob.state.busy) return OneiosErrors.busy(a, R.string.oneios_gunyah_reset)
+        AlertDialog.Builder(a).setTitle(R.string.oneios_gunyah_reset).setMessage(R.string.oneios_gunyah_reset_confirm)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.oneios_gunyah_reset_run) { _, _ -> OneiosJob.resetGunyah(a) }.show()
+    }
+
     /**
      * Picker for switching between Hosted XNU (`xnu`) and iKernel (Native) (`ikernel`) in `config/xnuhost.conf`, and
      * Gunyah (alpha, on every phone with /dev/gunyah), which the app keeps itself ([OneiosGunyahPrefs]).
@@ -514,6 +522,7 @@ internal object OneiosActions {
             OneiosFlow.Job.UPDATE_IKERNEL -> R.string.oneios_running_update_ikernel
             OneiosFlow.Job.REMOVE_OLD_IOS -> R.string.oneios_running_old_ios
             OneiosFlow.Job.GUNYAH_PREPARE -> R.string.oneios_gunyah_prepare_running
+            OneiosFlow.Job.GUNYAH_RESET -> R.string.oneios_gunyah_reset_running
             OneiosFlow.Job.DOWNLOAD_RUNTIME -> R.string.oneios_running_download
             OneiosFlow.Job.IMPORT_RUNTIME -> R.string.oneios_running_import_runtime
             OneiosFlow.Job.IMPORT_IMAGE -> R.string.oneios_running_import_image

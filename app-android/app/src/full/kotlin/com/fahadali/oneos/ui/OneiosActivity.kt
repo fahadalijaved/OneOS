@@ -161,7 +161,7 @@ class OneiosActivity : EdgeToEdgeActivity() {
 
     private fun showsStandaloneProgress(s: OneiosJob.State): Boolean = when (s.job) {
         OneiosFlow.Job.CHECK, OneiosFlow.Job.REPAIR_IKERNEL, OneiosFlow.Job.UPDATE_IKERNEL,
-        OneiosFlow.Job.REMOVE_OLD_IOS, OneiosFlow.Job.GUNYAH_PREPARE -> true
+        OneiosFlow.Job.REMOVE_OLD_IOS, OneiosFlow.Job.GUNYAH_PREPARE, OneiosFlow.Job.GUNYAH_RESET -> true
         null -> s.waitingFor != null
         else -> false
     }
@@ -303,6 +303,12 @@ class OneiosActivity : EdgeToEdgeActivity() {
                     state, getString(R.string.oneios_gunyah_prepare),
                     getString(R.string.oneios_gunyah_prepare_line), chevron = true, enabled = engineCanChange,
                 ) { OneiosActions.askPrepareGunyah(this, st) }
+            }
+            if (st.gunyahFiles) {
+                PrebootCards.row(
+                    state, getString(R.string.oneios_gunyah_reset),
+                    getString(R.string.oneios_gunyah_reset_line), chevron = true, enabled = engineCanChange,
+                ) { OneiosActions.confirmResetGunyah(this) }
             }
             if (st.image != null) {
                 PrebootCards.row(

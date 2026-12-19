@@ -423,6 +423,12 @@
     <string name="oneios_gunyah_prepare_check">Checking the staged Gunyah setup kit…</string>
     <string name="oneios_gunyah_prepare_running">Preparing Gunyah guest…</string>
     <string name="oneios_gunyah_prepare_done">Gunyah guest is staged.</string>
+    <string name="oneios_gunyah_reset">Reset Gunyah setup</string>
+    <string name="oneios_gunyah_reset_line">Deletes the Gunyah guest and what a failed setup left, so you can set it up again.</string>
+    <string name="oneios_gunyah_reset_confirm">This stops a Gunyah setup that is still running and deletes the Gunyah guest with its own apps and data. Your installed iOS image, iKernel and Hosted XNU stay as they are.</string>
+    <string name="oneios_gunyah_reset_run">Delete and reset</string>
+    <string name="oneios_gunyah_reset_running">Resetting Gunyah setup…</string>
+    <string name="oneios_gunyah_reset_done">Gunyah setup was reset.</string>
     <string name="oneios_gunyah_switch_check">OneOS checks the Gunyah guest and the way back to One UI when you switch.</string>
     <string name="oneios_engine_selected">%1$s (selected)</string>
     <string name="oneios_engine_unavailable_toast">Update to a runtime with iKernel and its GPU host first.</string>

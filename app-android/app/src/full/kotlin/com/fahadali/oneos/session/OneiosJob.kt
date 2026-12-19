@@ -888,6 +888,19 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
             app.getString(R.string.oneios_gunyah_prepare_done)
         }
 
+    /** Deletes the Gunyah guest and what a failed setup left, so setup starts over. */
+    fun resetGunyah(ctx: Context) =
+        job(ctx, Phase.STAGING, OneiosFlow.Job.GUNYAH_RESET, ctx.getString(R.string.oneios_gunyah_reset_running)) { app ->
+            must(
+                root(
+                    app, OneiosRoot.Verb.GUNYAH_RESET,
+                    silenceMs = 5 * 60_000L, firstLineMs = ROOT_FIRST_LINE_MS,
+                    onLine = { reply -> reply.steps.lastOrNull()?.takeIf { it != state.message }?.let(::say) },
+                ),
+            )
+            app.getString(R.string.oneios_gunyah_reset_done)
+        }
+
     /** Back to the kept kernel set after a kernel update, with its own receipt. */
     fun restoreKernel(ctx: Context) =
         job(ctx, Phase.STAGING, OneiosFlow.Job.RESTORE_KERNEL, "Restoring the kept kernel set…") { app ->
