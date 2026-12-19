@@ -39,6 +39,7 @@ import com.fahadali.oneos.core.root.OneiosKernelUpdate
 import com.fahadali.oneos.core.root.OneiosMakeImage
 import com.fahadali.oneos.core.root.OneiosNativeUpdate
 import com.fahadali.oneos.core.root.OneiosRoot
+import com.fahadali.oneos.core.root.OneiosUsage
 import com.fahadali.oneos.core.root.OneiosStatus
 import com.fahadali.oneos.core.root.RootProbe
 import com.fahadali.oneos.core.root.RootReply
@@ -899,6 +900,27 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
                 ),
             )
             app.getString(R.string.oneios_gunyah_reset_done)
+        }
+
+    /**
+     * The storage page's picked old files ([OneiosUsage]). The old iOS copy and the Gunyah guest go through their own
+     * verbs, which check iOS 27.3 and end a setup that still runs. Root refuses all of them during a session.
+     */
+    fun cleanStorage(ctx: Context, parts: List<OneiosUsage.Part>) =
+        job(ctx, Phase.STAGING, OneiosFlow.Job.CLEAN_STORAGE, ctx.getString(R.string.oneios_usage_running)) { app ->
+            fun run(verb: OneiosRoot.Verb, args: List<String> = emptyList()) = must(
+                root(
+                    app, verb, args, silenceMs = 30 * 60_000L, firstLineMs = ROOT_FIRST_LINE_MS,
+                    onLine = { reply -> reply.steps.lastOrNull()?.takeIf { it != state.message }?.let(::say) },
+                ),
+            )
+            fun free() = app.filesDir.usableSpace
+            val before = free()
+            val plain = parts.filter { it in OneiosUsage.PLAIN }.map { it.id }
+            if (plain.isNotEmpty()) run(OneiosRoot.Verb.STORAGE, listOf("clean") + plain)
+            if (OneiosUsage.Part.OLD_IOS in parts) run(OneiosRoot.Verb.REMOVE_OLD_IOS)
+            if (OneiosUsage.Part.GUNYAH in parts) run(OneiosRoot.Verb.GUNYAH_RESET)
+            app.getString(R.string.oneios_usage_done, Units.bytes((free() - before).coerceAtLeast(0)))
         }
 
     /** Back to the kept kernel set after a kernel update, with its own receipt. */

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One kind of old iOS files on the storage page: its tick with the size, and what deleting it means. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingBottom="8dp">
+
+    <CheckBox
+        android:id="@+id/usage_item"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minHeight="48dp"
+        android:textSize="15sp" />
+
+    <TextView
+        android:id="@+id/usage_item_about"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingStart="32dp"
+        android:paddingEnd="0dp"
+        android:textColor="@color/preboot_secondary"
+        android:textSize="13sp" />
+</LinearLayout>

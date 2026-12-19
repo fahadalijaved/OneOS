@@ -51,6 +51,9 @@ object OneiosRoot {
         /** The Gunyah guest, its data and what a failed setup left, deleted. The installed iOS image stays. */
         GUNYAH_RESET("gunyah-reset", Stdin.NONE),
         IKERNEL_STORAGE("ikernel-storage", Stdin.NONE),
+
+        /** What iOS uses on the phone ([OneiosUsage]), or its old files deleted. */
+        STORAGE("storage", Stdin.NONE),
         SWITCH("switch", Stdin.NONE),
 
         /** Back to One UI: runs oneios_return.sh; nothing happens without an open session. */
@@ -204,6 +207,16 @@ object OneiosRoot {
         when (verb) {
             Verb.STATUS, Verb.REMOVE, Verb.RETURN, Verb.LOGS, Verb.UNTOOL, Verb.KBCLEAN,
             Verb.REPAIR_IKERNEL, Verb.UPDATE_IKERNEL, Verb.REMOVE_OLD_IOS, Verb.GUNYAH_PREPARE, Verb.GUNYAH_RESET -> need(0)
+            Verb.STORAGE -> when (args.firstOrNull()) {
+                "show" -> need(1)
+                "clean" -> {
+                    if (args.size < 2) p += "storage clean takes what to delete"
+                    args.drop(1).forEach { id ->
+                        if (OneiosUsage.PLAIN.none { it.id == id }) p += "storage clean: '${id.take(40)}' cannot be deleted here"
+                    }
+                }
+                else -> p += "storage takes show or clean"
+            }
             Verb.IKERNEL_STORAGE -> {
                 need(1)
                 arg(0, Regex("show|auto|[1-9][0-9]{0,9}"), "show, auto or a positive number of GiB")

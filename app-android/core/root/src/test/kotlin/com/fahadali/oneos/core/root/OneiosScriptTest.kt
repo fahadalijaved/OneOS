@@ -2481,6 +2481,43 @@ class OneiosScriptTest {
 
     /** A setup whose app is gone is ended by the next one, and a reset deletes all but the record of the last start. */
     @Test
+    fun storageShowsEachPartOnceAndCleansOnlyOldFiles() = each { f ->
+        fun put(path: String, kib: Int) = File(f.stage, path).apply { parentFile.mkdirs() }.writeBytes(ByteArray(kib * 1024) { 1 })
+        assertOk(f.verb(OneiosRoot.Verb.BEGIN, listOf("runtime")))
+        put("image/disk.img", 400)
+        put("runtime/bin/xnuhost", 100)
+        put("ikernel-root/Applications/a", 300)
+        put("image.new/disk.img", 200)
+        put("kernel.prev/kernel.kc", 80)
+        val guest = File(f.root, "data/local/tmp/oneos-ios").apply { mkdirs() }
+        java.nio.file.Files.createLink(File(guest, "disk.img").toPath(), File(f.stage, "image/disk.img").toPath())
+
+        val shown = f.verb(OneiosRoot.Verb.STORAGE, listOf("show"))
+        assertOk(shown)
+        val usage = OneiosUsage.parse(shown.reply.results)!!
+        fun near(part: OneiosUsage.Part, kib: Long) {
+            val got = (usage.parts[part] ?: 0L) / 1024
+            assertTrue("$part: $got KiB, not about $kib\n${shown.text}", got in kib..kib + 40)
+        }
+        near(OneiosUsage.Part.IMAGE, 400)
+        near(OneiosUsage.Part.RUNTIME, 100)
+        // The root script itself is in the stage too.
+        near(OneiosUsage.Part.OTHER, 300 + File(f.stage, "bin/oneios_root.sh").length() / 1024)
+        near(OneiosUsage.Part.DOWNLOADS, 200)
+        near(OneiosUsage.Part.KERNEL_BACKUP, 80)
+        near(OneiosUsage.Part.GUNYAH, 0)
+        assertTrue(usage.freeBytes > 0)
+
+        assertOk(f.verb(OneiosRoot.Verb.STORAGE, listOf("clean", "downloads")))
+        assertFalse(File(f.stage, "image.new").exists())
+        assertTrue(File(f.stage, "kernel.prev/kernel.kc").exists())
+        assertOk(f.verb(OneiosRoot.Verb.STORAGE, listOf("clean", "kernel-backup")))
+        assertFalse(File(f.stage, "kernel.prev").exists())
+        for (kept in listOf("image/disk.img", "runtime/bin/xnuhost", "ikernel-root/Applications/a")) assertTrue(kept, File(f.stage, kept).exists())
+        assertTrue(File(guest, "disk.img").exists())
+    }
+
+    @Test
     fun aLeftoverGunyahSetupIsEndedAndReset() = each { f ->
         assumeTrue(File("/proc/self/stat").exists())
         File(f.root, "dev").mkdirs()

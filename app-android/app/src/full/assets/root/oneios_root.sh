@@ -98,6 +98,10 @@
 #     Delete the Gunyah guest, its iOS data and what a failed setup left. The installed iOS image stays.
 #   ikernel-storage show|auto|<GiB>
 #     Read iKernel storage or change the shared capacity while iOS is stopped.
+#   storage show
+#     Read only: what iOS uses on the phone, one line per id (KiB), and the free space.
+#   storage clean <downloads|kernel-backup>...
+#     Delete unfinished downloads and imports, or the kernel set an update replaced. Never what is in use.
 #   switch <versionCode> <ack> [hosted|takeover] [xnu|ikernel|gunyah]
 #                               the preflight, then the session, detached, in
 #                               init's mount namespace (ack 1 = the
@@ -2246,6 +2250,83 @@ do_ikernel_storage() {
     say "@@OK ikernel-storage"
 }
 
+# --- iOS storage ----------------------------------------------------------------
+# The paths of one storage id, one a line. None has a space, and a link among them is removed, never followed.
+#   downloads       imports and downloads that did not finish, a kernel build that was not put in, an old removal
+#   kernel-backup   the kernel set an update replaced (restore kernel needs it)
+storage_paths() { # <id>
+    case "$1" in
+        downloads) set -- "$STAGE"/image.new "$STAGE"/image.new.sha256 "$STAGE"/image.new.ids "$STAGE"/runtime.new \
+            "$STAGE"/runtime.new.sha256 "$STAGE"/runtime.new.ids "$STAGE"/make "$STAGE"/make-kernel \
+            "$STAGE"/corefetch "$STAGE"/tmp-bundle "$STAGE".trash-* ;;
+        kernel-backup) set -- "$STAGE"/kernel.prev "$STAGE"/kernel.cur-* ;;
+        gunyah) set -- "$T/data/local/tmp/oneos-ios" "$T/data/local/tmp/.oneos-ios.prepare" ;;
+        image) set -- "$STAGE"/image "$STAGE"/kb "$STAGE"/kb-* ;;
+        runtime) set -- "$STAGE"/runtime ;;
+        old-ios) for p in "$STAGE"/.v54-*/root; do [ ! -d "$p" ] || echo "${p%/root}"; done; return 0 ;;
+        *) return 0 ;;
+    esac
+    for p in "$@"; do
+        if [ -e "$p" ] || [ -L "$p" ]; then echo "$p"; fi
+    done
+}
+
+do_storage() {
+    case "${1:-}" in
+        show) [ $# -eq 1 ] || usage "storage show" ;;
+        clean)
+            shift
+            [ $# -ge 1 ] || usage "storage clean <downloads|kernel-backup>..."
+            for id in "$@"; do
+                case "$id" in downloads|kernel-backup) ;; *) usage "storage clean: '$id' cannot be deleted here" ;; esac
+            done
+            storage_clean "$@"
+            return ;;
+        *) usage "storage show|clean <id>..." ;;
+    esac
+    say "@@STEP Measuring iOS storage…"
+    # One du over everything: a file linked into two places (the Gunyah guest uses the installed image) counts once,
+    # where it comes first. What is in use comes first, so each later number is what deleting it really frees.
+    known=" $(for id in image runtime old-ios kernel-backup downloads; do storage_paths "$id"; done | tr '\n' ' ') "
+    {
+        for id in image runtime other gunyah old-ios kernel-backup downloads; do
+            if [ "$id" = other ]; then
+                for p in "$STAGE"/* "$STAGE"/.[!.]*; do
+                    [ -e "$p" ] || continue
+                    case "$known" in *" $p "*) ;; *) echo "other $p" ;; esac
+                done
+            else
+                storage_paths "$id" | sed "s|^|$id |"
+            fi
+        done
+    } | {
+        plan=$(cat)
+        [ -n "$plan" ] || exit 0
+        { printf '%s\n==\n' "$plan"; du -sk $(printf '%s\n' "$plan" | sed 's/^[^ ]* //') 2>/dev/null; } | awk '
+            $0 == "==" { sizes = 1; next }
+            !sizes { of[$2] = $1; if (!($1 in kb)) { kb[$1] = 0; order[++n] = $1 }; next }
+            $2 in of { kb[of[$2]] += $1 }
+            END { for (i = 1; i <= n; i++) printf "@@RESULT storage-item %s %.0f\n", order[i], kb[order[i]] }'
+    }
+    free=$(df -k "$T/data/local/tmp" 2>/dev/null | awk 'NR > 1 { v = $(NF - 2) } END { print v }')
+    if is_dec "$free"; then say "@@RESULT storage-free $free"; fi
+    say "@@OK storage"
+}
+
+storage_clean() {
+    stage_ok
+    session_open && refuse "an iOS session is running: return to One UI first"
+    require_unmounted_stage
+    [ -z "$(tool_pids "")" ] || refuse "a download or build is still running: let it finish or stop it first"
+    say "@@STEP Deleting old iOS files…"
+    for id in "$@"; do
+        for p in $(storage_paths "$id"); do
+            rm -rf "$p" || die "could not delete ${p##*/}"
+        done
+    done
+    say "@@OK storage"
+}
+
 do_switch() {
     [ $# -eq 2 ] || [ $# -eq 3 ] || [ $# -eq 4 ] || usage "switch <versionCode> <ack> [hosted|takeover] [xnu|ikernel|gunyah]"
     # The Android takeover's toggle (docs/oneios.md, "Android takeover"): only takeover is passed on; hosted, or no
@@ -3103,6 +3184,7 @@ case "$verb" in
     gunyah-prepare) do_gunyah_prepare "$@" ;;
     gunyah-reset) do_gunyah_reset "$@" ;;
     ikernel-storage) do_ikernel_storage "$@" ;;
+    storage) do_storage "$@" ;;
     switch) do_switch "$@" ;;
     return) do_return "$@" ;;
     remove) do_remove "$@" ;;
@@ -3121,5 +3203,5 @@ case "$verb" in
     sapd-place) do_sapd_place "$@" ;;
     sapd-kit) do_sapd_kit "$@" ;;
     corefetch) do_corefetch "$@" ;;
-    *) usage "oneios_root.sh status|begin|receive|script|kbinput|kbcache|kbclean|finish|restore|repair-ikernel|update-ikernel|remove-old-ios|ikernel-storage|gunyah-prepare|gunyah-reset|switch|return|remove|check|uncheck|checkfile|logs|switchlog|logfile|tool|untool|conf|corefp-place|patches|addon-merge|sapd-place|sapd-kit|corefetch" ;;
+    *) usage "oneios_root.sh status|begin|receive|script|kbinput|kbcache|kbclean|finish|restore|repair-ikernel|update-ikernel|remove-old-ios|ikernel-storage|storage|gunyah-prepare|gunyah-reset|switch|return|remove|check|uncheck|checkfile|logs|switchlog|logfile|tool|untool|conf|corefp-place|patches|addon-merge|sapd-place|sapd-kit|corefetch" ;;
 esac

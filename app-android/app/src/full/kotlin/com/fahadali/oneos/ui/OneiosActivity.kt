@@ -161,7 +161,8 @@ class OneiosActivity : EdgeToEdgeActivity() {
 
     private fun showsStandaloneProgress(s: OneiosJob.State): Boolean = when (s.job) {
         OneiosFlow.Job.CHECK, OneiosFlow.Job.REPAIR_IKERNEL, OneiosFlow.Job.UPDATE_IKERNEL,
-        OneiosFlow.Job.REMOVE_OLD_IOS, OneiosFlow.Job.GUNYAH_PREPARE, OneiosFlow.Job.GUNYAH_RESET -> true
+        OneiosFlow.Job.REMOVE_OLD_IOS, OneiosFlow.Job.GUNYAH_PREPARE, OneiosFlow.Job.GUNYAH_RESET,
+        OneiosFlow.Job.CLEAN_STORAGE -> true
         null -> s.waitingFor != null
         else -> false
     }
@@ -343,14 +344,15 @@ class OneiosActivity : EdgeToEdgeActivity() {
             ).joinToString("\n")
             PrebootCards.row(state, getString(R.string.oneios_page_kernel), line)
         }
-        if (st?.engine == OneiosEngine.IKERNEL) {
+        if (st?.staged == true) {
             val stopped = !st.sessionOpen && !st.sessionReturning
             PrebootCards.row(
                 state, getString(R.string.oneios_storage_title),
                 getString(if (stopped) R.string.oneios_storage_summary else R.string.oneios_storage_stopped),
                 chevron = true, enabled = stopped && idle && !toolBusy && !OneiosConfJob.state.busy,
-            ) { OneiosStorageDialog().show(supportFragmentManager, "oneios-storage") }
-        } else if (st?.image != null) {
+            ) { OneiosUsageDialog().show(supportFragmentManager, "oneios-usage") }
+        }
+        if (st?.image != null && st.engine != OneiosEngine.IKERNEL) {
             PrebootCards.row(state, getString(R.string.oneios_page_data), flow.dataLine ?: getString(R.string.environment_unknown))
         }
         // Last session: how it came back; it opens the session logs (no step of their own).
