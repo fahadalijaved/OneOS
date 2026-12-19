@@ -301,7 +301,7 @@ class OneiosActivity : EdgeToEdgeActivity() {
                 PrebootCards.row(
                     state, getString(R.string.oneios_gunyah_prepare),
                     getString(R.string.oneios_gunyah_prepare_line), chevron = true, enabled = engineCanChange,
-                ) { OneiosActions.askPrepareGunyah(this) }
+                ) { OneiosActions.askPrepareGunyah(this, st) }
             }
             if (st.image != null) {
                 PrebootCards.row(

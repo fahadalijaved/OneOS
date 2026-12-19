@@ -454,6 +454,8 @@ data class OneiosStatus(
     val gunyahReady: Boolean = false,
     /** The phone has /dev/gunyah. Null: the staged root script is older and did not say. */
     val gunyahDevice: Boolean? = null,
+    /** Why the phone probe keeps Gunyah off: `firmware`, `reset` or `refused`. Null: it may try, or no probe answered. */
+    val gunyahBlocked: String? = null,
     /** The phone and staged runtime have the components for on-device Gunyah guest preparation. */
     val gunyahPrepareAvailable: Boolean = false,
 ) {
@@ -521,6 +523,7 @@ data class OneiosStatus(
                     }
                     "gunyah" -> s = s.copy(gunyahReady = w.getOrNull(1) == "1")
                     "gunyah-device" -> s = s.copy(gunyahDevice = w.getOrNull(1) == "1")
+                    "gunyah-blocked" -> s = s.copy(gunyahBlocked = w.getOrNull(1)?.takeIf { it in setOf("firmware", "reset", "refused") })
                     "gunyah-prepare" -> s = s.copy(gunyahPrepareAvailable = w.getOrNull(1) == "1")
                     "engine" -> if (w.size >= 3) s = s.copy(
                         engine = OneiosEngine.of(w[1]),

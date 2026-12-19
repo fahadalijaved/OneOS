@@ -311,6 +311,14 @@ gunyah_ready() {
 }
 # Readiness here only controls whether the app offers setup. The prepare verb
 # verifies the kit manifests against the staged runtime before invoking Rust.
+# The staged session script's own phone probe (--check-device): firmware, reset or refused, or nothing when the phone may
+# try. It only reads, and starts no VM. A runtime from before the probe answers another status, which says nothing.
+gunyah_blocked() {
+    [ -e "$T/dev/gunyah" ] && runtime_bin_present scripts/oneios_gunyah.sh || return 0
+    gh_why=$(ONEIOS_RUNTIME="$STAGE/runtime" ONEIOS_GUNYAH_STAGE="$T/data/local/tmp/oneos-ios" \
+        ONEIOS_GUNYAH_CONF="$STAGE/config/xnuhost.conf" sh "$STAGE/runtime/scripts/oneios_gunyah.sh" --check-device 2>&1 </dev/null)
+    case $? in 3) echo firmware ;; 4) echo reset ;; 5) echo refused ;; esac
+}
 gunyah_kit_present() {
     [ -e "$T/dev/gunyah" ] && runtime_bin_present bin/oneios-tool || return 1
     for gh_bin in scripts/oneios_gunyah.sh bin/oneios-gunyah lib/gunyah/crosvm; do
@@ -482,6 +490,8 @@ do_status() {
     say "@@RESULT engine $ik_engine $ik_has $ik_gpu"
     if gunyah_ready; then say "@@RESULT gunyah 1"; else say "@@RESULT gunyah 0"; fi
     if [ -e "$T/dev/gunyah" ]; then say "@@RESULT gunyah-device 1"; else say "@@RESULT gunyah-device 0"; fi
+    gh_block=$(gunyah_blocked)
+    [ -z "$gh_block" ] || say "@@RESULT gunyah-blocked $gh_block"
     if gunyah_kit_present; then say "@@RESULT gunyah-prepare 1"; else say "@@RESULT gunyah-prepare 0"; fi
     st=$(cat "$STAGE/control/state" 2>/dev/null)
     if session_open; then say "@@RESULT session open ${st:-running}"; else say "@@RESULT session none ${st:-never}"; fi
@@ -2057,6 +2067,12 @@ do_gunyah_prepare() {
     session_open && refuse "an iOS session is running: return to One UI first"
     require_unmounted_stage
     gunyah_kit_present || refuse "Gunyah setup needs /dev/gunyah and a runtime with the guest setup kit."
+    # Before the download of several gigabytes: a phone that cannot run the guest is told now.
+    case "$(gunyah_blocked)" in
+        firmware) refuse "this phone's locked firmware refuses Gunyah VMs. Use Hosted XNU or iKernel." ;;
+        reset) refuse "the phone restarted during its last Gunyah start. Use Hosted XNU or iKernel, or set gunyah-force=1 to try again." ;;
+        refused) refuse "this phone's firmware refused the last Gunyah VM. Use Hosted XNU or iKernel, or set gunyah-force=1 to try again." ;;
+    esac
     say "@@STEP Verifying the staged Gunyah setup kit…"
     tool_check
     gh_kernel=kernel

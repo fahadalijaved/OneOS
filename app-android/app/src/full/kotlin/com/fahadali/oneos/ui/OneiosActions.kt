@@ -18,6 +18,7 @@ import com.fahadali.oneos.core.model.OneiosPlain
 import com.fahadali.oneos.core.model.Units
 import com.fahadali.oneos.core.root.OneiosCorefp
 import com.fahadali.oneos.core.root.OneiosFlow
+import com.fahadali.oneos.core.root.OneiosStatus
 import com.fahadali.oneos.session.OneiosConfJob
 import com.fahadali.oneos.session.OneiosGunyahPrefs
 import com.fahadali.oneos.session.OneiosIkernelPrefs
@@ -202,6 +203,15 @@ internal object OneiosActions {
         else OneiosErrors.show(a, R.string.oneios_running_repair_ikernel, a.getString(R.string.oneios_repair_ikernel_busy), R.string.oneios_error_check)
     }
 
+    /** Why this phone cannot run Gunyah, as root's probe found it. Null: it may try. */
+    fun gunyahBlock(st: OneiosStatus?): Int? = when {
+        st?.gunyahDevice == false -> R.string.oneios_engine_gunyah_no_device
+        st?.gunyahBlocked == "firmware" -> R.string.oneios_engine_gunyah_firmware
+        st?.gunyahBlocked == "reset" -> R.string.oneios_engine_gunyah_reset
+        st?.gunyahBlocked == "refused" -> R.string.oneios_engine_gunyah_refused
+        else -> null
+    }
+
     /**
      * Runs [go] once the user accepted that Gunyah is alpha and not tested on this phone. The question comes once per
      * phone, before the first thing that uses Gunyah: the engine pick, the guest's setup or a switch. Never on the
@@ -220,7 +230,10 @@ internal object OneiosActions {
             .show()
     }
 
-    fun askPrepareGunyah(a: AppCompatActivity) = withGunyahDisclaimer(a) { confirmPrepareGunyah(a) }
+    fun askPrepareGunyah(a: AppCompatActivity, st: OneiosStatus?) {
+        val no = gunyahBlock(st) ?: return withGunyahDisclaimer(a) { confirmPrepareGunyah(a) }
+        OneiosErrors.show(a, R.string.oneios_error_engine, a.getString(no), R.string.oneios_engine_unavailable_toast)
+    }
 
     private fun confirmPrepareGunyah(a: AppCompatActivity) {
         if (!OneiosJob.canStart()) return OneiosErrors.busy(a, R.string.oneios_gunyah_prepare)
@@ -255,10 +268,10 @@ internal object OneiosActions {
         val gunyahTitle = a.getString(if (OneiosGunyahPrefs.testedHere()) R.string.oneios_engine_gunyah_badge else R.string.oneios_engine_gunyah_untested_badge).let {
             if (active == OneiosEngine.GUNYAH) a.getString(R.string.oneios_engine_selected, it) else it
         }
-        val gunyahMissing = st?.gunyahDevice == false
+        val gunyahNo = gunyahBlock(st)
         val gunyahLine = a.getString(
             when {
-                gunyahMissing -> R.string.oneios_engine_gunyah_no_device
+                gunyahNo != null -> gunyahNo
                 OneiosGunyahPrefs.testedHere() -> R.string.oneios_engine_gunyah_line
                 else -> R.string.oneios_engine_gunyah_untested_line
             },
@@ -281,8 +294,8 @@ internal object OneiosActions {
                     }
                 },
                 pair(a, gunyahTitle, gunyahLine) to {
-                    if (gunyahMissing) {
-                        OneiosErrors.show(a, R.string.oneios_error_engine, a.getString(R.string.oneios_engine_gunyah_no_device), R.string.oneios_engine_unavailable_toast)
+                    if (gunyahNo != null) {
+                        OneiosErrors.show(a, R.string.oneios_error_engine, a.getString(gunyahNo), R.string.oneios_engine_unavailable_toast)
                     } else {
                         withGunyahDisclaimer(a) {
                             OneiosGunyahPrefs.pickGunyah(a)

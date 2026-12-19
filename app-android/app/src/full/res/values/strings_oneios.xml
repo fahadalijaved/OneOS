@@ -400,10 +400,13 @@
     <string name="oneios_engine_gunyah_line">iOS 27 in a native VM on Gunyah, by Cris. Tested on the Galaxy S25 (SM-S931B). Selected automatically only when /dev/gunyah, the Gunyah runtime and the separate guest images are ready.</string>
     <string name="oneios_engine_gunyah_untested_line">iOS 27 in a native VM on Gunyah, by Cris. Tested only on the Galaxy S25 (SM-S931B). On this phone it may not boot or draw. Needs /dev/gunyah, the Gunyah runtime and separate guest images.</string>
     <string name="oneios_engine_gunyah_no_device">This phone has no /dev/gunyah, so it cannot run the Gunyah VM. Use Hosted XNU or iKernel.</string>
+    <string name="oneios_engine_gunyah_firmware">This phone\'s locked firmware refuses Gunyah VMs, and trying one reset a Galaxy S24 Ultra. Use Hosted XNU or iKernel.</string>
+    <string name="oneios_engine_gunyah_reset">The phone restarted during its last Gunyah start, so Gunyah is off. Use Hosted XNU or iKernel. To try again, turn on Force Gunyah VM start (gunyah-force) in Hardware options.</string>
+    <string name="oneios_engine_gunyah_refused">This phone\'s firmware refused the last Gunyah VM, so Gunyah is off. Use Hosted XNU or iKernel. To try again, turn on Force Gunyah VM start (gunyah-force) in Hardware options.</string>
     <string name="oneios_engine_state_gunyah">Gunyah (native VM · Alpha) · Galaxy S25</string>
     <string name="oneios_engine_state_gunyah_untested">Gunyah (native VM · Alpha) · not tested on this phone</string>
     <string name="oneios_gunyah_alpha_title">Gunyah is alpha and not tested on this phone</string>
-    <string name="oneios_gunyah_alpha_message">Gunyah was tested only on the Galaxy S25 (SM-S931B). On this phone iOS may not boot or draw, and the phone may freeze or restart. Some phones refuse the VM: on a Galaxy S24 Ultra with a locked bootloader, starting one was refused, and one attempt reset the phone.\n\nLeaving iOS restarts the phone into One UI. If the screen stays black, hold Volume Down and Power until it restarts.\n\nOneOS asks this once.</string>
+    <string name="oneios_gunyah_alpha_message">Gunyah was tested only on the Galaxy S25 (SM-S931B). On this phone iOS may not boot or draw, and the phone may freeze or restart. OneOS blocks phones known to refuse the VM, such as a Galaxy S24 Ultra with a locked bootloader. It cannot know in advance whether an untested phone will. If a start is refused or restarts the phone, Gunyah is turned off here.\n\nLeaving iOS restarts the phone into One UI. If the screen stays black, hold Volume Down and Power until it restarts.\n\nOneOS asks this once.</string>
     <string name="oneios_gunyah_alpha_accept">I understand, continue</string>
     <string name="oneios_gunyah_prepare">Prepare Gunyah guest</string>
     <string name="oneios_gunyah_prepare_line">Download iOS 27.0.1 from Apple and assemble the separate Gunyah guest on this phone.</string>

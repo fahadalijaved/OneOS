@@ -2391,11 +2391,37 @@ class OneiosScriptTest {
         assertFalse(Regex("@[A-Z]+@").containsMatchIn(text))
     }
 
+    /** The staged session script's phone probe reaches the status, and stops guest setup before its download. */
+    @Test
+    fun aPhoneTheProbeBlocksIsToldBeforeGuestSetup() = each { f ->
+        File(f.root, "dev").mkdirs()
+        File(f.root, "dev/gunyah").writeText("")
+        val probe = "#!/bin/sh\n[ \"\$1\" = --check-device ] && exit \"\${PROBE:-0}\"\nexit 2\n"
+        val files = listOf(
+            "bin/xnuhost" to ELF, "scripts/oneios_gunyah.sh" to probe.toByteArray(),
+            "bin/oneios-tool" to "#!/bin/sh\necho tool-ran\nexit 1\n".toByteArray(), "bin/oneios-gunyah" to ELF, "lib/gunyah/crosvm" to ELF,
+        )
+        assertOk(f.verb(OneiosRoot.Verb.BEGIN, listOf("runtime")))
+        assertOk(f.receive("runtime", "runtime.json", "{}".toByteArray()))
+        for ((name, body) in files) assertOk(f.receive("runtime", name, body, "0755"))
+        for (kit in listOf("loaders", "kernel-seed")) assertOk(f.receive("runtime", "lib/gunyah/$kit/manifest.json", "{}".toByteArray()))
+        assertOk(f.verb(OneiosRoot.Verb.FINISH, listOf("runtime", (files.size + 3).toString(), "0.1.0", "1", "bin/xnuhost", "1", "0", "none", "none", "none")))
+        for ((exit, word) in listOf("0" to null, "2" to null, "3" to "firmware", "4" to "reset", "5" to "refused")) {
+            val env = mapOf("PROBE" to exit)
+            val s = f.verb(OneiosRoot.Verb.STATUS, env = env).status
+            assertEquals(word, s.gunyahBlocked)
+            assertTrue(s.gunyahPrepareAvailable)
+            val setup = f.verb(OneiosRoot.Verb.GUNYAH_PREPARE, env = env)
+            val told = setup.reply.refused.orEmpty().let { "Use Hosted XNU or iKernel" in it }
+            assertEquals(setup.text, word != null, told)
+        }
+    }
+
     @Test
     fun statusLinesParse() {
         val s = OneiosStatus.parse(
             listOf(
-                "stage present", "runtime 0.1.0 1 bin/xnuhost 1,2", "image 1 27.0.1 24A446 12345", "engine ikernel 1 1", "gunyah-device 1", "session open running",
+                "stage present", "runtime 0.1.0 1 bin/xnuhost 1,2", "image 1 27.0.1 24A446 12345", "engine ikernel 1 1", "gunyah-device 1", "gunyah-blocked reset", "session open running",
                 "outcome failsafe 1700000000 processes still in the session's namespace: 12", "ready 0 an iOS session of this boot is still open (running)",
             ),
         )
@@ -2404,6 +2430,8 @@ class OneiosScriptTest {
         assertEquals(12345L, s.image?.bytes)
         assertEquals(OneiosEngine.IKERNEL, s.engine)
         assertEquals(true, s.gunyahDevice)
+        assertEquals("reset", s.gunyahBlocked)
+        assertEquals(null, OneiosStatus.parse(listOf("gunyah-blocked later")).gunyahBlocked)
         assertTrue(s.ikernelAvailable)
         assertTrue(s.ikernelGpuHostAvailable)
         assertTrue(s.sessionOpen)
@@ -2412,6 +2440,7 @@ class OneiosScriptTest {
         assertEquals("an iOS session of this boot is still open (running)", s.notReady)
         val none = OneiosStatus.parse(listOf("stage present", "runtime none", "image none", "session none never", "outcome none", "ready 1"))
         assertEquals(null, none.gunyahDevice)
+        assertEquals(null, none.gunyahBlocked)
         assertEquals(null, none.runtime)
         assertEquals(null, none.image)
         assertTrue(none.ready)
