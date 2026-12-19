@@ -66,6 +66,14 @@ object OneiosLogs {
     /** The other logs of the stage: the switch's, the return's and the watcher's, the display helper's, the watchdog feeder's. */
     val OTHERS: List<String> = listOf("switch", "return", "display", "feeder")
 
+    /** The last Gunyah session's: the session script, crosvm, the guest's console and the hardware bridge. Its stage is not iOS's. */
+    val GUNYAH: Map<String, String> = linkedMapOf(
+        "gunyah-session" to "kms-session.log",
+        "gunyah-crosvm" to "crosvm.log",
+        "gunyah-console" to "console.log",
+        "gunyah-bridge" to "hw-bridge.log",
+    )
+
     /** Earlier session logs kept by the switch, and shown. */
     const val EARLIER = 5
 
@@ -80,7 +88,7 @@ object OneiosLogs {
     /** Kernel-update receipts (`logs/update-<epoch>.log`, `-<n>` when two share a second), written by root's `finish kernel` and `restore kernel`. */
     private val UPDATE_ID = Regex("^update-[0-9]{1,18}(-[0-9]{1,18})?$")
 
-    fun validId(id: String): Boolean = id == SESSION || id in OTHERS || EARLIER_ID.matches(id) || UPDATE_ID.matches(id)
+    fun validId(id: String): Boolean = id == SESSION || id in OTHERS || id in GUNYAH || EARLIER_ID.matches(id) || UPDATE_ID.matches(id)
 
     /** The file's name on the phone and in a shared zip. */
     fun fileName(id: String): String = when (id) {
@@ -95,6 +103,7 @@ object OneiosLogs {
         "display" -> "control/display.log"
         "feeder" -> "control/watchdog_feeder.log"
         "switch", "return" -> "$id.log"
+        in GUNYAH -> "../oneos-ios/logs/${GUNYAH[id]}"
         else -> "logs/$id.log"
     }
 
@@ -129,7 +138,7 @@ object OneiosLogs {
             }
         }
         val earlier = files.filter { it.id.startsWith("xnuhost-") }.sortedByDescending { it.id.removePrefix("xnuhost-").toLong() }.take(EARLIER)
-        return Listing(open, files.filter { it.id == SESSION } + earlier + OTHERS.mapNotNull { id -> files.firstOrNull { it.id == id } })
+        return Listing(open, files.filter { it.id == SESSION } + earlier + (OTHERS + GUNYAH.keys).mapNotNull { id -> files.firstOrNull { it.id == id } })
     }
 
     /** One read of a log: the bytes [[start], [end]) of a file of [size] bytes, as whole lines. */

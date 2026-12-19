@@ -2969,6 +2969,10 @@ log_path() { # <id>: F, that log's file
         return) F="$STAGE/return.log" ;;
         display) F="$STAGE/control/display.log" ;;
         feeder) F="$STAGE/control/watchdog_feeder.log" ;;
+        gunyah-session) F="$T/data/local/tmp/oneos-ios/logs/kms-session.log" ;;
+        gunyah-crosvm) F="$T/data/local/tmp/oneos-ios/logs/crosvm.log" ;;
+        gunyah-console) F="$T/data/local/tmp/oneos-ios/logs/console.log" ;;
+        gunyah-bridge) F="$T/data/local/tmp/oneos-ios/logs/hw-bridge.log" ;;
         xnuhost-[0-9]*)
             is_dec "${1#xnuhost-}" || usage "'$1' is not a session log"
             F="$STAGE/logs/$1.log" ;;
@@ -3018,6 +3022,8 @@ do_logs() {
         done
     fi
     for id in switch return display feeder; do log_row "$id"; done
+    # The Gunyah session keeps its own logs: without them a report of a black screen there says nothing.
+    for id in gunyah-session gunyah-crosvm gunyah-console gunyah-bridge; do log_row "$id"; done
     say "@@OK logs"
 }
 

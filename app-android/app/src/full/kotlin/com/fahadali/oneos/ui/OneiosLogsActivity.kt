@@ -117,6 +117,10 @@ class OneiosLogsActivity : EdgeToEdgeActivity() {
                         "switch" -> R.string.oneios_logs_switch
                         "return" -> R.string.oneios_logs_return
                         "display" -> R.string.oneios_logs_display
+                        "gunyah-session" -> R.string.oneios_logs_gunyah_session
+                        "gunyah-crosvm" -> R.string.oneios_logs_gunyah_crosvm
+                        "gunyah-console" -> R.string.oneios_logs_gunyah_console
+                        "gunyah-bridge" -> R.string.oneios_logs_gunyah_bridge
                         else -> R.string.oneios_logs_feeder
                     },
                 )

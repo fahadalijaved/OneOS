@@ -2976,11 +2976,15 @@ class OneiosScriptTest {
         File(f.stage, "return.log").writeBytes("10:15:02 === Return to One UI (app), session state 'running', boot b ===\n".toByteArray() +
             ("y".repeat(900) + "\n").toByteArray() + byteArrayOf(0xff.toByte(), 0xfe.toByte(), '\n'.code.toByte()) + "10:15:40 One UI restored in place (Enforcing).".toByteArray())
         File(f.stage, "control/display.log").writeText("oneios-display: connected\n")
+        val gunyah = File(f.root, "data/local/tmp/oneos-ios/logs").apply { mkdirs() }
+        File(gunyah, "kms-session.log").writeText("==> Starting crosvm\n")
+        File(gunyah, "crosvm.log").writeText("kms: no scanout\n")
         val before = snapshot(f)
 
         val list = logList(f)
+        assertEquals(listOf("kms: no scanout"), logChunk(f, "gunyah-crosvm").lines)
         assertFalse(list.sessionOpen)
-        assertEquals(listOf("session") + (7 downTo 3).map { "xnuhost-170000000$it" } + listOf("switch", "return", "display"), list.files.map { it.id })
+        assertEquals(listOf("session") + (7 downTo 3).map { "xnuhost-170000000$it" } + listOf("switch", "return", "display", "gunyah-session", "gunyah-crosvm"), list.files.map { it.id })
         val row = list.files.first()
         assertEquals(session.length.toLong(), row.bytes)
         assertEquals(File(f.stage, "session/xnuhost.log").lastModified() / 1000, row.modified)
@@ -3110,6 +3114,8 @@ class OneiosScriptTest {
         // The app's paths are the script's.
         val text = rootScript.readText()
         for (id in listOf("session") + OneiosLogs.OTHERS) assertTrue(id, text.contains("        $id) F=\"\$STAGE/${OneiosLogs.path(id)}\" ;;\n"))
+        for ((id, file) in OneiosLogs.GUNYAH) assertTrue(id, text.contains("        $id) F=\"\$T/data/local/tmp/oneos-ios/logs/$file\" ;;\n"))
+        assertTrue(text.contains("for id in ${OneiosLogs.GUNYAH.keys.joinToString(" ")}; do"))
         assertTrue(text.contains("F=\"\$STAGE/logs/\$1.log\" ;;"))
         assertEquals("logs/xnuhost-17.log", OneiosLogs.path("xnuhost-17"))
         assertTrue(text.contains(">>\"\$STAGE/switch.log\"") && text.contains(">>\"\$STAGE/return.log\""))

@@ -271,6 +271,10 @@
     <string name="oneios_logs_return">Return and watcher (return.log)</string>
     <string name="oneios_logs_display">Display helper (display.log)</string>
     <string name="oneios_logs_feeder">Watchdog feeder (watchdog_feeder.log)</string>
+    <string name="oneios_logs_gunyah_session">Gunyah session (kms-session.log)</string>
+    <string name="oneios_logs_gunyah_crosvm">Gunyah virtual machine (crosvm.log)</string>
+    <string name="oneios_logs_gunyah_console">Gunyah iOS console (console.log)</string>
+    <string name="oneios_logs_gunyah_bridge">Gunyah hardware bridge (hw-bridge.log)</string>
     <string name="oneios_logs_row">%1$s · %2$s · %3$s</string>
     <string name="oneios_logs_share_all">Share all as a zip</string>
     <string name="oneios_logs_share_all_line">Every log above, whole, with a summary of each session</string>
