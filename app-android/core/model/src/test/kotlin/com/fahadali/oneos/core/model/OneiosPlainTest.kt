@@ -137,6 +137,7 @@ class OneiosPlainTest {
     fun theAppsOwnAndRootsFailures() {
         assertEquals("This copy of OneOS is damaged", of("the OneiOS root script in the app is not the pinned one").title)
         assertEquals("Allow root access", of("root did not answer in time").title)
+        assertEquals("This step stopped responding", of("the step stopped reporting progress").title)
         assertEquals("Allow root access", of("su could not be started: No such file").title)
         assertEquals("Tick both boxes first", of("Tick the box first: iOS 27 (OneiOS) is experimental.").title)
         assertEquals("Root couldn't write the files", of("failed: could not make the stage", OneiosKind.IMAGE).title)

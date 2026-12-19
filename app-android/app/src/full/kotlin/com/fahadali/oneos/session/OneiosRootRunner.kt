@@ -29,6 +29,8 @@ internal object OneiosRootRunner {
                     reply.problem(end.exitCode)?.takeIf { it.isNotBlank() } ?: "root refused the request without a reason"
                 end.error != null -> end.error!!
                 end.cancelled -> "stopped"
+                // Root answered and then went silent: the access is fine, the work is not.
+                end.killed && answered -> "the step stopped reporting progress"
                 end.killed && reply.refused == null -> "root did not answer in time"
                 else -> reply.problem(end.exitCode) ?: "no answer from root"
             }

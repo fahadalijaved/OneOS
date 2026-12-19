@@ -163,6 +163,9 @@ object OneiosPlain {
             "is still running. wait for it to finish" in p ->
                 m("Another task is running", "Wait for it to finish. Check again before repeating the step.", OneiosFix.CHECK_AGAIN, OneiosPart.OTHER, Level.WARN)
 
+            p == "the step stopped reporting progress" ->
+                m("This step stopped responding", "Start it again. Finished downloads are kept.", OneiosFix.CHECK_AGAIN, OneiosPart.OTHER, Level.WARN)
+
             // su timeout / refusal (OneiosJob.readStatus).
             p.startsWith("root did not answer within") -> m("Root didn't answer", "Open your root manager (KernelSU, Magisk or APatch), allow root for OneOS, then check again.", OneiosFix.CHECK_AGAIN, OneiosPart.PHONE)
             p.startsWith("root was refused") -> m("Root isn't allowed for OneOS", "Allow root for OneOS in your root manager (KernelSU, Magisk or APatch), then check again.", OneiosFix.CHECK_AGAIN, OneiosPart.PHONE)
