@@ -198,7 +198,21 @@ object OneiosToolJob : BackgroundJob<OneiosToolJob.State>(State(), "oneos-oneios
             Flow.MAKE_IMAGE -> OneiosUpgrade.Kind.IMAGE
             else -> null
         }
-        upgrade = kind?.let { OneiosUpgradeReports.Trace(app, it, OneiosJob.state.status, build) }
+        val opName = when (flow) {
+            Flow.KERNEL -> "Update the kernel"
+            Flow.MAKE_IMAGE -> "Make iOS image"
+            else -> flow.name.lowercase()
+        }
+        upgrade = kind?.let {
+            OneiosUpgradeReports.Trace(
+                app = app,
+                kind = it,
+                before = OneiosJob.state.status,
+                target = build,
+                operation = opName,
+                engine = OneiosJob.state.status?.engine?.word,
+            )
+        }
         var watch: (() -> Unit)? = null
         // False only when the tool went away in the middle of a request: then the flow stays remembered for a Resume.
         var answered = true
@@ -266,7 +280,17 @@ object OneiosToolJob : BackgroundJob<OneiosToolJob.State>(State(), "oneos-oneios
             if (state.problem == null && state.plain == null && state.refusals.isEmpty()) problem(OneiosFailure.cause(e))
         } finally {
             val why = state.problem ?: state.refusals.lastOrNull() ?: state.plain?.title
-            runCatching { upgrade?.end(why, null, stop || state.view.end == OneiosToolFlow.End.CANCELLED) }
+            val phase = state.failureAt ?: state.makePhase?.words ?: state.kernelPhase?.words ?: state.view.current
+            val tail = state.view.lines.takeLast(24)
+            runCatching {
+                upgrade?.end(
+                    reason = why,
+                    refreshed = null,
+                    stopped = stop || state.view.end == OneiosToolFlow.End.CANCELLED,
+                    phaseLabel = phase,
+                    logTail = tail,
+                )
+            }
             upgrade = null
             if (answered) remember(app, null, null)
             update(state.copy(flow = null, starting = false, stopping = false, pausedByUser = false, stepDetail = null, stepFraction = null))

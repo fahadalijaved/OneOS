@@ -108,7 +108,8 @@ class OneiosActivity : EdgeToEdgeActivity() {
         val d = UpdateCheck.observe { render() }
         val e = AppUpdater.observe { render() }
         val f = OneiosLogsJob.observe { render() }
-        unsubscribe = { a(); b(); c(); d(); e(); f() }
+        val g = OneiosCrashReports.observe { render() }
+        unsubscribe = { a(); b(); c(); d(); e(); f(); g() }
     }
 
     override fun onResume() {
@@ -196,6 +197,7 @@ class OneiosActivity : EdgeToEdgeActivity() {
             s.failureAt, s.addonIssue, OneiosConfJob.state.busy, OneiosConfJob.state.lastOp, OneiosConfJob.state.problem,
             OneiosJob.kernelCheckLine(this), input.expectedKernel,
             avail, AppUpdater.state.phase, AppUpdater.snoozedKey(this), OneiosIkernelPrefs.pendingIkernel(this), logsState.exporting,
+            OneiosCrashReports.pendingCrash?.sessionKey,
         )
         if (newShape != shape) {
             shape = newShape
@@ -238,6 +240,16 @@ class OneiosActivity : EdgeToEdgeActivity() {
 
         // On this phone: the one place for the phone's iOS state, and what stops the switch with its fix.
         val state = PrebootCards.section(column, getString(R.string.oneios_page_state))
+        val pendingCrash = OneiosCrashReports.pendingCrash
+        if (idle && !toolBusy && st?.sessionOpen != true && pendingCrash != null && OneiosReporting.trackerAvailable) {
+            val crashRow = PrebootCards.row(
+                state,
+                getString(R.string.oneios_reporting_crash_title),
+                getString(R.string.oneios_reporting_crash_banner, pendingCrash.headline),
+                chevron = true,
+            ) { promptCrashReport(pendingCrash) }
+            (crashRow as? dev.oneuiproject.oneui.widget.CardItemView)?.getTitleView()?.setTextColor(getColor(R.color.oneios_check_fail))
+        }
         if (showsStandaloneProgress(s)) {
             busyRow = PrebootCards.row(state, s.job?.let { OneiosActions.runningTitle(this, it) } ?: getString(R.string.oneios_waiting_title), busyLine(s))
                 as dev.oneuiproject.oneui.widget.CardItemView
@@ -371,7 +383,7 @@ class OneiosActivity : EdgeToEdgeActivity() {
             PrebootCards.row(state, getString(R.string.oneios_logs_stop_share)) { OneiosLogsJob.stopShare() }
         } else {
             PrebootCards.row(state, getString(R.string.oneios_reporting_title), getString(R.string.oneios_reporting_summary), chevron = true) {
-                OneiosReporting.menu(this)
+                startActivity(OneiosReportsActivity.intent(this))
             }
         }
 
@@ -433,6 +445,22 @@ class OneiosActivity : EdgeToEdgeActivity() {
         null -> null
         OneiosSteps.Cancel.JOB -> { { confirmCancel(step.id, R.string.oneios_step_cancel_copy) { OneiosJob.cancel() } } }
         OneiosSteps.Cancel.TOOL -> { { confirmCancel(step.id, R.string.oneios_step_cancel_tool) { OneiosToolJob.cancel() } } }
+    }
+
+    private fun promptCrashReport(crash: com.fahadali.oneos.core.model.OneiosCrashDetect.DetectedCrash) {
+        AlertDialog.Builder(this)
+            .setTitle(R.string.oneios_reporting_crash_prompt_title)
+            .setMessage(getString(R.string.oneios_reporting_crash_prompt_body, crash.headline))
+            .setPositiveButton(R.string.oneios_reporting_crash_send_once) { _, _ ->
+                OneiosCrashReports.sendFromUi(this, crash, enableAuto = false)
+            }
+            .setNeutralButton(R.string.oneios_reporting_crash_always) { _, _ ->
+                OneiosCrashReports.sendFromUi(this, crash, enableAuto = true)
+            }
+            .setNegativeButton(R.string.oneios_reporting_crash_dismiss) { _, _ ->
+                OneiosCrashReports.dismiss(this, crash)
+            }
+            .show()
     }
 
     private fun confirmCancel(id: OneiosSteps.Id, line: Int, go: () -> Unit) {

@@ -373,30 +373,42 @@ reuses OneOS's One UI layouts and components:
   `gpuctl`, `displayctl`, `brightctl`, `camctl`) while One UI keeps running, classifying results via `oneios-tool checks
   classify` (with local fallback), enforcing per-check timeouts, and restoring backlight/ALS/display state on stop or
   timeout.
-- **Failed iOS upgrades:** Open **Reports and issue progress → Last failed iOS upgrade** to read or copy
-  the most recent filtered upgrade log, even without a tracker key. **Report failed iOS upgrades automatically**
-  is off by default, independent of performance telemetry and manual log sharing. Choose once at a native update
-  or change it in **Log sharing settings**. Turning it off clears queued uploads. Cancelled tasks do not file
-  reports. A later status check can recover an interrupted native upgrade if its original build is still
-  active; it does not assume a failed migration when it cannot verify the active build.
-  With consent, failed native, runtime, image, kernel and add-on operations send a single private
-  `upgrade.txt` ZIP member with known versions, step timings, classified errors, selected numerical codes,
-  space requirements when available, and the observed active version when known. No raw tool output,
-  identifiers, paths, files or session logs. The tracker may open a public GitHub issue with the general
-  cause only. A scoped reporting key and an explicit `upgrade_failure: true` response to the existing tracker
-  challenge are required before uploading to `POST /api/reports`. No fallback to ordinary public reports.
-  Up to six reports are retained for retries on later checks, at most four attempts per report over 24 hours.
-  Retries reuse the same ZIP and random incident token but get a fresh challenge. An APK update is not
-  an iOS upgrade and does not generate this report.
-- **Session logs & bug reports (`OneiosLogsActivity`, `OneiosLogActivity`, `OneiosBugReport`, `OneiosReporting`, `OneiosTrackerReport`):** Views
-  `session/xnuhost.log`, the five prior rotated logs, and switch/return/display/feeder logs with chunked loading, search,
-  and level chips (`E`, `!!`, `panic`, `guest`). Summarizes boot progress, panics, and exit causes via `oneios-tool
-  serve log-summary` (with local fallback). Guided **Reports and issue progress** (`OneiosReporting`) collects a
-  redacted ZIP via `oneios-tool serve log-bundle` (`OneiosLogsJob.collectRedactedBundle`) and submits reports (with or
-  without logs) to `POST /api/reports` on `BuildConfig.ONEIOS_TRACKER_URL` (default `https://hackios.appaiproxy.com`)
-  when a `report:write` key is provided at build time (`-Poneios.trackerKey`, `ONEIOS_TRACKER_KEY`, or
-  `~/.oneios-tracker-key`), returning a copyable Report ID (`#N`) and linked GitHub issue, and tracking status via
-  `GET /api/reports/{id}`. **What’s broken?** requires a nonblank description even with logs attached.
+- **Failed OneiOS operations & crash fallback (`OneiosUpgradeReports`, `OneiosCrashReports`, `OneiosCrashDetect`):**
+  Open **Reports and issue progress → Last failed OneiOS operation** to read, copy, or turn the most recent
+  filtered failure log into a report, even without a tracker key. **Report failed setup, upgrades, and crashes
+  automatically** is off by default, independent of performance telemetry and manual log sharing. Choose once at a
+  native update, from a crash banner, or in **Log sharing settings**. Turning it off clears queued uploads.
+  Cancelled tasks do not file reports. A later status check recovers an interrupted native upgrade if its original
+  build is still active, and checks whether the last returned iOS session ended in a crash/panic/failsafe
+  (deduplicated by session key so a crash is never reported or prompted twice).
+  With consent, failed setup, Gunyah setup, Make iOS image, iKernel repair, runtime/image/kernel/add-on updates,
+  switch/boot failures, and crashed iOS sessions send a private redacted report to the tracker (with active
+  non-identity `xnuhost.conf` settings — strictly stripping all `identity*` keys, `ios16-serial`,
+  `keystore-tee-alias`, `host-props`, `host-root`, UUIDs, and private paths). A public GitHub issue shows the
+  general cause only. Up to six queued failure reports are retained for offline retry over 24 hours, and every
+  submitted report is saved via `OneiosReporting.rememberSubmitted` so it immediately appears in **Reports and
+  issue progress**. When automatic reporting is off, a newly crashed iOS session offers a 1-tap banner on
+  `OneiosActivity` (**Send report**, **Always auto-report & send**, **Dismiss**), and error dialogs/cards
+  (`OneiosErrors`) offer a 1-tap **Report error** button prefilled with the failing operation and error details.
+- **Session logs, Reports & issue progress (`OneiosLogsActivity`, `OneiosLogActivity`, `OneiosReportsActivity`, `OneiosIssueDetailActivity`, `OneiosBugReport`, `OneiosReporting`, `OneiosTrackerReport`, `OneiosIssueThread`):**
+  Views `session/xnuhost.log`, the five prior rotated logs, and switch/return/display/feeder logs with chunked
+  loading, search, and level chips (`E`, `!!`, `panic`, `guest`). Summarizes boot progress, panics, and exit causes
+  via `oneios-tool serve log-summary` (with local fallback). Tapping **Reports and issue progress** opens the
+  dedicated One UI `OneiosReportsActivity`, which merges saved tracker reports and watched GitHub issues into
+  deduplicated cards with live status badges (**Fixed**, **Being worked on** / **Maintainer replied**, **Open**,
+  **Closed**), comment counts, dates, and latest-comment previews. Tapping any card opens
+  `OneiosIssueDetailActivity` to read the full summary and up to the latest 30 GitHub comments (with a highlighted
+  `Maintainer` badge for `akshaynexus`, selectable text, clickable links, and a link to GitHub for earlier comments).
+  Sending a report (`OneiosReporting`) shows a 3-step visual progress dialog with live horizontal progress bar and
+  byte/percentage counter during redacted log ZIP upload, attaches active non-identity `xnuhost.conf` settings, and
+  links straight into `OneiosIssueDetailActivity` after submission. All GitHub lookups remain unauthenticated public
+  GETs to `https://api.github.com/repos/akshaynexus/OneiOS/...` capped at 512 KiB.
+  Guided **Reports and issue progress** (`OneiosReporting`) collects a redacted ZIP via `oneios-tool serve log-bundle`
+  (`OneiosLogsJob.collectRedactedBundle`) and submits reports (with or without logs) to `POST /api/reports` on
+  `BuildConfig.ONEIOS_TRACKER_URL` (default `https://hackios.appaiproxy.com`) when a `report:write` key is provided
+  at build time (`-Poneios.trackerKey`, `ONEIOS_TRACKER_KEY`, or `~/.oneios-tracker-key`), returning a copyable
+  Report ID (`#N`) and linked GitHub issue, and tracking status via `GET /api/reports/{id}`. **What’s broken?**
+  requires a nonblank description even with logs attached.
   Apple ID sign-in/verification and FairPlay are known work-in-progress issues. A mention in **What’s broken?**
   returns the user to the intact draft before preview. For mixed reports, remove those details and describe
   only the separate problem; the app does not silently delete any text.
@@ -433,10 +445,11 @@ reuses OneOS's One UI layouts and components:
   report menu offers the latest session or all retained sessions without changing automatic sharing. Turning sharing
   off clears the pending batch and stops further sends. OneOS's
   redacted *Collect logs* (`assets/logs/collect.list`) also collects `oneios/` logs.
-- **Switches & config editor (`OneiosSwitchesActivity`, `OneiosConfEditActivity`):** Dedicated **Runtime engine**
-  selector (**Hosted XNU** vs **iKernel (Native)**), graphical toggle list driven by
-  `runtime/lib/switches.json`, and a raw text editor for `$STAGE/config/xnuhost.conf`, validated through `oneios_root.sh
-  conf` without touching `image/` or `manifest.json`.
+- **Switches & config editor (`OneiosSwitchesActivity`, `OneiosConfEditActivity`, `OneiosIkernelFeatures`):** Dedicated
+  **Runtime engine** selector (**Hosted XNU** vs **iKernel (Native)**), graphical toggle list driven by
+  `runtime/lib/switches.json` (including a multi-choice 10-feature checklist with raw-text fallback for
+  `ikernel-features`, preserving unknown future tokens), and a raw text editor for `$STAGE/config/xnuhost.conf`,
+  validated through `oneios_root.sh conf` without touching `image/` or `manifest.json`.
 - **FairPlay, Apple ID shim and SAPD pieces (`OneiosPatchesActivity`, `OneiosPatches`):** Reachable from the iOS page's
   overflow menu when a runtime and an image set are staged. One row per piece the staged runtime's
   `oneios-tool image patches` names (root's read-only `patches` verb), each Applied / Missing / Unknown with a short

@@ -151,4 +151,39 @@ class OneiosUpgradeTest {
         assertTrue(upgrade().failure("postcheck", now + 1, "24C69").log.contains("target version active"))
         assertEquals(OneiosUpgrade.Cause.COMPANION, upgrade().failure("incomplete OneiOS.app", now).cause)
     }
+
+    @Test fun broadOperationFailuresIncludeSanitizedContextAndKeepStableDedupKey() {
+        val gunyahA = OneiosUpgrade(OneiosUpgrade.Kind.GUNYAH, "0.5.190", "0.1.101", "24B156", "24B156", now)
+        gunyahA.progress(OneiosUpgrade.Stage.PREPARE, now + 500)
+        val ctxA = OneiosUpgrade.Context(
+            operation = "Gunyah setup",
+            engine = "gunyah",
+            deviceModel = "SM-S928B (e3q) · Android 16",
+            phaseLabel = "Starting crosvm guest",
+            errorSummary = "crosvm failed on /private/var/secret/file token=xyz123",
+            settings = listOf("engine=ikernel", "ikernel-features=-port-limit"),
+            logTail = listOf("step 1 ok", "crosvm: error at /storage/emulated/0/mine email@example.org"),
+        )
+        val failA = gunyahA.failure("gunyah firmware refused unsigned QTVM", now + 1000, "24B156", ctxA, secret = "xyz123")
+        assertEquals(OneiosUpgrade.Cause.UNSUPPORTED, failA.cause)
+        assertTrue(failA.log.contains("Operation: Gunyah setup"))
+        assertTrue(failA.log.contains("Engine: gunyah"))
+        assertTrue(failA.log.contains("ikernel-features=-port-limit"))
+        assertTrue(failA.log.contains("Recent output:"))
+        assertFalse(failA.log.contains("/private/var/secret"))
+        assertFalse(failA.log.contains("/storage/emulated/0"))
+        assertFalse(failA.log.contains("email@example.org"))
+        assertFalse(failA.log.contains("xyz123"))
+
+        // Same classified failure with different transient log tail produces the SAME dedup key.
+        val gunyahB = OneiosUpgrade(OneiosUpgrade.Kind.GUNYAH, "0.5.190", "0.1.101", "24B156", "24B156", now + 5000)
+        gunyahB.progress(OneiosUpgrade.Stage.PREPARE, now + 5200)
+        val failB = gunyahB.failure(
+            "gunyah firmware refused unsigned QTVM",
+            now + 6000,
+            "24B156",
+            ctxA.copy(logTail = listOf("different pid 9999")),
+        )
+        assertEquals(failA.key, failB.key)
+    }
 }

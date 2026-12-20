@@ -22,6 +22,7 @@ internal class OneiosSwitchConsole(private val a: OneiosSwitchActivity) {
     private var seen = OneiosSwitchTrace.Snapshot()
     private var since = 0L
     private var report = ""
+    private var reportedAttempt: String? = null
 
     fun bind(s: OneiosJob.State) {
         val attempt = s.switchAttempt
@@ -61,6 +62,20 @@ internal class OneiosSwitchConsole(private val a: OneiosSwitchActivity) {
         val elapsed = if (since > 0) ((now - since) / 1000).toInt().coerceAtLeast(0) else 0
         val seconds = OneiosSteps.elapsedWords(elapsed)
         val reason = seen.failure
+        val attemptId = r?.attempt?.id
+        if (reason != null && attemptId != null && reportedAttempt != attemptId) {
+            reportedAttempt = attemptId
+            val tail = (checks.toList() + seen.lines).takeLast(24)
+            OneiosUpgradeReports.reportFailure(
+                ctx = a.applicationContext,
+                kind = com.fahadali.oneos.core.model.OneiosUpgrade.Kind.SWITCH,
+                operation = "Switch to iOS (boot)",
+                phase = seen.lines.lastOrNull { it != reason },
+                reason = reason,
+                logTail = tail,
+                status = OneiosJob.state.status,
+            )
+        }
         val label = when {
             reason != null -> a.getString(R.string.oneios_console_stopped)
             seen.ended && !seen.launched -> a.getString(R.string.oneios_console_ended)
@@ -100,10 +115,11 @@ internal class OneiosSwitchConsole(private val a: OneiosSwitchActivity) {
     fun show() {
         if (dialog?.isShowing == true || a.isFinishing || a.isDestroyed) return
         val title = a.getString(R.string.oneios_console_title)
+        val hasFailure = seen.failure != null || (seen.ended && !seen.launched)
         val alert = AlertDialog.Builder(a)
             .setTitle(title)
             .setMessage(" ")
-            .setPositiveButton(R.string.oneios_console_share, null)
+            .setPositiveButton(if (hasFailure && OneiosReporting.trackerAvailable) R.string.oneios_reporting_report_error else R.string.oneios_console_share, null)
             .setNeutralButton(R.string.oneios_console_copy, null)
             .setNegativeButton(R.string.setup_close, null)
             .setOnDismissListener { dialog = null }
@@ -114,9 +130,20 @@ internal class OneiosSwitchConsole(private val a: OneiosSwitchActivity) {
             OneiosErrors.copyContent(a, title, report, R.string.oneios_console_copied)
         }
         alert.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, report)
-            runCatching { a.startActivity(Intent.createChooser(send, title)) }.onFailure {
-                OneiosErrors.show(a, R.string.oneios_error_share, OneiosFailure.cause(it), R.string.oneios_error_share_hint)
+            if (hasFailure && OneiosReporting.trackerAvailable) {
+                val fail = OneiosFailure(
+                    step = a.getString(R.string.oneios_running_switch),
+                    reason = seen.failure ?: a.getString(R.string.oneios_console_ended),
+                    advice = "",
+                    detail = (checks.toList() + seen.lines).takeLast(16).joinToString("\n"),
+                )
+                alert.dismiss()
+                a.startActivity(OneiosReportsActivity.intentForFailure(a, fail))
+            } else {
+                val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, report)
+                runCatching { a.startActivity(Intent.createChooser(send, title)) }.onFailure {
+                    OneiosErrors.show(a, R.string.oneios_error_share, OneiosFailure.cause(it), R.string.oneios_error_share_hint, allowReport = false)
+                }
             }
         }
     }

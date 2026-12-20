@@ -4,12 +4,12 @@
     <string name="oneios_reporting_opt_explain">Optional and recommended: allow preparing a private diagnostic ZIP from Reports. Nothing is collected or sent just by enabling this, and each share needs your choice. You can still report an issue without logs.</string>
     <string name="oneios_reporting_opt_enable">Offer private diagnostic ZIP sharing</string>
     <string name="oneios_reporting_settings">Log sharing settings</string>
-    <string name="oneios_upgrade_ask">Automatically report failed iOS upgrades?</string>
-    <string name="oneios_upgrade_enable">Report failed iOS upgrades automatically</string>
-    <string name="oneios_upgrade_explain">If an iOS, runtime, image, kernel or add-on update fails, OneOS can send a short upgrade log to the tracker. A public GitHub issue may show the general cause only. Only tracker admins can download the log with versions, steps, timing, error codes and which version stayed active. No session logs, personal files or phone identifiers are included. If offline, OneOS can retry for 24 hours. You can change this under Log sharing settings.</string>
-    <string name="oneios_upgrade_yes">Update and share failures</string>
-    <string name="oneios_upgrade_no">Update without sharing</string>
-    <string name="oneios_upgrade_last">Last failed iOS upgrade</string>
+    <string name="oneios_upgrade_ask">Automatically report failed OneiOS operations?</string>
+    <string name="oneios_upgrade_enable">Report failed setup, upgrades, and crashes automatically</string>
+    <string name="oneios_upgrade_explain">If an iOS setup, Gunyah setup, Make iOS image, runtime/kernel/add-on update, switch, or iOS session crash fails, OneOS can send a private diagnostic report to the tracker with redacted logs and non-identity xnuhost.conf settings. A public GitHub issue shows the general cause only. Only tracker admins can download private logs. No personal files or device identifiers are included. If offline, OneOS retries for 24 hours. You can change this anytime under Log sharing settings.</string>
+    <string name="oneios_upgrade_yes">Continue and share failures</string>
+    <string name="oneios_upgrade_no">Continue without sharing</string>
+    <string name="oneios_upgrade_last">Last failed OneiOS operation</string>
     <string name="oneios_reporting_write">Write a report</string>
     <string name="oneios_reporting_track">Check issue progress</string>
     <string name="oneios_reporting_write_explain">Use simple words. For a problem, include the app or screen and what you did. Do not type account details or device identifiers.</string>
@@ -122,4 +122,75 @@
     <string name="oneios_telemetry_compare_fps">%1$.1f</string>
     <string name="oneios_telemetry_compare_temp">%1$.1f °C</string>
     <string name="oneios_telemetry_compare_missing">—</string>
+
+    <!-- Dedicated Reports & issue progress screen (OneiosReportsActivity) -->
+    <string name="oneios_reporting_section_tracked">Your reports and tracked issues</string>
+    <string name="oneios_reporting_section_tools">Tools and telemetry</string>
+    <string name="oneios_reporting_refresh">Refresh status</string>
+    <string name="oneios_reporting_refreshing">Checking latest status and comments…</string>
+    <string name="oneios_reporting_empty_title">No tracked reports or issues yet</string>
+    <string name="oneios_reporting_empty_body">Reports you send (manually or automatically) and GitHub issues you look up appear here with live status and maintainer comments.</string>
+    <string name="oneios_reporting_status_fixed">Fixed</string>
+    <string name="oneios_reporting_status_in_progress">Being worked on</string>
+    <string name="oneios_reporting_status_maintainer_replied">Maintainer replied</string>
+    <string name="oneios_reporting_status_open">Open</string>
+    <string name="oneios_reporting_status_closed">Closed</string>
+    <string name="oneios_reporting_status_checking">Checking…</string>
+    <string name="oneios_reporting_status_error">Could not refresh</string>
+    <string name="oneios_reporting_badge_report_and_issue">Report #%1$d · GitHub #%2$d</string>
+    <string name="oneios_reporting_badge_issue">GitHub #%1$d</string>
+    <string name="oneios_reporting_comments_none">No comments yet</string>
+    <string name="oneios_reporting_comments_one">1 comment</string>
+    <string name="oneios_reporting_comments_many">%1$d comments</string>
+    <string name="oneios_reporting_updated_on">Updated %1$s</string>
+    <string name="oneios_reporting_filed_on">Filed %1$s</string>
+    <string name="oneios_reporting_subtitle_counts">%1$d tracked · %2$d active · %3$d fixed</string>
+    <string name="oneios_reporting_subtitle_counts_working">%1$d tracked · %2$d being worked on · %3$d fixed</string>
+    <string name="oneios_reporting_auto_on">Auto failure reports: on</string>
+    <string name="oneios_reporting_auto_off">Auto failure reports: off</string>
+    <string name="oneios_reporting_telemetry_on">Telemetry: on</string>
+    <string name="oneios_reporting_telemetry_off">Telemetry: off</string>
+
+    <!-- Dedicated Issue & Comments thread screen (OneiosIssueDetailActivity) -->
+    <string name="oneios_reporting_issue_detail_title">Issue and comments</string>
+    <string name="oneios_reporting_view_issue_comments">View issue &amp; comments</string>
+    <string name="oneios_reporting_section_summary">Issue status</string>
+    <string name="oneios_reporting_section_comments">Comments (%1$d)</string>
+    <string name="oneios_reporting_section_actions">Actions</string>
+    <string name="oneios_reporting_detail_loading">Loading issue status and comments…</string>
+    <string name="oneios_reporting_maintainer_tag">Maintainer</string>
+    <string name="oneios_reporting_no_comments_title">No comments yet</string>
+    <string name="oneios_reporting_no_comments_body">Tap Refresh to check for maintainer replies or status updates.</string>
+    <string name="oneios_reporting_earlier_comments_note">Showing the latest %1$d of %2$d comments. Tap to view earlier comments on GitHub.</string>
+    <string name="oneios_reporting_detail_dates">Filed %1$s · Updated %2$s</string>
+    <string name="oneios_reporting_detail_bundle_yes">Log bundle: attached (private, admin-only)</string>
+    <string name="oneios_reporting_detail_bundle_no">Log bundle: not attached</string>
+    <string name="oneios_reporting_detail_no_issue_yet">No GitHub issue linked yet. Tap Refresh to check again or open the tracker report.</string>
+    <string name="oneios_reporting_forget_confirm_title">Forget this tracked item?</string>
+    <string name="oneios_reporting_forget_confirm_body">This removes it from your phone only. The GitHub issue and tracker report stay unchanged.</string>
+
+    <!-- 3-step visual reporting progress dialog -->
+    <string name="oneios_reporting_step_challenge">1. Contacting iOSOnAnd tracker</string>
+    <string name="oneios_reporting_step_logs">2. Collecting and redacting logs</string>
+    <string name="oneios_reporting_step_verify">2. Verifying report proof</string>
+    <string name="oneios_reporting_step_upload">3. Uploading report</string>
+    <string name="oneios_reporting_step_done_prefix">Done: %1$s</string>
+    <string name="oneios_reporting_upload_bytes">%1$s / %2$s (%3$d%%)</string>
+    <string name="oneios_reporting_upload_waiting">Waiting for tracker confirmation…</string>
+    <string name="oneios_reporting_upload_sending_text">Sending report details…</string>
+    <string name="oneios_reporting_challenge_detail">Requesting anti-spam challenge…</string>
+    <string name="oneios_reporting_logs_detail">Redacting personal and device identifiers on this phone…</string>
+    <string name="oneios_reporting_verify_detail">Computing on-device report proof…</string>
+
+    <!-- 1-tap Report error & iOS crash fallback reporting -->
+    <string name="oneios_reporting_report_error">Report error</string>
+    <string name="oneios_reporting_crash_title">Last iOS session crashed</string>
+    <string name="oneios_reporting_crash_banner">%1$s\nTap to send a private report with redacted logs and non-identity settings.</string>
+    <string name="oneios_reporting_crash_prompt_title">Send private crash report?</string>
+    <string name="oneios_reporting_crash_prompt_body">Your last iOS session ended unexpectedly (%1$s).\n\nSend a private report with redacted session logs and your active non-identity xnuhost.conf settings? All device identifiers (serial, IMEI, MLB, ECID) are stripped before upload.</string>
+    <string name="oneios_reporting_crash_send_once">Send report</string>
+    <string name="oneios_reporting_crash_always">Always auto-report &amp; send</string>
+    <string name="oneios_reporting_crash_dismiss">Dismiss</string>
+    <string name="oneios_reporting_crash_auto_sent">Crash report #%1$d sent automatically. Open Reports to track progress.</string>
+    <string name="oneios_reporting_crash_auto_queued">Crash report queued for private upload.</string>
 </resources>

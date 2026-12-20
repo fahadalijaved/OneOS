@@ -973,4 +973,5 @@ dependencies {
     implementation(libs.oneui.icons)
     // The OneiOS runtime package and the iOS image set are .tar.zst (docs/oneios.md); Android has no zstd reader.
     "fullImplementation"(libs.zstd.jni.get().let { "${it.module}:${it.version}@aar" })
+    testImplementation(libs.junit)
 }

@@ -4,7 +4,9 @@ import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.os.PersistableBundle
+import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
@@ -38,36 +40,79 @@ internal object OneiosErrors {
 
     fun preview(failure: OneiosFailure) = failure.sanitized(BuildConfig.ONEIOS_TRACKER_KEY)
 
-    fun row(a: Activity, card: LinearLayout, failure: OneiosFailure, action: Action? = null) {
+    fun row(a: Activity, card: LinearLayout, failure: OneiosFailure, action: Action? = null, allowReport: Boolean = true) {
         val safe = preview(failure)
         val reason = listOf(safe.reason, safe.detail).filter(String::isNotBlank).distinct().joinToString("\n")
+        val cardAction = action ?: if (allowReport && OneiosReporting.trackerAvailable) {
+            Action(a.getString(R.string.oneios_reporting_report_error)) {
+                a.startActivity(OneiosReportsActivity.intentForFailure(a, safe))
+            }
+        } else null
         OneiosStepRow.addParts(
             card, OneiosSteps.State.FAILED, safe.step, line = reason.take(240).let { if (it == reason) it else "$it…" },
-            reason = safe.advice, onLog = action?.run, actionLabel = action?.label,
-            onTap = { show(a, failure, action) }, onCopy = { copy(a, failure) },
+            reason = safe.advice, onLog = cardAction?.run, actionLabel = cardAction?.label,
+            onTap = { show(a, failure, action, allowReport = allowReport) }, onCopy = { copy(a, failure) },
         )
     }
 
     fun show(
         a: Activity, failure: OneiosFailure, action: Action? = null,
         extra: String? = null, alternative: Action? = null, onClose: (() -> Unit)? = null,
+        allowReport: Boolean = true,
     ) {
         if (a.isFinishing || a.isDestroyed) return
         val safe = preview(failure)
+        val canReport = allowReport && OneiosReporting.trackerAvailable
+        val bodyText = listOfNotNull(safe.body, extra).joinToString("\n\n")
         val builder = AlertDialog.Builder(a)
             .setTitle(safe.step)
-            .setMessage(listOfNotNull(safe.body, extra).joinToString("\n\n"))
             .setNegativeButton(R.string.setup_close) { _, _ -> onClose?.invoke() }
             .setOnCancelListener { onClose?.invoke() }
             .setNeutralButton(R.string.oneios_switch_copy_error, null)
-        if (action != null) builder.setPositiveButton(action.label) { _, _ -> action.run() }
+        var inlineReportBtn: Button? = null
+        if (canReport && action != null) {
+            val pad = (24 * a.resources.displayMetrics.density).toInt()
+            val top = (12 * a.resources.displayMetrics.density).toInt()
+            val box = LinearLayout(a).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(pad, top, pad, 0)
+            }
+            box.addView(TextView(a).apply {
+                text = bodyText
+                textSize = 15f
+                setTextIsSelectable(true)
+            })
+            val btn = Button(a, null, android.R.attr.borderlessButtonStyle).apply {
+                setText(R.string.oneios_reporting_report_error)
+                setTextColor(a.getColor(R.color.preboot_primary))
+            }
+            inlineReportBtn = btn
+            box.addView(btn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = top
+            })
+            builder.setView(ScrollView(a).apply { addView(box) })
+            builder.setPositiveButton(action.label) { _, _ -> action.run() }
+        } else {
+            builder.setMessage(bodyText)
+            if (action != null) {
+                builder.setPositiveButton(action.label) { _, _ -> action.run() }
+            } else if (canReport) {
+                builder.setPositiveButton(R.string.oneios_reporting_report_error) { _, _ ->
+                    a.startActivity(OneiosReportsActivity.intentForFailure(a, safe))
+                }
+            }
+        }
         if (alternative != null) builder.setNegativeButton(alternative.label) { _, _ -> alternative.run() }
         val dialog = builder.show()
         dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { copy(a, failure) }
+        inlineReportBtn?.setOnClickListener {
+            dialog.dismiss()
+            a.startActivity(OneiosReportsActivity.intentForFailure(a, safe))
+        }
     }
 
-    fun show(a: Activity, step: Int, cause: String, advice: Int, action: Action? = null) {
-        show(a, OneiosFailure(a.getString(step), cause.ifBlank { a.getString(R.string.oneios_error_no_reason) }, a.getString(advice)), action)
+    fun show(a: Activity, step: Int, cause: String, advice: Int, action: Action? = null, allowReport: Boolean = true) {
+        show(a, OneiosFailure(a.getString(step), cause.ifBlank { a.getString(R.string.oneios_error_no_reason) }, a.getString(advice)), action, allowReport = allowReport)
     }
 
     fun busy(a: Activity, step: Int) = show(a, step, a.getString(R.string.oneios_error_busy), R.string.oneios_error_check)

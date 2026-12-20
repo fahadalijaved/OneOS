@@ -528,6 +528,9 @@
     <string name="oneios_switches_number_hint">%1$d to %2$d</string>
     <string name="oneios_switches_session">An iOS session is open: return to One UI to change switches.</string>
     <string name="oneios_switches_session_returning">One UI is back; switches unlock once the return check finishes.</string>
+    <string name="oneios_switches_edit_raw">Edit raw value</string>
+    <string name="oneios_switches_ikernel_all_on">All 10 features on (default)</string>
+    <string name="oneios_switches_ikernel_raw_hint">-port-limit,-frame-hint</string>
     <string name="oneios_conf_save">Save</string>
     <string name="oneios_conf_save_anyway">Save anyway</string>
     <string name="oneios_conf_save_anyway_confirm">xnuhost refuses a file with errors: the next switch will not start iOS until they are fixed. Save it anyway?</string>

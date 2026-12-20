@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Visual 3-step reporting progress dialog (OneiosReporting.sendToTracker):
+     1. Contacting iOSOnAnd tracker (challenge)
+     2. Collecting & redacting logs / Verifying report proof
+     3. Uploading report (determinate horizontal progress bar + MB/KB % counter for ZIP bundles) -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingHorizontal="24dp"
+    android:paddingTop="16dp"
+    android:paddingBottom="12dp">
+
+    <TextView
+        android:id="@+id/oneios_report_step_1"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/oneios_reporting_step_challenge"
+        android:textSize="14sp" />
+
+    <TextView
+        android:id="@+id/oneios_report_step_2"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="@string/oneios_reporting_step_logs"
+        android:textSize="14sp" />
+
+    <TextView
+        android:id="@+id/oneios_report_step_3"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="@string/oneios_reporting_step_upload"
+        android:textSize="14sp" />
+
+    <androidx.appcompat.widget.SeslProgressBar
+        android:id="@+id/oneios_report_progress_bar"
+        style="@style/Widget.AppCompat.ProgressBar.Horizontal"
+        android:layout_width="match_parent"
+        android:layout_height="6dp"
+        android:layout_marginTop="16dp"
+        android:indeterminate="true"
+        android:indeterminateTint="@color/preboot_primary"
+        android:max="1000"
+        android:progressTint="@color/preboot_primary" />
+
+    <TextView
+        android:id="@+id/oneios_report_progress_detail"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:textColor="@color/preboot_secondary"
+        android:textSize="13sp" />
+
+</LinearLayout>

@@ -136,4 +136,98 @@ class OneiosReportDraftTest {
         }
         assertEquals(listOf(5, 1, 2, 3, 4, 6, 7, 8), OneiosReportDraft.rememberIssue((1..10).toList(), 5))
     }
+
+    @Test
+    fun sanitizedConfSettingsIncludesAllOperationalArgsAndStripsAllIdentityAndSecrets() {
+        val conf = OneiosConf.Show(
+            path = "/data/local/tmp/oneios/config/xnuhost.conf",
+            text = "",
+            set = mapOf(
+                "engine" to "ikernel",
+                "session-mode" to "takeover",
+                "ikernel-features" to "-port-limit,-frame-hint",
+                "ikernel-hdr" to "1",
+                "display-hz" to "120",
+                "ram" to "8G",
+                "sensors" to "auto",
+                "oneios-hid-lock-key-delay" to "0",
+                // All of the following MUST be stripped:
+                "identity" to "/data/local/tmp/id",
+                "identity-serial" to "C02FAKE12345",
+                "identity-mlb" to "C02MLB12345678901",
+                "identity-imei" to "352099001761481",
+                "identity-ecid" to "0x1234567890abcdef",
+                "identity-model" to "iPhone18,2",
+                "identity-udid-version" to "2",
+                "identity-production-fuses" to "1",
+                "ios16-serial" to "F2LSECRET999",
+                "keystore-tee-alias" to "secret_alias_1",
+                "host-props" to "/storage/emulated/0/props.txt",
+                "host-root" to "/data/user/0/me",
+                "ikernel-carplay-display-uuid" to "123e4567-e89b-12d3-a456-426614174000",
+                "custom-email" to "owner@example.com",
+            ),
+            bootArgsAdd = mapOf(
+                "oneios-screenrec" to "1",
+                "oneios-hid-lock-key-delay" to "0",
+                "identity-serial" to "LEAKED",
+            ),
+            unknown = emptyList(),
+            errors = emptyList(),
+        )
+        val settings = OneiosReportDraft.sanitizedConfSettings(conf)
+        for (expected in listOf(
+            "engine=ikernel",
+            "session-mode=takeover",
+            "ikernel-features=-port-limit,-frame-hint",
+            "ikernel-hdr=1",
+            "display-hz=120",
+            "ram=8G",
+            "sensors=auto",
+            "oneios-hid-lock-key-delay=0",
+            "boot-args-add=oneios-hid-lock-key-delay=0 oneios-screenrec=1",
+        )) {
+            assertTrue("missing $expected in $settings", expected in settings)
+        }
+        val joined = settings.joinToString("\n")
+        for (forbidden in listOf(
+            "identity", "C02FAKE", "C02MLB", "352099001761481", "1234567890abcdef",
+            "F2LSECRET", "secret_alias", "host-props", "host-root", "carplay-display-uuid",
+            "owner@example.com", "LEAKED",
+        )) {
+            assertFalse("leaked $forbidden in $joined", forbidden in joined)
+        }
+
+        // Plain-text fallback works the same way.
+        val plain = OneiosConf.Show.plain(
+            """
+            # comment
+            engine=ikernel
+            ikernel-features=-queued-present
+            identity-serial=SECRET123
+            boot-args-add=oneios-prewarm=1 serial=BAD
+            """.trimIndent(),
+        )
+        val plainSettings = OneiosReportDraft.sanitizedConfSettings(plain)
+        assertTrue("engine=ikernel" in plainSettings)
+        assertTrue("ikernel-features=-queued-present" in plainSettings)
+        assertTrue("boot-args-add=oneios-prewarm=1" in plainSettings)
+        assertFalse(plainSettings.joinToString("\n").contains("SECRET123"))
+        assertFalse(plainSettings.joinToString("\n").contains("BAD"))
+    }
+
+    @Test
+    fun prefillFromFailureFormatsSanitizedOperationDetails() {
+        val failure = OneiosFailure(
+            step = "Gunyah setup",
+            reason = "crosvm exited with code 1 at /storage/emulated/0/secret.bin",
+            advice = "Check Gunyah logs",
+            detail = "token=mysecretvalue123456",
+        )
+        val prefill = OneiosReportDraft.prefillFromFailure(failure, secret = "mysecretvalue123456")
+        assertTrue(prefill.broken.contains("Operation failed: Gunyah setup"))
+        assertTrue(prefill.broken.contains("Error: crosvm exited"))
+        assertFalse(prefill.broken.contains("/storage/emulated/0/secret.bin"))
+        assertFalse(prefill.broken.contains("mysecretvalue123456"))
+    }
 }

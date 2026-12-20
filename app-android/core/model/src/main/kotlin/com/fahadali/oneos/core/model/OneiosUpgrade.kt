@@ -19,9 +19,23 @@ class OneiosUpgrade(
     to: String?,
     private val started: Long,
 ) {
-    enum class Kind { NATIVE, RUNTIME, IMAGE, KERNEL, ADDON }
-    enum class Stage { CHECK, RUNTIME, DOWNLOAD, VERIFY, STAGE, COPY, CHECK_COPY, BUILD, INSTALL, ACTIVATE, POSTCHECK }
+    enum class Kind { NATIVE, RUNTIME, IMAGE, KERNEL, ADDON, GUNYAH, IKERNEL, SWITCH, CRASH }
+    enum class Stage { CHECK, RUNTIME, DOWNLOAD, VERIFY, STAGE, COPY, CHECK_COPY, BUILD, INSTALL, ACTIVATE, POSTCHECK, PREPARE, PREFLIGHT, LAUNCH }
     enum class Cause { STORAGE, TIMEOUT, NETWORK, INTEGRITY, COMPANION, BLOCKED, UNSUPPORTED, ROOT, INTERRUPTED, INSTALLER, OTHER }
+
+    /**
+     * Optional sanitized context for broad operation/setup/boot/crash failure reports.
+     * All free-text fields are scrubbed through [sanitizeText] before entering `upgrade.txt`.
+     */
+    data class Context(
+        val operation: String,
+        val engine: String? = null,
+        val deviceModel: String? = null,
+        val phaseLabel: String? = null,
+        val errorSummary: String? = null,
+        val settings: List<String> = emptyList(),
+        val logTail: List<String> = emptyList(),
+    )
 
     private val appVersion = version(app)
     private var runtimeVersion = version(runtime)
@@ -44,7 +58,16 @@ class OneiosUpgrade(
 
     private fun elapsed(now: Long) = (now - started).coerceAtLeast(0)
 
-    fun failure(reason: String, now: Long, observed: String? = null): Failure {
+    fun failure(reason: String, now: Long, observed: String? = null): Failure =
+        failure(reason, now, observed, context = null, secret = "")
+
+    fun failure(
+        reason: String,
+        now: Long,
+        observed: String? = null,
+        context: Context?,
+        secret: String = "",
+    ): Failure {
         val message = reason.take(4096).lowercase()
         val (cause, detail) = classify(message)
         val active = version(observed)
@@ -54,19 +77,63 @@ class OneiosUpgrade(
             active == target -> "target version active"
             else -> "unknown"
         }
+        val opLabel = context?.operation?.let { sanitizeText(it, 80, secret) }?.takeIf { it.isNotEmpty() }
+        val eng = context?.engine?.trim()?.lowercase()?.takeIf { it in setOf("xnu", "ikernel", "gunyah") }
         val log = buildString {
             appendLine("OneOS $appVersion; OneiOS runtime $runtimeVersion")
-            appendLine("${kind.name.lowercase()} upgrade: $source -> $target")
+            if (context != null) {
+                context.deviceModel?.let { sanitizeText(it, 120, secret) }?.takeIf { it.isNotEmpty() }
+                    ?.let { appendLine("Device: $it") }
+                eng?.let { appendLine("Engine: $it") }
+                if (opLabel != null) appendLine("Operation: $opLabel ($source -> $target)")
+                else appendLine("${kind.name.lowercase()} upgrade: $source -> $target")
+            } else {
+                appendLine("${kind.name.lowercase()} upgrade: $source -> $target")
+            }
             steps.forEach { appendLine(it) }
             appendLine("${elapsed(now)} ms: failed at ${stage.name.lowercase()}: $detail")
+            if (context != null) {
+                context.phaseLabel?.let { sanitizeText(it, 160, secret) }?.takeIf { it.isNotEmpty() }
+                    ?.let { appendLine("Phase: $it") }
+                context.errorSummary?.let { sanitizeText(it, 600, secret) }?.takeIf { it.isNotEmpty() }
+                    ?.let { appendLine("Error: $it") }
+            }
             ROOM.find(message)?.let { appendLine("Free space: need ${it.groupValues[1]} GiB, available ${it.groupValues[2]} GiB") }
             HTTP.find(message)?.let { appendLine("HTTP ${it.groupValues[1]}") }
             OS_ERROR.find(message)?.let { appendLine("OS error ${it.groupValues[1]}") }
+            if (context != null && context.settings.isNotEmpty()) {
+                appendLine("Config (non-identity):")
+                context.settings.take(64).forEach { line ->
+                    sanitizeText(line, 120, secret).takeIf { it.isNotEmpty() }?.let { appendLine("  $it") }
+                }
+            }
+            if (context != null && context.logTail.isNotEmpty()) {
+                val scrubbedTail = context.logTail.takeLast(24)
+                    .mapNotNull { line -> sanitizeText(line, 200, secret).takeIf { it.isNotEmpty() } }
+                if (scrubbedTail.isNotEmpty()) {
+                    appendLine("Recent output:")
+                    scrubbedTail.forEach { appendLine("  $it") }
+                }
+            }
             append("After failure: $outcome ($active)")
+        }.let { text ->
+            if (text.length <= MAX_LOG_CHARS) text else OneiosTrackerReport.clip(text, MAX_LOG_CHARS - 1) + "…"
         }
-        // Repeated failures of the same upgrade should not file one issue per tap.
-        // The detail is a fixed classifier string, never a substring of the tool output.
-        val key = Hashes.sha256("$kind:$appVersion:$runtimeVersion:$source:$target:$stage:$cause:$detail")
+        // Repeated failures of the same operation should not file one issue per tap.
+        // The dedup key uses only fixed classifier/vocabulary tokens, never raw log tails or timestamps.
+        val keyParts = buildList {
+            add(kind.name)
+            add(appVersion)
+            add(runtimeVersion)
+            add(source)
+            add(target)
+            add(stage.name)
+            add(cause.name)
+            add(detail)
+            if (opLabel != null) add(opLabel)
+            if (eng != null) add(eng)
+        }
+        val key = Hashes.sha256(keyParts.joinToString(":"))
         return Failure(key, cause, log)
     }
 
@@ -83,7 +150,7 @@ class OneiosUpgrade(
     data class Failure(val key: String, val cause: Cause, val log: String) {
         fun bundle(): ByteArray {
             val bytes = log.toByteArray(Charsets.UTF_8)
-            require(bytes.size in 1..8192)
+            require(bytes.size in 1..MAX_BUNDLE_UNCOMPRESSED)
             val out = ByteArrayOutputStream()
             ZipOutputStream(out).use { zip ->
                 val entry = ZipEntry("upgrade.txt").apply {
@@ -102,10 +169,23 @@ class OneiosUpgrade(
 
     companion object {
         const val UNKNOWN = "unknown"
+        private const val MAX_LOG_CHARS = 24_000
+        private const val MAX_BUNDLE_UNCOMPRESSED = 32_768
+        private val PRIVATE_GUEST_PATH = Regex("""(?i)/(?:private/var|var/mobile)/[^\s"']*""")
         private val VERSION = Regex("""(?:[0-9]{1,4}\.[0-9]{1,4}(?:\.[0-9]{1,6})?|[0-9]{2}[A-Z][0-9]{1,6}[a-z]?)""")
         private val ROOM = Regex("""needs at least ([0-9]{1,5}) gib free \(([0-9]{1,5}) gib available\)""")
         private val HTTP = Regex("""\b(?:http|github answered) ([45][0-9]{2})\b""")
         private val OS_ERROR = Regex("""\bos error ([0-9]{1,4})\b""")
+
+        /** Scrubs arbitrary operation text before placing it into a private report ZIP. */
+        fun sanitizeText(raw: String, maxLen: Int = 512, secret: String = ""): String {
+            if (raw.isBlank() || maxLen <= 0) return ""
+            val pre = PRIVATE_GUEST_PATH.replace(raw, "[redacted]")
+            val scrubbed = OneiosFailure("", pre, "").sanitized(secret).reason
+            return if (scrubbed.length <= maxLen) scrubbed
+            else if (maxLen == 1) "…"
+            else OneiosTrackerReport.clip(scrubbed, maxLen - 1).trimEnd() + "…"
+        }
 
         private fun version(value: String?) = value?.takeIf(VERSION::matches) ?: UNKNOWN
 
@@ -142,6 +222,13 @@ class OneiosUpgrade(
             "permission denied" in s || "root access" in s || "root did not" in s -> Cause.ROOT to "root unavailable"
             "interrupted" in s || "tool ended" in s -> Cause.INTERRUPTED to "interrupted before completion"
             "could not confirm" in s || "did not confirm" in s -> Cause.INSTALLER to "installation not confirmed"
+            "gunyah" in s && ("firmware" in s || "locked" in s || "unsigned" in s || "refused" in s) ->
+                Cause.UNSUPPORTED to "gunyah blocked by device firmware"
+            "gunyah" in s || "crosvm" in s -> Cause.INSTALLER to "gunyah setup or launch failed"
+            "kernel panic" in s || "panic(" in s -> Cause.INSTALLER to "guest kernel panic"
+            "failsafe" in s -> Cause.INTERRUPTED to "return failsafe triggered"
+            "preflight" in s -> Cause.BLOCKED to "pre-switch check refused"
+            "xnuhost" in s && ("exit" in s || "fault" in s || "signal" in s) -> Cause.INSTALLER to "session exited unexpectedly"
             else -> Cause.OTHER to "unclassified failure"
         }
 

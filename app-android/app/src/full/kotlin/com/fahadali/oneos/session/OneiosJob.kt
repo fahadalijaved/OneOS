@@ -13,6 +13,7 @@ import com.fahadali.oneos.core.model.OneiosEngine
 import com.fahadali.oneos.core.model.OneiosFailure
 import com.fahadali.oneos.core.model.OneiosUpgrade
 import com.fahadali.oneos.core.model.OneiosUpgrade.Stage
+import com.fahadali.oneos.ui.OneiosCrashReports
 import com.fahadali.oneos.ui.OneiosUpgradeReports
 import com.fahadali.oneos.core.model.OneiosFile
 import com.fahadali.oneos.core.model.OneiosImageChoice
@@ -410,7 +411,7 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
         // Replacing the APK stops this process. Don't start a migration while
         // Android is awaiting consent to replace it; never block the way back.
         val upgrading = OneiosUpgradeReports.kind(kind)
-        if (upgrading != null && AppUpdater.replacingApp && !state.busy) {
+        if (OneiosUpgradeReports.blocksDuringAppUpdate(kind) && AppUpdater.replacingApp && !state.busy) {
             val why = "Finish or cancel the OneOS app update before updating iOS."
             update(state.copy(last = kind, failed = true, message = why, failure = why, failureAt = null))
             return
@@ -432,7 +433,14 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
         executor.execute {
             upgrade = upgrading?.let {
                 val target = if (kind == OneiosFlow.Job.UPDATE_IKERNEL) OneiosNativeUpdate.TARGET_BUILD else null
-                OneiosUpgradeReports.Trace(app, it, before, target)
+                OneiosUpgradeReports.Trace(
+                    app = app,
+                    kind = it,
+                    before = before,
+                    target = target,
+                    operation = OneiosUpgradeReports.operationLabel(kind),
+                    engine = before?.engine?.word,
+                )
             }
             val result = runCatching { work(app) }
             val stopped = cancelled
@@ -464,7 +472,7 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
             // the visible retry action. A user cancellation is not a failure.
             runCatching {
                 if (statusFailure) upgrade?.step(Stage.POSTCHECK)
-                upgrade?.end(why, read.getOrNull(), stopped)
+                upgrade?.end(why, read.getOrNull(), stopped, phaseLabel = lastStep)
                 if (kind == OneiosFlow.Job.CHECK && why == null) OneiosUpgradeReports.checked(app, status)
             }
             upgrade = null
@@ -492,7 +500,10 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
             if (result.isSuccess) onOk?.invoke()
             // Opt-in performance telemetry of the last session: only after a check that found no session open (it
             // returns at once when the user did not opt in; the send runs on its own thread, at most every 30 min).
-            if (why == null && kind == OneiosFlow.Job.CHECK) com.fahadali.oneos.ui.OneiosTelemetry.maybeSend(app, status)
+            if (why == null && kind == OneiosFlow.Job.CHECK) {
+                com.fahadali.oneos.ui.OneiosTelemetry.maybeSend(app, status)
+                OneiosCrashReports.checkAfterReturn(app, status)
+            }
         }
     }
 
@@ -865,12 +876,18 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
     /** Local repair, not a switch: leave the phone in One UI and refresh preflight afterwards. */
     fun repairIkernel(ctx: Context) =
         job(ctx, Phase.STAGING, OneiosFlow.Job.REPAIR_IKERNEL, "Checking the staged runtime and image…") { app ->
+            upgrade?.step(Stage.PREPARE, label = "Checking the staged runtime and image…")
             must(
                 root(
                     app, OneiosRoot.Verb.REPAIR_IKERNEL,
                     // Local image hashing and unpacking can take minutes without an output line.
                     silenceMs = 30 * 60_000L, firstLineMs = ROOT_FIRST_LINE_MS,
-                    onLine = { reply -> reply.steps.lastOrNull()?.takeIf { it != state.message }?.let(::say) },
+                    onLine = { reply ->
+                        reply.steps.lastOrNull()?.takeIf { it != state.message }?.let { label ->
+                            upgrade?.noteLine(label)
+                            say(label)
+                        }
+                    },
                 ),
             )
             "iKernel files verified."
@@ -879,11 +896,17 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
     /** Download and stage the Gunyah guest in One UI. Switching remains a separate user action. */
     fun prepareGunyah(ctx: Context) =
         job(ctx, Phase.STAGING, OneiosFlow.Job.GUNYAH_PREPARE, ctx.getString(R.string.oneios_gunyah_prepare_check)) { app ->
+            upgrade?.step(Stage.PREPARE, label = ctx.getString(R.string.oneios_gunyah_prepare_check))
             must(
                 root(
                     app, OneiosRoot.Verb.GUNYAH_PREPARE,
                     silenceMs = 30 * 60_000L, firstLineMs = ROOT_FIRST_LINE_MS,
-                    onLine = { reply -> reply.steps.lastOrNull()?.takeIf { it != state.message }?.let(::say) },
+                    onLine = { reply ->
+                        reply.steps.lastOrNull()?.takeIf { it != state.message }?.let { label ->
+                            upgrade?.noteLine(label)
+                            say(label)
+                        }
+                    },
                 ),
             )
             app.getString(R.string.oneios_gunyah_prepare_done)
@@ -892,11 +915,17 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
     /** Deletes the Gunyah guest and what a failed setup left, so setup starts over. */
     fun resetGunyah(ctx: Context) =
         job(ctx, Phase.STAGING, OneiosFlow.Job.GUNYAH_RESET, ctx.getString(R.string.oneios_gunyah_reset_running)) { app ->
+            upgrade?.step(Stage.PREPARE, label = ctx.getString(R.string.oneios_gunyah_reset_running))
             must(
                 root(
                     app, OneiosRoot.Verb.GUNYAH_RESET,
                     silenceMs = 5 * 60_000L, firstLineMs = ROOT_FIRST_LINE_MS,
-                    onLine = { reply -> reply.steps.lastOrNull()?.takeIf { it != state.message }?.let(::say) },
+                    onLine = { reply ->
+                        reply.steps.lastOrNull()?.takeIf { it != state.message }?.let { label ->
+                            upgrade?.noteLine(label)
+                            say(label)
+                        }
+                    },
                 ),
             )
             app.getString(R.string.oneios_gunyah_reset_done)
@@ -1174,6 +1203,7 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
                 if (!staged.ok) break
             }
             say("Running pre-switch checks…")
+            upgrade?.step(Stage.PREFLIGHT, label = "Running pre-switch checks…")
             var lastStep: String? = null
             val dispatched = must(
                 root(
@@ -1185,6 +1215,7 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
                         val step = r.steps.lastOrNull()
                         if (step != null && step != lastStep) {
                             lastStep = step
+                            upgrade?.noteLine(step)
                             say(step)
                         }
                     },

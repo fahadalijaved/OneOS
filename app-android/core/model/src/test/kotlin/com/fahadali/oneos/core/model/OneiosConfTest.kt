@@ -233,4 +233,24 @@ class OneiosConfTest {
         val reply = OneiosConf.Reply.parse(listOf("@@RESULT conf tool", "@@RESULT engine ikernel", "@@RESULT part text", "| engine=ikernel"))
         assertEquals(OneiosEngine.IKERNEL, reply.engine)
     }
+
+    @Test
+    fun ikernelFeaturesFallbackAndValidationWorkForOldAndNewCatalogs() {
+        val oldCatalog = OneiosConf.parseCatalog(
+            """{"version":1,"switches":[],"keys":[{"name":"ikernel-features","kind":"text","max_len":257}]}""",
+        ).getOrThrow()
+        val showWithFeatures = OneiosConf.Show.plain("").copy(set = mapOf("ikernel-features" to "-port-limit,-frame-hint"))
+        val row = OneiosConf.ikernelFeaturesFallbackRow(oldCatalog, showWithFeatures)!!
+        assertEquals("ikernel-features", row.switch.name)
+        assertEquals("-port-limit,-frame-hint", row.value)
+        assertTrue(row.changed)
+        assertEquals(OneiosConf.Change.Unset("ikernel-features"), OneiosConf.change(row, ""))
+        assertEquals(OneiosConf.Change.Put("ikernel-features", "-soft-pacga"), OneiosConf.change(row, "-soft-pacga"))
+        assertNull(OneiosConf.change(row, "Bad Value"))
+
+        val newCatalog = OneiosConf.parseCatalog(
+            """{"version":1,"switches":[{"name":"ikernel-features","where":"conf","kind":"text","default":"","group":"iKernel","title":"iKernel features"}],"keys":[]}""",
+        ).getOrThrow()
+        assertNull(OneiosConf.ikernelFeaturesFallbackRow(newCatalog, showWithFeatures))
+    }
 }

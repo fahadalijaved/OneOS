@@ -50,6 +50,27 @@ object OneiosConfJob : BackgroundJob<OneiosConfJob.State>(State(), "oneos-oneios
 
     fun load(ctx: Context) = run(ctx, "load", "", write = false)
 
+    /**
+     * Synchronous read-only lookup of `config/xnuhost.conf` for background report/crash builders.
+     * Uses cached [state.show] when already loaded; otherwise runs root `conf show` without mutating UI state.
+     */
+    fun readShowSync(ctx: Context): OneiosConf.Show? {
+        state.show?.let { return it }
+        val app = ctx.applicationContext
+        return runCatching {
+            val a = OneiosRootRunner.runWithStageRefresh(
+                app = app,
+                verb = OneiosRoot.Verb.CONF,
+                args = listOf("show"),
+                limitMs = 20_000L,
+                maxLines = MAX_LINES,
+                maxLine = MAX_LINE,
+                keepProtocolLines = true,
+            ) ?: return null
+            OneiosConf.Reply.parse(a.lines).show
+        }.getOrNull()
+    }
+
     /** Changes from the Switches screen: the sets in one call, the unsets in another. */
     fun change(ctx: Context, changes: List<OneiosConf.Change>) {
         val puts = changes.filterIsInstance<OneiosConf.Change.Put>()

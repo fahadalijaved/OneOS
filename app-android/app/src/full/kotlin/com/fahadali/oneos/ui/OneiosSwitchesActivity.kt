@@ -2,10 +2,13 @@ package com.fahadali.oneos.ui
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Typeface
 import android.os.Bundle
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
+import android.text.style.StyleSpan
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
@@ -20,6 +23,7 @@ import com.fahadali.oneos.R
 import com.fahadali.oneos.core.model.OneiosConf
 import com.fahadali.oneos.core.model.OneiosConfLint.Issue
 import com.fahadali.oneos.core.model.OneiosEngine
+import com.fahadali.oneos.core.model.OneiosIkernelFeatures
 import com.fahadali.oneos.session.OneiosConfJob
 import com.fahadali.oneos.session.OneiosGunyahPrefs
 import com.fahadali.oneos.session.OneiosJob
@@ -144,11 +148,21 @@ class OneiosSwitchesActivity : EdgeToEdgeActivity() {
             for (setting in hardware) hardwareRow(card, setting, canWrite)
         }
         val hardwareKeys = hardware.mapTo(hashSetOf()) { it.feature.key }
+        val ikernelFallback = c.catalog?.let { catalog -> show?.let { OneiosConf.ikernelFeaturesFallbackRow(catalog, it) } }
+        var placedIkernelFallback = false
         for (g in c.groups) {
-            val rows = g.rows.filter { it.switch.name !in hardwareKeys }
+            val baseRows = g.rows.filter { it.switch.name !in hardwareKeys }
+            val rows = if (!placedIkernelFallback && ikernelFallback != null && g.name.equals(ikernelFallback.switch.group, ignoreCase = true)) {
+                placedIkernelFallback = true
+                baseRows + ikernelFallback
+            } else baseRows
             if (rows.isEmpty()) continue
             val card = PrebootCards.section(column, g.name)
             for (r in rows) row(card, r, canWrite)
+        }
+        if (!placedIkernelFallback && ikernelFallback != null) {
+            val card = PrebootCards.section(column, ikernelFallback.switch.group)
+            row(card, ikernelFallback, canWrite)
         }
         invalidateOptionsMenu()
         scroll.post { scroll.scrollTo(0, if (failure != null) 0 else at) }
@@ -195,7 +209,10 @@ class OneiosSwitchesActivity : EdgeToEdgeActivity() {
         }
         s.badge?.let { line(it.replaceFirstChar { c -> c.uppercase() }, if (it == "broken") R.color.oneios_check_fail else R.color.oneios_check_skipped) }
         s.help?.let { line(it) }
-        if (s.control != OneiosConf.Control.TOGGLE) {
+        if (s.name == OneiosIkernelFeatures.SWITCH_NAME) {
+            val summaryText = OneiosIkernelFeatures.summary(r.value) ?: getString(R.string.oneios_switches_ikernel_all_on)
+            line(summaryText, if (r.changed) R.color.preboot_primary else null)
+        } else if (s.control != OneiosConf.Control.TOGGLE) {
             line(getString(R.string.oneios_switches_value, r.value ?: getString(R.string.oneios_switches_default_none), s.default ?: getString(R.string.oneios_switches_default_none)),
                 if (r.changed) R.color.preboot_primary else null)
         } else if (r.changed) line(getString(R.string.oneios_switches_changed), R.color.preboot_primary)
@@ -230,6 +247,10 @@ class OneiosSwitchesActivity : EdgeToEdgeActivity() {
     /** A picker for a choice, a number or a text; Reset when the switch is not at its default. */
     private fun pick(r: OneiosConf.Row) {
         val s = r.switch
+        if (s.name == OneiosIkernelFeatures.SWITCH_NAME) {
+            pickIkernelFeatures(r)
+            return
+        }
         val d = AlertDialog.Builder(this).setTitle(s.title)
         if (s.control == OneiosConf.Control.CHOICE && !s.values.isNullOrEmpty()) {
             val values = s.values!!
@@ -238,40 +259,87 @@ class OneiosSwitchesActivity : EdgeToEdgeActivity() {
                 OneiosConf.change(r, values[i])?.let { OneiosConfJob.change(this, listOf(it)) }
                 dialog.dismiss()
             }
+            d.setNegativeButton(android.R.string.cancel, null)
+            if (r.changed) d.setNeutralButton(R.string.oneios_switches_reset) { _, _ -> OneiosConfJob.change(this, listOf(OneiosConf.reset(r))) }
+            d.show()
         } else {
-            val input = EditText(this).apply {
-                isSingleLine = true
-                setText(r.value.orEmpty())
-                if (s.control == OneiosConf.Control.NUMBER) {
-                    inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_SIGNED
-                    if (s.min != null && s.max != null) hint = getString(R.string.oneios_switches_number_hint, s.min!!.toInt(), s.max!!.toInt())
-                }
-            }
-            val frame = FrameLayout(this).apply {
-                val p = PrebootCards.dp(input, 24)
-                setPadding(p, p / 3, p, 0)
-                addView(input)
-            }
-            d.setView(frame).setPositiveButton(android.R.string.ok, null)
-            val dialog = d.setNegativeButton(android.R.string.cancel, null).create()
-            dialog.setOnShowListener {
-                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                    val v = input.text?.toString().orEmpty().trim()
-                    val why = s.problem(v)
-                    if (why != null) input.error = why
-                    else {
-                        OneiosConf.change(r, v)?.let { OneiosConfJob.change(this, listOf(it)) }
-                        dialog.dismiss()
-                    }
-                }
-            }
-            if (r.changed) dialog.setButton(AlertDialog.BUTTON_NEUTRAL, getString(R.string.oneios_switches_reset)) { _, _ -> OneiosConfJob.change(this, listOf(OneiosConf.reset(r))) }
-            dialog.show()
-            return
+            pickRawText(r)
         }
-        d.setNegativeButton(android.R.string.cancel, null)
-        if (r.changed) d.setNeutralButton(R.string.oneios_switches_reset) { _, _ -> OneiosConfJob.change(this, listOf(OneiosConf.reset(r))) }
-        d.show()
+    }
+
+    /** Multi-choice checklist for the 10 known iDroid features, preserving unknown future tokens, plus raw text editor. */
+    private fun pickIkernelFeatures(r: OneiosConf.Row) {
+        val parsed = OneiosIkernelFeatures.parse(r.value)
+        val features = OneiosIkernelFeatures.KNOWN
+        val checked = BooleanArray(features.size) { i -> parsed.isEnabled(features[i].name) }
+        val labels = Array<CharSequence>(features.size) { i ->
+            val f = features[i]
+            SpannableStringBuilder().apply {
+                append(f.title)
+                setSpan(StyleSpan(Typeface.BOLD), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                val nameStart = length
+                append(" (${f.name})")
+                setSpan(ForegroundColorSpan(getColor(R.color.preboot_secondary)), nameStart, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                setSpan(RelativeSizeSpan(0.85f), nameStart, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                val descStart = length
+                append('\n').append(f.summary)
+                setSpan(ForegroundColorSpan(getColor(R.color.preboot_secondary)), descStart, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                setSpan(RelativeSizeSpan(0.85f), descStart, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+        }
+        AlertDialog.Builder(this)
+            .setTitle(r.switch.title)
+            .setMultiChoiceItems(labels, checked) { _, which, isChecked -> checked[which] = isChecked }
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                val disabled = LinkedHashSet<String>()
+                for (i in features.indices) {
+                    if (!checked[i]) disabled += features[i].name
+                }
+                val formatted = OneiosIkernelFeatures.format(disabled, parsed.extraTokens)
+                val change = if (formatted.isEmpty()) OneiosConf.reset(r)
+                else OneiosConf.Change.Put(OneiosIkernelFeatures.SWITCH_NAME, formatted)
+                OneiosConfJob.change(this, listOf(change))
+            }
+            .setNeutralButton(R.string.oneios_switches_edit_raw) { _, _ -> pickRawText(r) }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun pickRawText(r: OneiosConf.Row) {
+        val s = r.switch
+        val d = AlertDialog.Builder(this).setTitle(s.title)
+        val input = EditText(this).apply {
+            isSingleLine = true
+            setText(r.value.orEmpty())
+            if (s.control == OneiosConf.Control.NUMBER) {
+                inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_SIGNED
+                if (s.min != null && s.max != null) hint = getString(R.string.oneios_switches_number_hint, s.min!!.toInt(), s.max!!.toInt())
+            } else if (s.name == OneiosIkernelFeatures.SWITCH_NAME) {
+                hint = getString(R.string.oneios_switches_ikernel_raw_hint)
+            }
+        }
+        val frame = FrameLayout(this).apply {
+            val p = PrebootCards.dp(input, 24)
+            setPadding(p, p / 3, p, 0)
+            addView(input)
+        }
+        d.setView(frame).setPositiveButton(android.R.string.ok, null)
+        val dialog = d.setNegativeButton(android.R.string.cancel, null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val v = input.text?.toString().orEmpty().trim()
+                val why = s.problem(v)
+                if (why != null) input.error = why
+                else {
+                    val change = if (s.name == OneiosIkernelFeatures.SWITCH_NAME && v.isEmpty()) OneiosConf.reset(r)
+                    else OneiosConf.change(r, v)
+                    change?.let { OneiosConfJob.change(this, listOf(it)) }
+                    dialog.dismiss()
+                }
+            }
+        }
+        if (r.changed) dialog.setButton(AlertDialog.BUTTON_NEUTRAL, getString(R.string.oneios_switches_reset)) { _, _ -> OneiosConfJob.change(this, listOf(OneiosConf.reset(r))) }
+        dialog.show()
     }
 
     private fun confirmReset(r: OneiosConf.Row) {
@@ -315,7 +383,9 @@ class OneiosSwitchesActivity : EdgeToEdgeActivity() {
         val hardware = c.catalog?.let { catalog -> c.show?.let { OneiosConf.hardwareSettings(catalog, it) } }.orEmpty()
         val defaults = hardware.filter { it.override != null }.map { it.change(null) }
         val advanced = c.groups.flatMap { it.rows }.filter { it.changed }.map(OneiosConf::reset)
-        return (defaults + advanced).distinctBy { it.name }
+        val fallback = c.catalog?.let { catalog -> c.show?.let { OneiosConf.ikernelFeaturesFallbackRow(catalog, it) } }
+            ?.takeIf { it.changed }?.let { listOf(OneiosConf.reset(it)) }.orEmpty()
+        return (defaults + advanced + fallback).distinctBy { it.name }
     }
 
     companion object {

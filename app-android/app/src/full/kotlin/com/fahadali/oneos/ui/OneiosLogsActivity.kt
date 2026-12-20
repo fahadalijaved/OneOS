@@ -86,7 +86,7 @@ class OneiosLogsActivity : EdgeToEdgeActivity() {
             PrebootCards.row(
                 quick, getString(R.string.oneios_reporting_title), getString(R.string.oneios_reporting_summary),
                 chevron = true, enabled = idle,
-            ) { OneiosReporting.menu(this) }
+            ) { startActivity(OneiosReportsActivity.intent(this)) }
         }
 
         val sessions = PrebootCards.section(list, getString(R.string.oneios_logs_sessions))
