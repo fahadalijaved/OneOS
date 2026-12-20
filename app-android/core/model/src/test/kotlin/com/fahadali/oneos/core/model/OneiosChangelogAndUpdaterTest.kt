@@ -154,4 +154,32 @@ class OneiosChangelogAndUpdaterTest {
         assertFalse(AppUpdatePolicy.shouldShowWhatsNewAfterUpgrade(295, lastSeenCode = 294, changelogBody = "## Notes", hasAvailableUpdate = true, busy = false))
         assertFalse(AppUpdatePolicy.shouldShowWhatsNewAfterUpgrade(295, lastSeenCode = 294, changelogBody = "## Notes", hasAvailableUpdate = false, busy = true))
     }
+
+    @Test
+    fun appUpdateInstallIgnoresReadOnlyChecksAndBlocksMutatingJobs() {
+        // Regression for #436: read-only status/stage/log checks run automatically when opening OneOS
+        // and must never fail app self-update with "OneOS is busy".
+        assertFalse(AppUpdatePolicy.isBlockedByOtherJobs(AppUpdatePolicy.ActiveJobs()))
+        assertFalse(
+            AppUpdatePolicy.isBlockedByOtherJobs(
+                AppUpdatePolicy.ActiveJobs(
+                    oneiosChecking = true,
+                    oneiosToolRead = true,
+                    stageCheckBusy = true,
+                    logJobBusy = true,
+                    oldStagesListing = true,
+                ),
+            ),
+        )
+
+        // Mutating operations must still block APK replacement so active staging/switching is not aborted.
+        assertTrue(AppUpdatePolicy.isBlockedByOtherJobs(AppUpdatePolicy.ActiveJobs(oneiosMutating = true)))
+        assertTrue(AppUpdatePolicy.isBlockedByOtherJobs(AppUpdatePolicy.ActiveJobs(oneiosToolWork = true)))
+        assertTrue(AppUpdatePolicy.isBlockedByOtherJobs(AppUpdatePolicy.ActiveJobs(prepareBusy = true)))
+        assertTrue(AppUpdatePolicy.isBlockedByOtherJobs(AppUpdatePolicy.ActiveJobs(launchBusy = true)))
+        assertTrue(AppUpdatePolicy.isBlockedByOtherJobs(AppUpdatePolicy.ActiveJobs(oldStagesMutating = true)))
+        assertTrue(AppUpdatePolicy.isBlockedByOtherJobs(AppUpdatePolicy.ActiveJobs(removeBusy = true)))
+        assertTrue(AppUpdatePolicy.isBlockedByOtherJobs(AppUpdatePolicy.ActiveJobs(confWriting = true)))
+        assertTrue(AppUpdatePolicy.isBlockedByOtherJobs(AppUpdatePolicy.ActiveJobs(storageSaving = true)))
+    }
 }

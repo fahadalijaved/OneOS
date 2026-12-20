@@ -129,6 +129,40 @@ object OneiosPlain {
         }
     }
 
+    private fun gunyahRefusal(p: String, raw: String): OneiosMessage? {
+        fun m(title: String, line: String, fix: OneiosFix, part: OneiosPart, level: Level = Level.BLOCK) =
+            OneiosMessage(title, line, fix, part, level, raw)
+        return when {
+            "gunyah hugepages are still being reserved" in p ->
+                m("Reserving Gunyah hugepages", "Early-boot hugepage reservation is still running. Wait a few seconds and check again.", OneiosFix.CHECK_AGAIN, OneiosPart.SWITCH, Level.INFO)
+            "installed gh-hugepage-reserve" in p ->
+                m("Reboot to finish Gunyah setup", "Installed the gh-hugepage-reserve boot module. Perform a full reboot once, then switch to Gunyah again.", OneiosFix.NONE, OneiosPart.SWITCH, Level.INFO)
+            "gunyah needs the gh-hugepage-reserve" in p ->
+                m("Gunyah needs its boot module", "Tap Switch to install gh-hugepage-reserve, then perform a full reboot once so hugepages reserve at early boot.", OneiosFix.CHECK_AGAIN, OneiosPart.SWITCH, Level.INFO)
+            "gh-hugepage-reserve is staged" in p ->
+                m("Reboot to reserve Gunyah hugepages", "gh-hugepage-reserve is installed but not loaded yet. Perform a full reboot once, then switch to Gunyah again.", OneiosFix.NONE, OneiosPart.SWITCH, Level.WARN)
+            "of 2 mib hugepages are reserved" in p ->
+                m("Not enough Gunyah hugepages", "Perform a full reboot once so gh-hugepage-reserve reserves enough 2 MiB hugepages, or switch Runtime engine to iKernel.", OneiosFix.RUNTIME_ENGINE, OneiosPart.SWITCH, Level.WARN)
+            "has no /dev/gunyah" in p ->
+                m("This phone has no Gunyah", "This phone's kernel has no /dev/gunyah hypervisor device. Select Hosted XNU or iKernel under Runtime engine.", OneiosFix.RUNTIME_ENGINE, OneiosPart.PHONE)
+            "locked samsung sm8650 firmware refuses gunyah" in p ->
+                m("Gunyah isn't supported here", "Locked Samsung SM8650 firmware refuses Gunyah VMs. Select Hosted XNU or iKernel under Runtime engine.", OneiosFix.RUNTIME_ENGINE, OneiosPart.PHONE)
+            "restarted during its last gunyah start" in p ->
+                m("Gunyah paused after a restart", "The phone restarted during its last Gunyah start. Select Hosted XNU or iKernel, or set gunyah-force=1 to retry.", OneiosFix.RUNTIME_ENGINE, OneiosPart.SWITCH)
+            "refused the last gunyah vm" in p ->
+                m("Firmware refused Gunyah VM", "This phone's firmware refused the last Gunyah VM. Select Hosted XNU or iKernel, or set gunyah-force=1 to retry.", OneiosFix.RUNTIME_ENGINE, OneiosPart.PHONE)
+            "gunyah has host modules for android kernels" in p ->
+                m("Kernel not supported by Gunyah", "Gunyah host modules support Android kernels 6.1, 6.6 and 6.12 only. Select Hosted XNU or iKernel under Runtime engine.", OneiosFix.RUNTIME_ENGINE, OneiosPart.PHONE)
+            "has no gunyah session" in p || "gunyah runtime is incomplete" in p ->
+                m("Gunyah runtime is incomplete", "Get the latest full OneiOS runtime built with Gunyah, or select Hosted XNU or iKernel under Runtime engine.", OneiosFix.GET_RUNTIME, OneiosPart.RUNTIME)
+            "gunyah guest files are not staged" in p ->
+                m("Gunyah guest files are missing", "Prepare the Gunyah guest files first, or select Hosted XNU or iKernel under Runtime engine.", OneiosFix.RUNTIME_ENGINE, OneiosPart.IMAGE)
+            "gunyah data disk is invalid" in p ->
+                m("Gunyah data disk is invalid", "The Gunyah data disk is empty or invalid. Restore a backup or prepare Gunyah again before switching.", OneiosFix.RUNTIME_ENGINE, OneiosPart.IMAGE)
+            else -> null
+        }
+    }
+
     /**
      * [problem] in plain words. [kind] names the package being staged (download/import) so damaged-file
      * messages name the right one; null for preflight, switch, return and remove.
@@ -153,6 +187,7 @@ object OneiosPlain {
         val listCheck = LIST_CHECK.find(p)?.groupValues?.get(1)
         val configLine = editableLine(raw)
         nativeRefusal(p, raw)?.let { return it }
+        gunyahRefusal(p, raw)?.let { return it }
         return when {
             p.isEmpty() -> m("Root returned no reason", "Check again. If no reason appears, open Session logs.", OneiosFix.CHECK_AGAIN, OneiosPart.OTHER)
             p.startsWith("usage:") || "for tests" in p || p.startsWith("test root") ->
@@ -185,8 +220,8 @@ object OneiosPlain {
                 m("This runtime has no iKernel", "The staged runtime lacks bin/ikernel. Switch back to Hosted XNU, or get a runtime built with iKernel.", OneiosFix.GET_RUNTIME, OneiosPart.RUNTIME)
             "engine=ikernel" in p && "display=drm" in p ->
                 m("iKernel needs DRM takeover display", "Remove display=shm from xnuhost.conf so iKernel can use DRM takeover.", OneiosFix.CHECK_AGAIN, OneiosPart.SWITCH)
-            p.startsWith("engine") && ("not xnu or ikernel" in p || "is not supported" in p) ->
-                m("The runtime engine setting is invalid", "engine= in xnuhost.conf must be xnu or ikernel. Fix it in Switches, then check again.", OneiosFix.CHECK_AGAIN, OneiosPart.SWITCH)
+            p.startsWith("engine") && ("not xnu or ikernel" in p || "not xnu, ikernel or gunyah" in p || "is not supported" in p) ->
+                m("The runtime engine setting is invalid", "engine= in xnuhost.conf must be xnu, ikernel or gunyah. Fix it in Switches, then check again.", OneiosFix.CHECK_AGAIN, OneiosPart.SWITCH)
 
             // App assets & root script delivery.
             "not the pinned one" in p || "not the pinned ones" in p ->

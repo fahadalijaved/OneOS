@@ -97,7 +97,7 @@
     <string name="job_logs_done">%1$s personal values removed, %2$s log lines of personal tags dropped.</string>
     <string name="job_update_no_root">Root is off, so Android\'s installer installs the update: confirm it there. Setting up and switching still need root.</string>
     <string name="job_update_check_failed">Could not check for an update: %1$s</string>
-    <string name="job_update_busy">OneOS is busy: update when the setup or check has finished.</string>
+    <string name="job_update_busy">OneOS is busy: update when the current setup or change has finished.</string>
     <string name="job_update_keep_failed">could not keep the update</string>
     <string name="job_update_root_failed">root did not install it</string>
     <string name="job_update_not_installed">The update was not installed: %1$s</string>

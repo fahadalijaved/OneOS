@@ -174,4 +174,39 @@ object AppUpdatePolicy {
         !changelogBody.isNullOrBlank() &&
         !hasAvailableUpdate &&
         !busy
+
+    /**
+     * Snapshot of active background jobs when the user asks to install a OneOS APK update.
+     *
+     * Read-only status/stage/log checks (`StageCheck`, `LogJob`, `OneiosJob` in `CHECKING`,
+     * `OneiosToolJob` read flows, `OldStagesJob` listing) run automatically on resume and must NOT
+     * block self-updating the APK (issue #436). Only mutating jobs that stage, write, delete,
+     * resize, or switch systems block [AppUpdater.install].
+     */
+    data class ActiveJobs(
+        val oneiosMutating: Boolean = false,
+        val oneiosToolWork: Boolean = false,
+        val prepareBusy: Boolean = false,
+        val launchBusy: Boolean = false,
+        val oldStagesMutating: Boolean = false,
+        val removeBusy: Boolean = false,
+        val confWriting: Boolean = false,
+        val storageSaving: Boolean = false,
+        // Read-only activities tracked explicitly so callers never accidentally treat them as blockers.
+        val oneiosChecking: Boolean = false,
+        val oneiosToolRead: Boolean = false,
+        val stageCheckBusy: Boolean = false,
+        val logJobBusy: Boolean = false,
+        val oldStagesListing: Boolean = false,
+    )
+
+    fun isBlockedByOtherJobs(jobs: ActiveJobs): Boolean =
+        jobs.oneiosMutating ||
+            jobs.oneiosToolWork ||
+            jobs.prepareBusy ||
+            jobs.launchBusy ||
+            jobs.oldStagesMutating ||
+            jobs.removeBusy ||
+            jobs.confWriting ||
+            jobs.storageSaving
 }

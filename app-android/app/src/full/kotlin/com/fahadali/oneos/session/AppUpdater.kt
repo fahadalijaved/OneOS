@@ -137,9 +137,18 @@ object AppUpdater : BackgroundJob<AppUpdater.State>(State(), "oneos-update") {
     internal val replacingApp: Boolean
         get() = state.phase == Phase.DOWNLOADING || state.phase == Phase.INSTALLING || state.phase == Phase.CONFIRM
 
-    private fun othersBusy() =
-        OneiosJob.state.busy || OneiosToolJob.state.busy || StageCheck.state.busy || PrepareJob.state.busy || LaunchJob.state.busy || LogJob.state.busy ||
-            OldStagesJob.state.busy || RemoveJob.state.busy
+    private fun othersBusy(): Boolean = AppUpdateBusyCheck.isBlocked(
+        oneiosPhase = OneiosJob.state.phase,
+        toolFlow = OneiosToolJob.state.flow,
+        stageCheckBusy = StageCheck.state.busy,
+        prepareBusy = PrepareJob.state.busy,
+        launchBusy = LaunchJob.state.busy,
+        logJobBusy = LogJob.state.busy,
+        oldStagesPhase = OldStagesJob.state.phase,
+        removeBusy = RemoveJob.state.busy,
+        confWriting = OneiosConfJob.state.writing,
+        storageSaving = OneiosStorageJob.state.saving,
+    )
 
     /**
      * Checks for a newer OneOS APK: the test channel keeps its own update.json; normal builds check recent OneiOS
@@ -370,4 +379,60 @@ object AppUpdater : BackgroundJob<AppUpdater.State>(State(), "oneos-update") {
             c.disconnect()
         }
     }
+}
+
+/** Pure JVM-testable bridge from app session job states to [AppUpdatePolicy.isBlockedByOtherJobs] (issue #436). */
+internal object AppUpdateBusyCheck {
+    fun activeJobs(
+        oneiosPhase: OneiosJob.Phase = OneiosJob.Phase.IDLE,
+        toolFlow: OneiosToolJob.Flow? = null,
+        stageCheckBusy: Boolean = false,
+        prepareBusy: Boolean = false,
+        launchBusy: Boolean = false,
+        logJobBusy: Boolean = false,
+        oldStagesPhase: OldStagesJob.Phase = OldStagesJob.Phase.IDLE,
+        removeBusy: Boolean = false,
+        confWriting: Boolean = false,
+        storageSaving: Boolean = false,
+    ): AppUpdatePolicy.ActiveJobs = AppUpdatePolicy.ActiveJobs(
+        oneiosMutating = oneiosPhase != OneiosJob.Phase.IDLE && oneiosPhase != OneiosJob.Phase.CHECKING,
+        oneiosToolWork = toolFlow?.mode == "work",
+        prepareBusy = prepareBusy,
+        launchBusy = launchBusy,
+        oldStagesMutating = oldStagesPhase == OldStagesJob.Phase.DELETING || oldStagesPhase == OldStagesJob.Phase.RESTORING,
+        removeBusy = removeBusy,
+        confWriting = confWriting,
+        storageSaving = storageSaving,
+        oneiosChecking = oneiosPhase == OneiosJob.Phase.CHECKING,
+        oneiosToolRead = toolFlow?.mode == "read",
+        stageCheckBusy = stageCheckBusy,
+        logJobBusy = logJobBusy,
+        oldStagesListing = oldStagesPhase == OldStagesJob.Phase.LISTING,
+    )
+
+    fun isBlocked(
+        oneiosPhase: OneiosJob.Phase = OneiosJob.Phase.IDLE,
+        toolFlow: OneiosToolJob.Flow? = null,
+        stageCheckBusy: Boolean = false,
+        prepareBusy: Boolean = false,
+        launchBusy: Boolean = false,
+        logJobBusy: Boolean = false,
+        oldStagesPhase: OldStagesJob.Phase = OldStagesJob.Phase.IDLE,
+        removeBusy: Boolean = false,
+        confWriting: Boolean = false,
+        storageSaving: Boolean = false,
+    ): Boolean = AppUpdatePolicy.isBlockedByOtherJobs(
+        activeJobs(
+            oneiosPhase = oneiosPhase,
+            toolFlow = toolFlow,
+            stageCheckBusy = stageCheckBusy,
+            prepareBusy = prepareBusy,
+            launchBusy = launchBusy,
+            logJobBusy = logJobBusy,
+            oldStagesPhase = oldStagesPhase,
+            removeBusy = removeBusy,
+            confWriting = confWriting,
+            storageSaving = storageSaving,
+        ),
+    )
 }

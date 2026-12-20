@@ -390,4 +390,58 @@ class OneiosPlainTest {
         assertEquals("The FairPlay kit didn't go in", of("the Apple Music fetch: network error").title)
         assertPlain(of("the Apple Music fetch: network error"))
     }
+
+    /** Regression for #435: Gunyah preflight and hugepage refusals map to plain messages instead of generic error. */
+    @Test
+    fun gunyahPreflightAndHugepageRefusalsHavePlainGuidance() {
+        val lowHp = of(
+            "PREFLIGHT REFUSED: engine=gunyah (from the app): Only 48 MiB of 2 MiB hugepages are reserved " +
+                "(avail=24, cma=0; need >= 288 MiB so Gunyah stays within Stage-2 limits). Perform a full reboot once " +
+                "so KernelSU loads gh-hugepage-reserve at early boot, then switch to Gunyah again (or set gunyah-force=1 to try anyway).",
+        )
+        assertFalse("must be recognized", lowHp.unrecognized)
+        assertEquals("Not enough Gunyah hugepages", lowHp.title)
+        assertEquals(OneiosFix.RUNTIME_ENGINE, lowHp.fix)
+        assertEquals(OneiosPart.SWITCH, lowHp.part)
+        assertEquals(Level.WARN, lowHp.level)
+        assertPlain(lowHp)
+
+        val reserving = of("engine=gunyah: Gunyah hugepages are still being reserved (48 MiB ready so far; avail=24, cma=0). Wait a few seconds and check again.")
+        assertFalse(reserving.unrecognized)
+        assertEquals("Reserving Gunyah hugepages", reserving.title)
+        assertEquals(OneiosFix.CHECK_AGAIN, reserving.fix)
+        assertTrue(reserving.isNextStep)
+        assertPlain(reserving)
+
+        val installed = of("Gunyah needs 2 MiB hugepages reserved at early boot. Installed gh-hugepage-reserve at /data/adb/modules/gh-hugepage-reserve; reboot your phone once.")
+        assertFalse(installed.unrecognized)
+        assertEquals("Reboot to finish Gunyah setup", installed.title)
+        assertTrue(installed.isNextStep)
+        assertPlain(installed)
+
+        val staged = of("Gunyah needs 2 MiB hugepages reserved at early boot: gh-hugepage-reserve is staged at /data/adb/modules/gh-hugepage-reserve but not loaded yet.")
+        assertFalse(staged.unrecognized)
+        assertEquals("Reboot to reserve Gunyah hugepages", staged.title)
+        assertPlain(staged)
+
+        val needsMod = of("Gunyah needs the gh-hugepage-reserve KernelSU boot module. Tap Switch to install it, then reboot your phone once.")
+        assertFalse(needsMod.unrecognized)
+        assertEquals("Gunyah needs its boot module", needsMod.title)
+        assertPlain(needsMod)
+
+        for (p in listOf(
+            "engine=gunyah (from the app): this phone has no /dev/gunyah",
+            "engine=gunyah: This phone's locked Samsung SM8650 firmware refuses Gunyah VMs. Select Hosted XNU or iKernel.",
+            "engine=gunyah: The phone restarted during its last Gunyah start, so Gunyah stays off until a firmware update. To try again, set gunyah-force=1 in xnuhost.conf.",
+            "engine=gunyah: This phone's firmware refused the last Gunyah VM. To try again, set gunyah-force=1 in xnuhost.conf.",
+            "engine=gunyah: Gunyah has host modules for Android kernels 6.1, 6.6 and 6.12 only. This phone runs 6.18.1.",
+            "engine=gunyah: Gunyah runtime is incomplete: missing executable crosvm.",
+            "engine=gunyah: Gunyah guest files are not staged: missing or empty os.img.",
+            "engine=gunyah: Gunyah data disk is invalid: /data/local/tmp/oneos-ios/data.img.",
+        )) {
+            val m = of(p)
+            assertFalse("must recognize: $p", m.unrecognized)
+            assertPlain(m)
+        }
+    }
 }

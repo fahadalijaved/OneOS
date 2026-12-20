@@ -97,7 +97,7 @@
     <string name="job_logs_done">Из логов исключены персональные данные (значений: %1$s) и строки с тегами, содержащими персональные данные (строк: %2$s).</string>
     <string name="job_update_no_root">Root-доступ отключён, поэтому обновление установит установщик Android: подтвердите установку в нём. Для настройки и переключения по-прежнему нужен root-доступ.</string>
     <string name="job_update_check_failed">Не удалось проверить наличие обновления: %1$s</string>
-    <string name="job_update_busy">OneOS выполняет другую операцию: обновите приложение после завершения настройки или проверки.</string>
+    <string name="job_update_busy">OneOS выполняет другую операцию: обновите приложение после завершения текущей настройки или изменения.</string>
     <string name="job_update_keep_failed">не удалось сохранить обновление</string>
     <string name="job_update_root_failed">не удалось установить обновление с правами root</string>
     <string name="job_update_not_installed">Обновление не установлено: %1$s</string>

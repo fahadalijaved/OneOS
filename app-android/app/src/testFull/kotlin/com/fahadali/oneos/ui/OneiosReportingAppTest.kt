@@ -11,6 +11,10 @@ import com.fahadali.oneos.core.model.OneiosReportDraft
 import com.fahadali.oneos.core.model.OneiosUpgrade
 import com.fahadali.oneos.core.model.OneiosUpgradeQueue
 import com.fahadali.oneos.core.root.OneiosFlow
+import com.fahadali.oneos.session.AppUpdateBusyCheck
+import com.fahadali.oneos.session.OldStagesJob
+import com.fahadali.oneos.session.OneiosJob
+import com.fahadali.oneos.session.OneiosToolJob
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -115,5 +119,58 @@ class OneiosReportingAppTest {
             OneiosIssueThread.ProgressStatus.IN_PROGRESS,
             OneiosIssueThread.progressStatus(OneiosIssueThread.IssueState.OPEN, listOf("in-progress"), false),
         )
+    }
+
+    /** Regression for #436: AppUpdater must not fail with "OneOS is busy" while read-only checks run on resume. */
+    @Test
+    fun appUpdaterIgnoresReadOnlyChecksAndBlocksOnlyMutatingJobs() {
+        // Read-only checks active at the same time (typical onResume state when user taps Download & Install).
+        assertFalse(
+            AppUpdateBusyCheck.isBlocked(
+                oneiosPhase = OneiosJob.Phase.CHECKING,
+                toolFlow = OneiosToolJob.Flow.SUMS,
+                stageCheckBusy = true,
+                logJobBusy = true,
+                oldStagesPhase = OldStagesJob.Phase.LISTING,
+            ),
+        )
+        for (readFlow in listOf(
+            OneiosToolJob.Flow.SUMS,
+            OneiosToolJob.Flow.CPU,
+            OneiosToolJob.Flow.LOG,
+            OneiosToolJob.Flow.IOSLOG_BOOTS,
+            OneiosToolJob.Flow.IOSLOG_SHOW,
+        )) {
+            assertFalse(
+                "read flow $readFlow should not block app update",
+                AppUpdateBusyCheck.isBlocked(toolFlow = readFlow),
+            )
+        }
+
+        // Mutating jobs must block app self-update.
+        for (mutPhase in listOf(
+            OneiosJob.Phase.DOWNLOADING,
+            OneiosJob.Phase.STAGING,
+            OneiosJob.Phase.SWITCHING,
+            OneiosJob.Phase.REMOVING,
+        )) {
+            assertTrue(
+                "mutating phase $mutPhase must block app update",
+                AppUpdateBusyCheck.isBlocked(oneiosPhase = mutPhase),
+            )
+        }
+        for (workFlow in listOf(OneiosToolJob.Flow.MAKE_IMAGE, OneiosToolJob.Flow.KERNEL)) {
+            assertTrue(
+                "work flow $workFlow must block app update",
+                AppUpdateBusyCheck.isBlocked(toolFlow = workFlow),
+            )
+        }
+        assertTrue(AppUpdateBusyCheck.isBlocked(prepareBusy = true))
+        assertTrue(AppUpdateBusyCheck.isBlocked(launchBusy = true))
+        assertTrue(AppUpdateBusyCheck.isBlocked(oldStagesPhase = OldStagesJob.Phase.DELETING))
+        assertTrue(AppUpdateBusyCheck.isBlocked(oldStagesPhase = OldStagesJob.Phase.RESTORING))
+        assertTrue(AppUpdateBusyCheck.isBlocked(removeBusy = true))
+        assertTrue(AppUpdateBusyCheck.isBlocked(confWriting = true))
+        assertTrue(AppUpdateBusyCheck.isBlocked(storageSaving = true))
     }
 }
