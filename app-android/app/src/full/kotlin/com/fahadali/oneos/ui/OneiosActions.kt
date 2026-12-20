@@ -15,6 +15,7 @@ import com.fahadali.oneos.core.model.OneiosFix
 import com.fahadali.oneos.core.model.OneiosImageChoice
 import com.fahadali.oneos.core.model.OneiosKind
 import com.fahadali.oneos.core.model.OneiosPlain
+import com.fahadali.oneos.core.model.OneiosSystem
 import com.fahadali.oneos.core.model.Units
 import com.fahadali.oneos.core.root.OneiosCorefp
 import com.fahadali.oneos.core.root.OneiosFlow
@@ -285,36 +286,41 @@ internal object OneiosActions {
                 else -> R.string.oneios_engine_gunyah_untested_line
             },
         )
-        choose(
-            a,
-            R.string.oneios_engine_title,
-            listOf(
-                pair(a, xnuTitle, a.getString(R.string.oneios_engine_xnu_line)) to {
-                    OneiosGunyahPrefs.pickConfEngine(a)
-                    OneiosIkernelPrefs.recordKeepXnu(a)
-                    OneiosConfJob.setEngine(a, OneiosEngine.XNU)
-                },
-                pair(a, ikernelTitle, ikernelLine) to {
-                    if (!available) {
-                        OneiosErrors.show(a, R.string.oneios_error_engine, a.getString(R.string.oneios_engine_ikernel_missing), R.string.oneios_engine_unavailable_toast)
-                    } else {
-                        OneiosGunyahPrefs.pickConfEngine(a)
-                        OneiosConfJob.setEngine(a, OneiosEngine.IKERNEL)
-                    }
-                },
-                pair(a, gunyahTitle, gunyahLine) to {
-                    if (gunyahNo != null) {
-                        OneiosErrors.show(a, R.string.oneios_error_engine, a.getString(gunyahNo), R.string.oneios_engine_unavailable_toast)
-                    } else {
-                        withGunyahDisclaimer(a) {
-                            OneiosGunyahPrefs.pickGunyah(a)
-                            OneiosIkernelPrefs.setPendingLatest(a, false)
-                            OneiosJob.refresh(a)
-                        }
-                    }
-                },
-            ),
+        val ikernelRecommended = OneiosSystem.ikernelRecommendedOn(
+            OneiosJob.resolvedProfile(),
+            st?.image?.build,
+            android.os.Build.MODEL,
         )
+        val xnuOption = pair(a, xnuTitle, a.getString(R.string.oneios_engine_xnu_line)) to {
+            OneiosGunyahPrefs.pickConfEngine(a)
+            OneiosIkernelPrefs.recordKeepXnu(a)
+            OneiosConfJob.setEngine(a, OneiosEngine.XNU)
+        }
+        val ikernelOption = pair(a, ikernelTitle, ikernelLine) to {
+            if (!available) {
+                OneiosErrors.show(a, R.string.oneios_error_engine, a.getString(R.string.oneios_engine_ikernel_missing), R.string.oneios_engine_unavailable_toast)
+            } else {
+                OneiosGunyahPrefs.pickConfEngine(a)
+                OneiosConfJob.setEngine(a, OneiosEngine.IKERNEL)
+            }
+        }
+        val gunyahOption = pair(a, gunyahTitle, gunyahLine) to {
+            if (gunyahNo != null) {
+                OneiosErrors.show(a, R.string.oneios_error_engine, a.getString(gunyahNo), R.string.oneios_engine_unavailable_toast)
+            } else {
+                withGunyahDisclaimer(a) {
+                    OneiosGunyahPrefs.pickGunyah(a)
+                    OneiosIkernelPrefs.setPendingLatest(a, false)
+                    OneiosJob.refresh(a)
+                }
+            }
+        }
+        val ordered = if (ikernelRecommended) {
+            listOf(ikernelOption, xnuOption, gunyahOption)
+        } else {
+            listOf(xnuOption, ikernelOption, gunyahOption)
+        }
+        choose(a, R.string.oneios_engine_title, ordered)
     }
 
     /** The runtime's other ways (an older release, a file), for the runtime section of iOS 27's page. */

@@ -1141,26 +1141,49 @@ class OneiosTest {
     }
 
     @Test
-    fun gunyahIsTheDefaultOnTheGalaxyS25OnlyAndAnOptionElsewhere() {
+    fun gunyahIsNeverDefaultAndIkernelIsRecommendedOnSupportedIos27Phones() {
         for (m in listOf("SM-S931B", "SM-S931U", "sm-s931n")) assertTrue(m, OneiosSystem.gunyahTestedOn(m))
-        for (m in listOf("SM-S938B", "SM-S936B", "SM-S928B", "SM-A556B", "", null)) assertFalse("$m", OneiosSystem.gunyahTestedOn(m))
-        // The disclaimer: once, and never on the tested phone.
-        for (m in listOf("SM-S938B", "SM-S928B", "Pixel 9", "", null)) {
+        for (m in listOf("SM-S938B", "SM-S936B", "SM-S928B", "SM-S948B", "SM-A556B", "", null)) assertFalse("$m", OneiosSystem.gunyahTestedOn(m))
+        // Gunyah is very experimental and buggy: disclaimer is shown once on every phone, including Galaxy S25.
+        for (m in listOf("SM-S931B", "SM-S938B", "SM-S948B", "SM-S928B", "Pixel 9", "", null)) {
             assertTrue("$m", OneiosSystem.gunyahNeedsDisclaimer(m, accepted = false))
             assertFalse("$m", OneiosSystem.gunyahNeedsDisclaimer(m, accepted = true))
         }
-        assertFalse(OneiosSystem.gunyahNeedsDisclaimer("SM-S931B", accepted = false))
-        // An older root status or an incomplete stage keeps the configured engine.
+        // Gunyah is NEVER auto-selected by default on any phone (even Galaxy S25 with gunyahReady=true).
         assertEquals(OneiosEngine.XNU, OneiosSystem.engineFor("SM-S931B", OneiosEngine.XNU, null))
         assertEquals(OneiosEngine.IKERNEL, OneiosSystem.engineFor("SM-S931B", OneiosEngine.IKERNEL, null, gunyahReady = false))
-        assertEquals(OneiosEngine.GUNYAH, OneiosSystem.engineFor("SM-S931B", OneiosEngine.XNU, null, gunyahReady = true))
+        assertEquals(OneiosEngine.XNU, OneiosSystem.engineFor("SM-S931B", OneiosEngine.XNU, null, gunyahReady = true))
+        assertEquals(OneiosEngine.IKERNEL, OneiosSystem.engineFor("SM-S931B", OneiosEngine.IKERNEL, null, gunyahReady = true))
         assertEquals(OneiosEngine.XNU, OneiosSystem.engineFor("SM-S938B", OneiosEngine.XNU, null, gunyahReady = true))
         assertEquals(OneiosEngine.IKERNEL, OneiosSystem.engineFor("SM-S928B", OneiosEngine.IKERNEL, null))
-        // A pick wins on every phone.
+        assertEquals(OneiosEngine.IKERNEL, OneiosSystem.engineFor("SM-S948B", OneiosEngine.IKERNEL, null, gunyahReady = true))
+        // Explicit user opt-in still selects Gunyah, and explicit non-Gunyah pick keeps confEngine.
         assertEquals(OneiosEngine.GUNYAH, OneiosSystem.engineFor("SM-S938B", OneiosEngine.XNU, true))
-        assertEquals(OneiosEngine.XNU, OneiosSystem.engineFor("SM-S931B", OneiosEngine.XNU, false, gunyahReady = true))
+        assertEquals(OneiosEngine.GUNYAH, OneiosSystem.engineFor("SM-S931B", OneiosEngine.IKERNEL, true, gunyahReady = true))
+        assertEquals(OneiosEngine.IKERNEL, OneiosSystem.engineFor("SM-S931B", OneiosEngine.IKERNEL, false, gunyahReady = true))
         // Gunyah is never written to xnuhost.conf: the conf keeps hosted XNU.
         assertEquals(OneiosConf.enginePlan(OneiosEngine.XNU), OneiosConf.enginePlan(OneiosEngine.GUNYAH))
         assertEquals("a=1\n", OneiosConf.applyEngine("a=1\nengine=ikernel\n", OneiosEngine.GUNYAH))
+
+        // iKernel is recommended on iOS 27 devices (S24U, S25/S25+/S25U, S26/S26U, S23, Fold5) and not on hosted-only devices.
+        for (id in listOf(
+            Profiles.ID_S_ULTRA_8650,
+            Profiles.ID_S_ULTRA_8750,
+            Profiles.ID_S_PLUS_8750,
+            Profiles.ID_S_8750,
+            Profiles.ID_S_ULTRA_8850,
+            Profiles.ID_S_8850,
+            Profiles.ID_S_8550,
+        )) {
+            val p = Profiles.BUILT_IN.first { it.id == id }
+            assertTrue("$id should recommend iKernel", OneiosSystem.ikernelRecommendedOn(p, "24C69"))
+        }
+        assertTrue(OneiosSystem.ikernelRecommendedOn(null, "24C69", "SM-F946B"))
+        for (id in listOf(Profiles.ID_A35, Profiles.ID_A55, Profiles.ID_A56)) {
+            val p = Profiles.BUILT_IN.first { it.id == id }
+            assertFalse("$id is hosted-only", OneiosSystem.ikernelRecommendedOn(p))
+        }
+        assertFalse(OneiosSystem.ikernelRecommendedOn(null, "20F66", "SM-S928B"))
+        assertFalse(OneiosSystem.ikernelRecommendedOn(null, "24C69", "SM-S906B"))
     }
 }

@@ -1,15 +1,20 @@
 # iOS (OneiOS)
 
-**Gunyah (native VM)** is an alpha engine that every phone with `/dev/gunyah` can pick in **Runtime engine**. It was
-tested only on the Galaxy S25 (SM-S931B). On any other phone OneOS shows a disclaimer once, before the first engine
-pick, guest setup or switch, and then does not ask again (`OneiosGunyahPrefs`, `alpha_accepted`). A phone without
-`/dev/gunyah` is told so in the picker. So is a phone that the runtime's probe
-blocks (root's status line `gunyah-blocked firmware|reset|refused`, from `oneios_gunyah.sh --check-device`): locked
-Samsung SM8650 firmware such as the Galaxy S24 Ultra's, or a phone where the last Gunyah start was refused or restarted
-the phone. Guest setup is refused there too, before its download. Only a ready Galaxy S25 selects Gunyah by itself.
+**iKernel (Native)** is the recommended default engine on supported iOS 27 phones (Galaxy S24 Ultra, S25/S25+/S25 Ultra,
+S26/S26 Ultra, S23 series, Z Fold5/6/7, Z Flip5/7, etc.) whenever a runtime with `bin/ikernel` and `bin/ikernel-gpuhost`
+is staged and the user has not explicitly picked another engine. **Hosted XNU (`xnuhost`)** is the compatibility
+fallback (and default on hosted-only devices such as Galaxy A35, A55, A56, and S22+).
 
-With a runtime that includes the Gunyah guest kit, use **Prepare Gunyah guest** in the iOS page.
-OneOS asks before downloading from Apple and shows preparation progress while One UI remains running.
+**Gunyah (native VM)** is very experimental, buggy, and not recommended on most phones. It appears last in **Runtime
+engine** (below iKernel and Hosted XNU), is never selected automatically by default on any phone, and shows a one-time
+disclaimer before the first engine pick, guest setup, or switch (`OneiosGunyahPrefs`, `alpha_accepted`). It was tested
+only on the base Galaxy S25 (SM-S931B). A phone without `/dev/gunyah` is told so in the picker, as is any phone blocked
+by the runtime's probe (`gunyah-blocked firmware|reset|refused`, from `oneios_gunyah.sh --check-device`), such as locked
+Samsung SM8650 firmware (Galaxy S24 Ultra) or a phone where the last Gunyah start was refused or restarted the phone.
+Guest setup is refused there too, before its download.
+
+When Gunyah is explicitly selected and the runtime includes the Gunyah guest kit, **Prepare Gunyah guest** appears on
+the iOS page. OneOS asks before downloading from Apple and shows preparation progress while One UI remains running.
 Setup stages the guest separately from the hosted image and keeps any existing Gunyah data. Switching is
 a separate action. [Gunyah setup guide](https://github.com/akshaynexus/OneiOS/blob/main/docs/gunyah.md#on-phone-setup-with-the-guest-kit)
 

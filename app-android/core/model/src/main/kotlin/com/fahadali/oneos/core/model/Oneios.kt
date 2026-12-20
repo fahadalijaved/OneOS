@@ -138,19 +138,40 @@ object OneiosSystem {
     const val GUNYAH_STAGE = "/data/local/tmp/oneos-ios"
 
     /**
-     * Only the base Galaxy S25 (SM-S931*) can default to Gunyah when staged. Cris booted iOS 27 on
-     * the SM-S931B. Every other phone offers Gunyah as an alpha option behind a one-time disclaimer
-     * ([gunyahNeedsDisclaimer]).
+     * Only the base Galaxy S25 (SM-S931*) has a phone-verified Gunyah boot (Cris on SM-S931B).
+     * Gunyah is still very experimental and buggy right now and is never selected by default on any phone;
+     * iKernel is the recommended default on iOS 27 phones ([ikernelRecommendedOn]).
      */
     fun gunyahTestedOn(model: String?): Boolean = model?.trim()?.uppercase(Locale.ROOT)?.startsWith("SM-S931") == true
 
-    /** Gunyah asks once, before its first use on a phone where it is not tested. [accepted]: the user said yes before. */
-    fun gunyahNeedsDisclaimer(model: String?, accepted: Boolean): Boolean = !accepted && !gunyahTestedOn(model)
+    /** Gunyah asks once on every phone before first opt-in because it is very experimental and buggy right now. */
+    @Suppress("UNUSED_PARAMETER")
+    fun gunyahNeedsDisclaimer(model: String?, accepted: Boolean): Boolean = !accepted
 
     /**
-     * The engine a switch uses. [gunyahChoice] is the user's own pick (true: Gunyah, false: the xnuhost.conf engine,
-     * null: no pick yet). With no pick, only a ready Galaxy S25 defaults to Gunyah.
+     * Whether iKernel (Native) is the recommended default engine on this phone: true on iOS 27 devices with
+     * iKernel support (Galaxy S24 Ultra, S25/S25+/S25 Ultra, S26/S26 Ultra, S23 series, Z Fold5/6/7, Z Flip5/7, etc.),
+     * false on hosted-only devices (Galaxy A35, A55, A56, S22+) or when an iOS 16.5 (20F66) image is staged.
      */
+    fun ikernelRecommendedOn(
+        profile: PhoneProfile?,
+        imageBuild: String? = null,
+        model: String? = null,
+    ): Boolean {
+        if (imageBuild == OneiosImageChoice.IOS_16_5_A56.build) return false
+        if (profile?.id in setOf(Profiles.ID_A35, Profiles.ID_A55, Profiles.ID_A56)) return false
+        val m = model?.trim()?.uppercase(Locale.ROOT).orEmpty()
+        if (m.startsWith("SM-A356") || m.startsWith("SM-A556") || m.startsWith("SM-A566") || m.startsWith("SM-S906")) {
+            return false
+        }
+        return true
+    }
+
+    /**
+     * The engine a switch uses. [gunyahChoice] is the user's explicit opt-in pick (true: Gunyah, false: the
+     * xnuhost.conf engine, null: no Gunyah pick). Gunyah is never auto-selected by default on any phone.
+     */
+    @Suppress("UNUSED_PARAMETER")
     fun engineFor(
         model: String?,
         confEngine: OneiosEngine,
@@ -158,8 +179,7 @@ object OneiosSystem {
         gunyahReady: Boolean = false,
     ): OneiosEngine = when (gunyahChoice) {
         true -> OneiosEngine.GUNYAH
-        false -> confEngine
-        null -> if (gunyahReady && gunyahTestedOn(model)) OneiosEngine.GUNYAH else confEngine
+        false, null -> confEngine
     }
 
     /** Plain-text labels for the native iKernel runtime engine option. */

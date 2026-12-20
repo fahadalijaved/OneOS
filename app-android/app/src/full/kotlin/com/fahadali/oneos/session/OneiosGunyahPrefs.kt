@@ -7,9 +7,8 @@ import com.fahadali.oneos.core.model.OneiosSystem
 import com.fahadali.oneos.core.root.OneiosStatus
 
 /**
- * The user's Gunyah pick ([OneiosSystem.ENGINE_GUNYAH]). Gunyah is not an `xnuhost.conf` engine, so the app keeps the
- * pick here and passes the word on the switch verb. With no pick, Gunyah is the engine on the Galaxy S25 (SM-S931*)
- * only after root confirms the host and guest files ([OneiosSystem.engineFor]).
+ * The user's explicit Gunyah opt-in ([OneiosSystem.ENGINE_GUNYAH]). Gunyah is very experimental and buggy right now,
+ * so it is never selected automatically by default on any phone ([OneiosSystem.engineFor]).
  */
 object OneiosGunyahPrefs {
     private const val PREFS = "oneios_gunyah"

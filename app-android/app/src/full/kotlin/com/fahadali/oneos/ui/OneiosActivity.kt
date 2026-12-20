@@ -316,14 +316,15 @@ class OneiosActivity : EdgeToEdgeActivity() {
                     OneiosActions.askEngine(this)
                 })
             }
+            val activeEngine = OneiosGunyahPrefs.engine(this, st)
             PrebootCards.row(
                 state,
                 getString(R.string.oneios_engine_title),
-                OneiosActions.engineSummary(this, OneiosGunyahPrefs.engine(this, st), st.ikernelReady),
+                OneiosActions.engineSummary(this, activeEngine, st.ikernelReady),
                 chevron = true,
                 enabled = engineCanChange,
             ) { OneiosActions.askEngine(this) }
-            if (st.gunyahPrepareAvailable && !st.gunyahReady) {
+            if (activeEngine == OneiosEngine.GUNYAH && st.gunyahPrepareAvailable && !st.gunyahReady) {
                 PrebootCards.row(
                     state, getString(R.string.oneios_gunyah_prepare),
                     getString(R.string.oneios_gunyah_prepare_line), chevron = true, enabled = engineCanChange,

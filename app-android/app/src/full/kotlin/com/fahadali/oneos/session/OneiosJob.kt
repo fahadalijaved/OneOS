@@ -333,12 +333,15 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
      */
     fun imageChoice(): OneiosImageChoice = imageChoices().first()
 
+    /** Current phone profile on the main thread (last [offered] read, falling back to Android Build fields). */
+    fun resolvedProfile(): PhoneProfile? =
+        choiceProfile ?: Profiles.resolve(android.os.Build.MODEL.orEmpty(), android.os.Build.DEVICE.orEmpty(), android.os.Build.SOC_MODEL.orEmpty()).profile
+
     /**
      * Every image Make iOS image offers on this phone, the recommended one first ([OneiosImageChoice.choicesOf]): iOS
-     * 27.2.1 (24B156), recommended, and iOS 27.0.1 (24A446), older, on every phone but the A55 and A56; iOS 16.5 there.
+     * 27.3 (24C69), recommended, then 27.2.1 (24B156) and 27.0.1 (24A446), on every phone but the A55 and A56; iOS 16.5 there.
      */
-    fun imageChoices(): List<OneiosImageChoice> =
-        OneiosImageChoice.choicesOf(choiceProfile ?: Profiles.resolve(android.os.Build.MODEL.orEmpty(), android.os.Build.DEVICE.orEmpty(), android.os.Build.SOC_MODEL.orEmpty()).profile)
+    fun imageChoices(): List<OneiosImageChoice> = OneiosImageChoice.choicesOf(resolvedProfile())
 
     private fun offered(app: Context): Boolean =
         runCatching {

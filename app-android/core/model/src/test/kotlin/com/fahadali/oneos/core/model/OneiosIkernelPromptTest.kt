@@ -16,6 +16,7 @@ class OneiosIkernelPromptTest {
         savedChoice: OneiosIkernelPrompt.Choice? = null,
         sessionBusy: Boolean = false,
         statusLoaded: Boolean = true,
+        ikernelRecommended: Boolean = true,
     ) = OneiosIkernelPrompt.Input(
         offered = offered,
         currentEngine = currentEngine,
@@ -25,19 +26,19 @@ class OneiosIkernelPromptTest {
         savedChoice = savedChoice,
         sessionBusy = sessionBusy,
         statusLoaded = statusLoaded,
+        ikernelRecommended = ikernelRecommended,
     )
 
     @Test
-    fun offersPromptOnceForNewUsersAndExistingHostedXnuUsers() {
+    fun offersPromptOnceWhenIkernelIsRecommendedAndNotYetReady() {
         // Brand-new user (no runtime or image staged yet) gets the NEW_USER variant.
         assertEquals(
             OneiosIkernelPrompt.Audience.NEW_USER,
             OneiosIkernelPrompt.audienceToOffer(baseInput(hasStagedRuntime = false, hasStagedImage = false)),
         )
 
-        // Existing user on Hosted XNU (runtime staged with bin/ikernel) gets EXISTING_USER variant.
-        assertEquals(
-            OneiosIkernelPrompt.Audience.EXISTING_USER,
+        // When runtime already carries bin/ikernel + GPU host, iKernel auto-selects by default (no modal prompt).
+        assertNull(
             OneiosIkernelPrompt.audienceToOffer(baseInput(hasStagedRuntime = true, hasStagedImage = true, ikernelAvailable = true)),
         )
 
@@ -45,6 +46,66 @@ class OneiosIkernelPromptTest {
         assertEquals(
             OneiosIkernelPrompt.Audience.EXISTING_USER,
             OneiosIkernelPrompt.audienceToOffer(baseInput(hasStagedRuntime = true, hasStagedImage = false, ikernelAvailable = false)),
+        )
+
+        // Hosted-only devices (e.g. A35/A55/A56/S22+) never get the iKernel prompt.
+        assertNull(
+            OneiosIkernelPrompt.audienceToOffer(baseInput(ikernelRecommended = false)),
+        )
+    }
+
+    @Test
+    fun autoSelectsDefaultIkernelOnSupportedPhonesWithoutOverridingExplicitChoice() {
+        // Fresh user on an iOS 27 phone with compatible runtime staged -> auto-selects iKernel by default.
+        assertTrue(
+            OneiosIkernelPrompt.shouldAutoSelectDefaultIkernel(
+                ikernelRecommended = true,
+                savedChoice = null,
+                gunyahSelected = false,
+                currentEngine = OneiosEngine.XNU,
+                hasStagedRuntime = true,
+                ikernelAvailable = true,
+                canWrite = true,
+                sessionOpen = false,
+            ),
+        )
+        // Explicit Hosted XNU choice or explicit Gunyah opt-in is never overridden.
+        assertFalse(
+            OneiosIkernelPrompt.shouldAutoSelectDefaultIkernel(
+                ikernelRecommended = true,
+                savedChoice = OneiosIkernelPrompt.Choice.KEEP_XNU,
+                gunyahSelected = false,
+                currentEngine = OneiosEngine.XNU,
+                hasStagedRuntime = true,
+                ikernelAvailable = true,
+                canWrite = true,
+                sessionOpen = false,
+            ),
+        )
+        assertFalse(
+            OneiosIkernelPrompt.shouldAutoSelectDefaultIkernel(
+                ikernelRecommended = true,
+                savedChoice = null,
+                gunyahSelected = true,
+                currentEngine = OneiosEngine.XNU,
+                hasStagedRuntime = true,
+                ikernelAvailable = true,
+                canWrite = true,
+                sessionOpen = false,
+            ),
+        )
+        // Hosted-only phones (A35/A55/A56/S22+) never auto-switch to iKernel.
+        assertFalse(
+            OneiosIkernelPrompt.shouldAutoSelectDefaultIkernel(
+                ikernelRecommended = false,
+                savedChoice = null,
+                gunyahSelected = false,
+                currentEngine = OneiosEngine.XNU,
+                hasStagedRuntime = true,
+                ikernelAvailable = true,
+                canWrite = true,
+                sessionOpen = false,
+            ),
         )
     }
 

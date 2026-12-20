@@ -33,6 +33,8 @@ object OneiosIkernelPrompt {
         val sessionBusy: Boolean,
         /** True once initial status has been read from root (so we know engine and staged state). */
         val statusLoaded: Boolean,
+        /** True on iOS 27 phones where iKernel is the recommended default (false on iOS 16.5-only phones). */
+        val ikernelRecommended: Boolean = true,
     )
 
     /**
@@ -40,18 +42,43 @@ object OneiosIkernelPrompt {
      * prompt must not be shown right now.
      *
      * Guarantees:
-     * - Never shown if OneiOS is not offered on this phone.
+     * - Never shown if OneiOS is not offered on this phone or iKernel is not recommended here (iOS 16.5 devices).
      * - Never shown if the user is already using [OneiosEngine.IKERNEL].
+     * - Never shown when iKernel is already ready in the staged runtime (auto-selected seamlessly via
+     *   [shouldAutoSelectDefaultIkernel] without interrupting the user with a modal prompt).
      * - Never shown again once the user has chosen or dismissed ([savedChoice] != null).
      * - Deferred until status is loaded and no session/job is busy.
      */
     fun audienceToOffer(input: Input): Audience? {
-        if (!input.offered) return null
+        if (!input.offered || !input.ikernelRecommended) return null
         if (input.currentEngine == OneiosEngine.IKERNEL) return null
+        if (input.hasStagedRuntime && input.ikernelAvailable) return null
         if (input.savedChoice != null) return null
         if (input.sessionBusy || !input.statusLoaded) return null
         return if (!input.hasStagedRuntime && !input.hasStagedImage) Audience.NEW_USER else Audience.EXISTING_USER
     }
+
+    /**
+     * Whether iKernel should be auto-selected by default on an iOS 27 phone: true when the user has never
+     * explicitly picked Hosted XNU or Gunyah and a runtime with `bin/ikernel` + GPU host is staged and writable.
+     */
+    fun shouldAutoSelectDefaultIkernel(
+        ikernelRecommended: Boolean,
+        savedChoice: Choice?,
+        gunyahSelected: Boolean,
+        currentEngine: OneiosEngine,
+        hasStagedRuntime: Boolean,
+        ikernelAvailable: Boolean,
+        canWrite: Boolean,
+        sessionOpen: Boolean,
+    ): Boolean = ikernelRecommended &&
+        savedChoice == null &&
+        !gunyahSelected &&
+        currentEngine != OneiosEngine.IKERNEL &&
+        hasStagedRuntime &&
+        ikernelAvailable &&
+        canWrite &&
+        !sessionOpen
 
     /**
      * Whether a pending "Try iKernel" choice (saved before a runtime with `bin/ikernel` was staged) should now be
