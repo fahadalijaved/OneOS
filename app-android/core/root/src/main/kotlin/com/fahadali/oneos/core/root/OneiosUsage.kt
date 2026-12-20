@@ -1,13 +1,17 @@
 package com.fahadali.oneos.core.root
 
+import com.fahadali.oneos.core.model.OneiosEngine
+
 /** What iOS uses on this phone, from root's `storage show`: bytes by [Part], and the phone's free space. */
 data class OneiosUsage(val parts: Map<Part, Long>, val freeBytes: Long) {
 
-    /** One line of the storage page. Root answers with [id]; only [CLEANABLE] can be deleted. */
+    /** One line of the storage page. Root answers with [id]. */
     enum class Part(val id: String) {
         OTHER("other"),
         IMAGE("image"),
         RUNTIME("runtime"),
+        HOSTED_DATA("hosted-data"),
+        IKERNEL("ikernel"),
         DOWNLOADS("downloads"),
         OLD_IOS("old-ios"),
         KERNEL_BACKUP("kernel-backup"),
@@ -16,25 +20,56 @@ data class OneiosUsage(val parts: Map<Part, Long>, val freeBytes: Long) {
 
     val total: Long get() = parts.values.sum()
 
-    /** In use, biggest first: shown, never deleted from here. An update that is not finished counts as iOS itself. */
-    fun inUse(oldCopy: Boolean): List<Pair<Part, Long>> {
-        val used = parts.filterKeys { it !in CLEANABLE }.toMutableMap()
-        if (!oldCopy) parts[Part.OLD_IOS]?.let { used[Part.OTHER] = (used[Part.OTHER] ?: 0L) + it }
+    /**
+     * In use, biggest first: shown, never deleted from here.
+     * [Part.IKERNEL] is in use only while [engine] is [OneiosEngine.IKERNEL]; [Part.HOSTED_DATA] only while [engine]
+     * is [OneiosEngine.XNU]. An unfinished update ([oldCopy] = false) counts as [Part.OTHER].
+     */
+    fun inUse(oldCopy: Boolean, engine: OneiosEngine = OneiosEngine.XNU): List<Pair<Part, Long>> {
+        val clean = cleanableParts(oldCopy, engine)
+        val used = parts.filterKeys { it !in clean }.toMutableMap()
+        if (!oldCopy) {
+            parts[Part.OLD_IOS]?.let {
+                used.remove(Part.OLD_IOS)
+                used[Part.OTHER] = (used[Part.OTHER] ?: 0L) + it
+            }
+        }
         return used.toList().filter { it.second > 0 }.sortedByDescending { it.second }
     }
 
     /**
-     * What can go, in the order of how little it costs. The old iOS copy only when the status says that iOS 27.3
-     * replaced it ([oldCopy]): the same folder holds a 27.3 update that is not finished yet.
+     * What can go, in the order of how little it costs. The old iOS copy only when the status says it is safe to
+     * delete ([oldCopy]): the same folder holds a 27.3 update that is not finished yet. Unused other-engine files
+     * ([Part.IKERNEL] when not on iKernel, [Part.HOSTED_DATA] when not on Hosted XNU) are offered unchecked by default.
      */
-    fun cleanable(oldCopy: Boolean): List<Pair<Part, Long>> =
-        CLEANABLE.mapNotNull { part -> parts[part]?.takeIf { it > 0 && (part != Part.OLD_IOS || oldCopy) }?.let { part to it } }
+    fun cleanable(oldCopy: Boolean, engine: OneiosEngine = OneiosEngine.XNU): List<Pair<Part, Long>> {
+        val allowed = cleanableParts(oldCopy, engine)
+        return CLEANABLE.mapNotNull { part ->
+            parts[part]?.takeIf { it > 0 && part in allowed }?.let { part to it }
+        }
+    }
+
+    private fun cleanableParts(oldCopy: Boolean, engine: OneiosEngine): Set<Part> = buildSet {
+        add(Part.DOWNLOADS)
+        if (oldCopy) add(Part.OLD_IOS)
+        add(Part.KERNEL_BACKUP)
+        if (engine != OneiosEngine.IKERNEL) add(Part.IKERNEL)
+        if (engine != OneiosEngine.XNU) add(Part.HOSTED_DATA)
+        add(Part.GUNYAH)
+    }
 
     companion object {
-        val CLEANABLE: List<Part> = listOf(Part.DOWNLOADS, Part.OLD_IOS, Part.KERNEL_BACKUP, Part.GUNYAH)
+        val CLEANABLE: List<Part> = listOf(
+            Part.DOWNLOADS,
+            Part.OLD_IOS,
+            Part.KERNEL_BACKUP,
+            Part.IKERNEL,
+            Part.HOSTED_DATA,
+            Part.GUNYAH,
+        )
 
-        /** The ones root's `storage clean` deletes; the others have a verb with checks of their own. */
-        val PLAIN: Set<Part> = setOf(Part.DOWNLOADS, Part.KERNEL_BACKUP)
+        /** The ones root's `storage clean` deletes; `old-ios` and `gunyah` have verbs with checks of their own. */
+        val PLAIN: Set<Part> = setOf(Part.DOWNLOADS, Part.KERNEL_BACKUP, Part.IKERNEL, Part.HOSTED_DATA)
 
         /** Null when root did not measure. An id of a newer script is counted as [Part.OTHER]. */
         fun parse(results: List<String>): OneiosUsage? {

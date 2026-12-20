@@ -250,7 +250,7 @@ class OneiosTest {
         assertTrue(a56.needsKernelcache)
         for (p in Profiles.BUILT_IN.filter { it.id !in setOf(Profiles.ID_A55, Profiles.ID_A56, Profiles.ID_A35) } + listOf(null)) {
             val c = OneiosImageChoice.of(p)
-            assertEquals(p?.id, OneiosImageChoice.IOS_27_2, c)
+            assertEquals(p?.id, OneiosImageChoice.IOS_27_3, c)
             assertFalse(p?.id, c.needsKernelcache)
         }
         assertEquals(
@@ -261,10 +261,14 @@ class OneiosTest {
             OneiosImageChoice(OneiosTool.IPSW_PROFILE_27_2, "27.2.1", "24B156", 11_718_249_424L, 36L shl 30),
             OneiosImageChoice.IOS_27_2,
         )
-        // The request names the A56's profile; the S24 Ultra's names latest 27.2.1, while IOS_27 matches the legacy default.
+        assertEquals(
+            OneiosImageChoice(OneiosTool.IPSW_PROFILE_27_3, "27.3", "24C69", 11_921_783_934L, 36L shl 30),
+            OneiosImageChoice.IOS_27_3,
+        )
+        // The request names the A56's profile; the S24 Ultra's names latest 27.3, while IOS_27 matches the legacy default.
         val s = OneiosSystem.STAGE
         assertEquals("$s/runtime/lib/profiles/ios-16.5-a56.toml", OneiosTool.makeImageRequest(s, a56.profile).second["profile"])
-        assertEquals("$s/${OneiosTool.IPSW_PROFILE_27_2}", OneiosTool.makeImageRequest(s, OneiosImageChoice.of(Profiles.S_ULTRA_8650).profile).second["profile"])
+        assertEquals("$s/${OneiosTool.IPSW_PROFILE_27_3}", OneiosTool.makeImageRequest(s, OneiosImageChoice.of(Profiles.S_ULTRA_8650).profile).second["profile"])
         assertEquals(OneiosTool.makeImageRequest(s), OneiosTool.makeImageRequest(s, OneiosImageChoice.IOS_27.profile))
         assertEquals(
             OneiosTool.makeImageRequest(s).second - "profile",
@@ -873,17 +877,19 @@ class OneiosTest {
     @Test
     fun everyIos27PhoneOffersBothBuildsTheTestedOneFirst() {
         for (p in Profiles.BUILT_IN.filter { it.id !in setOf(Profiles.ID_A55, Profiles.ID_A56, Profiles.ID_A35) } + listOf(null)) {
-            assertEquals(p?.id, listOf(OneiosImageChoice.IOS_27_2, OneiosImageChoice.IOS_27), OneiosImageChoice.choicesOf(p))
-            assertEquals(p?.id, OneiosImageChoice.IOS_27_2, OneiosImageChoice.of(p))
+            assertEquals(p?.id, listOf(OneiosImageChoice.IOS_27_3, OneiosImageChoice.IOS_27_2, OneiosImageChoice.IOS_27), OneiosImageChoice.choicesOf(p))
+            assertEquals(p?.id, OneiosImageChoice.IOS_27_3, OneiosImageChoice.of(p))
+            assertEquals(p?.id, OneiosImageChoice.IOS_27_3, OneiosImageChoice.of(p, "24C69"))
             assertEquals(p?.id, OneiosImageChoice.IOS_27_2, OneiosImageChoice.of(p, "24B156"))
             assertEquals(p?.id, OneiosImageChoice.IOS_27, OneiosImageChoice.of(p, "24A446"))
-            assertEquals(p?.id, OneiosImageChoice.IOS_27_2, OneiosImageChoice.of(p, null))
-            assertEquals(p?.id, OneiosImageChoice.IOS_27_2, OneiosImageChoice.of(p, "20F66"))
+            assertEquals(p?.id, OneiosImageChoice.IOS_27_3, OneiosImageChoice.of(p, null))
+            assertEquals(p?.id, OneiosImageChoice.IOS_27_3, OneiosImageChoice.of(p, "20F66"))
         }
         val a56 = Profiles.resolve("SM-A566B", "a56x", "s5e8855").profile
         assertEquals(listOf(OneiosImageChoice.IOS_16_5_A56), OneiosImageChoice.choicesOf(a56))
         assertEquals(OneiosImageChoice.IOS_16_5_A56, OneiosImageChoice.of(a56, "24B156"))
-        assertEquals("iOS 27.2.1 (24B156), recommended", OneiosImageChoice.IOS_27_2.label)
+        assertEquals("iOS 27.3 (24C69), recommended", OneiosImageChoice.IOS_27_3.label)
+        assertEquals("iOS 27.2.1 (24B156), older", OneiosImageChoice.IOS_27_2.label)
         assertEquals("iOS 27.0.1 (24A446), older", OneiosImageChoice.IOS_27.label)
         assertEquals("iOS 16.5 (20F66)", OneiosImageChoice.IOS_16_5_A56.label)
         assertEquals(emptySet<String>(), OneiosImageChoice.NOT_BOOTED)
@@ -894,9 +900,12 @@ class OneiosTest {
         assertEquals("10.91", "%.2f".format(java.util.Locale.ROOT, r.downloadBytes / (1L shl 30).toDouble()))
         // The room said before it starts: need_gib and the same 4 GiB beside it as 24A446's (30 + 4).
         assertEquals((32L + 4) shl 30, r.roomBytes)
+        assertEquals((32L + 4) shl 30, OneiosImageChoice.IOS_27_3.roomBytes)
         assertEquals((30L + 4) shl 30, OneiosImageChoice.IOS_27.roomBytes)
         assertFalse(r.needsKernelcache)
+        assertFalse(OneiosImageChoice.IOS_27_3.needsKernelcache)
         assertFalse(r.usesDefaultKernel)
+        assertFalse(OneiosImageChoice.IOS_27_3.usesDefaultKernel)
         assertTrue(OneiosImageChoice.IOS_27.usesDefaultKernel)
         assertTrue(OneiosImageChoice.IOS_16_5_A56.usesDefaultKernel)
     }

@@ -508,8 +508,8 @@ data class OneiosImageChoice(
 
         /**
          * iOS 27.3 (24C69), iPhone18,2 (OneiOS's `profiles/ios-27.3-iPhone18,2.toml`, in the runtime as
-         * `lib/profiles/ios-27.3-iPhone18-2.toml`): recognized for existing 27.3 hosted images and on-device kernel
-         * updates (`kernel/24C69/xnu.macho` + `lib/kb/24C69`).
+         * `lib/profiles/ios-27.3-iPhone18-2.toml`): the latest iOS 27 build, usable by both Hosted XNU
+         * (`kernel/24C69/xnu.macho` + `lib/kb/24C69`) and iKernel (`prepare-v54`). Offered first and recommended.
          */
         val IOS_27_3 = OneiosImageChoice(
             OneiosTool.IPSW_PROFILE_27_3, "27.3", "24C69", 11_921_783_934L, 36L shl 30,
@@ -531,18 +531,19 @@ data class OneiosImageChoice(
          */
         val NOT_BOOTED: Set<String> = emptySet()
 
-        /** What the list says of each build beside its name ([label]): latest iOS 27.2.1 (24B156) is recommended. */
+        /** What the list says of each build beside its name ([label]): latest iOS 27.3 (24C69) is recommended. */
         val NOTES: Map<String, String> = mapOf(
-            IOS_27_2.build to "recommended",
+            IOS_27_3.build to "recommended",
+            IOS_27_2.build to "older",
             IOS_27.build to "older",
         )
 
         /** The iOS 27 builds of iPhone18,2 a set can be made of, the latest recommended build first. */
-        val IOS_27_BUILDS: List<OneiosImageChoice> = listOf(IOS_27_2, IOS_27)
+        val IOS_27_BUILDS: List<OneiosImageChoice> = listOf(IOS_27_3, IOS_27_2, IOS_27)
 
         /**
          * What Make iOS image offers on a phone, the recommended one first: the supported Galaxy A35, A55 and A56 only iOS 16.5; every other
-         * phone (or none known) iOS 27.2.1 (24B156), recommended, then iOS 27.0.1 (24A446), older.
+         * phone (or none known) iOS 27.3 (24C69), recommended, then iOS 27.2.1 (24B156), older, then iOS 27.0.1 (24A446), older.
          */
         fun choicesOf(profile: PhoneProfile?): List<OneiosImageChoice> =
             when (profile?.id) {
@@ -550,7 +551,7 @@ data class OneiosImageChoice(
                 else -> IOS_27_BUILDS
             }
 
-        /** The phone's recommended choice ([choicesOf]'s first): iOS 16.5 on the supported A35, A55 and A56, iOS 27.2.1 everywhere else. */
+        /** The phone's recommended choice ([choicesOf]'s first): iOS 16.5 on the supported A35, A55 and A56, iOS 27.3 everywhere else. */
         fun of(profile: PhoneProfile?): OneiosImageChoice = choicesOf(profile).first()
 
         /** The phone's choice of [build] (the user's pick); the recommended one when it offers no such build. */

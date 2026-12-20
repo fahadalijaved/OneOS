@@ -945,9 +945,10 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
             )
             fun free() = app.filesDir.usableSpace
             val before = free()
+            // Remove the replaced native copy first while ikernel-root is still present for old-v54 verification.
+            if (OneiosUsage.Part.OLD_IOS in parts) run(OneiosRoot.Verb.REMOVE_OLD_IOS)
             val plain = parts.filter { it in OneiosUsage.PLAIN }.map { it.id }
             if (plain.isNotEmpty()) run(OneiosRoot.Verb.STORAGE, listOf("clean") + plain)
-            if (OneiosUsage.Part.OLD_IOS in parts) run(OneiosRoot.Verb.REMOVE_OLD_IOS)
             if (OneiosUsage.Part.GUNYAH in parts) run(OneiosRoot.Verb.GUNYAH_RESET)
             app.getString(R.string.oneios_usage_done, Units.bytes((free() - before).coerceAtLeast(0)))
         }

@@ -29,8 +29,7 @@ object OneiosBugReport {
         val imageLabel: String get() {
             val build = imageBuild?.takeUnless { it.isBlank() || it == "unknown" }
             // Older manifests can use a package version. Only a known Apple build identifies a release.
-            val known = listOf(OneiosImageChoice.IOS_27_2, OneiosImageChoice.IOS_27, OneiosImageChoice.IOS_16_5_A56)
-                .firstOrNull { it.build == build }
+            val known = OneiosImageChoice.ofBuild(build)
             val version = known?.version ?: imageVersion?.takeUnless { it.isBlank() || it == "unknown" || it == build }
             return when {
                 build != null -> "iOS ${version ?: "unknown"} ($build)"

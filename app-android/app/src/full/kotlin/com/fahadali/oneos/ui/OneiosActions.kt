@@ -18,7 +18,6 @@ import com.fahadali.oneos.core.model.OneiosPlain
 import com.fahadali.oneos.core.model.Units
 import com.fahadali.oneos.core.root.OneiosCorefp
 import com.fahadali.oneos.core.root.OneiosFlow
-import com.fahadali.oneos.core.root.OneiosNativeUpdate
 import com.fahadali.oneos.core.root.OneiosStatus
 import com.fahadali.oneos.session.OneiosConfJob
 import com.fahadali.oneos.session.OneiosGunyahPrefs
@@ -93,8 +92,6 @@ internal class OneiosPicker(private val a: AppCompatActivity, saved: Bundle?) {
  * its progress on Set up iOS 27 (OneiosSetupActivity), as an Android system's setup does on Setting up.
  */
 internal object OneiosActions {
-    /** An estimate: the 24B156 image and its native root beside the 27.3 update's own 36 GiB. The tools check the room. */
-    private const val LATEST_ROOM_BYTES = 72L shl 30
 
     /** The button text for [next]; null when there is no button. */
     fun label(a: AppCompatActivity, next: OneiosFlow.Next): String? = when (next) {
@@ -352,11 +349,12 @@ internal object OneiosActions {
 
     /**
      * Make iOS image ([OneiosToolJob.Flow.MAKE_IMAGE]), asked first: which iOS this phone makes when it offers more
-     * than one ([OneiosJob.imageChoices]: "iOS 27.2.1 (24B156), recommended" first, then "iOS 27.0.1 (24A446), older",
-     * each with its download and the room it needs; the Galaxy A56 only iOS 16.5),
-     * then the pick's download (about 11 GB from Apple, once; iOS 16.5 about 5.8 GB), the free room it needs while it
-     * builds (the choice's room; the tool checks the exact room itself before it downloads anything) and the room this
-     * phone has now. The pick is what make-image builds. While the flow runs, its screen opens instead.
+     * than one ([OneiosJob.imageChoices]: "iOS 27.3 (24C69), recommended" first, then "iOS 27.2.1 (24B156), older",
+     * then "iOS 27.0.1 (24A446), older", each with its download and the room it needs; the Galaxy A56 only iOS 16.5),
+     * then the pick's download (about 11-12 GB from Apple, once; iOS 16.5 about 5.8 GB), the free room it needs while
+     * it builds (the choice's room; the tool checks the exact room itself before it downloads anything) and the room
+     * this phone has now. The pick is what make-image builds for both Hosted XNU and iKernel. While the flow runs, its
+     * screen opens instead.
      */
     fun makeImage(a: AppCompatActivity) {
         if (OneiosToolJob.state.busy) {
@@ -365,12 +363,7 @@ internal object OneiosActions {
         }
         val choices = OneiosJob.imageChoices()
         if (choices.size == 1) return confirmMakeImage(a, choices.first())
-        val base = OneiosImageChoice.IOS_27_2
-        val latest = if (base !in choices || !OneiosNativeUpdate.offerLatest(OneiosJob.state.status)) emptyList() else {
-            val line = a.getString(R.string.oneios_make_latest_line, Units.bytes(base.downloadBytes + OneiosNativeUpdate.DOWNLOAD_BYTES), Units.bytes(LATEST_ROOM_BYTES))
-            listOf(pair(a, a.getString(R.string.oneios_make_latest), line) to { confirmMakeLatest(a, base) })
-        }
-        val items = latest + choices.map { c ->
+        val items = choices.map { c ->
             val line = a.getString(R.string.oneios_make_image_pick_line, Units.bytes(c.downloadBytes), Units.bytes(c.roomBytes))
             pair(a, c.label, line) to { confirmMakeImage(a, c) }
         }
@@ -380,7 +373,7 @@ internal object OneiosActions {
     }
 
     /** Make iOS image's confirm for [image]: its download, its room and this phone's free room; Make it starts that build. */
-    private fun confirmMakeImage(a: AppCompatActivity, image: OneiosImageChoice) {
+    fun confirmMakeImage(a: AppCompatActivity, image: OneiosImageChoice) {
         val free = runCatching { android.os.StatFs(android.os.Environment.getDataDirectory().path).availableBytes }.getOrNull()
         val text = buildString {
             append(a.getString(R.string.oneios_make_image_confirm, Units.bytes(image.downloadBytes), Units.bytes(image.roomBytes), "${image.version} (${image.build})"))
@@ -400,20 +393,6 @@ internal object OneiosActions {
             }
             .setNegativeButton(android.R.string.cancel, null)
         d.show()
-    }
-
-    /** iOS 27.3 on a new install: [base]'s image, then iKernel, then the native update ([OneiosAuto]). */
-    private fun confirmMakeLatest(a: AppCompatActivity, base: OneiosImageChoice) {
-        val total = Units.bytes(base.downloadBytes + OneiosNativeUpdate.DOWNLOAD_BYTES)
-        AlertDialog.Builder(a).setTitle(R.string.oneios_make_latest)
-            .setMessage(a.getString(R.string.oneios_make_latest_confirm, total, Units.bytes(LATEST_ROOM_BYTES)))
-            .setPositiveButton(R.string.oneios_make_image_start) { _, _ ->
-                OneiosGunyahPrefs.pickConfEngine(a)
-                OneiosIkernelPrefs.recordTryIkernel(a, appliedImmediately = OneiosJob.state.status?.engine == OneiosEngine.IKERNEL)
-                OneiosIkernelPrefs.setPendingLatest(a, true)
-                OneiosToolActivity.start(a, OneiosToolJob.Flow.MAKE_IMAGE, base.build)
-            }
-            .setNegativeButton(android.R.string.cancel, null).show()
     }
 
     /** A list item of two lines: [title] and a smaller, dimmer [line] (as [choice]'s). */

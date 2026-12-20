@@ -23,7 +23,8 @@ class OneiosMakeImageTest {
     private val stage = "/data/local/tmp/oneios"
     private val kb = OneiosKb("24A446", "iPhone18,2", "3".repeat(64), "lib/kb/24A446")
     private val kb2 = OneiosKb("24B156", "iPhone18,2", "f6f31ac427bed2cdcf1353a6d84e3c2897354a86b2cc708f0e330a99be9a5939", "lib/kb/24B156")
-    private val runtimeKbs = mapOf("24A446" to kb, "24B156" to kb2)
+    private val kb3 = OneiosKb("24C69", "iPhone18,2", "4".repeat(64), "lib/kb/24C69")
+    private val runtimeKbs = mapOf("24A446" to kb, "24B156" to kb2, "24C69" to kb3)
 
     private val none = OneiosStatus(staged = false)
     private val oldRuntime = OneiosStatus(staged = true, runtime = OneiosStatus.Runtime("0.1.11", "1", "bin/xnuhost", "1"))
@@ -94,7 +95,7 @@ class OneiosMakeImageTest {
         override fun closeTool() = ask("close")
 
         override fun kernelPath(st: OneiosStatus, kernelBuild: String): String? {
-            assertEquals("24B156", kernelBuild)
+            assertTrue(kernelBuild, kernelBuild in setOf("24B156", "24C69"))
             return kernel2[st.runtime?.version]
         }
 
@@ -361,11 +362,13 @@ class OneiosMakeImageTest {
         assertEquals(listOf("tool", "kbclean"), stop.asked.takeLast(2))
     }
 
-    /** The S24 Ultra's default choice is iOS 27.2.1 (24B156), never a kernelcache step, cached or not; IOS_27 keeps the legacy 24A446 requests. */
+    /** The S24 Ultra's default choice is iOS 27.3 (24C69), never a kernelcache step, cached or not; IOS_27 keeps the legacy 24A446 requests. */
     @Test
     fun theS24UltrasChoiceSendsExactlyTodaysRequests() {
         val s24 = OneiosImageChoice.of(Profiles.S_ULTRA_8650)
-        assertEquals(OneiosImageChoice.IOS_27_2, s24)
+        assertEquals(OneiosImageChoice.IOS_27_3, s24)
+        val made3 = made.copy(result = made.result!! + mapOf("version" to "27.3", "build" to "24C69"))
+        val path3 = "kernel/24C69/xnu.macho"
         for (st in listOf(withKernel, withKernel.copy(kb = OneiosStatus.Kb(kb.kernelcacheSha256, 12)))) {
             val today = Fake(listOf(st), tools = listOf(withMake), makeImage = made)
             val legacy = Fake(listOf(st), tools = listOf(withMake), makeImage = made)
@@ -376,12 +379,12 @@ class OneiosMakeImageTest {
             assertEquals(today.phases, legacy.phases)
             assertFalse(OneiosMakeImage.Phase.KERNELCACHE in legacy.phases)
 
-            val chosen = Fake(listOf(st), tools = listOf(withMake), makeImage = made2, kernel2 = mapOf("0.1.12" to path2))
+            val chosen = Fake(listOf(st), tools = listOf(withMake), makeImage = made3, kernel2 = mapOf("0.1.12" to path3))
             assertEquals(
-                OneiosMakeImage.Outcome.Staged(21, 1, "27.2.1", "24B156", 13_200_000_000L, "a".repeat(64)),
+                OneiosMakeImage.Outcome.Staged(21, 1, "27.3", "24C69", 13_200_000_000L, "a".repeat(64)),
                 OneiosMakeImage(stage, s24).run(chosen),
             )
-            assertEquals(listOf(OneiosTool.makeImageRequest(stage, OneiosTool.IPSW_PROFILE_27_2, path2, "runtime/lib/kb/24B156").second), chosen.keys)
+            assertEquals(listOf(OneiosTool.makeImageRequest(stage, OneiosTool.IPSW_PROFILE_27_3, path3, "runtime/lib/kb/24C69").second), chosen.keys)
             assertFalse(OneiosMakeImage.Phase.KERNELCACHE in chosen.phases)
         }
     }

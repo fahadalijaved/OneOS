@@ -494,11 +494,30 @@ data class OneiosStatus(
     /** The engine change and switch verify both executables against the staged hashes. */
     val ikernelReady: Boolean get() = ikernelAvailable && ikernelGpuHostAvailable
     val canUpdateNative: Boolean
-        get() = engine == OneiosEngine.IKERNEL && ikernelReady && runtime != null && image?.build == "24B156" &&
+        get() = engine == OneiosEngine.IKERNEL && ikernelReady && runtime != null &&
+            image?.build in setOf("24B156", "24C69") &&
             !sessionOpen && !checking && nativeBuild in setOf("24B156", "unprepared", "runtime")
     val needsNativeRuntime: Boolean get() = nativeBuild == "runtime" || (nativeBuild in setOf("24B156", "unprepared") && nativeCompanionMissing)
     val nativeUpdated: Boolean get() = engine == OneiosEngine.IKERNEL && nativeBuild == "24C69"
-    val bootVersion: String? get() = if (nativeUpdated) "27.3" else image?.version
+
+    /** Installed native iKernel iOS version, regardless of the currently selected engine; null if none. */
+    val nativeVersion: String?
+        get() = when (nativeBuild) {
+            "24C69" -> "27.3"
+            "24B156" -> "27.2.1"
+            else -> null
+        }
+
+    /** True when iKernel already runs iOS 27.3 (24C69) while the staged Hosted XNU image is still an older build. */
+    val hostedOlderThanNative: Boolean
+        get() = image != null && nativeBuild == "24C69" && image.build != "24C69"
+
+    /** True when the staged Hosted XNU image is already iOS 27.3 (24C69) while iKernel still holds 24B156. */
+    val nativeOlderThanHosted: Boolean
+        get() = image?.build == "24C69" && nativeBuild == "24B156"
+
+    val bootVersion: String?
+        get() = if (engine == OneiosEngine.IKERNEL && nativeVersion != null) nativeVersion else image?.version
 
     data class Runtime(val version: String, val sessionAbi: String, val xnuhost: String, val imageFormats: String, val placeholder: Boolean = false)
 

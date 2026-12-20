@@ -2034,7 +2034,7 @@ class OneiosScriptTest {
         val conf = File(f.stage, "config/xnuhost.conf").apply { writeText("engine=xnu\n") }
         fun status() = f.verb(OneiosRoot.Verb.STATUS).status
         assertNull(status().nativeBuild)
-        assertRefused(f.verb(remove), "Select iKernel")
+        assertFalse(status().nativeOldCopy)
         conf.writeText("engine=ikernel\n")
         assertNull(status().nativeBuild) // 24A446: no update from it.
         val image = File(f.stage, "image.conf")
@@ -2047,6 +2047,11 @@ class OneiosScriptTest {
         assertOk(done)
         assertEquals("Preparing iKernel from your iOS image…", done.reply.steps[1])
         assertTrue(status().nativeUpdated && status().nativeOldCopy)
+        // Switching to Hosted XNU still reports the installed native 24C69 build and its old copy, and allows removing the old copy.
+        conf.writeText("engine=xnu\n")
+        assertEquals("24C69", status().nativeBuild)
+        assertTrue(status().hostedOlderThanNative)
+        assertTrue(status().nativeOldCopy)
         assertRefused(f.verb(remove, env = mapOf("MODE" to "old")), "Update the OneiOS runtime")
         assertRefused(f.verb(remove, env = mapOf("MODE" to "broken")), "is not whole")
         assertTrue(status().nativeOldCopy)
@@ -2058,6 +2063,9 @@ class OneiosScriptTest {
         val gone = f.verb(remove)
         assertOk(gone)
         assertEquals(21_474_836_480L, OneiosNativeUpdate.freed(gone.reply.results))
+        assertEquals("24C69", status().nativeBuild)
+        assertFalse(status().nativeOldCopy)
+        conf.writeText("engine=ikernel\n")
         assertTrue(status().nativeUpdated)
         assertFalse(status().nativeOldCopy)
     }
@@ -2484,9 +2492,15 @@ class OneiosScriptTest {
     fun storageShowsEachPartOnceAndCleansOnlyOldFiles() = each { f ->
         fun put(path: String, kib: Int) = File(f.stage, path).apply { parentFile.mkdirs() }.writeBytes(ByteArray(kib * 1024) { 1 })
         assertOk(f.verb(OneiosRoot.Verb.BEGIN, listOf("runtime")))
+        File(f.stage, "image.conf").writeText("build=24C69\n")
         put("image/disk.img", 400)
+        put("kb-24C69/kernelcache.macho", 20)
+        put("kb-24B156/kernelcache.macho", 50)
         put("runtime/bin/xnuhost", 100)
+        put("data/data.img", 150)
         put("ikernel-root/Applications/a", 300)
+        put("disks/disk0s1", 60)
+        put(".v54-24C69/firmware/141-82188-100.dmg.aea", 90)
         put("image.new/disk.img", 200)
         put("kernel.prev/kernel.kc", 80)
         val guest = File(f.root, "data/local/tmp/oneos-ios").apply { mkdirs() }
@@ -2499,21 +2513,41 @@ class OneiosScriptTest {
             val got = (usage.parts[part] ?: 0L) / 1024
             assertTrue("$part: $got KiB, not about $kib\n${shown.text}", got in kib..kib + 40)
         }
-        near(OneiosUsage.Part.IMAGE, 400)
+        near(OneiosUsage.Part.IMAGE, 420)
         near(OneiosUsage.Part.RUNTIME, 100)
-        // The root script itself is in the stage too.
-        near(OneiosUsage.Part.OTHER, 300 + File(f.stage, "bin/oneios_root.sh").length() / 1024)
-        near(OneiosUsage.Part.DOWNLOADS, 200)
+        near(OneiosUsage.Part.HOSTED_DATA, 150)
+        near(OneiosUsage.Part.IKERNEL, 360)
+        near(OneiosUsage.Part.OLD_IOS, 90)
+        // Only small stage metadata + root script remain in OTHER.
+        near(OneiosUsage.Part.OTHER, File(f.stage, "bin/oneios_root.sh").length() / 1024)
+        near(OneiosUsage.Part.DOWNLOADS, 250)
         near(OneiosUsage.Part.KERNEL_BACKUP, 80)
         near(OneiosUsage.Part.GUNYAH, 0)
         assertTrue(usage.freeBytes > 0)
 
+        // Default engine is xnu: hosted-data cannot be deleted, ikernel can.
+        assertRefused(f.verb(OneiosRoot.Verb.STORAGE, listOf("clean", "hosted-data")), "Hosted XNU is selected")
         assertOk(f.verb(OneiosRoot.Verb.STORAGE, listOf("clean", "downloads")))
         assertFalse(File(f.stage, "image.new").exists())
+        assertFalse(File(f.stage, "kb-24B156").exists())
+        assertTrue(File(f.stage, "kb-24C69/kernelcache.macho").exists())
         assertTrue(File(f.stage, "kernel.prev/kernel.kc").exists())
         assertOk(f.verb(OneiosRoot.Verb.STORAGE, listOf("clean", "kernel-backup")))
         assertFalse(File(f.stage, "kernel.prev").exists())
-        for (kept in listOf("image/disk.img", "runtime/bin/xnuhost", "ikernel-root/Applications/a")) assertTrue(kept, File(f.stage, kept).exists())
+        assertOk(f.verb(OneiosRoot.Verb.STORAGE, listOf("clean", "ikernel")))
+        assertFalse(File(f.stage, "ikernel-root").exists())
+        assertFalse(File(f.stage, "disks").exists())
+        // With ikernel-root gone, remove-old-ios also cleans leftover .v54-* firmware archives.
+        assertOk(f.verb(OneiosRoot.Verb.REMOVE_OLD_IOS))
+        assertFalse(File(f.stage, ".v54-24C69").exists())
+        // On engine=ikernel: ikernel is protected, hosted-data can be deleted.
+        File(f.stage, "config").mkdirs()
+        File(f.stage, "config/xnuhost.conf").writeText("engine=ikernel\n")
+        put("ikernel-root/Applications/b", 40)
+        assertRefused(f.verb(OneiosRoot.Verb.STORAGE, listOf("clean", "ikernel")), "iKernel is selected")
+        assertOk(f.verb(OneiosRoot.Verb.STORAGE, listOf("clean", "hosted-data")))
+        assertFalse(File(f.stage, "data").exists())
+        for (kept in listOf("image/disk.img", "runtime/bin/xnuhost", "ikernel-root/Applications/b")) assertTrue(kept, File(f.stage, kept).exists())
         assertTrue(File(guest, "disk.img").exists())
     }
 

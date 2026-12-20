@@ -17,6 +17,7 @@ import com.fahadali.oneos.R
 import com.fahadali.oneos.core.model.Level
 import com.fahadali.oneos.core.model.OneiosEngine
 import com.fahadali.oneos.core.model.OneiosFailure
+import com.fahadali.oneos.core.model.OneiosImageChoice
 import com.fahadali.oneos.core.model.OneiosMessage
 import com.fahadali.oneos.core.model.OneiosPlain
 import com.fahadali.oneos.core.model.OneiosSystem
@@ -258,6 +259,17 @@ class OneiosActivity : EdgeToEdgeActivity() {
         } else if (toolBusy) {
             ticker.postDelayed(tick, 1000)
         }
+        if (idle && !toolBusy && st?.hostedOlderThanNative == true && !AppUpdater.state.busy && !OneiosConfJob.state.busy) {
+            val hosted = st.image
+            if (hosted != null) {
+                PrebootCards.row(
+                    state,
+                    getString(R.string.oneios_align_hosted_title),
+                    getString(R.string.oneios_align_hosted_about, hosted.version, hosted.build),
+                    chevron = true,
+                ) { OneiosActions.confirmMakeImage(this, OneiosImageChoice.IOS_27_3) }
+            }
+        }
         if (idle && !toolBusy && st?.canUpdateNative == true && !AppUpdater.state.busy && !OneiosConfJob.state.busy) {
             val runtime = if (st.needsNativeRuntime) getString(R.string.oneios_update_ikernel_runtime) + "\n" else ""
             PrebootCards.row(
@@ -332,19 +344,25 @@ class OneiosActivity : EdgeToEdgeActivity() {
                 ) { startActivity(OneiosSwitchesActivity.intent(this)) }
             }
         }
-        if (st?.nativeUpdated == true) {
-            PrebootCards.row(
-                state, getString(R.string.oneios_native_image),
-                getString(R.string.oneios_native_current) + "\n" + getString(R.string.oneios_updated_setup),
-            )
-            if (st.nativeOldCopy) {
-                PrebootCards.row(
-                    state, getString(R.string.oneios_old_ios), getString(R.string.oneios_old_ios_line), chevron = true,
-                    enabled = idle && !toolBusy && !st.sessionOpen && !st.sessionReturning && !OneiosConfJob.state.busy,
-                ) { OneiosActions.confirmRemoveOldIos(this) }
+        if (st?.nativeVersion != null) {
+            val nativeLine = if (st.nativeBuild == "24C69") {
+                getString(R.string.oneios_native_current) + "\n" + getString(R.string.oneios_updated_setup)
+            } else {
+                getString(R.string.oneios_native_installed, st.nativeVersion, st.nativeBuild)
             }
+            PrebootCards.row(state, getString(R.string.oneios_native_image), nativeLine)
         }
-        val imageLabel = if (st?.nativeUpdated == true) R.string.oneios_hosted_image else R.string.oneios_page_image
+        if (st?.nativeOldCopy == true) {
+            PrebootCards.row(
+                state, getString(R.string.oneios_old_ios), getString(R.string.oneios_old_ios_line), chevron = true,
+                enabled = idle && !toolBusy && !st.sessionOpen && !st.sessionReturning && !OneiosConfJob.state.busy,
+            ) { OneiosActions.confirmRemoveOldIos(this) }
+        }
+        val imageLabel = if (st?.nativeVersion != null && st.image?.build != st.nativeBuild) {
+            R.string.oneios_hosted_image
+        } else {
+            R.string.oneios_page_image
+        }
         PrebootCards.row(state, getString(imageLabel), flow.imageLine ?: getString(R.string.oneios_page_none))
         if (st?.runtime != null && st.image != null) {
             val image = st.imageKernel?.buildId ?: getString(R.string.oneios_kernel_kc_unknown)

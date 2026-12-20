@@ -90,7 +90,8 @@
 #     Download, migrate and verify native iOS 27.3. Switching is a separate user action.
 #     With no native iOS yet, it first makes the 24B156 one from the staged image.
 #   remove-old-ios
-#     Delete the iOS copy the 27.3 update replaced, once 27.3 is installed and whole.
+#     Delete the iOS copy the 27.3 update replaced, once 27.3 is installed and whole (or unused .v54-* leftovers when
+#     no native iKernel root is installed). Works on any selected engine while iOS is stopped.
 #   gunyah-prepare
 #     Assemble the Gunyah guest over the installed iOS image, with the staged runtime's verified kit. Ends a setup that
 #     still runs without its app.
@@ -100,8 +101,9 @@
 #     Read iKernel storage or change the shared capacity while iOS is stopped.
 #   storage show
 #     Read only: what iOS uses on the phone, one line per id (KiB), and the free space.
-#   storage clean <downloads|kernel-backup>...
-#     Delete unfinished downloads and imports, or the kernel set an update replaced. Never what is in use.
+#   storage clean <downloads|kernel-backup|ikernel|hosted-data>...
+#     Delete unfinished downloads and old caches, the replaced kernel backup, or unused engine data (ikernel only when
+#     Hosted XNU/Gunyah is selected; hosted-data only when iKernel/Gunyah is selected). Never deletes what is in use.
 #   switch <versionCode> <ack> [hosted|takeover] [xnu|ikernel|gunyah]
 #                               the preflight, then the session, detached, in
 #                               init's mount namespace (ack 1 = the
@@ -506,10 +508,10 @@ do_status() {
     if gunyah_leftovers; then say "@@RESULT gunyah-files 1"; fi
     st=$(cat "$STAGE/control/state" 2>/dev/null)
     if session_open; then say "@@RESULT session open ${st:-running}"; else say "@@RESULT session none ${st:-never}"; fi
-    if [ "$ik_engine:$ik_has:$ik_gpu" = ikernel:1:1 ] && ! session_open &&
-        mine "$STAGE/ikernel-root" && [ -f "$STAGE/ikernel-root/.system-volume" ] &&
+    if ! session_open && mine "$STAGE/ikernel-root" && [ -f "$STAGE/ikernel-root/.system-volume" ] &&
         mine "$STAGE/runtime/bin" && (tool_check) >/dev/null 2>&1; then
-        # The hosted manifest stays on 24B156 even after a native update.
+        # Report the installed native iKernel build on every engine so the app can show version mismatches
+        # and offer deleting replaced iOS copies even while Hosted XNU or Gunyah is selected.
         if native=$("$TOOL_BIN" phone ikernel update-v54 --local "$STAGE" --check </dev/null 2>/dev/null); then
             case "$native" in
                 "iKernel: installed 24B156")
@@ -517,23 +519,25 @@ do_status() {
                     native_companion_present || say "@@RESULT native-companion missing" ;;
                 "iKernel: installed 24C69")
                     say "@@RESULT native 24C69"
-                    # The installation the update replaced, kept beside the new one.
-                    for old_ios in "$STAGE"/.v54-*/root; do
-                        if [ -d "$old_ios" ]; then say "@@RESULT native-old 1"; break; fi
-                    done ;;
+                    # Any replaced copy or leftover upgrade transfers kept beside the active 27.3 root.
+                    [ -z "$(old_ios_paths)" ] || say "@@RESULT native-old 1" ;;
             esac
-        elif ! "$TOOL_BIN" phone ikernel update-v54 --help </dev/null >/dev/null 2>&1; then
+        elif [ "$ik_engine:$ik_has:$ik_gpu" = ikernel:1:1 ] &&
+            ! "$TOOL_BIN" phone ikernel update-v54 --help </dev/null >/dev/null 2>&1; then
             say "@@RESULT native runtime"
         fi
-    elif [ "$ik_engine:$ik_has:$ik_gpu" = ikernel:1:1 ] && ! session_open && [ ! -e "$STAGE/ikernel-root" ] &&
-        mine "$STAGE/image" && mine "$STAGE/image.conf" && [ "$(conf "$STAGE/image.conf" build)" = 24B156 ] &&
-        mine "$STAGE/runtime/bin" && (tool_check) >/dev/null 2>&1; then
-        # A new install: the update makes the native 24B156 root first.
-        if "$TOOL_BIN" phone ikernel update-v54 --help </dev/null >/dev/null 2>&1; then
-            say "@@RESULT native unprepared"
-            native_companion_present || say "@@RESULT native-companion missing"
-        else
-            say "@@RESULT native runtime"
+    elif ! session_open && [ ! -e "$STAGE/ikernel-root" ]; then
+        [ -z "$(old_ios_paths)" ] || say "@@RESULT native-old 1"
+        if [ "$ik_engine:$ik_has:$ik_gpu" = ikernel:1:1 ] &&
+            mine "$STAGE/image" && mine "$STAGE/image.conf" && [ "$(conf "$STAGE/image.conf" build)" = 24B156 ] &&
+            mine "$STAGE/runtime/bin" && (tool_check) >/dev/null 2>&1; then
+            # A 24B156 image with no native root yet: update-ikernel prepares 24B156 first, then updates to 27.3.
+            if "$TOOL_BIN" phone ikernel update-v54 --help </dev/null >/dev/null 2>&1; then
+                say "@@RESULT native unprepared"
+                native_companion_present || say "@@RESULT native-companion missing"
+            else
+                say "@@RESULT native runtime"
+            fi
         fi
     fi
     o=$(head -n 1 "$STAGE/return.outcome" 2>/dev/null | cut -c1-200)
@@ -2025,8 +2029,9 @@ do_update_ikernel() {
     tool_check
     ikernel_bins_ok
     image_check
-    mine "$STAGE/image" && mine "$STAGE/image.conf" && [ "$(conf "$STAGE/image.conf" build)" = 24B156 ] ||
-        refuse "The iOS 27.3 update needs the original 24B156 image."
+    ib=$(conf "$STAGE/image.conf" build 2>/dev/null)
+    mine "$STAGE/image" && mine "$STAGE/image.conf" && { [ "$ib" = 24B156 ] || [ "$ib" = 24C69 ]; } ||
+        refuse "The iOS 27.3 update needs an iPhone18,2 24B156 or 24C69 image."
 
     if [ ! -e "$STAGE/ikernel-root" ]; then
         say "@@STEP Preparing iKernel from your iOS image…"
@@ -2061,7 +2066,23 @@ do_remove_old_ios() {
     stage_ok
     session_open && refuse "Return to One UI before deleting the old iOS copy."
     require_unmounted_stage
-    [ "$(conf_engine_read)" = ikernel ] || refuse "Select iKernel first."
+    if [ ! -e "$STAGE/ikernel-root" ] && [ ! -L "$STAGE/ikernel-root" ]; then
+        old_list=$(old_ios_paths)
+        if [ -z "$old_list" ]; then
+            say "@@RESULT native-old-freed 0"
+            say "@@OK remove-old-ios"
+            return 0
+        fi
+        say "@@STEP Deleting leftover old iOS files…"
+        old_kib=$(du -sk $old_list 2>/dev/null | awk '{ s += $1 } END { printf "%.0f", s + 0 }')
+        for p in $old_list; do
+            rm -rf "$p" || die "could not delete ${p##*/}"
+        done
+        old_bytes=$(awk -v k="$old_kib" 'BEGIN { printf "%.0f", k * 1024 }')
+        say "@@RESULT native-old-freed $old_bytes"
+        say "@@OK remove-old-ios"
+        return 0
+    fi
     mine "$STAGE/runtime/bin" && runtime_bin_present bin/oneios-tool ||
         refuse "Update the OneiOS runtime first."
     tool_check
@@ -2095,8 +2116,9 @@ do_repair_ikernel() {
     tool_check
     ikernel_bins_ok
     image_check
-    mine "$STAGE/image" && mine "$STAGE/image.conf" && [ "$(conf "$STAGE/image.conf" build)" = 24B156 ] ||
-        refuse "iKernel repair (check): this needs the original 24B156 image"
+    ib=$(conf "$STAGE/image.conf" build 2>/dev/null)
+    mine "$STAGE/image" && mine "$STAGE/image.conf" && { [ "$ib" = 24B156 ] || [ "$ib" = 24C69 ]; } ||
+        refuse "iKernel repair (check): this needs an iPhone18,2 24B156 or 24C69 image"
 
     say "@@STEP Restoring supported firmware files…"
     repair_log=$("$TOOL_BIN" phone ikernel prepare-v54 --local "$STAGE" --repair </dev/null 2>&1) ||
@@ -2251,19 +2273,65 @@ do_ikernel_storage() {
 }
 
 # --- iOS storage ----------------------------------------------------------------
+# The active image build's kernelcache folder (kb for 24A446/20F66, kb-<BUILD> for newer builds).
+active_kb_dir() {
+    ib=$(conf "$STAGE/image.conf" build 2>/dev/null)
+    case "$ib" in
+        ''|24A446|20F66) echo "$STAGE/kb" ;;
+        *) echo "$STAGE/kb-$ib" ;;
+    esac
+}
+
+# Private .v54-* slots that hold a replaced native iOS copy or leftover upgrade archives (ignoring
+# slots that contain only the tiny firmware/profile.toml receipt kept by old-v54).
+old_ios_paths() {
+    for d in "$STAGE"/.v54-*; do
+        [ -d "$d" ] && [ ! -L "$d" ] || continue
+        has_old=0
+        for sub in "$d/root" "$d/disks" "$d/.removing-root" "$d/.removing-disks" "$d/.prepare"; do
+            [ ! -e "$sub" ] && [ ! -L "$sub" ] || { has_old=1; break; }
+        done
+        if [ "$has_old" = 0 ] && [ -d "$d/firmware" ] && [ ! -L "$d/firmware" ]; then
+            for fw in "$d/firmware"/*; do
+                [ -e "$fw" ] || [ -L "$fw" ] || continue
+                case "${fw##*/}" in profile.toml) continue ;; esac
+                has_old=1
+                break
+            done
+        fi
+        [ "$has_old" = 1 ] && echo "$d"
+    done
+}
+
 # The paths of one storage id, one a line. None has a space, and a link among them is removed, never followed.
-#   downloads       imports and downloads that did not finish, a kernel build that was not put in, an old removal
+#   downloads       unfinished downloads/imports, old build caches (make/, inactive kb-*), interrupted repairs
 #   kernel-backup   the kernel set an update replaced (restore kernel needs it)
+#   ikernel         the native iKernel root, disks and scratch (only cleanable when another engine is selected)
+#   hosted-data     Hosted XNU's writable data volume (only cleanable when another engine is selected)
 storage_paths() { # <id>
     case "$1" in
-        downloads) set -- "$STAGE"/image.new "$STAGE"/image.new.sha256 "$STAGE"/image.new.ids "$STAGE"/runtime.new \
-            "$STAGE"/runtime.new.sha256 "$STAGE"/runtime.new.ids "$STAGE"/make "$STAGE"/make-kernel \
-            "$STAGE"/corefetch "$STAGE"/tmp-bundle "$STAGE".trash-* ;;
+        downloads)
+            act_kb=$(active_kb_dir)
+            set -- "$STAGE"/image.new "$STAGE"/image.new.sha256 "$STAGE"/image.new.ids "$STAGE"/runtime.new \
+                "$STAGE"/runtime.new.sha256 "$STAGE"/runtime.new.ids "$STAGE"/image.old-* "$STAGE"/runtime.old-* \
+                "$STAGE"/make "$STAGE"/make-kernel "$STAGE"/corefetch "$STAGE"/sapd-kit "$STAGE"/tmp-bundle \
+                "$STAGE"/.ikernel-prepare "$STAGE"/.ikernel-cryptex-repair "$STAGE"/.ikernel-launchd-repair \
+                "$STAGE".trash-*
+            for p in "$@"; do
+                if [ -e "$p" ] || [ -L "$p" ]; then echo "$p"; fi
+            done
+            for p in "$STAGE"/kb "$STAGE"/kb-*; do
+                [ -e "$p" ] || [ -L "$p" ] || continue
+                [ "$p" = "$act_kb" ] || echo "$p"
+            done
+            return 0 ;;
         kernel-backup) set -- "$STAGE"/kernel.prev "$STAGE"/kernel.cur-* ;;
         gunyah) set -- "$T/data/local/tmp/oneos-ios" "$T/data/local/tmp/.oneos-ios.prepare" ;;
-        image) set -- "$STAGE"/image "$STAGE"/kb "$STAGE"/kb-* ;;
+        image) set -- "$STAGE"/image "$(active_kb_dir)" ;;
         runtime) set -- "$STAGE"/runtime ;;
-        old-ios) for p in "$STAGE"/.v54-*/root; do [ ! -d "$p" ] || echo "${p%/root}"; done; return 0 ;;
+        hosted-data) set -- "$STAGE"/data ;;
+        ikernel) set -- "$STAGE"/ikernel-root "$STAGE"/disks "$STAGE"/ikernel-scratch "$STAGE"/.v54-exchange ;;
+        old-ios) old_ios_paths; return 0 ;;
         *) return 0 ;;
     esac
     for p in "$@"; do
@@ -2276,20 +2344,20 @@ do_storage() {
         show) [ $# -eq 1 ] || usage "storage show" ;;
         clean)
             shift
-            [ $# -ge 1 ] || usage "storage clean <downloads|kernel-backup>..."
+            [ $# -ge 1 ] || usage "storage clean <downloads|kernel-backup|ikernel|hosted-data>..."
             for id in "$@"; do
-                case "$id" in downloads|kernel-backup) ;; *) usage "storage clean: '$id' cannot be deleted here" ;; esac
+                case "$id" in downloads|kernel-backup|ikernel|hosted-data) ;; *) usage "storage clean: '$id' cannot be deleted here" ;; esac
             done
             storage_clean "$@"
             return ;;
         *) usage "storage show|clean <id>..." ;;
     esac
     say "@@STEP Measuring iOS storage…"
-    # One du over everything: a file linked into two places (the Gunyah guest uses the installed image) counts once,
-    # where it comes first. What is in use comes first, so each later number is what deleting it really frees.
-    known=" $(for id in image runtime old-ios kernel-backup downloads; do storage_paths "$id"; done | tr '\n' ' ') "
+    # One du over everything: a file linked into two places (the Gunyah guest and make/inputs use the installed image)
+    # counts once, where it comes first. What is in use comes first, so each later number is what deleting it really frees.
+    known=" $(for id in image runtime hosted-data ikernel old-ios kernel-backup downloads; do storage_paths "$id"; done | tr '\n' ' ') "
     {
-        for id in image runtime other gunyah old-ios kernel-backup downloads; do
+        for id in image runtime hosted-data ikernel other gunyah old-ios kernel-backup downloads; do
             if [ "$id" = other ]; then
                 for p in "$STAGE"/* "$STAGE"/.[!.]*; do
                     [ -e "$p" ] || continue
@@ -2318,6 +2386,13 @@ storage_clean() {
     session_open && refuse "an iOS session is running: return to One UI first"
     require_unmounted_stage
     [ -z "$(tool_pids "")" ] || refuse "a download or build is still running: let it finish or stop it first"
+    eng=$(conf_engine_read)
+    for id in "$@"; do
+        case "$id:$eng" in
+            ikernel:ikernel) refuse "iKernel is selected: switch to Hosted XNU before deleting the iKernel installation" ;;
+            hosted-data:xnu) refuse "Hosted XNU is selected: switch to iKernel before deleting Hosted XNU data" ;;
+        esac
+    done
     say "@@STEP Deleting old iOS files…"
     for id in "$@"; do
         for p in $(storage_paths "$id"); do
