@@ -73,8 +73,12 @@ class OneiosTest {
     @Test
     fun theS24UltraTheS25sTheS26sAndTheA56AreOfferedOnlyTheS24UltraIsTested() {
         val offered = setOf(
-            Profiles.ID_S_ULTRA_8650, Profiles.ID_S_ULTRA_8750, Profiles.ID_S_PLUS_8750, Profiles.ID_S_8750, Profiles.ID_S_8550, Profiles.ID_S_ULTRA_8850,
-            Profiles.ID_S_8850, Profiles.ID_S_8850_JP, Profiles.ID_S_9965, Profiles.ID_A56, Profiles.ID_A55,
+            Profiles.ID_S_ULTRA_8650, Profiles.ID_S_ULTRA_8750, Profiles.ID_S_PLUS_8750, Profiles.ID_S_8750,
+            Profiles.ID_S_8550, Profiles.ID_S_PLUS_8550, Profiles.ID_S_ULTRA_8550,
+            Profiles.ID_S_ULTRA_8850, Profiles.ID_S_8850, Profiles.ID_S_8850_JP, Profiles.ID_S_9965,
+            Profiles.ID_FLIP5, Profiles.ID_FLIP6, Profiles.ID_FLIP7,
+            Profiles.ID_FOLD5, Profiles.ID_FOLD6, Profiles.ID_FOLD7,
+            Profiles.ID_A56, Profiles.ID_A55,
         )
         for (p in Profiles.BUILT_IN) {
             assertEquals(p.id, p.id in offered, OneiosSystem.offeredOn(p))
@@ -100,12 +104,18 @@ class OneiosTest {
         assertTrue(OneiosSystem.offeredOn("SM-S936B", "pa2q", "SM8750"))
         assertTrue(OneiosSystem.offeredOn("SM-S938B", "pa3q", "SM8750"))
         assertTrue(OneiosSystem.offeredOn("SM-S931B", "pa1q", "SM8750"))
-        // The Galaxy S23 (base, OneiOS issue 111): offered on s-8550 (SM-S911/dm1q/SM8550), untested here.
+        // The Galaxy S23 family and Z Flip/Fold 5-7 have OneiOS host rows: offered, untested here (OneiOS issue #444).
         assertTrue(OneiosSystem.offeredOn("SM-S911B", "dm1q", "SM8550"))
         assertFalse(OneiosSystem.testedOn(Profiles.resolve("SM-S911B", "dm1q", "SM8550").profile))
-        // The S23+ and S23 Ultra (dm2q/dm3q) have no OneiOS host row yet: not offered.
-        assertFalse(OneiosSystem.offeredOn("SM-S916B", "dm2q", "SM8550"))
-        assertFalse(OneiosSystem.offeredOn("SM-S918B", "dm3q", "SM8550"))
+        assertTrue(OneiosSystem.offeredOn("SM-S916B", "dm2q", "SM8550"))
+        assertTrue(OneiosSystem.offeredOn("SM-S918B", "dm3q", "SM8550"))
+        assertTrue(OneiosSystem.offeredOn("SM-F946B", "q5q", "SM8550"))
+        assertFalse(OneiosSystem.testedOn(Profiles.resolve("SM-F946B", "q5q", "SM8550").profile))
+        assertTrue(OneiosSystem.offeredOn("SM-F956B", "q6q", "SM8650"))
+        assertTrue(OneiosSystem.offeredOn("SM-F966B", "q7q", "SM8750"))
+        assertTrue(OneiosSystem.offeredOn("SM-F731B", "b5q", "SM8550"))
+        assertTrue(OneiosSystem.offeredOn("SM-F741B", "b6q", "SM8650"))
+        assertTrue(OneiosSystem.offeredOn("SM-F766B", "b7s", "s5e9955"))
         // The S25 Edge has no OneiOS host row: not offered.
         assertFalse(OneiosSystem.offeredOn("SM-S937B", "psq", "SM8750"))
         // The Galaxy A56 (OneiOS issue 73): offered, with iOS 16.5; untested on an A56.
@@ -201,8 +211,9 @@ class OneiosTest {
             assertEquals(Level.OK, OneiosSystem.gate(p, ticked = false, notThisPhoneTicked = true).level)
         }
         assertTrue(OneiosSystem.gate(a56, ticked = true).detail.contains("iOS 16.5 (20F66)"))
-        assertFalse(OneiosSystem.offeredOn("SM-S916B", "dm2q", "SM8550"))
-        assertFalse(OneiosSystem.offeredOn("SM-S918B", "dm3q", "SM8550"))
+        assertTrue(OneiosSystem.offeredOn("SM-S916B", "dm2q", "SM8550"))
+        assertTrue(OneiosSystem.offeredOn("SM-S918B", "dm3q", "SM8550"))
+        assertTrue(OneiosSystem.offeredOn("SM-F946B", "q5q", "SM8550"))
 
         val devices = OneiosSystem.hostDevicesOf(
             """{"format":1,"devices":[{"name":"galaxy-s25-ultra","models":["SM-S938"],"socs":["SM8750"],"takeover":false,"tested":false,"note":"From devices.json note.","images":["24A446","24B156"]}]}""",
