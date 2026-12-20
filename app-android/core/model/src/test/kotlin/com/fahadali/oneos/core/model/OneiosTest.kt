@@ -916,6 +916,9 @@ class OneiosTest {
         assertEquals("24B156", OneiosImageChoice.kernelBuildOf("24B156"))
         assertEquals(OneiosTool.IPSW_PROFILE, OneiosImageChoice.ipswProfileOf("24A446"))
         assertEquals("runtime/lib/profiles/ios-27.2.1-iPhone18-2.toml", OneiosImageChoice.ipswProfileOf("24B156"))
+        assertEquals("runtime/lib/profiles/ios-27.3-iPhone18-2.toml", OneiosImageChoice.ipswProfileOf("24C69"))
+        assertEquals("iOS 27.3 (24C69)", OneiosImageChoice.ofBuild("24C69")?.title)
+        assertEquals("kb-24C69", OneiosImageChoice.kbDirOf("24C69"))
         assertNull(OneiosImageChoice.ipswProfileOf("20F66"))
         val s = OneiosSystem.STAGE
         // 24A446: byte for byte the requests of before.

@@ -148,6 +148,12 @@ object OneiosTool {
     const val IPSW_PROFILE_27_2 = "runtime/lib/profiles/ios-27.2.1-iPhone18-2.toml"
 
     /**
+     * iOS 27.3 (24C69)'s IPSW profile, beside [IPSW_PROFILE_27_2] in the runtime's `lib/profiles/` (OneiOS's
+     * `profiles/ios-27.3-iPhone18,2.toml`). Relative to the stage.
+     */
+    const val IPSW_PROFILE_27_3 = "runtime/lib/profiles/ios-27.3-iPhone18-2.toml"
+
+    /**
      * The pairing files' folder of the 24A446 kexts (stage-relative; the app's `assets/kb/`): the tool's defaults for
      * `kb`. Another Apple build's are in `kb-<BUILD>` ([OneiosImageChoice.kbDirOf]: `kb-24B156`).
      */
@@ -501,6 +507,15 @@ data class OneiosImageChoice(
         )
 
         /**
+         * iOS 27.3 (24C69), iPhone18,2 (OneiOS's `profiles/ios-27.3-iPhone18,2.toml`, in the runtime as
+         * `lib/profiles/ios-27.3-iPhone18-2.toml`): recognized for existing 27.3 hosted images and on-device kernel
+         * updates (`kernel/24C69/xnu.macho` + `lib/kb/24C69`).
+         */
+        val IOS_27_3 = OneiosImageChoice(
+            OneiosTool.IPSW_PROFILE_27_3, "27.3", "24C69", 11_921_783_934L, 36L shl 30,
+        )
+
+        /**
          * iOS 16.5 (20F66) from Apple's iPhone X IPSW, for the Galaxy A56 (OneiOS issue 73; the runtime's
          * `lib/profiles/ios-16.5-a56.toml`): its 11 members are 5,825,842,914 bytes, its `need_gib` is 20 (the
          * members and the OS image's raw APFS image), and with the seed's tree and tar, kernel.kc and the hash lists
@@ -560,11 +575,14 @@ data class OneiosImageChoice(
         fun kbDirOf(kernelBuild: String): String =
             if (kernelBuild == IOS_27.build) OneiosTool.KB else { require(BUILD.matches(kernelBuild)) { "'$kernelBuild' is not a build" }; "kb-$kernelBuild" }
 
-        /** The stage-relative IPSW profile whose kernelcache member a kernel build's Update the kernel fetches; null when the app knows none. */
-        fun ipswProfileOf(kernelBuild: String): String? = IOS_27_BUILDS.firstOrNull { it.build == kernelBuild }?.profile
+        /** All iPhone18,2 iOS 27 builds recognized for kernel updates and staged image metadata. */
+        private val KNOWN_IOS_27_BUILDS: List<OneiosImageChoice> = listOf(IOS_27_3, IOS_27_2, IOS_27)
 
-        /** The choice that makes [build] ("iOS 27.2.1 (24B156)" for 24B156); null for a build the app does not make. */
-        fun ofBuild(build: String?): OneiosImageChoice? = (IOS_27_BUILDS + IOS_16_5_A56).firstOrNull { it.build == build }
+        /** The stage-relative IPSW profile whose kernelcache member a kernel build's Update the kernel fetches; null when the app knows none. */
+        fun ipswProfileOf(kernelBuild: String): String? = KNOWN_IOS_27_BUILDS.firstOrNull { it.build == kernelBuild }?.profile
+
+        /** The choice that makes [build] ("iOS 27.2.1 (24B156)" for 24B156); null for a build the app does not know. */
+        fun ofBuild(build: String?): OneiosImageChoice? = (KNOWN_IOS_27_BUILDS + IOS_16_5_A56).firstOrNull { it.build == build }
     }
 }
 
