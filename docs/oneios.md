@@ -406,6 +406,18 @@ reuses OneOS's One UI layouts and components:
   issue progress**. When automatic reporting is off, a newly crashed iOS session offers a 1-tap banner on
   `OneiosActivity` (**Send report**, **Always auto-report & send**, **Dismiss**), and error dialogs/cards
   (`OneiosErrors`) offer a 1-tap **Report error** button prefilled with the failing operation and error details.
+- **Device tests.** After returning to Android, open **Reports and issue progress → Report a device test**.
+  Mark at least one observation from a single session (iOS Home Screen, usable display, touch, return to
+  Android). Unchecked results stay unconfirmed. Leave graphics at **Unknown or untested** unless the session
+  logs confirm hardware acceleration or software rendering. A GPU self-test alone cannot establish this.
+  Choose **Edit draft** to review the `[Device support]` request, SoC, board, hardware and results. Add any
+  custom settings you needed. **Preview report** includes the model, codename, Android and current installation
+  versions. If you updated since the test, mention the version you tested in the notes.
+  **Copy & open GitHub** copies the draft for manual posting. **Send report**, when available, uses the tracker
+  with the reviewed settings and optional redacted logs. The tracker receives the request in its required
+  `broken` field and the results in `works`. Reporting a test does not automatically approve a device profile.
+  Host tests (`OneiosReportDraftTest`, `OneiosReportingAppTest`) cover draft formatting, unconfirmed results,
+  hardware sanitization and the report payload. No phone was booted or report submitted during these tests.
 - **Session logs, Reports & issue progress (`OneiosLogsActivity`, `OneiosLogActivity`, `OneiosReportsActivity`, `OneiosIssueDetailActivity`, `OneiosBugReport`, `OneiosReporting`, `OneiosTrackerReport`, `OneiosIssueThread`):**
   Views `session/xnuhost.log`, the five prior rotated logs, and switch/return/display/feeder logs with chunked
   loading, search, and level chips (`E`, `!!`, `panic`, `guest`). Summarizes boot progress, panics, and exit causes
@@ -416,7 +428,7 @@ reuses OneOS's One UI layouts and components:
   `OneiosIssueDetailActivity` to read the full summary and up to the latest 30 GitHub comments (with a highlighted
   `Maintainer` badge for `akshaynexus`, selectable text, clickable links, and a link to GitHub for earlier comments).
   Sending a report (`OneiosReporting`) shows a 3-step visual progress dialog with live horizontal progress bar and
-  byte/percentage counter during redacted log ZIP upload, attaches active non-identity `xnuhost.conf` settings, and
+  byte/percentage counter during redacted log ZIP upload, attaches sanitized `xnuhost.conf` settings for bugs, and
   links straight into `OneiosIssueDetailActivity` after submission. All GitHub lookups remain unauthenticated public
   GETs to `https://api.github.com/repos/akshaynexus/OneiOS/...` capped at 512 KiB.
   Guided **Reports and issue progress** (`OneiosReporting`) collects a redacted ZIP via `oneios-tool serve log-bundle`
