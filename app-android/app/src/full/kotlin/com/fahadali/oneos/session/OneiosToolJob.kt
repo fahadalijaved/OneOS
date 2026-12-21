@@ -19,6 +19,7 @@ import com.fahadali.oneos.core.model.OneiosToolFlow
 import com.fahadali.oneos.core.model.Units
 import com.fahadali.oneos.core.root.OneiosKernelUpdate
 import com.fahadali.oneos.core.root.OneiosMakeImage
+import com.fahadali.oneos.core.root.OneiosNativeKit
 import com.fahadali.oneos.core.root.OneiosRoot
 import com.fahadali.oneos.core.root.OneiosStatus
 import com.fahadali.oneos.core.root.OneiosToolPause
@@ -522,7 +523,21 @@ object OneiosToolJob : BackgroundJob<OneiosToolJob.State>(State(), "oneos-oneios
                     ))
                     close()
                     // The iOS screens: the new image set, and what is next (the switch).
-                    OneiosJob.statusRead(app, io.status())
+                    val status = io.status()
+                    OneiosJob.statusRead(app, status)
+                    status.getOrNull()?.takeUnless { stop }?.let { installed ->
+                        runCatching {
+                            OneiosNativeKit.ensure(installed) { verb, args ->
+                                if (stop) throw java.io.IOException("stopped")
+                                if (verb == OneiosRoot.Verb.SAPD_KIT) io.done("Fetching native iOS services…")
+                                val (why, lines) = rootReply(app, verb, args, 10 * 60_000L)
+                                if (why != null) throw java.io.IOException(why)
+                                lines
+                            }
+                        }.onSuccess { line -> line?.let(io::done) }.onFailure {
+                            if (!stop) io.done("Native services: ${OneiosFailure.cause(it)}")
+                        }
+                    }
                     true
                 }
                 is OneiosMakeImage.Outcome.Stopped -> {
