@@ -249,16 +249,42 @@ object OneiosSystem {
         else -> null
     }
 
+    /** A switch request that also requires the matching runtime to enforce hardware Metal. */
+    const val AUTOMATIC_ENGINE = "ikernel-metal"
+
     /**
      * Root's switch verb's arguments: the versionCode, the tick, the mode (takeover for Android takeover or whenever
      * [engine] is [OneiosEngine.IKERNEL]), and the engine word only for [OneiosEngine.IKERNEL] (hosted XNU: two or
      * three words, unchanged). [OneiosEngine.GUNYAH]: hosted and the engine word, since the Gunyah session stops One
      * UI itself.
      */
-    fun switchArgs(versionCode: Int, takeover: Boolean, engine: OneiosEngine = OneiosEngine.XNU): List<String> = when (engine) {
-        OneiosEngine.IKERNEL -> listOf(versionCode.toString(), "1", MODE_TAKEOVER, engine.word)
-        OneiosEngine.GUNYAH -> listOf(versionCode.toString(), "1", MODE_HOSTED, engine.word)
-        OneiosEngine.XNU -> listOf(versionCode.toString(), "1") + if (takeover) listOf(MODE_TAKEOVER) else emptyList()
+    fun switchArgs(versionCode: Int, takeover: Boolean, engine: OneiosEngine = OneiosEngine.XNU, automatic: Boolean = false): List<String> = when {
+        automatic -> listOf(versionCode.toString(), "1", MODE_TAKEOVER, AUTOMATIC_ENGINE)
+        engine == OneiosEngine.IKERNEL -> listOf(versionCode.toString(), "1", MODE_TAKEOVER, engine.word)
+        engine == OneiosEngine.GUNYAH -> listOf(versionCode.toString(), "1", MODE_HOSTED, engine.word)
+        else -> listOf(versionCode.toString(), "1") + if (takeover) listOf(MODE_TAKEOVER) else emptyList()
+    }
+
+    enum class Offer { LISTED, AUTOMATIC, UNAVAILABLE }
+
+    /** Only the iOS card may be offered experimentally. Never synthesize an Android ROM profile. */
+    fun offer(facts: DeviceFacts, devices: Set<HostDeviceRow>?): Offer =
+        offer(Profiles.resolve(facts), devices, facts.model, facts.device, facts.socProps.model, facts.abis64)
+
+    internal fun offer(
+        resolution: ProfileResolution, devices: Set<HostDeviceRow>?, model: String, device: String, soc: String, abis64: List<String>,
+    ): Offer {
+        val profile = resolution.profile
+        if (profile?.enabled == false) return Offer.UNAVAILABLE
+        if (offeredOn(profile, devices, model, soc, device)) return Offer.LISTED
+        // Do not bypass a rejected variant, an ambiguous match or a narrowly scoped manifest entry.
+        if (resolution.mismatches.isNotEmpty() || devices?.any { it.matches(model) } == true ||
+            profile?.id in setOf(Profiles.ID_A35, Profiles.ID_S25_FE, Profiles.ID_S_PLUS_8450, Profiles.ID_S_PLUS_9925)
+        ) return Offer.UNAVAILABLE
+        if ("arm64-v8a" !in abis64 || listOf(model, device).any { it.isBlank() || it.trim().equals("unknown", true) }) {
+            return Offer.UNAVAILABLE
+        }
+        return Offer.AUTOMATIC
     }
 
     fun offeredOn(profile: PhoneProfile?): Boolean = profile != null && profile.enabled && profile.id in PROFILE_IDS

@@ -222,8 +222,16 @@ class OneiosReportsActivity : EdgeToEdgeActivity() {
         val anyLoading = loadingReports.isNotEmpty() || loadingIssues.isNotEmpty()
         toolbar.expandedSubtitle = buildSubtitle(entries, anyLoading)
 
+        // Keep the device test visible even with a long report history.
+        PrebootCards.row(
+            PrebootCards.section(column),
+            getString(R.string.oneios_device_test_title),
+            getString(R.string.oneios_device_test_summary),
+            chevron = true,
+        ) { OneiosReporting.deviceTest(this) { refreshAll() } }
+
         // 1. Your reports and tracked issues
-        val trackedSection = PrebootCards.section(column, getString(R.string.oneios_reporting_section_tracked), gap = false)
+        val trackedSection = PrebootCards.section(column, getString(R.string.oneios_reporting_section_tracked))
         if (entries.isEmpty()) {
             PrebootCards.row(
                 trackedSection,

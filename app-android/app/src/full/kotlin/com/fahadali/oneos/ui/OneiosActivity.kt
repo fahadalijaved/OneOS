@@ -307,9 +307,13 @@ class OneiosActivity : EdgeToEdgeActivity() {
         // This phone: only when it is not the one OneiOS is tested on (the Galaxy A56), or root refused it.
         val phone = flow.row(OneiosFlow.Step.PHONE)
         if (phone.mark == OneiosFlow.Mark.FAILED || phone.line?.contains("untested") == true) PrebootCards.row(state, getString(R.string.oneios_page_phone), phone.line)
+        if (OneiosJob.automaticProfile) {
+            PrebootCards.row(state, getString(R.string.oneios_device_test_title), getString(R.string.oneios_device_test_summary),
+                chevron = true, enabled = idle && !toolBusy && st?.sessionOpen != true) { OneiosReporting.deviceTest(this) }
+        }
         PrebootCards.row(state, getString(R.string.oneios_page_runtime), flow.runtimeLine ?: getString(R.string.oneios_page_none))
         if (st?.runtime != null) {
-            val engineCanChange = idle && !toolBusy && !st.sessionOpen && !st.sessionReturning && !OneiosConfJob.state.busy
+            val engineCanChange = !OneiosJob.automaticProfile && idle && !toolBusy && !st.sessionOpen && !st.sessionReturning && !OneiosConfJob.state.busy
             OneiosConfJob.state.takeIf { it.lastOp == "engine" && !it.busy }?.problem?.let { why ->
                 val issue = OneiosFailure(getString(R.string.oneios_error_engine), why, getString(R.string.oneios_error_engine_hint))
                 OneiosErrors.row(this, state, issue, if (!engineCanChange) null else OneiosErrors.Action(getString(R.string.oneios_engine_title)) {
@@ -321,7 +325,7 @@ class OneiosActivity : EdgeToEdgeActivity() {
                 state,
                 getString(R.string.oneios_engine_title),
                 OneiosActions.engineSummary(this, activeEngine, st.ikernelReady),
-                chevron = true,
+                chevron = !OneiosJob.automaticProfile,
                 enabled = engineCanChange,
             ) { OneiosActions.askEngine(this) }
             if (activeEngine == OneiosEngine.GUNYAH && st.gunyahPrepareAvailable && !st.gunyahReady) {

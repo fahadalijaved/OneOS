@@ -1,6 +1,23 @@
 <resources>
     <string name="oneios_reporting_title">Reports and issue progress</string>
-    <string name="oneios_reporting_summary">Report a problem or check a fix.</string>
+    <string name="oneios_reporting_summary">Share a device test, report a problem or check a fix.</string>
+    <string name="oneios_device_test_title">Report a device test</string>
+    <string name="oneios_device_test_summary">Tried OneiOS on an unlisted phone? Share what worked and request a device profile.</string>
+    <string name="oneios_device_test_explain">Select what you verified during one iOS session. Choose at least one. Unchecked items stay unconfirmed.</string>
+    <string name="oneios_device_test_boot">I reached the iOS Home Screen</string>
+    <string name="oneios_device_test_display">The display showed a usable picture</string>
+    <string name="oneios_device_test_touch">Touch input worked</string>
+    <string name="oneios_device_test_return">I returned safely to Android</string>
+    <string name="oneios_device_test_gpu">Graphics during iOS use. Choose Unknown if you only ran a GPU self-test.</string>
+    <string name="oneios_device_test_unknown">Unknown or untested</string>
+    <string name="oneios_device_test_accelerated">Session logs confirmed GPU acceleration</string>
+    <string name="oneios_device_test_software">Session logs confirmed software rendering only</string>
+    <string name="oneios_device_test_edit">Edit draft</string>
+    <string name="oneios_device_test_review">Check the hardware and results before sharing. Include any custom settings you needed. Leave out serial numbers, account details and raw logs.</string>
+    <string name="oneios_device_test_request">Device support request (required)</string>
+    <string name="oneios_device_test_results">Hardware and test results</string>
+    <string name="oneios_device_test_notes">Other results or settings (optional)</string>
+    <string name="oneios_device_test_preview">GitHub issues are public. Check the device details and results below. You can edit the draft again before sharing. Copy &amp; open GitHub lets you paste the draft and post it yourself.</string>
     <string name="oneios_reporting_opt_explain">Optional and recommended: allow preparing a private diagnostic ZIP from Reports. Nothing is collected or sent just by enabling this, and each share needs your choice. You can still report an issue without logs.</string>
     <string name="oneios_reporting_opt_enable">Offer private diagnostic ZIP sharing</string>
     <string name="oneios_reporting_settings">Log sharing settings</string>

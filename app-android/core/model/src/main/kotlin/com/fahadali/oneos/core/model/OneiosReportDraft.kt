@@ -191,7 +191,67 @@ object OneiosReportDraft {
         return OneiosTrackerReport.clip(redacted, OneiosTrackerReport.MAX_FIELD)
     }
 
-    data class Prefill(val broken: String, val works: String = "", val changed: String = "")
+    data class Prefill(
+        val broken: String,
+        val works: String = "",
+        val changed: String = "",
+        val deviceTest: Boolean = false,
+    ) {
+        fun markdown(versions: OneiosBugReport.Versions, settings: List<String>) =
+            OneiosReportDraft.markdown(versions, settings, works, broken, changed, deviceTest)
+    }
+
+    enum class DeviceCheck(val label: String) {
+        BOOT("iOS Home Screen"), DISPLAY("Display"), TOUCH("Touch"), RETURN("Return to Android"),
+    }
+
+    enum class GpuResult(val label: String) {
+        UNKNOWN("unknown"), ACCELERATED("hardware acceleration verified"), SOFTWARE("software rendering only"),
+    }
+
+    // Only public, single-line Android build properties belong in a profile request.
+    // Do not take arbitrary getprop output, paths, URLs, Markdown or long numeric identifiers.
+    private val hardwareValue = Regex("""[A-Za-z0-9][A-Za-z0-9 .,_+-]{0,91}""")
+    private val longNumber = Regex("""\d{12,}""")
+    private fun hardware(value: String) =
+        value.takeIf { hardwareValue.matches(it) && !longNumber.containsMatchIn(it) } ?: "unknown"
+
+    fun deviceTestVersions(v: OneiosBugReport.Versions) = v.copy(
+        phoneModel = hardware(v.phoneModel),
+        phoneDevice = hardware(v.phoneDevice),
+        androidRelease = hardware(v.androidRelease),
+        androidBuild = hardware(v.androidBuild),
+    )
+
+    const val DEVICE_REQUEST = "[Device support] Review this phone for a OneiOS host profile"
+
+    /** The tracker indexes the first line of its required "broken" field as the issue title. */
+    fun deviceTest(
+        soc: String,
+        board: String,
+        androidHardware: String,
+        passed: Set<DeviceCheck>,
+        gpu: GpuResult,
+        automatic: Boolean = false,
+        panel: String? = null,
+    ): Prefill {
+        require(passed.isNotEmpty()) { "Confirm at least one device test." }
+        return Prefill(
+            deviceTest = true,
+            broken = DEVICE_REQUEST,
+            works = buildString {
+                appendLine("- SoC: ${hardware(soc)}")
+                appendLine("- Board: ${hardware(board)}")
+                appendLine("- Hardware: ${hardware(androidHardware)}")
+                if (panel != null) appendLine("- Android display mode: ${hardware(panel)}")
+                if (automatic) appendLine("- Current profile: automatic (iKernel and hardware Metal required)")
+                for (check in DeviceCheck.entries) {
+                    appendLine("- ${check.label}: " + if (check in passed) "passed" else "unconfirmed")
+                }
+                append("- GPU: ${gpu.label}")
+            },
+        )
+    }
 
     /** Builds a prefilled, redacted report draft from a failing OneiOS operation ([OneiosFailure]). */
     fun prefillFromFailure(failure: OneiosFailure, secret: String = ""): Prefill {
@@ -220,16 +280,19 @@ object OneiosReportDraft {
         else -> ProblemStatus.READY
     }
 
-    fun markdown(versions: OneiosBugReport.Versions, settings: List<String>, works: String, broken: String, changed: String): String = buildString {
+    fun markdown(
+        versions: OneiosBugReport.Versions, settings: List<String>, works: String, broken: String, changed: String,
+        deviceTest: Boolean = false,
+    ): String = buildString {
         require(hasProblem(broken)) { "Describe what’s broken." }
-        appendLine("### What’s broken")
+        appendLine(if (deviceTest) "### Device support request" else "### What’s broken")
         appendLine(OneiosTrackerReport.clip(broken.trim(), OneiosTrackerReport.MAX_TEXT))
         if (works.isNotBlank()) {
-            appendLine("\n### What works")
+            appendLine(if (deviceTest) "\n### Device test results" else "\n### What works")
             appendLine(OneiosTrackerReport.clip(works.trim(), OneiosTrackerReport.MAX_TEXT))
         }
         if (changed.isNotBlank()) {
-            appendLine("\n### What changed since the last update")
+            appendLine(if (deviceTest) "\n### Test notes" else "\n### What changed since the last update")
             appendLine(OneiosTrackerReport.clip(changed.trim(), OneiosTrackerReport.MAX_TEXT))
         }
         appendLine("\n### Environment (current installation, earlier sessions may differ)")

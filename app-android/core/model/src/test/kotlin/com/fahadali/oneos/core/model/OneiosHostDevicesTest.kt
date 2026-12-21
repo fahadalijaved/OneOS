@@ -16,6 +16,27 @@ import org.junit.rules.TemporaryFolder
  * tested: it needs a network, and on the phone it is the same few-seconds GET the runtime and APK checks do.
  */
 class OneiosHostDevicesTest {
+    @Test
+    fun trialProfilesRequireArm64IdentityAndNeverReplaceARejectedOrListedDevice() {
+        fun offer(model: String, device: String, soc: String, abis: List<String> = listOf("arm64-v8a"), rows: Set<HostDeviceRow>? = null) =
+            OneiosSystem.offer(Profiles.resolve(model, device, soc), rows, model, device, soc, abis)
+        assertEquals(OneiosSystem.Offer.AUTOMATIC, offer("SM-A576B", "a57x", "s5e8865"))
+        assertEquals(OneiosSystem.Offer.AUTOMATIC, offer("Other", "other", "SM8650"))
+        assertEquals(OneiosSystem.Offer.LISTED, offer("SM-S928B", "e3q", "SM8650"))
+        assertEquals(OneiosSystem.Offer.UNAVAILABLE, offer("SM-S928B", "e3q", "wrong"))
+        assertEquals(OneiosSystem.Offer.UNAVAILABLE, offer("SM-A356E", "a35x", "s5e8835"))
+        assertEquals(OneiosSystem.Offer.UNAVAILABLE, offer("Other", "unknown", "SM8650"))
+        assertEquals(OneiosSystem.Offer.UNAVAILABLE, offer("Other", "other", "SM8650", listOf("x86_64")))
+        val rows = setOf(HostDeviceRow("example", listOf("Other"), listOf("SM8650")))
+        assertEquals(OneiosSystem.Offer.LISTED, offer("Other", "other", "SM8650", rows = rows))
+        assertEquals(OneiosSystem.Offer.UNAVAILABLE, offer("Other", "other", "different", rows = rows))
+        assertEquals(Level.WARN, OneiosSystem.gate(null, true).level)
+        assertFalse(OneiosSystem.takeoverTestedOn(null))
+        for (engine in OneiosEngine.entries) {
+            assertEquals(listOf("42", "1", "takeover", "ikernel-metal"), OneiosSystem.switchArgs(42, false, engine, true))
+        }
+    }
+
     @get:Rule
     val tmp = TemporaryFolder()
 

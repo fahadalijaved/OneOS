@@ -4,14 +4,19 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Typeface
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.text.InputFilter
 import android.text.InputType
 import android.view.LayoutInflater
+import android.view.View
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -25,6 +30,8 @@ import com.fahadali.oneos.core.model.OneiosFailure
 import com.fahadali.oneos.core.model.OneiosIssueThread
 import com.fahadali.oneos.core.model.OneiosLogs
 import com.fahadali.oneos.core.model.OneiosReportDraft
+import com.fahadali.oneos.core.model.OneiosReportDraft.DeviceCheck
+import com.fahadali.oneos.core.model.OneiosReportDraft.GpuResult
 import com.fahadali.oneos.core.model.OneiosTool.LogSelection
 import com.fahadali.oneos.core.model.OneiosTrackerReport
 import com.fahadali.oneos.session.OneiosConfJob
@@ -322,6 +329,68 @@ object OneiosReporting {
 
     // --- Guided report draft, preview & visual 3-step upload ----------------------------------
 
+    /** The owner's observations are independent of profile selection, GPU probes and crash telemetry. */
+    internal fun deviceTest(
+        a: EdgeToEdgeActivity,
+        onSubmitted: ((OneiosTrackerReport.Submitted) -> Unit)? = null,
+    ) {
+        if (OneiosJob.state.status == null) OneiosJob.refreshIfStale(a)
+        val content = LinearLayout(a).apply {
+            orientation = LinearLayout.VERTICAL
+            val pad = (20 * resources.displayMetrics.density).toInt()
+            setPadding(pad, pad / 2, pad, pad / 2)
+            addView(TextView(a).apply { setText(R.string.oneios_device_test_explain) })
+        }
+        val checks = DeviceCheck.entries.associateWith { check ->
+            CheckBox(a).apply {
+                setText(when (check) {
+                    DeviceCheck.BOOT -> R.string.oneios_device_test_boot
+                    DeviceCheck.DISPLAY -> R.string.oneios_device_test_display
+                    DeviceCheck.TOUCH -> R.string.oneios_device_test_touch
+                    DeviceCheck.RETURN -> R.string.oneios_device_test_return
+                })
+                content.addView(this)
+            }
+        }
+        content.addView(TextView(a).apply { setText(R.string.oneios_device_test_gpu) })
+        val group = RadioGroup(a)
+        val options = GpuResult.entries.associateWith { result ->
+            RadioButton(a).apply {
+                id = View.generateViewId()
+                setText(when (result) {
+                    GpuResult.UNKNOWN -> R.string.oneios_device_test_unknown
+                    GpuResult.ACCELERATED -> R.string.oneios_device_test_accelerated
+                    GpuResult.SOFTWARE -> R.string.oneios_device_test_software
+                })
+                group.addView(this)
+            }
+        }
+        group.check(options.getValue(GpuResult.UNKNOWN).id)
+        content.addView(group)
+        val dialog = AlertDialog.Builder(a)
+            .setTitle(R.string.oneios_device_test_title)
+            .setView(ScrollView(a).apply { addView(content) })
+            .setPositiveButton(R.string.oneios_device_test_edit) { _, _ ->
+                val draft = OneiosReportDraft.deviceTest(
+                    soc = Build.SOC_MODEL.orEmpty(),
+                    board = Build.BOARD.orEmpty(),
+                    androidHardware = Build.HARDWARE.orEmpty(),
+                    passed = checks.filterValues { it.isChecked }.keys,
+                    gpu = options.entries.firstOrNull { it.value.isChecked }?.key ?: GpuResult.UNKNOWN,
+                    automatic = OneiosJob.automaticProfile,
+                    panel = a.display?.mode?.let { "${it.physicalWidth}x${it.physicalHeight} at ${it.refreshRate.toInt()} Hz" },
+                )
+                edit(a, draft, onSubmitted = onSubmitted)
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+        val next = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+        next.isEnabled = false
+        checks.values.forEach { box ->
+            box.setOnCheckedChangeListener { _, _ -> next.isEnabled = checks.values.any { it.isChecked } }
+        }
+    }
+
     internal fun edit(
         a: EdgeToEdgeActivity,
         prefill: OneiosReportDraft.Prefill = OneiosReportDraft.Prefill(""),
@@ -347,11 +416,14 @@ object OneiosReporting {
                 content.addView(this)
             }
         }
-        content.addView(TextView(a).apply { setText(R.string.oneios_reporting_write_explain) })
-        val broken = field(R.string.oneios_reporting_broken, prefill.broken)
-        val works = field(R.string.oneios_reporting_works, prefill.works)
-        val changed = field(R.string.oneios_reporting_changed, prefill.changed)
-        val dialog = AlertDialog.Builder(a).setTitle(R.string.oneios_reporting_write)
+        val test = prefill.deviceTest
+        content.addView(TextView(a).apply {
+            setText(if (test) R.string.oneios_device_test_review else R.string.oneios_reporting_write_explain)
+        })
+        val broken = field(if (test) R.string.oneios_device_test_request else R.string.oneios_reporting_broken, prefill.broken)
+        val works = field(if (test) R.string.oneios_device_test_results else R.string.oneios_reporting_works, prefill.works)
+        val changed = field(if (test) R.string.oneios_device_test_notes else R.string.oneios_reporting_changed, prefill.changed)
+        val dialog = AlertDialog.Builder(a).setTitle(if (test) R.string.oneios_device_test_title else R.string.oneios_reporting_write)
             .setView(ScrollView(a).apply { addView(content) })
             .setPositiveButton(R.string.oneios_reporting_preview, null)
             .setNegativeButton(android.R.string.cancel, null)
@@ -362,7 +434,7 @@ object OneiosReporting {
             when (OneiosReportDraft.problemStatus(problem)) {
                 OneiosReportDraft.ProblemStatus.EMPTY -> {
                     broken.requestFocus()
-                    broken.error = a.getString(R.string.oneios_reporting_empty_report)
+                    broken.error = a.getString(if (test) R.string.oneios_device_test_request else R.string.oneios_reporting_empty_report)
                     return@setOnClickListener
                 }
                 OneiosReportDraft.ProblemStatus.KNOWN_APPLE_ISSUE -> {
@@ -379,7 +451,7 @@ object OneiosReporting {
             dialog.dismiss()
             preview(
                 a = a,
-                notes = OneiosReportDraft.Prefill(broken = problem, works = works.text.toString(), changed = changed.text.toString()),
+                notes = prefill.copy(broken = problem, works = works.text.toString(), changed = changed.text.toString()),
                 selection = selection,
                 onSubmitted = onSubmitted,
             )
@@ -411,16 +483,17 @@ object OneiosReporting {
         selection: LogSelection? = null,
         onSubmitted: ((OneiosTrackerReport.Submitted) -> Unit)? = null,
     ) {
-        val versions = OneiosLogsActivity.versions(a)
+        val current = OneiosLogsActivity.versions(a)
+        val versions = if (notes.deviceTest) OneiosReportDraft.deviceTestVersions(current) else current
         val conf = OneiosConfJob.state.takeUnless { it.loading || it.problem != null }?.show
         val settings = if (selection?.hasArchived == true) emptyList() else OneiosReportDraft.settings(conf)
-        val text = OneiosReportDraft.markdown(versions, settings, notes.works, notes.broken, notes.changed)
+        val text = notes.markdown(versions, settings)
         val staged = OneiosJob.state.status?.staged == true
 
         val dialog = AlertDialog.Builder(a)
             .setTitle(R.string.oneios_reporting_preview)
             .setMessage(
-                a.getString(R.string.oneios_reporting_preview_explain) +
+                a.getString(if (notes.deviceTest) R.string.oneios_device_test_preview else R.string.oneios_reporting_preview_explain) +
                     (if (trackerAvailable) "" else "\n\n" + a.getString(R.string.oneios_reporting_no_tracker)) +
                     "\n\n" + text,
             )
@@ -431,22 +504,24 @@ object OneiosReporting {
                 confirmSendTracker(a, notes, versions, settings, text, staged, selection, onSubmitted)
             }
             dialog.setNeutralButton(R.string.oneios_reporting_open_issue) { _, _ ->
-                copyAndOpenGithub(a, text)
+                copyAndOpenGithub(a, text, notes.deviceTest)
             }
         } else {
             dialog.setPositiveButton(R.string.oneios_reporting_open_issue) { _, _ ->
-                copyAndOpenGithub(a, text)
+                copyAndOpenGithub(a, text, notes.deviceTest)
             }
-            if (prefs(a).getBoolean(ZIP, false) && staged) {
+            if (!notes.deviceTest && prefs(a).getBoolean(ZIP, false) && staged) {
                 dialog.setNeutralButton(R.string.oneios_reporting_private_zip) { _, _ -> privateZip(a, notes, text, onSubmitted) }
             }
         }
         dialog.show()
     }
 
-    private fun copyAndOpenGithub(a: EdgeToEdgeActivity, text: String) {
+    private fun copyAndOpenGithub(a: EdgeToEdgeActivity, text: String, deviceTest: Boolean) {
         if (OneiosErrors.copyContent(a, "OneiOS issue draft", text, R.string.oneios_reporting_copied)) {
-            openUrl(a, "${OneiosIssueThread.ISSUE_BASE_URL}/new")
+            // Keep all device details and editable text off the URL, including in browser history.
+            val title = if (deviceTest) "?title=" + Uri.encode(OneiosReportDraft.DEVICE_REQUEST) else ""
+            openUrl(a, "${OneiosIssueThread.ISSUE_BASE_URL}/new$title")
         }
     }
 
@@ -561,7 +636,7 @@ object OneiosReporting {
                 notes = notes,
                 versions = versions,
                 publicSettings = if (historical) emptyList() else publicSettings,
-                draftMarkdown = if (historical) OneiosReportDraft.markdown(versions, emptyList(), notes.works, notes.broken, notes.changed)
+                draftMarkdown = if (historical) notes.markdown(versions, emptyList())
                 else draftMarkdown,
                 selection = scope,
                 onSubmitted = onSubmitted,
@@ -709,12 +784,11 @@ object OneiosReporting {
                         ),
                     )
                 }
-                // Include all active non-identity xnuhost.conf args for private tracker submissions.
-                val trackerSettings = if (historical) {
-                    emptyList()
-                } else {
-                    val confShow = OneiosConfJob.readShowSync(app)
-                    OneiosReportDraft.sanitizedConfSettings(confShow).ifEmpty { publicSettings }
+                // Device requests share only the reviewed settings. Bug reports also include sanitized config.
+                val trackerSettings = when {
+                    historical -> emptyList()
+                    notes.deviceTest -> publicSettings
+                    else -> OneiosReportDraft.sanitizedConfSettings(OneiosConfJob.readShowSync(app)).ifEmpty { publicSettings }
                 }
                 val attestationJson = if (selection != null) {
                     step = R.string.oneios_error_export

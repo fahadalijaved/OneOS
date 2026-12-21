@@ -29,7 +29,7 @@ import com.fahadali.oneos.session.OneiosToolJob
 internal object OneiosIkernelPromptDialog {
     /** Shows the discovery prompt if eligible, or returns null when skipped/deferred. */
     fun offerIfEligible(a: EdgeToEdgeActivity): AlertDialog? {
-        if (a.isFinishing || a.isDestroyed) return null
+        if (a.isFinishing || a.isDestroyed || OneiosJob.automaticProfile) return null
         val job = OneiosJob.state
         val st = job.status
         if (OneiosGunyahPrefs.engine(a, st) == OneiosEngine.GUNYAH) return null

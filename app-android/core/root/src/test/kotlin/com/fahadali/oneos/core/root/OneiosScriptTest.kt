@@ -2208,10 +2208,23 @@ class OneiosScriptTest {
         assertRefused(f.verb(OneiosRoot.Verb.SWITCH, listOf("100", "1", "takeover", "ikernel")), "nothing was started")
         assertEquals("mode=takeover\nengine=ikernel\n", File(f.stage, "switch.env").readText())
 
+        val automatic = listOf("100", "1", "takeover", "ikernel-metal")
+        val statusArgs = listOf("ikernel-metal")
+        assertFalse(f.verb(OneiosRoot.Verb.STATUS, statusArgs).status.ready)
+        assertRefused(f.verb(OneiosRoot.Verb.SWITCH, automatic), "require hardware Metal")
+        val metalProbe = envProbe + "[ \"\$ONEIOS_REQUIRE_METAL\" = 1 ] && echo 'Automatic profile: iKernel with hardware Metal required'\n".toByteArray()
+        assertOk(f.verb(OneiosRoot.Verb.SCRIPT, listOf("oneios_switch.sh", metalProbe.size.toString(), Hashes.sha256(metalProbe)), metalProbe))
+        assertRefused(f.verb(OneiosRoot.Verb.SWITCH, automatic), "nothing was started")
+        assertEquals("mode=takeover\nengine=ikernel\n", File(f.stage, "switch.env").readText())
+
         // Restore previous reverts to hosted config with its original RAM settings.
         assertOk(conf(f, "restore"))
         assertEquals(before, live.readText())
         assertEquals(OneiosEngine.XNU, f.verb(OneiosRoot.Verb.STATUS).status.engine)
+        val trial = f.verb(OneiosRoot.Verb.STATUS, statusArgs).status
+        assertEquals(OneiosEngine.IKERNEL, trial.engine)
+        assertTrue(trial.ready)
+        assertEquals(before, live.readText())
 
         // Switching to ikernel and back to Hosted XNU removes engine=ikernel cleanly.
         assertOk(conf(f, "engine", "ikernel\n"))

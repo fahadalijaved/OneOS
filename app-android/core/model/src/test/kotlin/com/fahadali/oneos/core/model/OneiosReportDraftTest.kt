@@ -1,5 +1,7 @@
 package com.fahadali.oneos.core.model
 
+import com.fahadali.oneos.core.model.OneiosReportDraft.DeviceCheck
+import com.fahadali.oneos.core.model.OneiosReportDraft.GpuResult
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -7,6 +9,70 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OneiosReportDraftTest {
+    @Test
+    fun deviceTestsNeedExplicitObservationsAndNeverGuessAcceleration() {
+        assertTrue(runCatching {
+            OneiosReportDraft.deviceTest("SM8650", "pineapple", "qcom", emptySet(), GpuResult.UNKNOWN)
+        }.isFailure)
+        val partial = OneiosReportDraft.deviceTest(
+            "SM8650", "pineapple", "qcom", setOf(DeviceCheck.DISPLAY, DeviceCheck.TOUCH), GpuResult.UNKNOWN,
+        )
+        assertTrue(partial.deviceTest)
+        assertEquals(OneiosReportDraft.ProblemStatus.READY, OneiosReportDraft.problemStatus(partial.broken))
+        assertTrue(partial.broken.startsWith("[Device support]"))
+        assertTrue("Display: passed" in partial.works && "Touch: passed" in partial.works)
+        assertTrue("Home Screen: unconfirmed" in partial.works && "Return to Android: unconfirmed" in partial.works)
+        assertTrue("GPU: unknown" in partial.works)
+        assertFalse("verified" in partial.works)
+        assertTrue("software rendering only" in OneiosReportDraft.deviceTest(
+            "", "", "", setOf(DeviceCheck.BOOT), GpuResult.SOFTWARE,
+        ).works)
+    }
+
+    @Test
+    fun deviceTestDetailsSurviveEditingAndBothReportRoutes() {
+        val versions = OneiosReportDraft.deviceTestVersions(OneiosBugReport.Versions(
+            "0.5.217", 346, "SM-A576B", "a57x", "17", "CP2A.260605.016", "0.1.112",
+            imageBuild = "24B156", engine = "ikernel",
+        ))
+        val draft = OneiosReportDraft.deviceTest(
+            "s5e8865", "erd8865", "exynos", DeviceCheck.entries.toSet(), GpuResult.ACCELERATED,
+            automatic = true, panel = "1080x2340 at 120 Hz",
+        ).copy(changed = "Tested at 60 Hz")
+        val preview = draft.markdown(versions, listOf("display-hz=60"))
+        assertTrue("### Device support request" in preview && "### Device test results" in preview)
+        assertFalse("What’s broken" in preview)
+        val payload = OneiosTrackerReport.payloadFrom(
+            versions, listOf("display-hz=60"), draft.works, draft.broken, draft.changed,
+        )
+        val body = OneiosTrackerReport.jsonBody(payload).toString(Charsets.UTF_8)
+        for (content in listOf(preview, body)) {
+            for (field in listOf(
+                "[Device support]", "SM-A576B", "a57x", "Android 17", "0.1.112", "24B156", "ikernel",
+                "SoC: s5e8865", "Board: erd8865", "Hardware: exynos", "Return to Android: passed",
+                "Current profile: automatic", "Android display mode: 1080x2340 at 120 Hz",
+                "GPU: hardware acceleration verified", "Tested at 60 Hz", "display-hz=60",
+            )) assertTrue(field, field in content)
+        }
+    }
+
+    @Test
+    fun deviceTestRejectsUnsafeBuildPropertiesInThePreviewAndTracker() {
+        val versions = OneiosReportDraft.deviceTestVersions(OneiosBugReport.Versions(
+            "1", 1, "Phone\r\n# secret", "[secret](https://example.com)", "17", "secret@example.com",
+            statusKnown = false,
+        ))
+        val draft = OneiosReportDraft.deviceTest(
+            "secret\n- Boot: passed", "123456789012345", "secret" + "a".repeat(100),
+            setOf(DeviceCheck.TOUCH), GpuResult.UNKNOWN,
+        )
+        val payload = OneiosTrackerReport.payloadFrom(versions, emptyList(), draft.works, draft.broken, "")
+        for (content in listOf(draft.markdown(versions, emptyList()), OneiosTrackerReport.jsonBody(payload).toString(Charsets.UTF_8))) {
+            assertTrue("SoC: unknown" in content && "Board: unknown" in content && "Hardware: unknown" in content)
+            assertFalse("secret" in content || "123456789012345" in content || "example.com" in content)
+        }
+    }
+
     @Test
     fun knownAppleIssuesNeedEditingBeforePreview() {
         assertEquals(OneiosReportDraft.ProblemStatus.EMPTY, OneiosReportDraft.problemStatus(" \n"))

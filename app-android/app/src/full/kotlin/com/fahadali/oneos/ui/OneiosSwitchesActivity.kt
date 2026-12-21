@@ -138,8 +138,8 @@ class OneiosSwitchesActivity : EdgeToEdgeActivity() {
                 engineCard,
                 engineTitle,
                 OneiosActions.engineSummary(this, engine, status.ikernelReady),
-                chevron = true,
-                enabled = canWrite,
+                chevron = !OneiosJob.automaticProfile,
+                enabled = canWrite && !OneiosJob.automaticProfile,
             ) { OneiosActions.askEngine(this, engine) }
         }
         val hardware = c.catalog?.let { catalog -> show?.let { OneiosConf.hardwareSettings(catalog, it) } }.orEmpty()
