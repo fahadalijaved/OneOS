@@ -248,7 +248,9 @@ Alongside the default **Hosted XNU** engine (`engine=xnu`), OneOS supports switc
   archives (shown and deletable on every engine), the kernel before the last update, unused other-engine data
   (`ikernel` when Hosted XNU/Gunyah is selected; `hosted-data` when iKernel/Gunyah is selected, both unchecked by
   default), and the Gunyah guest. **Free** asks once and deletes them. What the active engine runs from is shown and
-  cannot be deleted there.
+  cannot be deleted there. A staged `sapd-kit` with a nonempty, root-owned `sapd-ios` counts
+  with the image because native iKernel can load it directly. Clearing downloads keeps that kit
+  and can remove an unfinished fetch.
 - **Change how much space iOS can use**, on the same page with iKernel, opens the size limit.
   Opening the editor measures the native iOS files once and shows used and available space alongside free space
   on the phone. **Automatic** uses the available shared space while keeping 2 GiB for One UI. For a smaller or

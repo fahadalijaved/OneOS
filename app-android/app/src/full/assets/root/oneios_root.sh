@@ -2303,6 +2303,13 @@ old_ios_paths() {
     done
 }
 
+# The native runtime can load a complete kit directly from the stage, even after an engine change.
+native_kit_present() {
+    [ -d "$STAGE/sapd-kit" ] && mine "$STAGE/sapd-kit" &&
+        [ -f "$STAGE/sapd-kit/sapd-ios" ] && mine "$STAGE/sapd-kit/sapd-ios" &&
+        [ -s "$STAGE/sapd-kit/sapd-ios" ]
+}
+
 # The paths of one storage id, one a line. None has a space, and a link among them is removed, never followed.
 #   downloads       unfinished downloads/imports, old build caches (make/, inactive kb-*), interrupted repairs
 #   kernel-backup   the kernel set an update replaced (restore kernel needs it)
@@ -2314,9 +2321,10 @@ storage_paths() { # <id>
             act_kb=$(active_kb_dir)
             set -- "$STAGE"/image.new "$STAGE"/image.new.sha256 "$STAGE"/image.new.ids "$STAGE"/runtime.new \
                 "$STAGE"/runtime.new.sha256 "$STAGE"/runtime.new.ids "$STAGE"/image.old-* "$STAGE"/runtime.old-* \
-                "$STAGE"/make "$STAGE"/make-kernel "$STAGE"/corefetch "$STAGE"/sapd-kit "$STAGE"/tmp-bundle \
+                "$STAGE"/make "$STAGE"/make-kernel "$STAGE"/corefetch "$STAGE"/tmp-bundle \
                 "$STAGE"/.ikernel-prepare "$STAGE"/.ikernel-cryptex-repair "$STAGE"/.ikernel-launchd-repair \
                 "$STAGE".trash-*
+            native_kit_present || set -- "$@" "$STAGE/sapd-kit"
             for p in "$@"; do
                 if [ -e "$p" ] || [ -L "$p" ]; then echo "$p"; fi
             done
@@ -2327,7 +2335,9 @@ storage_paths() { # <id>
             return 0 ;;
         kernel-backup) set -- "$STAGE"/kernel.prev "$STAGE"/kernel.cur-* ;;
         gunyah) set -- "$T/data/local/tmp/oneos-ios" "$T/data/local/tmp/.oneos-ios.prepare" ;;
-        image) set -- "$STAGE"/image "$(active_kb_dir)" ;;
+        image)
+            set -- "$STAGE"/image "$(active_kb_dir)"
+            if native_kit_present; then set -- "$@" "$STAGE/sapd-kit"; fi ;;
         runtime) set -- "$STAGE"/runtime ;;
         hosted-data) set -- "$STAGE"/data ;;
         ikernel) set -- "$STAGE"/ikernel-root "$STAGE"/disks "$STAGE"/ikernel-scratch "$STAGE"/.v54-exchange ;;

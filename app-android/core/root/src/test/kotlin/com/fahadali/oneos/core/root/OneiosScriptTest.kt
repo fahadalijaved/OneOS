@@ -2494,6 +2494,7 @@ class OneiosScriptTest {
         assertOk(f.verb(OneiosRoot.Verb.BEGIN, listOf("runtime")))
         File(f.stage, "image.conf").writeText("build=24C69\n")
         put("image/disk.img", 400)
+        put("sapd-kit/sapd-ios", 64)
         put("kb-24C69/kernelcache.macho", 20)
         put("kb-24B156/kernelcache.macho", 50)
         put("runtime/bin/xnuhost", 100)
@@ -2513,7 +2514,7 @@ class OneiosScriptTest {
             val got = (usage.parts[part] ?: 0L) / 1024
             assertTrue("$part: $got KiB, not about $kib\n${shown.text}", got in kib..kib + 40)
         }
-        near(OneiosUsage.Part.IMAGE, 420)
+        near(OneiosUsage.Part.IMAGE, 484)
         near(OneiosUsage.Part.RUNTIME, 100)
         near(OneiosUsage.Part.HOSTED_DATA, 150)
         near(OneiosUsage.Part.IKERNEL, 360)
@@ -2528,6 +2529,12 @@ class OneiosScriptTest {
         // Default engine is xnu: hosted-data cannot be deleted, ikernel can.
         assertRefused(f.verb(OneiosRoot.Verb.STORAGE, listOf("clean", "hosted-data")), "Hosted XNU is selected")
         assertOk(f.verb(OneiosRoot.Verb.STORAGE, listOf("clean", "downloads")))
+        assertTrue(File(f.stage, "sapd-kit/sapd-ios").isFile)
+        // An interrupted fetch without a usable service remains a disposable download.
+        assertTrue(File(f.stage, "sapd-kit/sapd-ios").delete())
+        put("sapd-kit/unfinished", 64)
+        assertOk(f.verb(OneiosRoot.Verb.STORAGE, listOf("clean", "downloads")))
+        assertFalse(File(f.stage, "sapd-kit").exists())
         assertFalse(File(f.stage, "image.new").exists())
         assertFalse(File(f.stage, "kb-24B156").exists())
         assertTrue(File(f.stage, "kb-24C69/kernelcache.macho").exists())
