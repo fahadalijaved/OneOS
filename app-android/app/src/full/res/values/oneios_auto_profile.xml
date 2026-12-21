@@ -1,0 +1,3 @@
+<resources>
+    <string name="oneios_auto_note">This automatic profile is untested. It requires iKernel and hardware Metal. If graphics setup fails, the session stops. After returning to Android, use Report a device test to request support.</string>
+</resources>

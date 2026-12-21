@@ -232,6 +232,8 @@ object OneiosReportDraft {
         androidHardware: String,
         passed: Set<DeviceCheck>,
         gpu: GpuResult,
+        automatic: Boolean = false,
+        panel: String? = null,
     ): Prefill {
         require(passed.isNotEmpty()) { "Confirm at least one device test." }
         return Prefill(
@@ -241,6 +243,8 @@ object OneiosReportDraft {
                 appendLine("- SoC: ${hardware(soc)}")
                 appendLine("- Board: ${hardware(board)}")
                 appendLine("- Hardware: ${hardware(androidHardware)}")
+                if (panel != null) appendLine("- Android display mode: ${hardware(panel)}")
+                if (automatic) appendLine("- Current profile: automatic (iKernel and hardware Metal required)")
                 for (check in DeviceCheck.entries) {
                     appendLine("- ${check.label}: " + if (check in passed) "passed" else "unconfirmed")
                 }

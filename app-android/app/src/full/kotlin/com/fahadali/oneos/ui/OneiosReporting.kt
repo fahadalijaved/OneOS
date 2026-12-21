@@ -377,6 +377,8 @@ object OneiosReporting {
                     androidHardware = Build.HARDWARE.orEmpty(),
                     passed = checks.filterValues { it.isChecked }.keys,
                     gpu = options.entries.firstOrNull { it.value.isChecked }?.key ?: GpuResult.UNKNOWN,
+                    automatic = OneiosJob.automaticProfile,
+                    panel = a.display?.mode?.let { "${it.physicalWidth}x${it.physicalHeight} at ${it.refreshRate.toInt()} Hz" },
                 )
                 edit(a, draft, onSubmitted = onSubmitted)
             }

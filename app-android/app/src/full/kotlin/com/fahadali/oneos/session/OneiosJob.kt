@@ -271,7 +271,8 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
         }
         // Root prints its first line at once; nothing within ROOT_FIRST_LINE_MS is su waiting for a grant that does
         // not come (before 2026-11-22 the page said "Checking…" for the whole 3 minutes of the silence limit).
-        val r = root(app, OneiosRoot.Verb.STATUS, silenceMs = 120_000, onLine = hook, firstLineMs = ROOT_FIRST_LINE_MS)
+        val args = if (automaticProfile) listOf(OneiosSystem.AUTOMATIC_ENGINE) else emptyList()
+        val r = root(app, OneiosRoot.Verb.STATUS, args, silenceMs = 120_000, onLine = hook, firstLineMs = ROOT_FIRST_LINE_MS)
         if (!r.ok && !r.answered && !cancelled) throw Failed(if (r.end.killed) ROOT_SILENT else "$ROOT_REFUSED (${r.problem})")
         val st = OneiosStatus.parse(must(r).reply.results)
         statusAt = SystemClock.elapsedRealtime()
@@ -322,6 +323,9 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
     /** The iOS page's phone row on an offered phone that is not the tested one ([OneiosFlow.Input.phone]); read with [offered]. */
     @Volatile private var untestedPhone: String? = null
 
+    @Volatile var automaticProfile: Boolean = false
+        private set
+
     /** This phone's profile, as the gate resolves it (off the main thread: [FactProbe]); null when none matches. */
     internal fun phoneProfile(app: Context): PhoneProfile? =
         runCatching { Profiles.resolve(FactProbe(app).collect(RootProbe(app).signals())).profile }.getOrNull()
@@ -350,15 +354,21 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
             val profile = Profiles.resolve(facts).profile
             val devices = OneiosDevices.current(app).devices
             val hostRow = OneiosSystem.hostDeviceFor(devices, facts.model, facts.socProps.model, facts.device)
+            val offer = OneiosSystem.offer(facts, devices)
+            automaticProfile = offer == OneiosSystem.Offer.AUTOMATIC
             takeoverOffered = OneiosSystem.takeoverOfferedOn(profile, hostRow)
-            takeoverTested = OneiosSystem.takeoverTestedOn(profile, hostRow)
-            tested = OneiosSystem.testedOn(profile, hostRow)
-            notThisPhoneNote = OneiosSystem.notThisPhoneNote(profile, hostRow)
+            takeoverTested = !automaticProfile && OneiosSystem.takeoverTestedOn(profile, hostRow)
+            tested = !automaticProfile && OneiosSystem.testedOn(profile, hostRow)
+            notThisPhoneNote = if (automaticProfile) app.getString(R.string.oneios_auto_note)
+                else OneiosSystem.notThisPhoneNote(profile, hostRow)
             val image = OneiosImageChoice.of(profile)
             choiceProfile = profile
-            untestedPhone = profile?.takeIf { OneiosSystem.offeredOn(it) && !OneiosSystem.testedOn(it, hostRow) }
-                ?.let { "${it.label}, iOS ${image.version}, untested there" }
-            OneiosSystem.offeredOn(profile, devices, facts.model, facts.socProps.model, facts.device)
+            untestedPhone = when {
+                automaticProfile -> "${facts.model} · automatic profile, untested · iKernel + Metal"
+                offer == OneiosSystem.Offer.LISTED && tested == false -> "${profile?.label ?: facts.model}, iOS ${image.version}, untested there"
+                else -> null
+            }
+            offer != OneiosSystem.Offer.UNAVAILABLE
         }.getOrDefault(false)
 
     // --- What the app checked at staging (shown beside root's status) ----------------
@@ -449,7 +459,8 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
             val result = runCatching { work(app) }
             val stopped = cancelled
             val lastStep = state.message
-            val offered = state.offered ?: offered(app)
+            val offered = if (kind == OneiosFlow.Job.CHECK || kind == OneiosFlow.Job.DOWNLOAD_RUNTIME) offered(app)
+                else state.offered ?: offered(app)
             // A check shows the stage as soon as root has said it, and the last check as it runs (OneiosStatus.partial).
             val partial: ((OneiosStatus) -> Unit)? = if (kind == OneiosFlow.Job.CHECK) { st -> update(state.copy(status = st, offered = offered)) } else null
             val read = runCatching {
@@ -584,7 +595,7 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
             failed = false, done = 0, total = 0, file = null, bytesPerSecond = 0, etaSeconds = null))
         val result = runCatching { stageRelease(app, null, unless) }
         val why = result.exceptionOrNull()?.let(OneiosFailure::cause)
-        val offered = state.offered ?: offered(app)
+        val offered = offered(app)
         val status = runCatching { cancelled = false; readStatus(app) }.getOrNull() ?: state.status
         val (release, line) = result.getOrNull() ?: (null to null)
         update(
@@ -1194,7 +1205,16 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
         job(ctx, Phase.SWITCHING, OneiosFlow.Job.SWITCH, "Checking phone profile and switch gates…") { app ->
             val facts = FactProbe(app).collect(RootProbe(app).signals())
             val profile = Profiles.resolve(facts).profile
-            val hostRow = OneiosSystem.hostDeviceFor(OneiosDevices.current(app).devices, facts.model, facts.socProps.model, facts.device)
+            val devices = OneiosDevices.current(app).devices
+            val hostRow = OneiosSystem.hostDeviceFor(devices, facts.model, facts.socProps.model, facts.device)
+            val offer = OneiosSystem.offer(facts, devices)
+            val automatic = offer == OneiosSystem.Offer.AUTOMATIC
+            if (offer == OneiosSystem.Offer.UNAVAILABLE || automatic != automaticProfile) {
+                throw Failed("Device profile changed or unavailable. Recheck this phone before switching.")
+            }
+            if (automatic && (engine != OneiosEngine.IKERNEL || state.status?.ikernelReady != true)) {
+                throw Failed("Automatic profiles need a current runtime with iKernel and hardware Metal. Update the runtime and try again.")
+            }
             val gate = OneiosSystem.gate(profile, ticked, notThisPhoneTicked, hostRow)
             if (gate.level != Level.OK) throw Failed(if (gate.level == Level.BLOCK) gate.detail else "Tick the box first: ${gate.title}.")
             if (engine == OneiosEngine.XNU && takeover && !OneiosSystem.takeoverOfferedOn(profile, hostRow)) {
@@ -1226,7 +1246,7 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
                 root(
                     app,
                     OneiosRoot.Verb.SWITCH,
-                    OneiosSystem.switchArgs(BuildConfig.VERSION_CODE, effectiveTakeover, engine),
+                    OneiosSystem.switchArgs(BuildConfig.VERSION_CODE, effectiveTakeover, engine, automatic),
                     silenceMs = 180_000,
                     onLine = { r ->
                         val step = r.steps.lastOrNull()

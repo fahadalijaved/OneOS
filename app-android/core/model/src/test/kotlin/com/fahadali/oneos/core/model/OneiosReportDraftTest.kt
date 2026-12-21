@@ -37,6 +37,7 @@ class OneiosReportDraftTest {
         ))
         val draft = OneiosReportDraft.deviceTest(
             "s5e8865", "erd8865", "exynos", DeviceCheck.entries.toSet(), GpuResult.ACCELERATED,
+            automatic = true, panel = "1080x2340 at 120 Hz",
         ).copy(changed = "Tested at 60 Hz")
         val preview = draft.markdown(versions, listOf("display-hz=60"))
         assertTrue("### Device support request" in preview && "### Device test results" in preview)
@@ -49,6 +50,7 @@ class OneiosReportDraftTest {
             for (field in listOf(
                 "[Device support]", "SM-A576B", "a57x", "Android 17", "0.1.112", "24B156", "ikernel",
                 "SoC: s5e8865", "Board: erd8865", "Hardware: exynos", "Return to Android: passed",
+                "Current profile: automatic", "Android display mode: 1080x2340 at 120 Hz",
                 "GPU: hardware acceleration verified", "Tested at 60 Hz", "display-hz=60",
             )) assertTrue(field, field in content)
         }
