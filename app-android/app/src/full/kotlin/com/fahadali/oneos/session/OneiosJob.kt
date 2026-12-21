@@ -38,6 +38,7 @@ import com.fahadali.oneos.core.root.OneiosFlow
 import com.fahadali.oneos.core.root.OneiosImport
 import com.fahadali.oneos.core.root.OneiosKernelUpdate
 import com.fahadali.oneos.core.root.OneiosMakeImage
+import com.fahadali.oneos.core.root.OneiosNativeKit
 import com.fahadali.oneos.core.root.OneiosNativeUpdate
 import com.fahadali.oneos.core.root.OneiosRoot
 import com.fahadali.oneos.core.root.OneiosUsage
@@ -1093,18 +1094,30 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
      */
     private fun healAddonsAfterUpdate(app: Context): String? {
         update(state.copy(addonIssue = null))
-        if (record(app, OneiosKind.IMAGE) == null) return null
         val notes = mutableListOf<String>()
         fun issue(text: String): String {
             update(state.copy(addonIssue = listOfNotNull(state.addonIssue, text).joinToString("\n")))
             return text
         }
+        fun nativeKit(): String? = runCatching {
+            OneiosNativeKit.ensure(readStatus(app)) { verb, args ->
+                val lines = must(root(app, verb, args)).reply.results
+                if (verb == OneiosRoot.Verb.PATCHES) patchesRead = OneiosPatches.parse(lines)
+                lines
+            }
+        }.getOrElse { issue("Native services: ${OneiosFailure.cause(it)}") }
+        // Make iOS image and app reinstalls do not create a picker receipt. Limit
+        // recovery on those installs to the native kit. Root still verifies the set.
+        if (record(app, OneiosKind.IMAGE) == null) return nativeKit()
         var report = runCatching { readPatches(app) }.getOrElse {
             return issue("Add-on check: ${OneiosFailure.cause(it)}")
         }
         if (OneiosPatches.Action.ADDON_MERGE in report.actions()) {
             runCatching { mergeAddonRun(app, replace = false) }.onSuccess { notes += it }.onFailure {
-                return issue("Add-on merge: ${OneiosFailure.cause(it)}")
+                notes += issue("Add-on merge: ${OneiosFailure.cause(it)}")
+                // A runtime without a matching hosted add-on can still stage native services.
+                if (!cancelled && it !is PatchReadFailed) nativeKit()?.let(notes::add)
+                return notes.joinToString("; ")
             }
             report = patchesRead ?: report
         }
@@ -1121,7 +1134,7 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
                 notes += issue("FairPlay kit: ${OneiosCorefp.problem(installed)}")
             }
         }
-        if (OneiosPatches.Action.SAPD in report.actions()) {
+        if (OneiosPatches.Action.SAPD in report.actions() && report.item("conf")?.state == OneiosPatches.State.APPLIED) {
             runCatching { placeSapdRun(app) }.onSuccess { notes += it }.onFailure {
                 notes += issue("SAPD kit: ${OneiosFailure.cause(it)}")
             }

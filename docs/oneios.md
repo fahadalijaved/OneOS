@@ -479,6 +479,17 @@ reuses OneOS's One UI layouts and components:
   plug-ins), Apple Music's FairPlay kit is placed when Apple Music is installed (never auto-downloading from APKPure
   without user consent), and the SAPD kit is fetched and placed. A refusal is reported in the staging result instead
   of failing it, so an update's features work out of the box.
+- **Native services on phone-built images** ([OneiOS #468](https://github.com/akshaynexus/OneiOS/issues/468)).
+  A completed image build and a runtime update use root's current status to recognize a stopped
+  24B156 or 24C69 iKernel installation even without a file-picker receipt. When the verified
+  runtime reports a missing add-on or a GPU-only add-on and no configuration opt-out, OneOS
+  can fetch the missing service kit into `sapd-kit` beside the image. The same check runs
+  when the hosted add-on cannot be merged on an imported set. Root checks every file. A second
+  read of Patches must show the service, client and assets applied before reporting success.
+  This path leaves the image and its manifest alone. Existing kits and disabled or incomplete
+  installations stay in place. A download failure is reported separately from the completed
+  installation. A status check alone never downloads a kit. Host-tested only. Confirm a real
+  forecast and `ikernel: sapd: sapd-native: ready (staged kit)` on the phone.
 
 ## Tests and related documentation
 
