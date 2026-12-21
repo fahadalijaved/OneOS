@@ -128,8 +128,16 @@ internal object OneiosCrashReports {
         val confShow = OneiosConfJob.readShowSync(app)
         val confSettings = OneiosReportDraft.sanitizedConfSettings(confShow)
         val versions = OneiosLogsActivity.versions(app)
+        val autoSettings = OneiosReportDraft.autoProfileSettings(
+            hostInfo = status.hostInfo,
+            automatic = com.fahadali.oneos.session.OneiosJob.automaticProfile,
+            soc = android.os.Build.SOC_MODEL.orEmpty(),
+            board = android.os.Build.BOARD.orEmpty(),
+            androidHardware = android.os.Build.HARDWARE.orEmpty(),
+        )
+        val mergedSettings = OneiosReportDraft.mergeSettings(autoSettings, confSettings)
         val broken = crash.reportBrokenText()
-        val draftMarkdown = OneiosReportDraft.markdown(versions, confSettings, "", broken, "")
+        val draftMarkdown = OneiosReportDraft.markdown(versions, mergedSettings, "", broken, "")
         var bundle: OneiosLogsJob.RedactedBundle? = null
         val sentResult = try {
             val challenge = OneiosReporting.fetchTrackerChallenge().getOrThrow()
@@ -142,14 +150,37 @@ internal object OneiosCrashReports {
                 ?: OneiosLogsJob.attestTextReport(challenge, includeMetrics = false).attestationJson
             check(!finalAttestation.isNullOrBlank()) { "Could not attest crash report." }
             val sessionVersions = bundle?.let { runCatching { OneiosReportDraft.sessionVersions(it.file) }.getOrNull() }.orEmpty()
+            val profileInfo = OneiosReportDraft.privateProfileInfo(
+                hostInfo = status.hostInfo,
+                automatic = com.fahadali.oneos.session.OneiosJob.automaticProfile,
+                facts = OneiosReportDraft.HardwareFacts(
+                    manufacturer = android.os.Build.MANUFACTURER.orEmpty(),
+                    brand = android.os.Build.BRAND.orEmpty(),
+                    model = android.os.Build.MODEL.orEmpty(),
+                    device = android.os.Build.DEVICE.orEmpty(),
+                    board = android.os.Build.BOARD.orEmpty(),
+                    hardware = android.os.Build.HARDWARE.orEmpty(),
+                    soc = android.os.Build.SOC_MODEL.orEmpty(),
+                    socManufacturer = android.os.Build.SOC_MANUFACTURER.orEmpty(),
+                    abis64 = android.os.Build.SUPPORTED_64_BIT_ABIS?.toList().orEmpty(),
+                ),
+            )
+            val sessionInfo = OneiosReportDraft.privateSessionInfo(
+                versions = versions,
+                staged = status.staged,
+                lastReturn = status.lastReturn,
+                activeSwitches = confSettings,
+            )
             val payload = OneiosTrackerReport.payloadFrom(
                 versions = versions,
-                settings = sessionVersions + confSettings,
+                settings = OneiosReportDraft.mergeSettings(autoSettings, sessionVersions + confSettings),
                 works = "",
                 broken = broken,
                 changed = "",
                 redactions = bundle?.redactions.orEmpty(),
                 attestationJson = finalAttestation,
+                profileInfo = profileInfo,
+                sessionInfo = sessionInfo,
             )
             val file = bundle?.file
             if (file != null) {

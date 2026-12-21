@@ -1,8 +1,11 @@
 package com.fahadali.oneos.ui
 
+import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Typeface
+import android.hardware.display.DisplayManager
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -10,6 +13,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.text.InputFilter
 import android.text.InputType
+import android.view.Display
 import android.view.LayoutInflater
 import android.view.View
 import android.widget.CheckBox
@@ -233,6 +237,21 @@ object OneiosReporting {
         sendTelemetryNow(a)
     }
 
+    internal fun openSendPrivateProfile(a: EdgeToEdgeActivity) {
+        if (!trackerAvailable) return
+        val status = OneiosJob.state.status
+        if (status?.staged != true) {
+            Toast.makeText(a, R.string.oneios_private_profile_not_staged, Toast.LENGTH_LONG).show()
+            return
+        }
+        AlertDialog.Builder(a)
+            .setTitle(R.string.oneios_private_profile_title)
+            .setMessage(R.string.oneios_private_profile_explain)
+            .setPositiveButton(R.string.oneios_private_profile_send) { _, _ -> sendPrivateProfile(a) }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
     private fun sendTelemetryNow(a: EdgeToEdgeActivity) {
         AlertDialog.Builder(a)
             .setTitle(R.string.oneios_reporting_send_telemetry)
@@ -329,12 +348,73 @@ object OneiosReporting {
 
     // --- Guided report draft, preview & visual 3-step upload ----------------------------------
 
+    private fun collectHardwareFacts(a: EdgeToEdgeActivity): OneiosReportDraft.HardwareFacts {
+        val ramMib = runCatching {
+            val am = a.getSystemService(ActivityManager::class.java) ?: return@runCatching null
+            val mi = ActivityManager.MemoryInfo()
+            am.getMemoryInfo(mi)
+            mi.totalMem / (1024L * 1024L)
+        }.getOrNull()
+        val features = runCatching { a.packageManager.systemAvailableFeatures }.getOrNull().orEmpty()
+        val vkVersion = features.firstOrNull { it.name == PackageManager.FEATURE_VULKAN_HARDWARE_VERSION }
+            ?.version?.takeIf { it > 0 }?.let { v ->
+                "${(v ushr 22) and 0x3ff}.${(v ushr 12) and 0x3ff}.${v and 0xfff}"
+            }
+        val vkLevel = features.firstOrNull { it.name == PackageManager.FEATURE_VULKAN_HARDWARE_LEVEL }
+            ?.version?.takeIf { it >= 0 }
+        val defaultDpi = a.resources.displayMetrics.densityDpi
+        val panel = a.display?.mode?.let { "${it.physicalWidth}x${it.physicalHeight}@${it.refreshRate.toInt()}Hz" }
+        val displays = runCatching {
+            a.getSystemService(DisplayManager::class.java)?.displays?.mapNotNull { d ->
+                val m = d.mode ?: return@mapNotNull null
+                val dpiSuffix = if (d.displayId == Display.DEFAULT_DISPLAY && defaultDpi > 0) "/${defaultDpi}dpi" else ""
+                "${m.physicalWidth}x${m.physicalHeight}@${m.refreshRate.toInt()}Hz$dpiSuffix"
+            }.orEmpty()
+        }.getOrDefault(emptyList())
+        return OneiosReportDraft.HardwareFacts(
+            manufacturer = Build.MANUFACTURER.orEmpty(),
+            brand = Build.BRAND.orEmpty(),
+            model = Build.MODEL.orEmpty(),
+            device = Build.DEVICE.orEmpty(),
+            board = Build.BOARD.orEmpty(),
+            hardware = Build.HARDWARE.orEmpty(),
+            soc = Build.SOC_MODEL.orEmpty(),
+            socManufacturer = Build.SOC_MANUFACTURER.orEmpty(),
+            abis64 = Build.SUPPORTED_64_BIT_ABIS?.toList().orEmpty(),
+            ramMib = ramMib,
+            vulkanVersion = vkVersion,
+            vulkanLevel = vkLevel,
+            panel = panel,
+            displays = displays,
+        )
+    }
+
+    private fun autoProfileSettings(
+        a: EdgeToEdgeActivity,
+        includeHardwareFacts: Boolean = false,
+    ): List<String> = OneiosReportDraft.autoProfileSettings(
+        hostInfo = OneiosJob.state.status?.hostInfo,
+        automatic = OneiosJob.automaticProfile,
+        facts = collectHardwareFacts(a),
+        includeHardwareFacts = includeHardwareFacts,
+    )
+
     /** The owner's observations are independent of profile selection, GPU probes and crash telemetry. */
     internal fun deviceTest(
         a: EdgeToEdgeActivity,
         onSubmitted: ((OneiosTrackerReport.Submitted) -> Unit)? = null,
     ) {
-        if (OneiosJob.state.status == null) OneiosJob.refreshIfStale(a)
+        val status = OneiosJob.state.status
+        if (status?.canSubmitDeviceTest != true) {
+            if (status == null) OneiosJob.refreshIfStale(a)
+            AlertDialog.Builder(a)
+                .setTitle(R.string.oneios_device_test_title)
+                .setMessage(R.string.oneios_device_test_not_ready)
+                .setPositiveButton(R.string.oneios_reporting_write) { _, _ -> edit(a, onSubmitted = onSubmitted) }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+            return
+        }
         val content = LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL
             val pad = (20 * resources.displayMetrics.density).toInt()
@@ -379,15 +459,24 @@ object OneiosReporting {
                     gpu = options.entries.firstOrNull { it.value.isChecked }?.key ?: GpuResult.UNKNOWN,
                     automatic = OneiosJob.automaticProfile,
                     panel = a.display?.mode?.let { "${it.physicalWidth}x${it.physicalHeight} at ${it.refreshRate.toInt()} Hz" },
+                    autoProfile = autoProfileSettings(a, includeHardwareFacts = true),
                 )
                 edit(a, draft, onSubmitted = onSubmitted)
             }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
         val next = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-        next.isEnabled = false
+        val accelRadio = options.getValue(GpuResult.ACCELERATED)
+        val unknownRadio = options.getValue(GpuResult.UNKNOWN)
+        fun updateChecks() {
+            val bootChecked = checks.getValue(DeviceCheck.BOOT).isChecked
+            accelRadio.isEnabled = bootChecked
+            if (!bootChecked && accelRadio.isChecked) group.check(unknownRadio.id)
+            next.isEnabled = checks.values.all { it.isChecked }
+        }
+        updateChecks()
         checks.values.forEach { box ->
-            box.setOnCheckedChangeListener { _, _ -> next.isEnabled = checks.values.any { it.isChecked } }
+            box.setOnCheckedChangeListener { _, _ -> updateChecks() }
         }
     }
 
@@ -463,7 +552,7 @@ object OneiosReporting {
         val versions = OneiosLogsActivity.versions(a)
         val notes = OneiosReportDraft.Prefill(broken = crash.reportBrokenText())
         val conf = OneiosConfJob.state.takeUnless { it.loading || it.problem != null }?.show
-        val publicSettings = OneiosReportDraft.settings(conf)
+        val publicSettings = OneiosReportDraft.mergeSettings(autoProfileSettings(a), OneiosReportDraft.settings(conf))
         val draftMarkdown = OneiosReportDraft.markdown(versions, publicSettings, "", notes.broken, "")
         val staged = OneiosJob.state.status?.staged == true
         sendToTracker(
@@ -486,7 +575,9 @@ object OneiosReporting {
         val current = OneiosLogsActivity.versions(a)
         val versions = if (notes.deviceTest) OneiosReportDraft.deviceTestVersions(current) else current
         val conf = OneiosConfJob.state.takeUnless { it.loading || it.problem != null }?.show
-        val settings = if (selection?.hasArchived == true) emptyList() else OneiosReportDraft.settings(conf)
+        val autoSettings = autoProfileSettings(a, includeHardwareFacts = notes.deviceTest)
+        val switchSettings = if (selection?.hasArchived == true) emptyList() else OneiosReportDraft.settings(conf)
+        val settings = OneiosReportDraft.mergeSettings(autoSettings, switchSettings)
         val text = notes.markdown(versions, settings)
         val staged = OneiosJob.state.status?.staged == true
 
@@ -650,27 +741,40 @@ object OneiosReporting {
                 .setNegativeButton(R.string.oneios_reporting_back) { _, _ -> preview(a, notes, selection, onSubmitted) }
                 .show()
         } else if (staged) {
-            val options = intArrayOf(
-                R.string.oneios_reporting_send_without_logs, R.string.oneios_reporting_scope_latest,
-                R.string.oneios_reporting_scope_all, R.string.oneios_reporting_scope_pick,
-            )
+            val options = if (notes.deviceTest) {
+                intArrayOf(
+                    R.string.oneios_reporting_scope_latest,
+                    R.string.oneios_reporting_scope_all,
+                    R.string.oneios_reporting_scope_pick,
+                )
+            } else {
+                intArrayOf(
+                    R.string.oneios_reporting_send_without_logs, R.string.oneios_reporting_scope_latest,
+                    R.string.oneios_reporting_scope_all, R.string.oneios_reporting_scope_pick,
+                )
+            }
             val dialog = AlertDialog.Builder(a).setTitle(R.string.oneios_reporting_send_title)
                 .setItems(options.map { a.getString(it) }.toTypedArray()) { _, which ->
-                    when (which) {
-                        0 -> submit(null)
-                        1 -> confirmSendTracker(a, notes, versions, publicSettings, draftMarkdown, staged, LogSelection.Latest, onSubmitted)
-                        2 -> AlertDialog.Builder(a).setTitle(R.string.oneios_reporting_scope_all)
+                    when (options[which]) {
+                        R.string.oneios_reporting_send_without_logs -> submit(null)
+                        R.string.oneios_reporting_scope_latest -> confirmSendTracker(a, notes, versions, publicSettings, draftMarkdown, staged, LogSelection.Latest, onSubmitted)
+                        R.string.oneios_reporting_scope_all -> AlertDialog.Builder(a).setTitle(R.string.oneios_reporting_scope_all)
                             .setMessage(R.string.oneios_reporting_scope_all_explain)
                             .setPositiveButton(R.string.oneios_reporting_send_tracker) { _, _ -> submit(LogSelection.All) }
                             .setNegativeButton(android.R.string.cancel, null).show()
-                        3 -> sessionPicker(a) { confirmSendTracker(a, notes, versions, publicSettings, draftMarkdown, staged, it, onSubmitted) }
+                        R.string.oneios_reporting_scope_pick -> sessionPicker(a) { confirmSendTracker(a, notes, versions, publicSettings, draftMarkdown, staged, it, onSubmitted) }
                     }
                 }
                 .setNegativeButton(R.string.oneios_reporting_back) { _, _ -> preview(a, notes, onSubmitted = onSubmitted) }
-            if (prefs(a).getBoolean(ZIP, false)) {
+            if (!notes.deviceTest && prefs(a).getBoolean(ZIP, false)) {
                 dialog.setNeutralButton(R.string.oneios_reporting_private_zip) { _, _ -> privateZip(a, notes, draftMarkdown, onSubmitted) }
             }
             dialog.show()
+        } else if (notes.deviceTest) {
+            AlertDialog.Builder(a).setTitle(R.string.oneios_device_test_title)
+                .setMessage(R.string.oneios_device_test_logs_required)
+                .setNegativeButton(R.string.oneios_reporting_back) { _, _ -> preview(a, notes, onSubmitted = onSubmitted) }
+                .show()
         } else {
             AlertDialog.Builder(a).setTitle(R.string.oneios_reporting_send_title)
                 .setMessage(R.string.oneios_reporting_send_explain)
@@ -767,6 +871,10 @@ object OneiosReporting {
         val progress = ProgressUi(a, hasLogs = selection != null)
         val app = a.applicationContext
         val historical = selection?.hasArchived == true
+        val autoSettings = autoProfileSettings(a, includeHardwareFacts = notes.deviceTest)
+        val hardwareFacts = collectHardwareFacts(a)
+        val statusSnapshot = OneiosJob.state.status
+        val automaticSnapshot = OneiosJob.automaticProfile
         Thread({
             var bundle: OneiosLogsJob.RedactedBundle? = null
             var step = R.string.oneios_error_challenge
@@ -804,14 +912,33 @@ object OneiosReporting {
                 step = R.string.oneios_error_verify_report
                 check(!attestationJson.isNullOrBlank()) { "The report could not be verified on this phone." }
 
+                val privateProfile = OneiosReportDraft.privateProfileInfo(
+                    hostInfo = statusSnapshot?.hostInfo,
+                    automatic = automaticSnapshot,
+                    facts = hardwareFacts,
+                )
+                val privateSession = OneiosReportDraft.privateSessionInfo(
+                    versions = versions,
+                    staged = statusSnapshot?.staged == true,
+                    lastReturn = statusSnapshot?.lastReturn,
+                    activeSwitches = trackerSettings,
+                    deviceChecks = notes.deviceChecks,
+                    gpuResult = notes.gpuResult,
+                )
+
                 val payload = OneiosTrackerReport.payloadFrom(
                     versions = versions,
-                    settings = bundle?.let { OneiosReportDraft.sessionVersions(it.file) }.orEmpty() + trackerSettings,
+                    settings = OneiosReportDraft.mergeSettings(
+                        autoSettings,
+                        bundle?.let { OneiosReportDraft.sessionVersions(it.file) }.orEmpty() + trackerSettings,
+                    ),
                     works = notes.works,
                     broken = notes.broken,
                     changed = notes.changed,
                     redactions = bundle?.redactions.orEmpty(),
                     attestationJson = attestationJson,
+                    profileInfo = privateProfile,
+                    sessionInfo = privateSession,
                 )
 
                 // Step 3: Upload report (with determinate progress bar for ZIP bundles).
@@ -862,7 +989,7 @@ object OneiosReporting {
                     val back = OneiosErrors.Action(a.getString(R.string.oneios_reporting_preview)) {
                         preview(a, notes, selection, onSubmitted)
                     }
-                    val withoutLogs = if (oldRuntime && hasNotes) {
+                    val withoutLogs = if (oldRuntime && hasNotes && !notes.deviceTest) {
                         OneiosErrors.Action(a.getString(R.string.oneios_reporting_send_without_logs)) {
                             sendToTracker(a, notes, versions, publicSettings, draftMarkdown, null, onSubmitted)
                         }
@@ -877,6 +1004,160 @@ object OneiosReporting {
                 }
             }
         }, "oneos-oneios-report-send").start()
+    }
+
+    private fun sendPrivateProfile(a: EdgeToEdgeActivity) {
+        val progress = ProgressUi(a, hasLogs = true)
+        val app = a.applicationContext
+        val versions = OneiosLogsActivity.versions(a)
+        val hardwareFacts = collectHardwareFacts(a)
+        val statusSnapshot = OneiosJob.state.status
+        val automaticSnapshot = OneiosJob.automaticProfile
+        Thread({
+            var bundle: OneiosLogsJob.RedactedBundle? = null
+            var step = R.string.oneios_error_challenge
+            val outcome = try {
+                val challenge = fetchTrackerChallenge().getOrThrow()
+                a.runOnUiThread {
+                    progress.setStep(2, a.getString(R.string.oneios_reporting_logs_detail))
+                }
+                step = R.string.oneios_error_export
+                bundle = OneiosLogsJob.collectRedactedBundle(app, null, challenge, LogSelection.Latest).getOrThrow()
+                val attestationJson = bundle.attestationJson
+                step = R.string.oneios_error_verify_report
+                check(!attestationJson.isNullOrBlank()) { "The private profile could not be verified on this phone." }
+
+                val sanitizedConf = OneiosReportDraft.sanitizedConfSettings(OneiosConfJob.readShowSync(app))
+                val profileInfo = OneiosReportDraft.privateProfileInfo(
+                    hostInfo = statusSnapshot?.hostInfo,
+                    automatic = automaticSnapshot,
+                    facts = hardwareFacts,
+                )
+                val sessionInfo = OneiosReportDraft.privateSessionInfo(
+                    versions = versions,
+                    staged = statusSnapshot?.staged == true,
+                    lastReturn = statusSnapshot?.lastReturn,
+                    activeSwitches = sanitizedConf,
+                )
+                val payload = OneiosTrackerReport.deviceProfilePayloadFrom(
+                    kind = OneiosTrackerReport.ProfileKind.SESSION_PROFILE,
+                    versions = versions,
+                    attestationJson = attestationJson,
+                    redactions = bundle.redactions,
+                    profileInfo = profileInfo,
+                    sessionInfo = sessionInfo,
+                )
+                step = R.string.oneios_error_tracker_upload
+                val zipFile = bundle.file
+                a.runOnUiThread {
+                    progress.setStep(
+                        3,
+                        a.getString(
+                            R.string.oneios_reporting_upload_bytes,
+                            OneiosIssueThread.formatUploadSize(0L),
+                            OneiosIssueThread.formatUploadSize(zipFile.length()),
+                            0,
+                        ),
+                        indeterminate = false,
+                    )
+                }
+                postPrivateProfile(payload, zipFile) { sentBytes, totalBytes ->
+                    a.runOnUiThread { progress.setUploadBytes(sentBytes, totalBytes) }
+                }
+            } catch (t: Throwable) {
+                Result.failure(t)
+            } finally {
+                bundle?.file?.delete()
+            }
+            a.runOnUiThread {
+                progress.dismiss()
+                if (a.isFinishing || a.isDestroyed) return@runOnUiThread
+                outcome.onSuccess { sent ->
+                    showPrivateProfileSent(a, sent)
+                }.onFailure { err ->
+                    val msg = OneiosFailure.cause(err)
+                    val advice = when (step) {
+                        R.string.oneios_error_export -> R.string.oneios_error_export_hint
+                        R.string.oneios_error_verify_report -> R.string.oneios_error_verify_hint
+                        else -> R.string.oneios_error_tracker_hint
+                    }
+                    OneiosErrors.show(
+                        a,
+                        OneiosFailure(a.getString(step), msg, a.getString(advice)),
+                        allowReport = false,
+                    )
+                }
+            }
+        }, "oneos-oneios-private-profile").start()
+    }
+
+    private fun postPrivateProfile(
+        payload: OneiosTrackerReport.DeviceProfilePayload,
+        bundleFile: File,
+        onProgress: ((sent: Long, total: Long) -> Unit)? = null,
+    ): Result<OneiosTrackerReport.DeviceProfileSent> {
+        val total = bundleFile.length()
+        require(total in 1..OneiosTrackerReport.MAX_BUNDLE_BYTES) { "The compressed log ZIP must be at most 100 MB." }
+        val metadata = OneiosTrackerReport.rawProfileHeader(payload)
+        val connection = URL("$trackerUrl/api/device-profiles").openConnection() as HttpURLConnection
+        return try {
+            connection.requestMethod = "POST"
+            connection.doOutput = true
+            connection.instanceFollowRedirects = false
+            connection.connectTimeout = 15_000
+            connection.readTimeout = 180_000
+            connection.setRequestProperty("Authorization", "Bearer ${BuildConfig.ONEIOS_TRACKER_KEY}")
+            connection.setRequestProperty("User-Agent", "OneOS-OneiOS/${BuildConfig.VERSION_NAME}")
+            connection.setRequestProperty("Accept", "application/json")
+            connection.setRequestProperty("Content-Type", "application/zip")
+            connection.setRequestProperty(OneiosTrackerReport.RAW_PROFILE_HEADER, metadata)
+            connection.setFixedLengthStreamingMode(total)
+            connection.outputStream.use { stream ->
+                val buf = ByteArray(64 * 1024)
+                var sent = 0L
+                var lastReportAt = 0L
+                bundleFile.inputStream().use { input ->
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        stream.write(buf, 0, n)
+                        sent += n
+                        val now = SystemClock.elapsedRealtime()
+                        if (onProgress != null && (now - lastReportAt >= 120L || sent >= total)) {
+                            lastReportAt = now
+                            onProgress(sent, total)
+                        }
+                    }
+                }
+                stream.flush()
+                onProgress?.invoke(total, total)
+            }
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val text = stream?.bufferedReader(Charsets.UTF_8)?.use { readCapped(it) }.orEmpty()
+            if (code != 200 && code != 201) error(trackerError(code, text))
+            OneiosTrackerReport.parseDeviceProfileResponse(code, text)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun showPrivateProfileSent(a: EdgeToEdgeActivity, sent: OneiosTrackerReport.DeviceProfileSent) {
+        val statusLine = a.getString(
+            if (sent.bootVerified) R.string.oneios_private_profile_verified_yes
+            else R.string.oneios_private_profile_verified_no,
+        )
+        val body = buildString {
+            append(a.getString(R.string.oneios_private_profile_sent_body, sent.profileId, statusLine))
+            if (sent.warnings.isNotEmpty()) {
+                append("\n\n").append(sent.warnings.joinToString("\n"))
+            }
+        }
+        AlertDialog.Builder(a)
+            .setTitle(R.string.oneios_private_profile_sent_title)
+            .setMessage(body)
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
     }
 
     internal fun fetchTrackerChallenge(): Result<OneiosTrackerReport.Challenge> = runCatching {

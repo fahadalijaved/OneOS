@@ -196,6 +196,8 @@ object OneiosReportDraft {
         val works: String = "",
         val changed: String = "",
         val deviceTest: Boolean = false,
+        val deviceChecks: Set<DeviceCheck>? = null,
+        val gpuResult: GpuResult? = null,
     ) {
         fun markdown(versions: OneiosBugReport.Versions, settings: List<String>) =
             OneiosReportDraft.markdown(versions, settings, works, broken, changed, deviceTest)
@@ -213,8 +215,328 @@ object OneiosReportDraft {
     // Do not take arbitrary getprop output, paths, URLs, Markdown or long numeric identifiers.
     private val hardwareValue = Regex("""[A-Za-z0-9][A-Za-z0-9 .,_+-]{0,91}""")
     private val longNumber = Regex("""\d{12,}""")
-    private fun hardware(value: String) =
-        value.takeIf { hardwareValue.matches(it) && !longNumber.containsMatchIn(it) } ?: "unknown"
+    private val AUTO_HOST_INFO_KEYS = listOf(
+        "device",
+        "form-factor",
+        "base",
+        "base-by",
+        "gpu-probe",
+        "panel",
+        "panels",
+        "backend",
+        "haptics",
+        "isa",
+        "touch",
+        "ram-mib",
+        "udmabuf",
+        "backlight",
+        "wifi",
+        "soc",
+        "platform",
+        "engine",
+        "metal",
+    )
+    private val AUTO_HOST_INFO_KEY_SET = AUTO_HOST_INFO_KEYS.toSet()
+    private val AUTO_VALUE = Regex("""^[A-Za-z0-9._:,+/-]{1,90}$""")
+    private val UNSAFE_PATH_PREFIX = Regex("""(?i)^(?:data|storage|sdcard|mnt|home|users|var|private|proc|sys|dev|etc)/""")
+    private val PANEL_VALUE = Regex("""^[0-9]{2,5}x[0-9]{2,5}(?:@[0-9]{1,4}Hz| at [0-9]{1,4} Hz)?(?:/[0-9]{2,4}dpi)?$""")
+    private val DISPLAY_VALUE = Regex("""^[0-9]{2,5}x[0-9]{2,5}(?:@[0-9]{1,4}Hz)?(?:/[0-9]{2,4}dpi)?$""")
+    private val ABI_VALUE = Regex("""^[A-Za-z0-9._-]{1,32}$""")
+    private val VULKAN_VERSION_VALUE = Regex("""^[0-9]{1,3}\.[0-9]{1,3}(?:\.[0-9]{1,3})?$""")
+
+    /** Safe, non-personal public hardware facts read from Android without root. */
+    data class HardwareFacts(
+        val manufacturer: String = "",
+        val brand: String = "",
+        val model: String = "",
+        val device: String = "",
+        val board: String = "",
+        val hardware: String = "",
+        val soc: String = "",
+        val socManufacturer: String = "",
+        val abis64: List<String> = emptyList(),
+        val ramMib: Long? = null,
+        val vulkanVersion: String? = null,
+        val vulkanLevel: Int? = null,
+        val gpuRenderer: String? = null,
+        val panel: String? = null,
+        val displays: List<String> = emptyList(),
+    )
+
+    private fun safeHardware(value: String): String? =
+        value.trim().takeIf { it.isNotEmpty() && hardwareValue.matches(it) && !longNumber.containsMatchIn(it) }
+
+    private fun safeAutoValue(value: String): String? =
+        value.trim().takeIf {
+            it.isNotEmpty() &&
+                AUTO_VALUE.matches(it) &&
+                !longNumber.containsMatchIn(it) &&
+                !it.startsWith("/") &&
+                "//" !in it &&
+                ".." !in it &&
+                "://" !in it &&
+                !SENSITIVE_VALUE_PATH.containsMatchIn(it) &&
+                !UNSAFE_PATH_PREFIX.containsMatchIn(it)
+        }
+
+    private fun safePanel(value: String?): String? {
+        val trimmed = value?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        if (longNumber.containsMatchIn(trimmed)) return null
+        return trimmed.takeIf { PANEL_VALUE.matches(it) || hardwareValue.matches(it) }
+    }
+
+    private fun hardware(value: String) = safeHardware(value) ?: "unknown"
+
+    /**
+     * Parses allowlisted automatic host-profile diagnostics from `xnuhost --host-info` (and optional
+     * non-personal Android hardware facts) into `auto-*` settings lines.
+     *
+     * Emits nothing for normal listed phones unless [automatic], `device=automatic`, or
+     * [includeHardwareFacts] is active so listed phones (e.g. S24 Ultra) stay uncluttered.
+     */
+    fun autoProfileSettings(
+        hostInfo: String?,
+        automatic: Boolean,
+        soc: String = "",
+        board: String = "",
+        androidHardware: String = "",
+        panel: String? = null,
+        facts: HardwareFacts? = null,
+        includeHardwareFacts: Boolean = false,
+    ): List<String> {
+        val raw = hostInfo?.trim().orEmpty()
+        val parsed = LinkedHashMap<String, String>()
+        if (raw.isNotEmpty()) {
+            val body = raw.removePrefix("host-info:").trim()
+            val tokenPart = body.substringBefore('(').trim()
+            for (token in tokenPart.split(Regex("""\s+"""))) {
+                val eq = token.indexOf('=')
+                if (eq <= 0 || eq == token.lastIndex) continue
+                val key = token.substring(0, eq)
+                if (key !in AUTO_HOST_INFO_KEY_SET) continue
+                val value = safeAutoValue(token.substring(eq + 1)) ?: continue
+                parsed[key] = value
+            }
+        }
+        val detectedAuto = parsed["device"] == "automatic"
+        val isAutoContext = automatic || detectedAuto
+        if (!isAutoContext && !includeHardwareFacts) return emptyList()
+
+        val out = LinkedHashMap<String, String>()
+        if (isAutoContext) {
+            val status = when {
+                detectedAuto -> "yes"
+                raw.contains("host-device=none: detection off", ignoreCase = true) -> "blocked(host-device=none)"
+                else -> "not-detected"
+            }
+            out["auto-profile"] = status
+        }
+        for (key in AUTO_HOST_INFO_KEYS) {
+            parsed[key]?.let { out["auto-$key"] = it }
+        }
+
+        val effSoc = soc.ifBlank { facts?.soc.orEmpty() }
+        val effBoard = board.ifBlank { facts?.board.orEmpty() }
+        val effHardware = androidHardware.ifBlank { facts?.hardware.orEmpty() }
+        val effPanel = panel?.takeIf { it.isNotBlank() } ?: facts?.panel
+
+        if (facts != null) {
+            safeHardware(facts.manufacturer)?.let { out.putIfAbsent("auto-manufacturer", it) }
+            safeHardware(facts.brand)?.let { b ->
+                val m = out["auto-manufacturer"]
+                if (m == null || !b.equals(m, ignoreCase = true)) out.putIfAbsent("auto-brand", b)
+            }
+            safeHardware(facts.model)?.let { out.putIfAbsent("auto-model", it) }
+            safeHardware(facts.device)?.let { out.putIfAbsent("auto-codename", it) }
+        }
+        if ("soc" !in parsed || parsed["soc"] == "unknown") {
+            safeHardware(effSoc)?.let { out["auto-soc"] = it }
+        }
+        facts?.socManufacturer?.let(::safeHardware)?.let { out.putIfAbsent("auto-soc-vendor", it) }
+        safeHardware(effBoard)?.let { out.putIfAbsent("auto-board", it) }
+        safeHardware(effHardware)?.let { out.putIfAbsent("auto-hardware", it) }
+        if (facts != null) {
+            val abis = facts.abis64.mapNotNull { a -> a.trim().takeIf { ABI_VALUE.matches(it) } }.distinct()
+            if (abis.isNotEmpty()) out.putIfAbsent("auto-abi", abis.joinToString(","))
+            if ("ram-mib" !in parsed) {
+                facts.ramMib?.takeIf { it in 256L..1_048_576L }?.let { out["auto-ram-mib"] = it.toString() }
+            }
+            val vkVer = facts.vulkanVersion?.trim()?.takeIf { VULKAN_VERSION_VALUE.matches(it) }
+            val vkLvl = facts.vulkanLevel?.takeIf { it in 0..10 }
+            if (vkVer != null || vkLvl != null) {
+                val vk = buildList {
+                    vkVer?.let { add(it) }
+                    vkLvl?.let { add("level=$it") }
+                }.joinToString(",")
+                out.putIfAbsent("auto-vulkan", vk)
+            }
+            facts.gpuRenderer?.let(::safeHardware)?.let { out.putIfAbsent("auto-gpu-renderer", it) }
+        }
+        if (("panel" !in parsed || parsed["panel"] == "unknown") && "panels" !in parsed) {
+            safePanel(effPanel)?.let { out.putIfAbsent("auto-android-panel", it) }
+        }
+        if (facts != null && facts.displays.isNotEmpty()) {
+            val cleanDisplays = facts.displays.mapNotNull { d ->
+                d.trim().takeIf { DISPLAY_VALUE.matches(it) && !longNumber.containsMatchIn(it) }
+            }.distinct().take(4)
+            if (cleanDisplays.isNotEmpty() && (cleanDisplays.size > 1 || "panels" !in parsed)) {
+                out.putIfAbsent("auto-android-displays", cleanDisplays.joinToString("+"))
+            }
+        }
+        return out.entries.map { (k, v) -> OneiosTrackerReport.clip("$k=$v", OneiosTrackerReport.MAX_FIELD) }
+    }
+
+    /** Prepends automatic profile / hardware facts ahead of generic config entries, deduplicated, preserving order. */
+    fun mergeSettings(autoSettings: List<String>, otherSettings: List<String>): List<String> {
+        val merged = LinkedHashSet<String>()
+        merged.addAll(autoSettings)
+        merged.addAll(otherSettings)
+        return merged.toList()
+    }
+
+    /**
+     * Builds the structured, non-PII `profile_info` object sent to the iOSOnAnd tracker's private
+     * admin-only API (`POST /api/device-profiles` and optional private sidecar on `POST /api/reports`).
+     */
+    fun privateProfileInfo(
+        hostInfo: String?,
+        automatic: Boolean,
+        facts: HardwareFacts? = null,
+        safeDefaults: List<String> = emptyList(),
+    ): Map<String, Any?> {
+        val raw = hostInfo?.trim().orEmpty()
+        val parsed = LinkedHashMap<String, String>()
+        if (raw.isNotEmpty()) {
+            val body = raw.removePrefix("host-info:").trim()
+            val tokenPart = body.substringBefore('(').trim()
+            for (token in tokenPart.split(Regex("""\s+"""))) {
+                val eq = token.indexOf('=')
+                if (eq <= 0 || eq == token.lastIndex) continue
+                val key = token.substring(0, eq)
+                if (key != "takeover" && key !in AUTO_HOST_INFO_KEY_SET) continue
+                val value = safeAutoValue(token.substring(eq + 1)) ?: continue
+                parsed[key] = value
+            }
+        }
+        val out = LinkedHashMap<String, Any?>()
+        val device = parsed["device"] ?: if (automatic) "automatic" else null
+        device?.let { out["device"] = it }
+        parsed["takeover"]?.let { out["takeover"] = it }
+        parsed["engine"]?.let { out["engine"] = it }
+        parsed["metal"]?.let { out["metal"] = it }
+        parsed["form-factor"]?.takeIf { it in setOf("slab", "fold-book", "fold-flip") }?.let { out["form_factor"] = it }
+        parsed["base"]?.let { out["base"] = it }
+        parsed["base-by"]?.let { out["base_by"] = it }
+        facts?.manufacturer?.let(::safeHardware)?.let { out["manufacturer"] = it }
+        facts?.brand?.let(::safeHardware)?.let { out["brand"] = it }
+        facts?.model?.let(::safeHardware)?.let { out["model"] = it }
+        facts?.device?.let(::safeHardware)?.let { out["codename"] = it }
+        facts?.board?.let(::safeHardware)?.let { out["board"] = it }
+        facts?.hardware?.let(::safeHardware)?.let { out["android_hardware"] = it }
+        val soc = parsed["soc"]?.takeIf { it != "unknown" } ?: facts?.soc?.let(::safeHardware)
+        soc?.let { out["soc"] = it }
+        val platform = parsed["platform"]?.takeIf { it != "unknown" } ?: facts?.board?.let(::safeHardware)
+        platform?.let { out["platform"] = it }
+        val ramMib = parsed["ram-mib"]?.toLongOrNull()?.takeIf { it in 256L..1_048_576L }
+            ?: facts?.ramMib?.takeIf { it in 256L..1_048_576L }
+        ramMib?.let { out["ram_mib"] = it }
+        parsed["udmabuf"]?.let { v ->
+            when (v) {
+                "yes", "1", "true" -> out["udmabuf"] = true
+                "no", "0", "false" -> out["udmabuf"] = false
+            }
+        }
+        parsed["isa"]?.let { out["isa"] = it }
+        parsed["gpu-probe"]?.let { out["gpu_probe"] = it }
+        facts?.vulkanVersion?.trim()?.takeIf { VULKAN_VERSION_VALUE.matches(it) }?.let { out["vulkan_version"] = it }
+        facts?.vulkanLevel?.takeIf { it in 0..10 }?.let { out["vulkan_level"] = it }
+        parsed["backlight"]?.let { out["backlight"] = it }
+        parsed["wifi"]?.let { out["wifi"] = it }
+        val panels = buildList {
+            parsed["panels"]?.split(',', '+')?.mapNotNull(::safeAutoValue)?.forEach { add(it) }
+            if (isEmpty()) parsed["panel"]?.takeIf { it != "unknown" }?.let { add(it) }
+        }.distinct().take(4)
+        if (panels.isNotEmpty()) out["panels"] = panels
+        val touch = parsed["touch"]?.split(',')?.mapNotNull(::safeAutoValue)?.distinct()?.take(4).orEmpty()
+        if (touch.isNotEmpty()) out["touch"] = touch
+        val displayModes = facts?.displays?.mapNotNull { d ->
+            d.trim().takeIf { DISPLAY_VALUE.matches(it) && !longNumber.containsMatchIn(it) }
+        }?.distinct()?.take(4).orEmpty()
+        if (displayModes.isNotEmpty()) out["display_modes"] = displayModes
+        val cleanDefaults = safeDefaults.mapNotNull { entry ->
+            val eq = entry.indexOf('=')
+            if (eq <= 0 || eq == entry.lastIndex) return@mapNotNull null
+            val k = entry.substring(0, eq).trim()
+            val v = entry.substring(eq + 1).trim()
+            if (!SAFE_KEY.matches(k) || isSensitiveConfKey(k)) return@mapNotNull null
+            safeAutoValue(v)?.let { "$k=$it" }
+        }.distinct().take(16)
+        if (cleanDefaults.isNotEmpty()) out["safe_defaults"] = cleanDefaults
+        if (parsed.isNotEmpty()) {
+            val cleanRaw = buildString {
+                append("host-info:")
+                for ((k, v) in parsed) append(' ').append(k).append('=').append(v)
+            }
+            out["raw_host_info"] = OneiosTrackerReport.clip(cleanRaw, 400)
+        } else if (raw.contains("host-device=none: detection off", ignoreCase = true)) {
+            out["raw_host_info"] = "host-info: device=none (host-device=none: detection off)"
+        }
+        return out
+    }
+
+    /**
+     * Builds the structured, non-PII `session_info` object sent to the iOSOnAnd tracker's private
+     * admin-only API (`POST /api/device-profiles` and optional private sidecar on `POST /api/reports`).
+     */
+    fun privateSessionInfo(
+        versions: OneiosBugReport.Versions,
+        staged: Boolean,
+        lastReturn: String? = null,
+        activeSwitches: List<String> = emptyList(),
+        deviceChecks: Set<DeviceCheck>? = null,
+        gpuResult: GpuResult? = null,
+    ): Map<String, Any?> {
+        val out = LinkedHashMap<String, Any?>()
+        out["staged"] = staged
+        out["runtime_label"] = OneiosTrackerReport.clip(versions.runtimeLabel, OneiosTrackerReport.MAX_FIELD)
+        out["image_label"] = OneiosTrackerReport.clip(versions.imageLabel, OneiosTrackerReport.MAX_FIELD)
+        versions.imageKernel?.takeIf { it.isNotBlank() }?.let { out["image_kernel"] = OneiosTrackerReport.clip(it, OneiosTrackerReport.MAX_FIELD) }
+        versions.runtimeKernel?.takeIf { it.isNotBlank() }?.let { out["runtime_kernel"] = OneiosTrackerReport.clip(it, OneiosTrackerReport.MAX_FIELD) }
+        versions.hostKernel?.takeIf { it.isNotBlank() }?.let { out["android_kernel"] = OneiosTrackerReport.clip(it, OneiosTrackerReport.MAX_FIELD) }
+        safeHardware(versions.androidRelease)?.let { out["android_release"] = it }
+        versions.androidSdk?.takeIf { it in 1..100 }?.let { out["android_api"] = it }
+        versions.sessionAbi?.takeIf { it.isNotBlank() }?.let { out["session_abi"] = OneiosTrackerReport.clip(it, 16) }
+        versions.engine?.takeIf { it.isNotBlank() }?.let { out["engine"] = OneiosTrackerReport.clip(it, 24) }
+        lastReturn?.trim()?.takeIf { it.isNotEmpty() && SAFE_KEY.matches(it) }?.let { out["last_return"] = it }
+        val cleanSwitches = activeSwitches.asSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && !it.startsWith("auto-") }
+            .distinct()
+            .take(64)
+            .map { OneiosTrackerReport.clip(it, OneiosTrackerReport.MAX_FIELD) }
+            .toList()
+        if (cleanSwitches.isNotEmpty()) out["active_switches"] = cleanSwitches
+        if (deviceChecks != null) {
+            out["device_checks"] = linkedMapOf(
+                "boot" to (DeviceCheck.BOOT in deviceChecks),
+                "display" to (DeviceCheck.DISPLAY in deviceChecks),
+                "touch" to (DeviceCheck.TOUCH in deviceChecks),
+                "return" to (DeviceCheck.RETURN in deviceChecks),
+            )
+        }
+        gpuResult?.let {
+            out["gpu_result"] = when (it) {
+                GpuResult.UNKNOWN -> "unknown"
+                GpuResult.ACCELERATED -> "accelerated"
+                GpuResult.SOFTWARE -> "software"
+            }
+        }
+        return out
+    }
+
+    /** Extracts the `auto-*` diagnostic lines from a combined settings list for Markdown rendering. */
+    fun autoProfileMarkdownLines(autoSettings: List<String>): List<String> =
+        autoSettings.asSequence().map { it.trim() }.filter { it.startsWith("auto-") && '=' in it }.distinct().toList()
 
     fun deviceTestVersions(v: OneiosBugReport.Versions) = v.copy(
         phoneModel = hardware(v.phoneModel),
@@ -225,6 +547,22 @@ object OneiosReportDraft {
 
     const val DEVICE_REQUEST = "[Device support] Review this phone for a OneiOS host profile"
 
+    private val DEVICE_TEST_AUTO_SUMMARY_KEYS = setOf(
+        "auto-profile",
+        "auto-form-factor",
+        "auto-base",
+        "auto-base-by",
+        "auto-gpu-probe",
+        "auto-panels",
+        "auto-backend",
+        "auto-touch",
+        "auto-ram-mib",
+        "auto-udmabuf",
+        "auto-isa",
+        "auto-backlight",
+        "auto-wifi",
+    )
+
     /** The tracker indexes the first line of its required "broken" field as the issue title. */
     fun deviceTest(
         soc: String,
@@ -234,19 +572,28 @@ object OneiosReportDraft {
         gpu: GpuResult,
         automatic: Boolean = false,
         panel: String? = null,
+        autoProfile: List<String> = emptyList(),
     ): Prefill {
-        require(passed.isNotEmpty()) { "Confirm at least one device test." }
+        require(DeviceCheck.entries.all { it in passed }) {
+            "Confirm that iOS booted and display, touch, and return to Android all worked."
+        }
+        val highlightedAuto = autoProfileMarkdownLines(autoProfile).filter {
+            it.substringBefore('=') in DEVICE_TEST_AUTO_SUMMARY_KEYS
+        }
         return Prefill(
             deviceTest = true,
+            deviceChecks = passed.toSet(),
+            gpuResult = gpu,
             broken = DEVICE_REQUEST,
             works = buildString {
                 appendLine("- SoC: ${hardware(soc)}")
                 appendLine("- Board: ${hardware(board)}")
                 appendLine("- Hardware: ${hardware(androidHardware)}")
-                if (panel != null) appendLine("- Android display mode: ${hardware(panel)}")
+                if (panel != null) appendLine("- Android display mode: ${safePanel(panel) ?: "unknown"}")
                 if (automatic) appendLine("- Current profile: automatic (iKernel and hardware Metal required)")
+                for (entry in highlightedAuto) appendLine("- $entry")
                 for (check in DeviceCheck.entries) {
-                    appendLine("- ${check.label}: " + if (check in passed) "passed" else "unconfirmed")
+                    appendLine("- ${check.label}: passed")
                 }
                 append("- GPU: ${gpu.label}")
             },
@@ -298,9 +645,15 @@ object OneiosReportDraft {
         appendLine("\n### Environment (current installation, earlier sessions may differ)")
         for (line in OneiosBugReport.versionLines(versions)) appendLine("- $line")
         appendLine("\nFor archived sessions, see the `versions:` line in each attached xnuhost log when available.")
+        val autoLines = autoProfileMarkdownLines(settings)
+        val switchLines = settings.filterNot { it.trim().startsWith("auto-") }
+        if (autoLines.isNotEmpty()) {
+            appendLine("\n### Automatic host profile & hardware facts")
+            for (line in autoLines) appendLine("- `$line`")
+        }
         appendLine("\n### Boot switches (current file, not necessarily the last boot)")
-        if (settings.isEmpty()) appendLine("- No supported overrides available.")
-        else for (line in settings) appendLine("- `$line`")
+        if (switchLines.isEmpty()) appendLine("- No supported overrides available.")
+        else for (line in switchLines) appendLine("- `$line`")
     }.trimEnd()
 
     fun issueNumber(raw: String): Int? =

@@ -158,4 +158,123 @@ class OneiosTrackerReportTest {
         assertEquals("Tracker answered HTTP 502", OneiosTrackerReport.httpError(502, "<html>bad gateway</html>"))
         assertEquals("Tracker answered HTTP 404", OneiosTrackerReport.httpError(404, null))
     }
+
+    @Test
+    fun privateProfileAndSessionInfoSerializeForReportsAndStandaloneEndpoint() {
+        val versions = OneiosBugReport.Versions(
+            "0.5.221", 351, "SM-F976B", "q8q", "17", "BUILD", "0.1.114",
+            imageBuild = "24C69", engine = "ikernel", sessionAbi = "1", androidSdk = 36,
+            hostKernel = "6.6.30-android15",
+        )
+        val profileInfo = OneiosReportDraft.privateProfileInfo(
+            hostInfo = "host-info: device=automatic takeover=untested engine=ikernel metal=required " +
+                "form-factor=fold-book base=galaxy-fold7 base-by=fold-family gpu-probe=kgsl-adreno " +
+                "udmabuf=yes panel=2504x2256 panels=DSI-1:2504x2256,DSI-2:1080x2520 backend=samsung " +
+                "haptics=treble ram-mib=11470 isa=armv8.3+-pac soc=SM8850 platform=canoe " +
+                "backlight=panel0-backlight:13510 wifi=wlan0 touch=sec_touchscreen,sec_touchscreen2",
+            automatic = true,
+            facts = OneiosReportDraft.HardwareFacts(
+                manufacturer = "samsung",
+                brand = "samsung",
+                model = "SM-F976B",
+                device = "q8q",
+                board = "canoe",
+                hardware = "qcom",
+                soc = "SM8850",
+                ramMib = 11470L,
+                vulkanVersion = "1.3.279",
+                vulkanLevel = 1,
+                displays = listOf("2504x2256@120Hz/420dpi", "1080x2520@120Hz"),
+            ),
+            safeDefaults = listOf("hw-backend-haptics=treble", "hw-backend-fallback=1", "identity-serial=LEAK"),
+        )
+        val sessionInfo = OneiosReportDraft.privateSessionInfo(
+            versions = versions,
+            staged = true,
+            lastReturn = "inplace",
+            activeSwitches = listOf("auto-base=galaxy-fold7", "display-hz=120"),
+            deviceChecks = OneiosReportDraft.DeviceCheck.entries.toSet(),
+            gpuResult = OneiosReportDraft.GpuResult.ACCELERATED,
+        )
+
+        // Private sidecar inside POST /api/reports metadata header.
+        val reportPayload = OneiosTrackerReport.payloadFrom(
+            versions = versions,
+            settings = listOf("display-hz=120"),
+            works = "Boots",
+            broken = "Touch inverted on inner panel",
+            changed = "",
+            attestationJson = """{"version":1,"nonce":"n","counter":3}""",
+            profileInfo = profileInfo,
+            sessionInfo = sessionInfo,
+        )
+        val reportJson = JsonRead.parse(OneiosTrackerReport.jsonBody(reportPayload).toString(Charsets.UTF_8)) as Map<*, *>
+        val repProfile = reportJson["profile_info"] as Map<*, *>
+        assertEquals("automatic", repProfile["device"])
+        assertEquals("fold-book", repProfile["form_factor"])
+        assertEquals("galaxy-fold7", repProfile["base"])
+        assertEquals("fold-family", repProfile["base_by"])
+        assertEquals(true, repProfile["udmabuf"])
+        assertEquals(11470L, (repProfile["ram_mib"] as Number).toLong())
+        assertEquals(listOf("DSI-1:2504x2256", "DSI-2:1080x2520"), repProfile["panels"])
+        assertEquals(listOf("sec_touchscreen", "sec_touchscreen2"), repProfile["touch"])
+        assertEquals(listOf("hw-backend-haptics=treble", "hw-backend-fallback=1"), repProfile["safe_defaults"])
+        assertFalse(repProfile.toString().contains("LEAK"))
+        val repSession = reportJson["session_info"] as Map<*, *>
+        assertEquals(true, repSession["staged"])
+        assertEquals("inplace", repSession["last_return"])
+        assertEquals(listOf("display-hz=120"), repSession["active_switches"])
+        assertEquals("accelerated", repSession["gpu_result"])
+        assertEquals(mapOf("boot" to true, "display" to true, "touch" to true, "return" to true), repSession["device_checks"])
+
+        // Standalone POST /api/device-profiles requires non-blank PoW attestation.
+        assertTrue(runCatching {
+            OneiosTrackerReport.deviceProfileJsonBody(
+                OneiosTrackerReport.deviceProfilePayloadFrom(
+                    kind = OneiosTrackerReport.ProfileKind.SESSION_PROFILE,
+                    versions = versions,
+                    attestationJson = "",
+                    profileInfo = profileInfo,
+                    sessionInfo = sessionInfo,
+                ),
+            )
+        }.isFailure)
+
+        val standalone = OneiosTrackerReport.deviceProfilePayloadFrom(
+            kind = OneiosTrackerReport.ProfileKind.SESSION_PROFILE,
+            versions = versions,
+            attestationJson = """{"version":1,"nonce":"n","bundle_sha256":"abc","counter":9}""",
+            redactions = mapOf("serial" to 1),
+            profileInfo = profileInfo,
+            sessionInfo = sessionInfo,
+        )
+        val header = OneiosTrackerReport.rawProfileHeader(standalone)
+        val decoded = String(java.util.Base64.getDecoder().decode(header), Charsets.UTF_8)
+        val parsed = JsonRead.parse(decoded) as Map<*, *>
+        assertEquals("session_profile", parsed["kind"])
+        assertEquals("""{"version":1,"nonce":"n","bundle_sha256":"abc","counter":9}""", parsed["attestation"])
+        assertEquals(1L, ((parsed["redactions"] as Map<*, *>)["serial"] as Number).toLong())
+        assertEquals("galaxy-fold7", (parsed["profile_info"] as Map<*, *>)["base"])
+        assertEquals("inplace", (parsed["session_info"] as Map<*, *>)["last_return"])
+
+        // Parse 201 verified response and 422 rejection.
+        val ok = OneiosTrackerReport.parseDeviceProfileResponse(
+            201,
+            """{"profile":{"id":77,"boot_verified":true,"has_bundle":true,"bundle_sha256":"abc"},"verification":{"boot_verified":true,"returned_cleanly":true,"runtime_version":"0.1.114","runtime_engine":"ikernel","warnings":["note1"]}}""",
+        ).getOrThrow()
+        assertEquals(77, ok.profileId)
+        assertTrue(ok.bootVerified)
+        assertTrue(ok.returnedCleanly)
+        assertTrue(ok.hasBundle)
+        assertEquals("0.1.114", ok.runtimeVersion)
+        assertEquals("ikernel", ok.runtimeEngine)
+        assertEquals(listOf("note1"), ok.warnings)
+
+        val rejected = OneiosTrackerReport.parseDeviceProfileResponse(
+            422,
+            """{"error":"boot not verified","hint":"boot iOS first"}""",
+        )
+        assertTrue(rejected.isFailure)
+        assertEquals("boot not verified: boot iOS first", rejected.exceptionOrNull()?.message)
+    }
 }

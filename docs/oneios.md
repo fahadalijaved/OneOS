@@ -415,19 +415,22 @@ reuses OneOS's One UI layouts and components:
   issue progress**. When automatic reporting is off, a newly crashed iOS session offers a 1-tap banner on
   `OneiosActivity` (**Send report**, **Always auto-report & send**, **Dismiss**), and error dialogs/cards
   (`OneiosErrors`) offer a 1-tap **Report error** button prefilled with the failing operation and error details.
-- **Device tests.** After returning to Android, open **Reports and issue progress → Report a device test**.
-  Mark at least one observation from a single session (iOS Home Screen, usable display, touch, return to
-  Android). Unchecked results stay unconfirmed. Leave graphics at **Unknown or untested** unless the session
-  logs confirm hardware acceleration or software rendering. A GPU self-test alone cannot establish this.
+- **Device tests.** After returning to Android from a completed boot, open
+  **Reports and issue progress → Report a device test**. A device support request requires a staged runtime, a
+  staged iOS image, and at least one finished session (`lastReturn != null`). Phones that have not booted iOS yet
+  are directed to file a regular bug report instead, which still includes the automatic host profile and hardware
+  facts for debugging. Confirm all four basic checks from a single session (iOS Home Screen, usable display, touch,
+  and safe return to Android). Leave graphics at **Unknown or untested** unless the session logs confirm hardware
+  acceleration or software rendering (GPU acceleration requires the Home Screen check).
   Choose **Edit draft** to review the `[Device support]` request, SoC, board, hardware, Android display mode,
-  current automatic profile when applicable, and results. Add any
-  custom settings you needed. **Preview report** includes the model, codename, Android and current installation
-  versions. If you updated since the test, mention the version you tested in the notes.
-  **Copy & open GitHub** copies the draft for manual posting. **Send report**, when available, uses the tracker
-  with the reviewed settings and optional redacted logs. The tracker receives the request in its required
-  `broken` field and the results in `works`. Reporting a test does not automatically approve a device profile.
-  Host tests (`OneiosReportDraftTest`, `OneiosReportingAppTest`) cover draft formatting, unconfirmed results,
-  hardware sanitization and the report payload. No phone was booted or report submitted during these tests.
+  detected automatic profile (`auto-*` fields from `xnuhost --host-info`), and results. Add any custom settings you
+  needed. **Preview report** includes the model, codename, Android and current installation versions, and an
+  **Automatic host profile & hardware facts** section. **Copy & open GitHub** copies the draft for manual posting.
+  **Send report**, when available, sends via the tracker with redacted session logs required and the reviewed
+  settings (prioritizing `auto-*` fields within the 64-entry cap). Reporting a test does not automatically approve a
+  device profile. Host tests (`OneiosReportDraftTest`, `OneiosScriptTest`, `OneiosReportingAppTest`) cover draft
+  formatting, four-check gating, hardware sanitization, `host-info` parsing, and the report payload. No phone was
+  booted or report submitted during these tests.
 - **Session logs, Reports & issue progress (`OneiosLogsActivity`, `OneiosLogActivity`, `OneiosReportsActivity`, `OneiosIssueDetailActivity`, `OneiosBugReport`, `OneiosReporting`, `OneiosTrackerReport`, `OneiosIssueThread`):**
   Views `session/xnuhost.log`, the five prior rotated logs, and switch/return/display/feeder logs with chunked
   loading, search, and level chips (`E`, `!!`, `panic`, `guest`). Summarizes boot progress, panics, and exit causes
@@ -439,7 +442,13 @@ reuses OneOS's One UI layouts and components:
   `Maintainer` badge for `akshaynexus`, selectable text, clickable links, and a link to GitHub for earlier comments).
   Sending a report (`OneiosReporting`) shows a 3-step visual progress dialog with live horizontal progress bar and
   byte/percentage counter during redacted log ZIP upload, attaches sanitized `xnuhost.conf` settings for bugs, and
-  links straight into `OneiosIssueDetailActivity` after submission. All GitHub lookups remain unauthenticated public
+  links straight into `OneiosIssueDetailActivity` after submission. On automatic/unlisted profiles (and blocked
+  `host-device=none` setups), `oneios_root.sh status` captures the runtime's `host-info:` line (from preflight or
+  `bin/xnuhost --host-info`, reported as `@@RESULT host-info`) and `OneiosReportDraft.autoProfileSettings` adds
+  strictly validated public `auto-*` hardware/profile fields (form factor, base profile, GPU probe, panels, backend,
+  RAM, Vulkan version/level, ABI, touch, backlight, Wi-Fi — never serials, IMEIs, paths, URLs, or long numeric IDs)
+  to tracker reports, crash reports, automatic failure reports, and manual GitHub issue previews without cluttering
+  listed devices such as Galaxy S24 Ultra. All GitHub lookups remain unauthenticated public
   GETs to `https://api.github.com/repos/akshaynexus/OneiOS/...` capped at 512 KiB.
   Guided **Reports and issue progress** (`OneiosReporting`) collects a redacted ZIP via `oneios-tool serve log-bundle`
   (`OneiosLogsJob.collectRedactedBundle`) and submits reports (with or without logs) to `POST /api/reports` on
@@ -459,7 +468,13 @@ reuses OneOS's One UI layouts and components:
   packs the full selected logs after redaction and compression, with no excerpts.
   The app verifies the ZIP's size and checksum and streams it from private storage to the tracker as
   `application/zip` with exact `Content-Length` and an `X-OneiOS-Report` metadata header. The tracker accepts up to
-  100 MB of compressed data and restricts ZIP downloads to admins. Runtimes that return excerpts require an update
+  100 MB of compressed data and restricts ZIP downloads to admins. `X-OneiOS-Report` also carries structured
+  private `profile_info` and `session_info` objects (`OneiosReportDraft.privateProfileInfo` / `privateSessionInfo`)
+  so tracker admins can inspect automatic host profiles and session details privately without exposing them on
+  public GitHub issues. Under **Tools and telemetry**, **Send private profile & session info** sends a standalone
+  PoW-attested, redacted session log bundle with `X-OneiOS-Profile` to `POST /api/device-profiles` for private
+  admin-only profile debugging and server-side log verification (no public GitHub issue is created). Runtimes that
+  return excerpts require an update
   before sending the full selection. Local exports have no app-imposed total log size cap. **Share session logs**
   lists the last and earlier retained sessions, then offers a redacted runtime-log ZIP via the Android share sheet
   or an issue report for those sessions. The picker starts empty. Earlier sessions can be shared without

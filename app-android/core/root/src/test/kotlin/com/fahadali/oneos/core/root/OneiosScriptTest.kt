@@ -3212,6 +3212,74 @@ class OneiosScriptTest {
         assertTrue(text.contains(">>\"\$STAGE/switch.log\"") && text.contains(">>\"\$STAGE/return.log\""))
     }
 
+    @Test
+    fun statusEmitsHostInfoFromPreflightOrXnuhostFallbackAndTracksDeviceTestReadiness() = each { f ->
+        // OneiosStatus.parse & partial & canSubmitDeviceTest unit checks.
+        val sampleLine = "host-info: device=automatic takeover=untested engine=ikernel metal=required form-factor=fold-book base=galaxy-fold7"
+        val partial = OneiosStatus.partial(listOf("stage present", "outcome none", "host-info $sampleLine"))
+        assertTrue(partial != null && partial.checking)
+        assertEquals(sampleLine, partial!!.hostInfo)
+        assertFalse(partial.canSubmitDeviceTest)
+
+        val unbooted = OneiosStatus.parse(listOf(
+            "stage present",
+            "runtime 0.1.114 1 bin/xnuhost 1 0",
+            "image 1 27.3 24C69 1000",
+            "outcome none",
+            "host-info $sampleLine",
+            "ready 1",
+        ))
+        assertEquals(sampleLine, unbooted.hostInfo)
+        assertFalse("never booted: cannot submit device test", unbooted.canSubmitDeviceTest)
+
+        val booted = OneiosStatus.parse(listOf(
+            "stage present",
+            "runtime 0.1.114 1 bin/xnuhost 1 0",
+            "image 1 27.3 24C69 1000",
+            "outcome inplace 1700000000 ok",
+            "host-info $sampleLine",
+            "ready 1",
+        ))
+        assertTrue("staged runtime + image + returned session enables device test", booted.canSubmitDeviceTest)
+
+        // 1) Preflight script emits `Host profile: host-info: ...` -> status emits @@RESULT host-info <line>.
+        assertOk(f.runtime())
+        assertOk(f.image())
+        val switchWithHostInfo = (
+            "#!/bin/sh\n" +
+                "[ \"\$1\" = \"--check\" ] || exit 0\n" +
+                "echo \"CHECKING: stage\"\n" +
+                "echo \"Host profile: $sampleLine\"\n" +
+                "echo \"PREFLIGHT OK\"\n"
+            ).toByteArray()
+        assertOk(f.verb(OneiosRoot.Verb.SCRIPT, listOf("oneios_switch.sh", switchWithHostInfo.size.toString(), Hashes.sha256(switchWithHostInfo)), switchWithHostInfo))
+        val stPreflight = f.verb(OneiosRoot.Verb.STATUS)
+        assertOk(stPreflight)
+        assertTrue(stPreflight.status.ready)
+        assertEquals(sampleLine, stPreflight.status.hostInfo)
+
+        // 2) Older oneios_switch.sh without `Host profile:` falls back to bin/xnuhost --host-info with staged configs.
+        val blockedLine = "host-info: device=none takeover=untested (host-device=none: detection off)"
+        val xnuhostStandin = (
+            "#!/bin/sh\n" +
+                "if [ \"\$1\" = \"--host-info\" ]; then\n" +
+                "  echo \"args:\$*\" >&2\n" +
+                "  echo \"$blockedLine\"\n" +
+                "  exit 0\n" +
+                "fi\n" +
+                "exit 0\n"
+            ).toByteArray()
+        assertOk(f.verb(OneiosRoot.Verb.BEGIN, listOf("runtime")))
+        assertOk(f.receive("runtime", "runtime.json", "{}".toByteArray()))
+        assertOk(f.receive("runtime", "bin/xnuhost", xnuhostStandin, "0755"))
+        assertOk(f.verb(OneiosRoot.Verb.FINISH, listOf("runtime", "2", "0.1.113", "1", "bin/xnuhost", "1", "0", "none", "none", "none")))
+        f.scripts() // STANDIN_SWITCH does not emit Host profile:
+        val stFallback = f.verb(OneiosRoot.Verb.STATUS)
+        assertOk(stFallback)
+        assertTrue(stFallback.status.ready)
+        assertEquals(blockedLine, stFallback.status.hostInfo)
+    }
+
     private companion object {
         /** A 64-byte arm64 ELF header: "\u007fELF", 64-bit, e_machine 0xb7. */
         val ELF: ByteArray = ByteArray(64).also {

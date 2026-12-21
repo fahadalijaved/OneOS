@@ -3,7 +3,9 @@
     <string name="oneios_reporting_summary">Share a device test, report a problem or check a fix.</string>
     <string name="oneios_device_test_title">Report a device test</string>
     <string name="oneios_device_test_summary">Tried OneiOS on an unlisted phone? Share what worked and request a device profile.</string>
-    <string name="oneios_device_test_explain">Select what you verified during one iOS session. Choose at least one. Unchecked items stay unconfirmed.</string>
+    <string name="oneios_device_test_not_ready">A device support request is only for phones where OneiOS is installed, iOS has booted, and basic features work. Install the runtime, build or import an iOS image, and run a test session first. If iOS failed to boot or hit an error, file a regular bug report instead so your hardware profile and logs can be debugged.</string>
+    <string name="oneios_device_test_explain">Confirm that all four basic checks worked during one iOS session before requesting a device profile.</string>
+    <string name="oneios_device_test_logs_required">Device support requests need a redacted session log from a completed boot. Return to OneOS after booting iOS, or file a regular bug report if iOS failed to start.</string>
     <string name="oneios_device_test_boot">I reached the iOS Home Screen</string>
     <string name="oneios_device_test_display">The display showed a usable picture</string>
     <string name="oneios_device_test_touch">Touch input worked</string>
@@ -107,6 +109,15 @@
     <string name="oneios_reporting_opt_telemetry">Share performance telemetry after each session</string>
     <string name="oneios_reporting_telemetry_explain">Share a numeric summary of the latest finished OneiOS session when you return to OneOS. It includes frame rate, temperature, other performance measurements, runtime engine and version when known, and phone model. No log files, notes, account details, or raw serial numbers are sent. The tracker uses a pseudonymous device proof to reject duplicate uploads. Sending older sessions requires a separate choice.</string>
     <string name="oneios_reporting_send_telemetry">Send performance telemetry now</string>
+    <string name="oneios_private_profile_title">Send private profile &amp; session info</string>
+    <string name="oneios_private_profile_summary">Share redacted session logs and automatic host profile privately with tracker admins.</string>
+    <string name="oneios_private_profile_explain">Sends your automatic host profile, hardware facts, non-identity settings, and a redacted session log bundle to the iOSOnAnd tracker\'s private admin-only profile store using on-device proof-of-work verification. Nothing is posted to public GitHub issues or public tracker pages.</string>
+    <string name="oneios_private_profile_send">Send privately</string>
+    <string name="oneios_private_profile_not_staged">Stage a OneiOS runtime before sending private profile and session logs.</string>
+    <string name="oneios_private_profile_sent_title">Private profile sent</string>
+    <string name="oneios_private_profile_sent_body">Saved privately for tracker admins as Profile #%1$d (no public issue created).\n\nLog verification: %2$s</string>
+    <string name="oneios_private_profile_verified_yes">iOS boot verified from session log</string>
+    <string name="oneios_private_profile_verified_no">Stored for debugging (no completed iOS boot verified in session log)</string>
     <string name="oneios_reporting_no_tracker">This build of the app cannot send to the iOSOnAnd tracker (it was built without the tracker key), so reports can only be copied to GitHub.</string>
     <string name="oneios_telemetry_sent">Performance telemetry sent (session #%1$d). Thank you.</string>
     <string name="oneios_telemetry_already">This session’s telemetry was already sent.</string>

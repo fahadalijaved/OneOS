@@ -11,6 +11,7 @@ object OneiosTrackerReport {
     const val MAX_FIELD = 120
     const val MAX_BUNDLE_BYTES = 100_000_000L
     const val RAW_METADATA_HEADER = "X-OneiOS-Report"
+    const val RAW_PROFILE_HEADER = "X-OneiOS-Profile"
     const val MAX_SAVED_REPORTS = 12
 
     data class Challenge(
@@ -33,6 +34,8 @@ object OneiosTrackerReport {
         val redactions: Map<String, Int> = emptyMap(),
         val metricsJson: String? = null,
         val attestationJson: String? = null,
+        val profileInfo: Map<String, Any?>? = null,
+        val sessionInfo: Map<String, Any?>? = null,
     )
 
     fun parseChallenge(body: String): Result<Challenge> {
@@ -79,6 +82,8 @@ object OneiosTrackerReport {
         deviceSlug: String? = null,
         metricsJson: String? = null,
         attestationJson: String? = null,
+        profileInfo: Map<String, Any?>? = null,
+        sessionInfo: Map<String, Any?>? = null,
     ): Payload {
         val report = metricsJson == null
         val appVer = if (report) "OneOS ${versions.appName} (versionCode ${versions.appCode})"
@@ -128,10 +133,12 @@ object OneiosTrackerReport {
             runtimeVersion = rt,
             deviceModel = model,
             deviceSlug = deviceSlug?.trim()?.takeIf { it.isNotEmpty() }?.let { clip(it, 64) },
-            settings = details.take(64).map { clip(it, MAX_FIELD) },
+            settings = details.distinct().take(64).map { clip(it, MAX_FIELD) },
             redactions = redactions.filter { (k, v) -> k.isNotEmpty() && k.length <= 40 && v >= 0 },
             metricsJson = metricsJson?.takeIf { it.isNotBlank() },
             attestationJson = attestationJson?.takeIf { it.isNotBlank() },
+            profileInfo = profileInfo?.takeIf { it.isNotEmpty() },
+            sessionInfo = sessionInfo?.takeIf { it.isNotEmpty() },
         )
     }
 
@@ -195,7 +202,129 @@ object OneiosTrackerReport {
         if (payload.redactions.isNotEmpty()) parts.add("\"redactions\":${jsonIntMap(payload.redactions)}")
         payload.metricsJson?.let { parts.add("\"metrics\":${jsonQuote(it)}") }
         payload.attestationJson?.let { parts.add("\"attestation\":${jsonQuote(it)}") }
+        payload.profileInfo?.takeIf { it.isNotEmpty() }?.let { parts.add("\"profile_info\":${jsonValue(it)}") }
+        payload.sessionInfo?.takeIf { it.isNotEmpty() }?.let { parts.add("\"session_info\":${jsonValue(it)}") }
         return "{${parts.joinToString(",")}}".toByteArray(Charsets.UTF_8)
+    }
+
+    // --- Private admin-only device profile & session submission (`POST /api/device-profiles`) ---
+
+    enum class ProfileKind(val wire: String) {
+        SESSION_PROFILE("session_profile"),
+        DEVICE_TEST("device_test"),
+        BUG_REPORT("bug_report"),
+    }
+
+    data class DeviceProfilePayload(
+        val kind: ProfileKind,
+        val appVersion: String,
+        val runtimeVersion: String,
+        val deviceModel: String,
+        val deviceSlug: String? = null,
+        val attestationJson: String,
+        val redactions: Map<String, Int> = emptyMap(),
+        val profileInfo: Map<String, Any?> = emptyMap(),
+        val sessionInfo: Map<String, Any?> = emptyMap(),
+    )
+
+    data class DeviceProfileSent(
+        val profileId: Int,
+        val bootVerified: Boolean,
+        val returnedCleanly: Boolean,
+        val hasBundle: Boolean,
+        val runtimeVersion: String?,
+        val runtimeEngine: String?,
+        val warnings: List<String>,
+    )
+
+    fun deviceProfilePayloadFrom(
+        kind: ProfileKind,
+        versions: OneiosBugReport.Versions,
+        attestationJson: String,
+        redactions: Map<String, Int> = emptyMap(),
+        profileInfo: Map<String, Any?> = emptyMap(),
+        sessionInfo: Map<String, Any?> = emptyMap(),
+        deviceSlug: String? = null,
+    ): DeviceProfilePayload {
+        val base = payloadFrom(
+            versions = versions,
+            settings = emptyList(),
+            works = "",
+            broken = "",
+            changed = "",
+            redactions = redactions,
+            deviceSlug = deviceSlug,
+            attestationJson = attestationJson,
+            profileInfo = profileInfo,
+            sessionInfo = sessionInfo,
+        )
+        return DeviceProfilePayload(
+            kind = kind,
+            appVersion = base.appVersion,
+            runtimeVersion = base.runtimeVersion,
+            deviceModel = base.deviceModel,
+            deviceSlug = base.deviceSlug,
+            attestationJson = attestationJson,
+            redactions = base.redactions,
+            profileInfo = profileInfo,
+            sessionInfo = sessionInfo,
+        )
+    }
+
+    fun deviceProfileJsonBody(payload: DeviceProfilePayload): ByteArray {
+        require(payload.attestationJson.isNotBlank()) { "Private profile submissions require PoW attestation." }
+        val parts = mutableListOf<String>()
+        fun addStr(key: String, value: String) {
+            if (value.isNotEmpty()) parts.add("\"$key\":${jsonQuote(value)}")
+        }
+        addStr("kind", payload.kind.wire)
+        addStr("app_version", payload.appVersion)
+        addStr("runtime_version", payload.runtimeVersion)
+        addStr("device_model", payload.deviceModel)
+        payload.deviceSlug?.let { addStr("device_slug", it) }
+        parts.add("\"attestation\":${jsonQuote(payload.attestationJson)}")
+        if (payload.redactions.isNotEmpty()) parts.add("\"redactions\":${jsonIntMap(payload.redactions)}")
+        if (payload.profileInfo.isNotEmpty()) parts.add("\"profile_info\":${jsonValue(payload.profileInfo)}")
+        if (payload.sessionInfo.isNotEmpty()) parts.add("\"session_info\":${jsonValue(payload.sessionInfo)}")
+        return "{${parts.joinToString(",")}}".toByteArray(Charsets.UTF_8)
+    }
+
+    /** Raw ZIP upload metadata header (`X-OneiOS-Profile`) for `POST /api/device-profiles`. */
+    fun rawProfileHeader(payload: DeviceProfilePayload): String {
+        val encoded = Base64.getEncoder().encodeToString(deviceProfileJsonBody(payload))
+        require(encoded.length <= 64 * 1024) { "Profile details are too long." }
+        return encoded
+    }
+
+    /** Parses the JSON response from `POST /api/device-profiles`. */
+    fun parseDeviceProfileResponse(statusCode: Int, body: String): Result<DeviceProfileSent> {
+        val root = runCatching { JsonRead.parse(body) as? Map<*, *> }.getOrNull()
+        if (statusCode != 200 && statusCode != 201) {
+            return Result.failure(IllegalStateException(httpError(statusCode, body)))
+        }
+        val profile = root?.get("profile") as? Map<*, *>
+            ?: return Result.failure(IllegalStateException("Tracker response did not include profile details."))
+        val id = (profile["id"] as? Number)?.toInt()
+            ?: return Result.failure(IllegalStateException("Tracker response did not include a profile ID."))
+        val verification = root["verification"] as? Map<*, *>
+        val bootVerified = (verification?.get("boot_verified") as? Boolean)
+            ?: (profile["boot_verified"] as? Boolean) ?: false
+        val returnedCleanly = verification?.get("returned_cleanly") as? Boolean ?: false
+        val hasBundle = profile["has_bundle"] as? Boolean ?: false
+        val runtimeVersion = (verification?.get("runtime_version") as? String)?.takeIf { it.isNotBlank() }
+        val runtimeEngine = (verification?.get("runtime_engine") as? String)?.takeIf { it.isNotBlank() }
+        val warnings = (verification?.get("warnings") as? List<*>)?.mapNotNull { (it as? String)?.takeIf(String::isNotBlank) }.orEmpty()
+        return Result.success(
+            DeviceProfileSent(
+                profileId = id,
+                bootVerified = bootVerified,
+                returnedCleanly = returnedCleanly,
+                hasBundle = hasBundle,
+                runtimeVersion = runtimeVersion,
+                runtimeEngine = runtimeEngine,
+                warnings = warnings,
+            ),
+        )
     }
 
     /** Parses the JSON response from `POST /api/reports` (201/202 success or 4xx/5xx `{error, hint}`). */
@@ -337,4 +466,18 @@ object OneiosTrackerReport {
 
     private fun jsonIntMap(map: Map<String, Int>): String =
         map.entries.sortedBy { it.key }.joinToString(separator = ",", prefix = "{", postfix = "}") { (k, v) -> "${jsonQuote(k)}:$v" }
+
+    private fun jsonValue(value: Any?): String = when (value) {
+        null -> "null"
+        is Boolean -> if (value) "true" else "false"
+        is Int, is Long, is Short, is Byte -> value.toString()
+        is Double -> if (value.isFinite()) value.toString() else "null"
+        is Float -> if (value.isFinite()) value.toString() else "null"
+        is String -> jsonQuote(value)
+        is Iterable<*> -> value.joinToString(separator = ",", prefix = "[", postfix = "]") { jsonValue(it) }
+        is Map<*, *> -> value.entries
+            .filter { it.key is String }
+            .joinToString(separator = ",", prefix = "{", postfix = "}") { (k, v) -> "${jsonQuote(k as String)}:${jsonValue(v)}" }
+        else -> jsonQuote(value.toString())
+    }
 }

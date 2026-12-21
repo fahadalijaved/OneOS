@@ -410,6 +410,23 @@ native_companion_present() {
     ' "$STAGE/runtime.sha256" 2>/dev/null
 }
 
+# Extracts the staged runtime's host-info summary (read-only) from preflight output
+# or, for older runtimes whose oneios_switch.sh did not print it, from bin/xnuhost --host-info.
+host_info_probe() { # <preflight-out>
+    hi=$(printf '%s\n' "$1" | sed -n -e 's/^Host profile: \(host-info: .*\)/\1/p' -e 's/^\(host-info: .*\)/\1/p' | head -n 1 | tr -d '\r' | cut -c1-400)
+    if [ -z "$hi" ]; then
+        xh="$STAGE/runtime/bin/xnuhost"
+        if runtime_bin_present bin/xnuhost && { [ -z "$T" ] || [ "$(head -c 2 "$xh" 2>/dev/null)" = '#!' ]; }; then
+            set -- "$xh" --host-info
+            for cf in "$STAGE/image/xnuhost.conf" "$STAGE/image/overlay/userland/xnuhost.conf" "$STAGE/config/xnuhost.conf"; do
+                [ -f "$cf" ] && [ ! -L "$cf" ] && mine "$cf" && set -- "$@" --config "$cf"
+            done
+            hi=$("$@" 2>&1 </dev/null | sed -n 's/^\(host-info: .*\)/\1/p' | head -n 1 | tr -d '\r' | cut -c1-400)
+        fi
+    fi
+    [ -z "$hi" ] || say "@@RESULT host-info $hi"
+}
+
 do_status() {
     [ $# -eq 0 ] || { [ $# -eq 1 ] && [ "$1" = ikernel-metal ]; } || usage "status [ikernel-metal]"
     if [ "${1:-}" = ikernel-metal ]; then
@@ -551,6 +568,7 @@ do_status() {
     # Would a switch start now? The session script's own preflight, read only, by the files' ids (ONEIOS_CHECK_QUICK:
     # nothing hashed, an answer in a moment); the switch verb's preflight hashes every file as before.
     if [ "$ik_engine" = ikernel ] && { [ "$ik_has" = 0 ] || [ "$ik_gpu" = 0 ]; }; then
+        host_info_probe ""
         say "@@RESULT ready 0 iKernel needs a runtime with bin/ikernel and bin/ikernel-gpuhost"
     elif [ -f "$STAGE/oneios_switch.sh" ] && mine "$STAGE/oneios_switch.sh"; then
         if [ -n "$T" ]; then
@@ -567,6 +585,7 @@ do_status() {
                 out="PREFLIGHT REFUSED: no busybox at the root manager's paths"
             fi
         fi
+        host_info_probe "$out"
         why=$(printf '%s\n' "$out" | sed -n 's/^PREFLIGHT REFUSED: //p' | head -n 1 | cut -c1-400)
         if [ -n "$why" ]; then say "@@RESULT ready 0 $why"
         elif [ "${1:-}" = ikernel-metal ] && ! confirms_auto_metal; then
@@ -575,6 +594,7 @@ do_status() {
         else say "@@RESULT ready 0 the preflight gave no answer: $(printf '%s\n' "$out" | tail -n 1 | cut -c1-200)"
         fi
     else
+        host_info_probe ""
         say "@@RESULT ready 0 OneiOS is not set up on this phone yet"
     fi
     say "@@OK status"

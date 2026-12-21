@@ -283,6 +283,14 @@ class OneiosReportsActivity : EdgeToEdgeActivity() {
         }
 
         if (OneiosReporting.trackerAvailable) {
+            if (com.fahadali.oneos.session.OneiosJob.state.status?.staged == true) {
+                PrebootCards.row(
+                    toolsSection,
+                    getString(R.string.oneios_private_profile_title),
+                    getString(R.string.oneios_private_profile_summary),
+                    chevron = true,
+                ) { OneiosReporting.openSendPrivateProfile(this) }
+            }
             PrebootCards.row(
                 toolsSection,
                 getString(R.string.oneios_reporting_send_telemetry),

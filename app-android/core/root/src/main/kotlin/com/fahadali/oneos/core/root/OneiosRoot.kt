@@ -490,7 +490,12 @@ data class OneiosStatus(
     val gunyahPrepareAvailable: Boolean = false,
     /** There is a Gunyah guest, or something a failed setup left, for [OneiosRoot.Verb.GUNYAH_RESET] to delete. */
     val gunyahFiles: Boolean = false,
+    /** The staged runtime's `host-info:` summary (from preflight or `xnuhost --host-info`), when available. */
+    val hostInfo: String? = null,
 ) {
+    /** True only when a runtime and image are staged and at least one session has booted and returned. */
+    val canSubmitDeviceTest: Boolean
+        get() = staged && runtime != null && image != null && lastReturn != null
     /**
      * One UI is already back and `oneios_return.sh` is only finishing Gate C's post-unlock stability check
      * (`control/state` is `returning`): not a live iOS session, so the UI waits/rechecks instead of showing
@@ -587,6 +592,7 @@ data class OneiosStatus(
                     "outcome" -> if (w.getOrNull(1) in setOf("inplace", "failsafe", "reboot")) {
                         s = s.copy(lastReturn = w[1], lastReturnDetail = rest(3))
                     }
+                    "host-info" -> s = s.copy(hostInfo = rest(1))
                     "ready" -> s = s.copy(ready = w.getOrNull(1) == "1", notReady = if (w.getOrNull(1) == "1") null else rest(2))
                 }
             }

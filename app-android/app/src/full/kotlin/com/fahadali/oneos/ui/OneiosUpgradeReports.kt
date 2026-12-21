@@ -11,6 +11,7 @@ import com.fahadali.oneos.core.model.OneiosUpgradeQueue
 import com.fahadali.oneos.core.root.OneiosFlow
 import com.fahadali.oneos.core.root.OneiosStatus
 import com.fahadali.oneos.session.OneiosConfJob
+import com.fahadali.oneos.session.OneiosJob
 import java.util.Base64
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -173,7 +174,17 @@ internal object OneiosUpgradeReports {
         ) {
             val failure = reason?.takeUnless { stopped || it == "stopped" }?.let { err ->
                 val activeConf: OneiosConf.Show? = OneiosConfJob.state.show
-                val settings = OneiosReportDraft.sanitizedConfSettings(activeConf)
+                val autoSettings = OneiosReportDraft.autoProfileSettings(
+                    hostInfo = refreshed?.hostInfo ?: OneiosJob.state.status?.hostInfo,
+                    automatic = OneiosJob.automaticProfile,
+                    soc = Build.SOC_MODEL.orEmpty(),
+                    board = Build.BOARD.orEmpty(),
+                    androidHardware = Build.HARDWARE.orEmpty(),
+                )
+                val settings = OneiosReportDraft.mergeSettings(
+                    autoSettings,
+                    OneiosReportDraft.sanitizedConfSettings(activeConf),
+                )
                 val ctx = OneiosUpgrade.Context(
                     operation = operation ?: "${kind.name.lowercase()} operation",
                     engine = engine ?: refreshed?.engine?.word,
@@ -205,6 +216,13 @@ internal object OneiosUpgradeReports {
         val now = SystemClock.elapsedRealtime()
         val log = OneiosUpgrade(kind, BuildConfig.VERSION_NAME, status?.runtime?.version, status.version(kind), null, now)
         if (kind == OneiosUpgrade.Kind.SWITCH) log.progress(OneiosUpgrade.Stage.LAUNCH, now)
+        val autoSettings = OneiosReportDraft.autoProfileSettings(
+            hostInfo = status?.hostInfo ?: OneiosJob.state.status?.hostInfo,
+            automatic = OneiosJob.automaticProfile,
+            soc = Build.SOC_MODEL.orEmpty(),
+            board = Build.BOARD.orEmpty(),
+            androidHardware = Build.HARDWARE.orEmpty(),
+        )
         val failure = log.failure(
             reason = reason,
             now = now,
@@ -215,7 +233,7 @@ internal object OneiosUpgradeReports {
                 deviceModel = deviceSummary(),
                 phaseLabel = phase,
                 errorSummary = reason,
-                settings = settings,
+                settings = OneiosReportDraft.mergeSettings(autoSettings, settings),
                 logTail = logTail.takeLast(24),
             ),
             secret = BuildConfig.ONEIOS_TRACKER_KEY,
