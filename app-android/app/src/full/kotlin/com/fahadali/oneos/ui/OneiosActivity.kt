@@ -23,6 +23,7 @@ import com.fahadali.oneos.core.model.OneiosPlain
 import com.fahadali.oneos.core.model.OneiosSystem
 import com.fahadali.oneos.core.model.OneiosUpdates
 import com.fahadali.oneos.core.root.OneiosFlow
+import com.fahadali.oneos.core.root.OneiosStatus
 import com.fahadali.oneos.core.root.OneiosSteps
 import com.fahadali.oneos.session.AppUpdater
 import com.fahadali.oneos.session.OneiosAuto
@@ -163,8 +164,8 @@ class OneiosActivity : EdgeToEdgeActivity() {
 
     private fun showsStandaloneProgress(s: OneiosJob.State): Boolean = when (s.job) {
         OneiosFlow.Job.CHECK, OneiosFlow.Job.REPAIR_IKERNEL, OneiosFlow.Job.UPDATE_IKERNEL,
-        OneiosFlow.Job.REMOVE_OLD_IOS, OneiosFlow.Job.GUNYAH_PREPARE, OneiosFlow.Job.GUNYAH_RESET,
-        OneiosFlow.Job.CLEAN_STORAGE -> true
+        OneiosFlow.Job.REMOVE_OLD_IOS, OneiosFlow.Job.PREPARE_MACOS, OneiosFlow.Job.GUNYAH_PREPARE,
+        OneiosFlow.Job.GUNYAH_RESET, OneiosFlow.Job.CLEAN_STORAGE -> true
         null -> s.waitingFor != null
         else -> false
     }
@@ -328,6 +329,16 @@ class OneiosActivity : EdgeToEdgeActivity() {
                 chevron = !OneiosJob.automaticProfile,
                 enabled = engineCanChange,
             ) { OneiosActions.askEngine(this) }
+            if (activeEngine == OneiosEngine.IKERNEL && st.ikernelReady) {
+                val guestCanChange = idle && !toolBusy && !st.sessionOpen && !st.sessionReturning && !OneiosConfJob.state.busy
+                PrebootCards.row(
+                    state,
+                    getString(R.string.oneios_guest_os_title),
+                    OneiosActions.guestOsSummary(this, st),
+                    chevron = true,
+                    enabled = guestCanChange,
+                ) { OneiosActions.askGuestOs(this, st) }
+            }
             if (activeEngine == OneiosEngine.GUNYAH && st.gunyahPrepareAvailable && !st.gunyahReady) {
                 PrebootCards.row(
                     state, getString(R.string.oneios_gunyah_prepare),
@@ -561,7 +572,11 @@ class OneiosActivity : EdgeToEdgeActivity() {
             // The switch is a button, no step (the owner, 2026-11-25): root's last check passed. It asks first and shows
             // the way back before One UI closes (OneiosSwitchConfirm), as before.
             flowNext == OneiosFlow.Next.SWITCH -> {
-                val label = if (s.status?.nativeUpdated == true) getString(R.string.oneios_switch_updated) else switchLabel(s.status?.bootVersion)
+                val label = when {
+                    s.status?.macosGuestActive == true -> getString(R.string.oneios_switch_macos)
+                    s.status?.nativeUpdated == true -> getString(R.string.oneios_switch_updated)
+                    else -> switchLabel(s.status?.bootVersion)
+                }
                 set(b, label) { OneiosSwitchConfirm.show(this) }
             }
             else -> {
@@ -590,7 +605,7 @@ class OneiosActivity : EdgeToEdgeActivity() {
             setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER)
             isEnabled = enabled
         }
-        if (st?.image != null) item(M_SWITCHES, R.string.oneios_switches)
+        if (st?.image != null || st?.macosRootReady == true || st?.guestOs == OneiosStatus.GUEST_OS_MACOS) item(M_SWITCHES, R.string.oneios_switches)
         item(M_CHECK, R.string.oneios_menu_check_again, enabled = idle)
         item(M_CHECKS, R.string.oneios_checks)
         item(M_LOGS, R.string.oneios_logs)

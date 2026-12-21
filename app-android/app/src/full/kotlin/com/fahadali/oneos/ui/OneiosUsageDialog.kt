@@ -192,6 +192,7 @@ class OneiosUsageDialog : DialogFragment() {
         Part.DOWNLOADS -> getString(R.string.oneios_usage_downloads)
         Part.OLD_IOS -> getString(R.string.oneios_usage_old_ios)
         Part.KERNEL_BACKUP -> getString(R.string.oneios_usage_kernel)
+        Part.MACOS -> getString(R.string.oneios_usage_macos)
         Part.GUNYAH -> getString(R.string.oneios_usage_gunyah)
     }
 
@@ -201,6 +202,7 @@ class OneiosUsageDialog : DialogFragment() {
         Part.KERNEL_BACKUP -> R.string.oneios_usage_kernel_line
         Part.IKERNEL -> R.string.oneios_usage_ikernel_line
         Part.HOSTED_DATA -> R.string.oneios_usage_hosted_data_line
+        Part.MACOS -> R.string.oneios_usage_macos_line
         else -> R.string.oneios_usage_gunyah_line
     }
 

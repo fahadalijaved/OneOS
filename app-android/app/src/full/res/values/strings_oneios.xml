@@ -373,6 +373,8 @@
     <string name="oneios_usage_kernel_line">The kernel before the last update. Restore kernel stops working.</string>
     <string name="oneios_usage_gunyah">Gunyah guest</string>
     <string name="oneios_usage_gunyah_line">The Gunyah guest with its own apps and data, and what failed setups left. You can set it up again.</string>
+    <string name="oneios_usage_macos">macOS root (experimental)</string>
+    <string name="oneios_usage_macos_line">The separate experimental macOS root and scratch folders (ikernel-macos-root and ikernel-macos-scratch). Your iOS installation stays untouched.</string>
     <string name="oneios_usage_mismatch_hosted">Hosted XNU uses iOS %1$s (%2$s) while iKernel uses iOS 27.3 (24C69). Tap Update Hosted XNU to iOS 27.3 on the iOS page so both engines use the same image.</string>
     <string name="oneios_usage_mismatch_native">Hosted XNU uses iOS 27.3 (24C69) while iKernel still uses iOS 27.2.1 (24B156). Switch to iKernel and tap Update to iOS 27.3, or delete the unused iKernel copy below so iKernel rebuilds from iOS 27.3.</string>
     <string name="oneios_storage_stopped">Return to One UI to manage iOS storage.</string>
@@ -477,6 +479,27 @@
     <string name="oneios_engine_unavailable_toast">Update to a runtime with iKernel and its GPU host first.</string>
     <string name="oneios_engine_switch_note">Runtime engine: %1$s</string>
     <string name="oneios_engine_takeover_auto">Android takeover (automatic for iKernel): iKernel runs in takeover mode with full CPU, GPU, and RAM allocation (no reserved RAM limit). Volume Up + Volume Down for 3 seconds still returns to One UI.</string>
+
+    <!-- Experimental macOS guest OS under iKernel (opt-in; iOS 27 remains default). -->
+    <string name="oneios_guest_os_title">Guest OS</string>
+    <string name="oneios_guest_os_ios_label">iOS (default)</string>
+    <string name="oneios_guest_os_ios_line">Default iOS 27 installation. Unsets macOS overrides in xnuhost.conf so iOS boots normally.</string>
+    <string name="oneios_guest_os_macos_label">macOS (experimental · iKernel)</string>
+    <string name="oneios_guest_os_macos_choice">macOS (experimental, iKernel)</string>
+    <string name="oneios_guest_os_macos_ready">macOS root ready</string>
+    <string name="oneios_guest_os_macos_missing">macOS root not prepared yet</string>
+    <string name="oneios_guest_os_summary">%1$s · %2$s</string>
+    <string name="oneios_guest_os_macos_choice_ready">Uses the separate macOS root at /data/local/tmp/oneios/ikernel-macos-root. Keeps your iOS 27 installation untouched.</string>
+    <string name="oneios_guest_os_macos_choice_missing">Not prepared yet. Tap to prepare the separate macOS root on this phone (or run oneios-tool phone ikernel prepare-macos from a PC).</string>
+    <string name="oneios_guest_os_switch_note">Guest OS: macOS (experimental · iKernel)</string>
+    <string name="oneios_switch_macos">Switch to macOS (experimental)</string>
+    <string name="oneios_macos_prepare">Prepare macOS root</string>
+    <string name="oneios_macos_prepare_confirm">Prepares a separate experimental macOS root under /data/local/tmp/oneios/ikernel-macos-root using the staged runtime\'s oneios-tool. Your iOS 27 installation (ikernel-root and image/) is never modified.\n\nLeave the field blank for the default macOS IPSW, or enter an HTTPS IPSW URL or local .ipsw path on this phone. You can also prepare from a PC with: oneios-tool phone ikernel prepare-macos.</string>
+    <string name="oneios_macos_prepare_ipsw_hint">Optional: HTTPS IPSW URL or /path/to/file.ipsw</string>
+    <string name="oneios_macos_prepare_start">Prepare macOS root</string>
+    <string name="oneios_macos_prepare_check">Checking the staged runtime for macOS…</string>
+    <string name="oneios_macos_prepare_running">Preparing macOS root (experimental)…</string>
+    <string name="oneios_macos_prepare_done">Experimental macOS root is ready.</string>
 
     <!-- iKernel (Alpha — Recommended) one-time runtime discovery prompt for new and existing users. -->
     <string name="oneios_ikernel_prompt_title">Try iKernel (Alpha — Recommended)</string>

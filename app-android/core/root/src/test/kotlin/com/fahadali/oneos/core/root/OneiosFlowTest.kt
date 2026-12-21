@@ -438,4 +438,32 @@ class OneiosFlowTest {
         assertEquals(OneiosFlow.Mark.RUNNING, v.mark(OneiosFlow.Step.READY))
         assertEquals(OneiosFlow.Next.WAIT, v.next)
     }
+
+    @Test
+    fun macosGuestIsReadyWithoutHostedImageWhileIosDefaultStillRequiresImage() {
+        val macosSt = status(
+            "stage present",
+            runtime,
+            "image none",
+            "engine ikernel 1 1",
+            "macos-root ready",
+            "guest-os macos",
+            "session none never",
+            "outcome none",
+            "ready 1",
+        )
+        assertTrue(macosSt.macosRootReady)
+        assertEquals(OneiosStatus.GUEST_OS_MACOS, macosSt.guestOs)
+        assertTrue(macosSt.macosGuestActive)
+        val macosFlow = flow(macosSt)
+        assertTrue(macosFlow.ready)
+        assertEquals(OneiosFlow.Next.SWITCH, macosFlow.next)
+
+        // Default iOS still requires an image set even if macos-root is ready.
+        val iosSt = macosSt.copy(guestOs = OneiosStatus.GUEST_OS_IOS, ready = false, notReady = "no iOS image set is staged")
+        assertFalse(iosSt.macosGuestActive)
+        val iosFlow = flow(iosSt)
+        assertFalse(iosFlow.ready)
+        assertEquals(OneiosFlow.Next.IMPORT_IMAGE, iosFlow.next)
+    }
 }

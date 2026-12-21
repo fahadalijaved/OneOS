@@ -34,6 +34,8 @@ object OneiosReportDraft {
         "gpu-kgsl-ui-rb" to setOf("0", "1"),
         "frame-gap-probe" to setOf("0", "1"),
         "encoder" to setOf("auto", "off", "sim"),
+        "ikernel-os" to setOf("auto", "ios", "macos"),
+        "ikernel-input" to setOf("auto", "trackpad", "touch-mouse"),
     )
     private val numeric = mapOf(
         "gpu-anim-hold-ms" to (0..10_000),

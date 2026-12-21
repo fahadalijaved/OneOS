@@ -55,7 +55,8 @@ internal object OneiosUpgradeReports {
         OneiosFlow.Job.STAGE_KB,
         OneiosFlow.Job.ADDON_MERGE,
         OneiosFlow.Job.GUNYAH_PREPARE,
-        OneiosFlow.Job.REPAIR_IKERNEL -> true
+        OneiosFlow.Job.REPAIR_IKERNEL,
+        OneiosFlow.Job.PREPARE_MACOS -> true
         else -> false
     }
 
@@ -67,7 +68,7 @@ internal object OneiosUpgradeReports {
         OneiosFlow.Job.ADDON_MERGE, OneiosFlow.Job.COREFP_PLACE, OneiosFlow.Job.COREFP_FETCH,
         OneiosFlow.Job.SAPD_KIT, OneiosFlow.Job.SAPD_PLACE -> OneiosUpgrade.Kind.ADDON
         OneiosFlow.Job.GUNYAH_PREPARE, OneiosFlow.Job.GUNYAH_RESET -> OneiosUpgrade.Kind.GUNYAH
-        OneiosFlow.Job.REPAIR_IKERNEL -> OneiosUpgrade.Kind.IKERNEL
+        OneiosFlow.Job.REPAIR_IKERNEL, OneiosFlow.Job.PREPARE_MACOS -> OneiosUpgrade.Kind.IKERNEL
         OneiosFlow.Job.SWITCH -> OneiosUpgrade.Kind.SWITCH
         else -> null
     }
@@ -88,6 +89,7 @@ internal object OneiosUpgradeReports {
         OneiosFlow.Job.GUNYAH_PREPARE -> "Gunyah setup"
         OneiosFlow.Job.GUNYAH_RESET -> "Gunyah reset"
         OneiosFlow.Job.REPAIR_IKERNEL -> "iKernel setup / repair"
+        OneiosFlow.Job.PREPARE_MACOS -> "Prepare macOS root (experimental)"
         OneiosFlow.Job.SWITCH -> "Switch to iOS"
         else -> job.name.lowercase()
     }

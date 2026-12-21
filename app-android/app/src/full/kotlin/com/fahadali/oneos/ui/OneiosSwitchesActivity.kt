@@ -63,7 +63,7 @@ class OneiosSwitchesActivity : EdgeToEdgeActivity() {
         if (!OneiosConfJob.state.busy) OneiosConfJob.load(this)
         // The list, its values and every answer of root (not the seconds of a write).
         val a = OneiosConfJob.observeBy({ listOf(it.loading, it.writing, it.loaded, it.catalog, it.noCatalog, it.show, it.problem, it.lastOp) }) { render() }
-        val b = OneiosJob.observeBy({ listOf(it.status?.engine, it.status?.gunyahReady, it.status?.ikernelReady, it.status?.sessionOpen, it.status?.sessionReturning, it.busy) }) { render() }
+        val b = OneiosJob.observeBy({ listOf(it.status?.engine, it.status?.gunyahReady, it.status?.ikernelReady, it.status?.guestOs, it.status?.macosRootReady, it.status?.sessionOpen, it.status?.sessionReturning, it.busy) }) { render() }
         val tool = OneiosToolJob.observeBy({ it.busy }) { render() }
         unsubscribe = { a(); b(); tool() }
     }
@@ -141,6 +141,16 @@ class OneiosSwitchesActivity : EdgeToEdgeActivity() {
                 chevron = !OneiosJob.automaticProfile,
                 enabled = canWrite && !OneiosJob.automaticProfile,
             ) { OneiosActions.askEngine(this, engine) }
+            if (status.ikernelReady && engine == OneiosEngine.IKERNEL) {
+                val guestCard = PrebootCards.section(column, getString(R.string.oneios_guest_os_title))
+                PrebootCards.row(
+                    guestCard,
+                    OneiosActions.guestOsTitle(this, status),
+                    OneiosActions.guestOsSummary(this, status),
+                    chevron = true,
+                    enabled = canWrite,
+                ) { OneiosActions.askGuestOs(this, status) }
+            }
         }
         val hardware = c.catalog?.let { catalog -> show?.let { OneiosConf.hardwareSettings(catalog, it) } }.orEmpty()
         if (hardware.isNotEmpty()) {

@@ -3280,6 +3280,153 @@ class OneiosScriptTest {
         assertEquals(blockedLine, stFallback.status.hostInfo)
     }
 
+    @Test
+    fun macosGuestStatusPrepareSwitchAndStorageKeepIosIsolated() = each { f ->
+        // Verb argument validation for prepare-macos.
+        assertEquals(emptyList<String>(), OneiosRoot.problems(OneiosRoot.Verb.PREPARE_MACOS, emptyList()))
+        assertEquals(
+            emptyList<String>(),
+            OneiosRoot.problems(OneiosRoot.Verb.PREPARE_MACOS, listOf("https://updates.cdn-apple.com/2026/UniversalMac_15.0_Restore.ipsw")),
+        )
+        assertEquals(
+            emptyList<String>(),
+            OneiosRoot.problems(OneiosRoot.Verb.PREPARE_MACOS, listOf("/data/local/tmp/macos.ipsw")),
+        )
+        for (bad in listOf(
+            listOf("http://example.com/a.ipsw"),
+            listOf("https://example.com/a.ipsw;id"),
+            listOf("https://example.com/../a.ipsw"),
+            listOf("/data/local/tmp/../a.ipsw"),
+            listOf("/data/local/tmp/not-ipsw.tar"),
+            listOf("a", "b"),
+        )) {
+            assertTrue(bad.toString(), OneiosRoot.problems(OneiosRoot.Verb.PREPARE_MACOS, bad).isNotEmpty())
+        }
+
+        // Stage a runtime with bin/ikernel, bin/ikernel-gpuhost, and a stand-in bin/oneios-tool supporting prepare-macos.
+        val macosTool = """
+            #!/bin/sh
+            if [ "${'$'}1" = phone ] && [ "${'$'}2" = ikernel ] && [ "${'$'}3" = prepare-macos ]; then
+                shift 3
+                if [ "${'$'}1" = "--help" ]; then echo "usage: prepare-macos --local STAGE [--ipsw ARG]"; exit 0; fi
+                st=""
+                ipsw=""
+                while [ ${'$'}# -gt 0 ]; do
+                    case "${'$'}1" in
+                        --local) st="${'$'}2"; shift 2 ;;
+                        --ipsw) ipsw="${'$'}2"; shift 2 ;;
+                        *) shift ;;
+                    esac
+                done
+                echo "macos prepare: args=${'$'}st:${'$'}ipsw"
+                printf '%s\n' "${'$'}ipsw" > "${'$'}st/prepare-macos.last"
+                mkdir -p "${'$'}st/ikernel-macos-root/System/Library/CoreServices" "${'$'}st/ikernel-macos-scratch"
+                printf '<plist><dict><key>ProductName</key><string>macOS</string></dict></plist>\n' > "${'$'}st/ikernel-macos-root/System/Library/CoreServices/SystemVersion.plist"
+                printf 'scratch\n' > "${'$'}st/ikernel-macos-scratch/tmp"
+                exit 0
+            fi
+            exit 1
+        """.trimIndent().plus("\n").toByteArray()
+        val macosSwitch = """
+            #!/bin/sh
+            S="${'$'}{ONEIOS_TEST_ROOT:-}/data/local/tmp/oneios"
+            [ "${'$'}1" = "--check" ] || exit 0
+            echo "CHECKING: stage"
+            printf 'mode=%s\nengine=%s\nguest=%s\n' "${'$'}{ONEIOS_SESSION_MODE:-}" "${'$'}{ONEIOS_ENGINE:-}" "${'$'}{ONEIOS_GUEST_OS:-}" > "${'$'}S/macos-switch.env"
+            [ -f "${'$'}S/runtime.conf" ] && [ -d "${'$'}S/runtime" ] || { echo "PREFLIGHT REFUSED: no OneiOS runtime is staged (xnuhost missing)"; exit 2; }
+            if [ "${'$'}{ONEIOS_ENGINE:-}" = ikernel ] && [ "${'$'}{ONEIOS_GUEST_OS:-}" = macos ]; then
+                echo "PREFLIGHT OK"
+                exit 0
+            fi
+            [ -f "${'$'}S/image.conf" ] && [ -d "${'$'}S/image" ] || { echo "PREFLIGHT REFUSED: no iOS image set is staged"; exit 2; }
+            echo "PREFLIGHT OK"
+        """.trimIndent().plus("\n").toByteArray()
+        assertOk(f.verb(OneiosRoot.Verb.BEGIN, listOf("runtime")))
+        assertOk(f.receive("runtime", "runtime.json", "{}".toByteArray()))
+        assertOk(f.receive("runtime", "bin/xnuhost", ELF, "0755"))
+        assertOk(f.receive("runtime", "bin/ikernel", ELF, "0755"))
+        assertOk(f.receive("runtime", "bin/ikernel-gpuhost", ELF, "0755"))
+        assertOk(f.receive("runtime", "bin/oneios-tool", macosTool, "0755"))
+        assertOk(f.receive("runtime", "scripts/oneios_switch.sh", macosSwitch, "0755"))
+        assertOk(f.receive("runtime", "scripts/oneios_return.sh", STANDIN_RETURN, "0755"))
+        assertOk(f.verb(OneiosRoot.Verb.FINISH, listOf("runtime", "7", "0.1.120", "1", "bin/xnuhost", "1", "0", "none", "none", "none")))
+
+        // Default status: macos-root missing, guest-os ios.
+        val initial = f.verb(OneiosRoot.Verb.STATUS).status
+        assertFalse(initial.macosRootReady)
+        assertEquals(OneiosStatus.GUEST_OS_IOS, initial.guestOs)
+
+        // Existing iOS ikernel-root must stay completely untouched by prepare-macos and remove-macos.
+        val iosSentinel = File(f.stage, "ikernel-root/keep-ios").apply { parentFile.mkdirs(); writeText("ios-27-data\n") }
+
+        // Prepare macOS root with no argument.
+        val prep = f.verb(OneiosRoot.Verb.PREPARE_MACOS)
+        assertOk(prep)
+        assertTrue(prep.text, "macos-root ready" in prep.reply.results)
+        assertEquals("", File(f.stage, "prepare-macos.last").readText().trim())
+        assertEquals("ios-27-data\n", iosSentinel.readText())
+
+        // Status now reports macos-root ready, while guest-os stays ios by default (never auto-enabled).
+        val afterPrep = f.verb(OneiosRoot.Verb.STATUS).status
+        assertTrue(afterPrep.macosRootReady)
+        assertEquals(OneiosStatus.GUEST_OS_IOS, afterPrep.guestOs)
+
+        // Prepare macOS root with a validated local .ipsw path and an HTTPS URL.
+        val fakeIpsw = File(f.root, "data/local/tmp/macos.ipsw").apply { writeText("ipsw") }
+        assertOk(f.verb(OneiosRoot.Verb.PREPARE_MACOS, listOf(fakeIpsw.path)))
+        assertEquals(fakeIpsw.path, File(f.stage, "prepare-macos.last").readText().trim())
+        assertOk(f.verb(OneiosRoot.Verb.PREPARE_MACOS, listOf("https://updates.cdn-apple.com/UniversalMac_15.0_Restore.ipsw")))
+        assertEquals("https://updates.cdn-apple.com/UniversalMac_15.0_Restore.ipsw", File(f.stage, "prepare-macos.last").readText().trim())
+        // Missing local .ipsw is refused cleanly.
+        assertRefused(f.verb(OneiosRoot.Verb.PREPARE_MACOS, listOf("/data/local/tmp/missing.ipsw")), "IPSW file not found")
+
+        // Detecting guest-os=macos via ikernel-root= alone (pointing at a macOS root) AND via ikernel-os=macos.
+        val confFile = File(f.stage, "config/xnuhost.conf").apply { parentFile.mkdirs() }
+        confFile.writeText("engine=ikernel\nsession-mode=takeover\nikernel-root=${OneiosStatus.MACOS_ROOT_PATH}\n")
+        val viaRoot = f.verb(OneiosRoot.Verb.STATUS).status
+        assertTrue(viaRoot.macosRootReady)
+        assertEquals(OneiosStatus.GUEST_OS_MACOS, viaRoot.guestOs)
+        assertTrue("macOS switch readiness works without hosted image/", viaRoot.ready)
+
+        // Switching with engine=ikernel + guest-os=macos works without hosted image/ and exports ONEIOS_GUEST_OS=macos.
+        confFile.writeText("engine=ikernel\nsession-mode=takeover\nikernel-os=macos\nikernel-root=${OneiosStatus.MACOS_ROOT_PATH}\nikernel-scratch=${OneiosStatus.MACOS_SCRATCH_PATH}\n")
+        assertRefused(f.verb(OneiosRoot.Verb.SWITCH, listOf("100", "1", "takeover", "ikernel")), "nothing was started")
+        assertEquals("mode=takeover\nengine=ikernel\nguest=macos\n", File(f.stage, "macos-switch.env").readText())
+
+        // Refuses prepare-macos during an open session.
+        f.control.mkdirs()
+        File(f.control, "boot").writeText("boot-1\n")
+        File(f.control, "state").writeText("running\n")
+        assertRefused(f.verb(OneiosRoot.Verb.PREPARE_MACOS), "session is running")
+        f.control.deleteRecursively()
+
+        // storage show measures remove-macos; storage clean remove-macos deletes ONLY macOS root/scratch, never iOS ikernel-root.
+        val shown = f.verb(OneiosRoot.Verb.STORAGE, listOf("show"))
+        assertOk(shown)
+        val usage = OneiosUsage.parse(shown.reply.results)!!
+        assertTrue("remove-macos tracked in storage show", usage.parts.containsKey(OneiosUsage.Part.MACOS))
+        assertOk(f.verb(OneiosRoot.Verb.STORAGE, listOf("clean", "remove-macos")))
+        assertFalse(File(f.stage, "ikernel-macos-root").exists())
+        assertFalse(File(f.stage, "ikernel-macos-scratch").exists())
+        assertEquals("iOS ikernel-root must remain untouched", "ios-27-data\n", iosSentinel.readText())
+
+        // With macOS root removed and ikernel-os=macos still set, status & switch refuse cleanly.
+        val missingRoot = f.verb(OneiosRoot.Verb.STATUS).status
+        assertFalse(missingRoot.macosRootReady)
+        assertEquals(OneiosStatus.GUEST_OS_MACOS, missingRoot.guestOs)
+        assertFalse(missingRoot.ready)
+        assertTrue(missingRoot.notReady.orEmpty().contains("macOS root is not prepared"))
+        assertRefused(f.verb(OneiosRoot.Verb.SWITCH, listOf("100", "1", "takeover", "ikernel")), "macOS root is not prepared")
+
+        // Symlinked ikernel-macos-root is never accepted as ready.
+        val outside = File(f.root, "fake-macos").apply {
+            File(this, "System/Library/CoreServices").mkdirs()
+            File(this, "System/Library/CoreServices/SystemVersion.plist").writeText("<string>macOS</string>\n")
+        }
+        Files.createSymbolicLink(File(f.stage, "ikernel-macos-root").toPath(), outside.toPath())
+        assertFalse(f.verb(OneiosRoot.Verb.STATUS).status.macosRootReady)
+    }
+
     private companion object {
         /** A 64-byte arm64 ELF header: "\u007fELF", 64-bit, e_machine 0xb7. */
         val ELF: ByteArray = ByteArray(64).also {
