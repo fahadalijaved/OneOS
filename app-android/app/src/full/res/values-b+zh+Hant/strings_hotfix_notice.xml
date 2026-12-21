@@ -1,0 +1,5 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<resources>
+    <string name="hotfix_notice_title">OneOS 修正已關閉</string>
+    <string name="hotfix_notice_message">上一次 OneOS 修正因啟動失敗已關閉，因此下次啟動將使用之前可用的檔案。您可以在該系統的頁面上重試。</string>
+</resources>

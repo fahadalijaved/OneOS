@@ -136,11 +136,14 @@ class SwitchFragment : CardsFragment() {
         } else {
             hideGms = false
         }
-        val allowed = !stale && report.allows(ticked) && !launch.busy && launch.phase != LaunchJob.Phase.LAUNCHED
+        // A OneOS fix waiting for the system is no block (12-20): the start adds it first (LaunchJob, HotfixStart).
+        val blockedNow = com.fahadali.oneos.core.model.HotfixStart.path(report) == com.fahadali.oneos.core.model.HotfixStart.Path.BLOCKED
+        val tickedAll = report.toTick.all { it.tickKey in ticked }
+        val allowed = !stale && !blockedNow && tickedAll && !launch.busy && launch.phase != LaunchJob.Phase.LAUNCHED
         val why = when {
             stale -> getString(R.string.prepare_run_stale)
-            report.blocked -> getString(R.string.switch_blocked)
-            !report.allows(ticked) -> getString(R.string.switch_tick_first)
+            blockedNow -> getString(R.string.switch_blocked)
+            !tickedAll -> getString(R.string.switch_tick_first)
             else -> null
         }
         val setupNote = report.image?.presentsGms == true
@@ -159,6 +162,7 @@ class SwitchFragment : CardsFragment() {
             LaunchJob.Phase.FAILED -> CardRows.status(go, Level.BLOCK, getString(R.string.switch_not_started), launch.message)
             LaunchJob.Phase.IDLE -> Unit
         }
+        launch.note?.takeIf { launch.phase != LaunchJob.Phase.IDLE }?.let { CardRows.status(go, Level.INFO, it, null) }
     }
 
     /**

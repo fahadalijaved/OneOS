@@ -27,13 +27,15 @@ import com.fahadali.oneos.core.model.PackageSets
  * set-aside copies (`lineage_stage.old-*` to `oneos.old-*`, the same suffix).
  *
  * Arguments are fixed words, decimal numbers and lowercase hex only
- * ([problems]), so nothing in the command needs quoting. `begin` and `finish`
+ * ([problems]), so nothing in the command needs quoting; launch's fix state
+ * ([HOTFIX_TOKEN]) adds only `:` and `,`, which need none either. `begin` and `finish`
  * name the profile, the image and its file set (root refuses a set that is not
  * that image's on that phone); `launch` carries this launch's
  * `ONEOS_GUEST_HIDE_GMS`, `ONEOS_HEAT_CAP`, `ONEOS_GUEST_SEC_IMS` and (0.4.32)
  * `ONEOS_GUEST_EDM_STUB`, then optionally `ONEOS_VERBOSE_BOOT`, `ONEOS_FULL_LOGS` and
  * (0.5.20) `ONEOS_SHARE_FILES` and `ONEOS_ONEUI95_MEDIA_CHIP`, (12-06) `ONEOS_GUEST_NOW_PLAYING` and (12-17) the One UI
- * guests' CSC features as a 0..31 mask (`ONEOS_GUEST_CSC_*`; defaults 0, 1, 0, 1, 0 and 31).
+ * guests' CSC features as a 0..31 mask (`ONEOS_GUEST_CSC_*`; defaults 0, 1, 0, 1, 0 and 31), then (12-20) this
+ * launch's OneOS fix state for the in-guest agent ([HOTFIX_TOKEN]; root writes it to `session/hotfix.env`).
  */
 object RootScript {
     const val ASSET = "root/oneos_root.sh"
@@ -192,8 +194,8 @@ object RootScript {
     /** Session scripts from switcher/assets and the expected installd table, staged with every set. */
     val SCRIPTS: List<String> = listOf(
         "guest_runtime.sh", "guest_root", "guest_zygiskd", "guest_zygisk_ptrace", "guest_zygisk.so", "guest_vector.bundle", "guest_manager.apk",
-        "oneos_switch.sh", "boot_status.sh", "OneOSBootStatus.dex", "oneos_boot_icon.png", "guest_prepare.sh", "guest_start.sh", "guest_props.sh", "return_to_oneui.sh", "libsec-ril-patch.sh",
-        "check_host_apex.sh", "bridges.sh", "fold8_coloros.sh", "OneOSFold8Geometry.dex", "fold8_pixel.sh", "guest_google.sh", "zygote_exec", "OneOSEdmStub.dex", "oneos_btaudio", "oneos_essential_key", "oneos_bpf_ringbuf", "OneOSOverlayDimen.dex", "OneOSAmbientTrigger.dex", "OneOSCsc.dex", "OneOSPixelCorners.apk", "OneOSEvoxCorners.apk", "OneOSPixel18Corners.apk", "OneOSGsi18Corners.apk", "OneOSPixel18Display.apk", "OneOSDefaultRefresh.apk", "OneOSJackInput.apk", "OneOSNoHidlBiometrics.apk", "OneOSPowerProfile.apk", "OneOSHyperDoze.apk", "OneOSMicTile.apk", "oneos_devices.tsv", "oneos_devpics.tar", "OneOSGalleryStub.apk", "oneos_c2nrect.so", "liboneos_sbaidl.so", "OneOSRcdCorners.apk", "OneOSTabS9FeBrightness.apk", "OneOSTabS9FeCamCompat.jar", "samcam_oneui_compat.txt", "OneOSCamOneUiCompat-e5.m.jar", "OneOSCamOneUiCompat-f5.k.jar", "host_installd.txt",
+        "oneos_switch.sh", "boot_status.sh", "OneOSBootStatus.dex", "oneos_boot_icon.png", "guest_prepare.sh", "guest_agent.sh", "guest_start.sh", "guest_props.sh", "return_to_oneui.sh", "libsec-ril-patch.sh",
+        "check_host_apex.sh", "bridges.sh", "fold8_coloros.sh", "OneOSFold8Geometry.dex", "fold8_pixel.sh", "guest_google.sh", "zygote_exec", "OneOSEdmStub.dex", "oneos_btaudio", "oneos_essential_key", "oneos_bpf_ringbuf", "OneOSOverlayDimen.dex", "OneOSAmbientTrigger.dex", "OneOSCsc.dex", "OneOSPixelCorners.apk", "OneOSEvoxCorners.apk", "OneOSPixel18Corners.apk", "OneOSGsi18Corners.apk", "OneOSMotoCorners.apk", "OneOSPixel18Display.apk", "OneOSDefaultRefresh.apk", "OneOSJackInput.apk", "OneOSNoHidlBiometrics.apk", "OneOSPowerProfile.apk", "OneOSHyperDoze.apk", "OneOSMicTile.apk", "oneos_devices.tsv", "oneos_devpics.tar", "OneOSGalleryStub.apk", "oneos_c2nrect.so", "liboneos_sbaidl.so", "OneOSRcdCorners.apk", "OneOSTabS9FeBrightness.apk", "OneOSTabS9FeCamCompat.jar", "samcam_oneui_compat.txt", "OneOSCamOneUiCompat-e5.m.jar", "OneOSCamOneUiCompat-f5.k.jar", "host_installd.txt",
     )
 
     const val RAW_NAME = "system.raw"
@@ -208,10 +210,20 @@ object RootScript {
     private val HEX64 = Regex("^[0-9a-f]{64}$")
     private val HEX16 = Regex("^[0-9a-f]{16}$")
 
+    /**
+     * Launch's 14th argument (12-20, docs/guest-live-spec.md 3.3): the fix state guest_agent.sh gates live fixes on,
+     * `1:<s|t channel>:<rollout bucket 1..100>:<highest serial seen>:<staged serial or 0>:<bad serials, comma
+     * separated, newest 64 at most, or ->:<opt-out 0|1>`. Decimal numbers without leading zeros, at most 16 digits
+     * (serials stop at 2^53), so the whole is at most 1131 characters. The root script checks the same pattern.
+     */
+    val HOTFIX_TOKEN = Regex("^1:[st]:(100|[1-9][0-9]?):(0|[1-9][0-9]{0,15}):(0|[1-9][0-9]{0,15}):(-|[1-9][0-9]{0,15}(,[1-9][0-9]{0,15}){0,63}):[01]$")
+
     /** Problems with these arguments for [verb]; empty = the launcher may carry them. */
     fun problems(verb: Verb, args: List<String>): List<String> {
         val p = mutableListOf<String>()
-        args.filterNot(TOKEN::matches).forEach { p += "argument '${it.take(40)}' is not a plain word" }
+        // Launch's fix state is the one argument that is not a plain word: its own pattern below.
+        args.filterIndexed { i, a -> !(verb == Verb.LAUNCH && i == 13) && !TOKEN.matches(a) }
+            .forEach { p += "argument '${it.take(40)}' is not a plain word" }
         fun need(n: Int) {
             if (args.size != n) p += "${verb.word} takes $n arguments, got ${args.size}"
         }
@@ -267,7 +279,7 @@ object RootScript {
                 arg(3, DEC, "a versionCode")
             }
             Verb.LAUNCH -> {
-                if (args.size !in 7..13) need(13)
+                if (args.size !in 7..14) need(14)
                 args.getOrNull(0)?.let { if (it != "session" && it != "dry") p += "launch: mode '$it'" }
                 arg(1, DEC, "a versionCode")
                 arg(2, HEX16, "a session id")
@@ -281,6 +293,7 @@ object RootScript {
                 args.getOrNull(10)?.let { if (it != "0" && it != "1") p += "launch: media chip is not 0 or 1" }
                 args.getOrNull(11)?.let { if (it != "0" && it != "1") p += "launch: Now Playing is not 0 or 1" }
                 args.getOrNull(12)?.let { if (it.toIntOrNull()?.takeIf { m -> m in 0..31 && it == m.toString() } == null) p += "launch: CSC features '$it' is not 0 to 31" }
+                args.getOrNull(13)?.let { if (!HOTFIX_TOKEN.matches(it)) p += "launch: fix state '${it.take(40)}' is not 1:<s|t>:<bucket>:<highest>:<staged>:<bad|->:<0|1>" }
             }
             Verb.RECOVER, Verb.OLD_LIST, Verb.REMOVE, Verb.REMOVE_SYSTEM, Verb.RESET_DATA, Verb.BRING_CLEAR, Verb.BRING_STATUS, Verb.GUEST_FP_CLEAR -> need(0)
             Verb.BRING_COLLECT, Verb.BRING_CATALOG, Verb.DEBLOAT -> {

@@ -17,12 +17,17 @@ import androidx.appcompat.widget.Toolbar
 import androidx.core.widget.NestedScrollView
 import com.fahadali.oneos.session.GuestFeatures
 import com.fahadali.oneos.session.GuestRuntimeStore
+import com.fahadali.oneos.session.HotfixStore
 import com.fahadali.oneos.session.PatchChannels
 import com.fahadali.oneos.R
 import com.fahadali.oneos.core.device.FactProbe
 import com.fahadali.oneos.core.model.DeviceFacts
 import com.fahadali.oneos.core.model.FixAction
 import com.fahadali.oneos.core.model.GatePhase
+import com.fahadali.oneos.core.model.HotfixCard
+import com.fahadali.oneos.core.model.HotfixCards
+import com.fahadali.oneos.core.model.HotfixStart
+import com.fahadali.oneos.core.model.HotfixSummary
 import com.fahadali.oneos.core.model.ImageRef
 import com.fahadali.oneos.core.model.Images
 import com.fahadali.oneos.core.model.Level
@@ -49,6 +54,9 @@ class EnvironmentActivity : EdgeToEdgeActivity() {
     private val subscriptions = mutableListOf<() -> Unit>()
     private var patchBusy = false
     private var patchDiscoveryKey: String? = null
+    /** The OneOS fixes of this system (12-20) and the key they were worked out for (off the main thread, [fixCards]). */
+    private var fixList: List<HotfixCard> = emptyList()
+    private var fixCardKey: String? = null
     private var rootBusy = false
     private var rootState: GuestRuntimeStore.State? = null
     private val io = java.util.concurrent.Executors.newSingleThreadExecutor()
@@ -167,7 +175,10 @@ class EnvironmentActivity : EdgeToEdgeActivity() {
         if (::image.isInitialized && com.fahadali.oneos.session.SessionPrefs.newLook(this) != newLook) { recreate(); return }
         if (::image.isInitialized && !preview) {
             patchDiscoveryKey = null
+            fixCardKey = null
             Readiness.onResume(this); render()
+            // OneOS fixes (12-20): checked again when the last check is older than 30 min; a new one redraws the page.
+            HotfixStore.refreshIfStale(this) { runOnUiThread { if (!isDestroyed) { fixCardKey = null; render() } } }
             if (!rootBusy) {
                 rootBusy = true
                 GuestRuntimeStore.refresh(this, image.id) { next ->
@@ -332,6 +343,8 @@ class EnvironmentActivity : EdgeToEdgeActivity() {
                 surface.addView(content, LinearLayout.LayoutParams(-1, -2))
             }
         }
+        // The OneOS fixes for this system (12-20, owner: fixes belong with the system; collapsible, one entry per fix).
+        fixesSection(column, fixCards(patchProfile, report), systemPage = false)
         if (!preview && patchProfile != null) {
             val key = "${patchProfile.id}:${image.id}"
             if (patchDiscoveryKey != key) {
@@ -440,11 +453,12 @@ class EnvironmentActivity : EdgeToEdgeActivity() {
                 SystemManage.confirmRemove(this, image) { if (it.systemRemoved) catalogue() }
             }
         }
-        val blocked = report?.gates?.firstOrNull { it.level == Level.BLOCK }
+        // A OneOS fix waiting for this system is no block (12-20): Boot adds it (LaunchJob, HotfixStart).
+        val blocked = report?.let(HotfixStart::otherBlock)
         // What stops the switch, in plain words: the button below offers its fix instead of a Boot that only
         // re-ran the check (0.4.43, UX audit).
         var blockPlain: com.fahadali.oneos.core.model.PlainMessage? = null
-        if (!preview && blocked != null && currentFacts != null &&
+        if (!preview && report != null && blocked != null && currentFacts != null &&
             (maintenance == null || blocked.finding.reason != report.find(com.fahadali.oneos.core.model.SwitchGates.ID_IMAGE)?.finding?.reason)) {
             val plain = Plain.of(blocked.finding, report, currentFacts)
             // An update in progress keeps its own button, except for the restore after a force
@@ -474,7 +488,7 @@ class EnvironmentActivity : EdgeToEdgeActivity() {
         fun readyToBoot(): Boolean = preview || (!patchBusy && StageCheck.state.phase == StageCheck.Phase.DONE &&
             StageCheck.state.result === result && result != null && result.ageMs <= Readiness.CHECK_AGE_MS &&
             report != null && (report.image?.id == image.id || (maintenance != null && ImageMaintenance.identifiedImage(result)?.id == image.id)) &&
-            (maintenance != null || !report.blocked) && !Readiness.anyBusy() &&
+            (maintenance != null || HotfixStart.path(report) != HotfixStart.Path.BLOCKED) && !Readiness.anyBusy() &&
             !com.fahadali.oneos.session.RemoveJob.state.busy)
         window.decorView.removeCallbacks(recheck)
         if (!preview && !checking && result != null && StageCheck.state.phase == StageCheck.Phase.DONE)
@@ -563,12 +577,12 @@ class EnvironmentActivity : EdgeToEdgeActivity() {
         )
         val levels = tileGates.map(::tileLevel)
         val passed = levels.count { it == Level.OK }
-        val blocked = report?.gates?.firstOrNull { it.level == Level.BLOCK }
+        val blocked = report?.let(HotfixStart::otherBlock)
         // What stops the switch, in plain words: the button below offers its fix instead of a Boot that only
         // re-ran the check (0.4.43, UX audit). 0.5.58: it is the summary's line, and a tap on the summary runs it.
         var blockPlain: com.fahadali.oneos.core.model.PlainMessage? = null
         var blockedRow: com.fahadali.oneos.core.model.PlainMessage? = null
-        if (!preview && blocked != null && currentFacts != null &&
+        if (!preview && report != null && blocked != null && currentFacts != null &&
             (maintenance == null || blocked.finding.reason != report.find(com.fahadali.oneos.core.model.SwitchGates.ID_IMAGE)?.finding?.reason)) {
             val plain = Plain.of(blocked.finding, report, currentFacts)
             // An update in progress keeps its own button, except for the restore after a force
@@ -631,6 +645,8 @@ class EnvironmentActivity : EdgeToEdgeActivity() {
             checkRow.addView(SystemPage.check(this, tile.first, tile.second, tile.third, levels[index], fixFor(index)),
                 LinearLayout.LayoutParams(0, -1, 1f).apply { if (index > 0) marginStart = dp(6) })
         }
+        // The OneOS fixes for this system (12-20): collapsed to one line; open, a note per fix with Try again when one was turned off.
+        fixesSection(column, fixCards(patchProfile, report), systemPage = true)
 
         if (!preview && patchProfile != null) {
             val key = "${patchProfile.id}:${image.id}"
@@ -769,6 +785,142 @@ class EnvironmentActivity : EdgeToEdgeActivity() {
             }
         }
     }
+    /**
+     * The fixes for this system, worked out off the main thread (HotfixStore.cardsFor hashes asset lists) and kept
+     * until something they depend on changes: the phone, the system, whether its start adds a fix, or the fixes.
+     */
+    private fun fixCards(profile: com.fahadali.oneos.core.model.PhoneProfile?, report: com.fahadali.oneos.core.model.GateReport?): List<HotfixCard> {
+        if (preview || profile == null) return emptyList()
+        val set = profile.choice(image.id)?.packageSetId?.let(com.fahadali.oneos.core.model.PackageSets::byId) ?: return emptyList()
+        val pending = report != null && report.image?.id == image.id &&
+            report.find(com.fahadali.oneos.core.model.SwitchGates.ID_IMAGE)?.finding?.reason == com.fahadali.oneos.core.model.SwitchGates.R_IMAGE_FIX_READY
+        val key = "${profile.id}:${image.id}:$pending:${HotfixStore.cardKey(this)}"
+        if (key != fixCardKey) {
+            fixCardKey = key
+            val selected = image.id
+            val app = applicationContext
+            io.execute {
+                val cards = HotfixStore.cardsFor(app, profile.id, set, pending)
+                runOnUiThread {
+                    if (!isDestroyed && image.id == selected && fixCardKey == key && cards != fixList) { fixList = cards; render() }
+                }
+            }
+        }
+        return fixList
+    }
+
+    /**
+     * The "OneOS fixes" section (owner 12-20: it opens and closes, since a system will have more than one fix): a
+     * header row with what needs attention (or how many are included) and a chevron, collapsed at first; open, one
+     * entry per fix. [systemPage]: the new look's tinted notes; else the classic look's rows. Open or closed is kept
+     * per system while the app runs ([openFixes]).
+     */
+    private fun fixesSection(column: LinearLayout, cards: List<HotfixCard>, systemPage: Boolean) {
+        val summary = HotfixCards.summary(cards) ?: return
+        val open = image.id in openFixes
+        val card = PrebootCards.section(column)
+        val (icon, color) = when (summary.kind) {
+            HotfixSummary.Kind.TURNED_OFF, HotfixSummary.Kind.CHECK_FAILED ->
+                Icons.drawable.ic_oui_info_outline to getColor(R.color.oneos_warn)
+            HotfixSummary.Kind.AT_NEXT_START -> Icons.drawable.ic_oui_refresh to getColor(R.color.oneos_primary_text)
+            HotfixSummary.Kind.INCLUDED -> Icons.drawable.ic_oui_tool_outline to getColor(R.color.oneos_ok)
+        }
+        val line = when (summary.kind) {
+            HotfixSummary.Kind.TURNED_OFF -> getString(R.string.hotfix_os_summary_turned_off)
+            HotfixSummary.Kind.CHECK_FAILED -> getString(R.string.hotfix_os_summary_check_failed)
+            HotfixSummary.Kind.AT_NEXT_START -> getString(R.string.hotfix_os_summary_next_start)
+            HotfixSummary.Kind.INCLUDED ->
+                resources.getQuantityString(R.plurals.hotfix_os_summary_included, summary.count, summary.count)
+        }
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = if (open) View.VISIBLE else View.GONE
+        }
+        val header = PrebootCards.row(card, getString(R.string.hotfix_os_section), line,
+            icon = if (systemPage) icon else 0, iconColor = color) { row -> toggleFixes(column, row, body) }
+        // A fix turned off is said in the warning colour, so it shows while the list is closed.
+        if (summary.kind == HotfixSummary.Kind.TURNED_OFF || summary.kind == HotfixSummary.Kind.CHECK_FAILED) {
+            (header as CardItemView).getSummaryView().setTextColor(color)
+        }
+        // TalkBack: a button that opens and closes the list, with its state (CardRows.expandable).
+        header.accessibilityDelegate = object : View.AccessibilityDelegate() {
+            override fun onInitializeAccessibilityNodeInfo(host: View, info: android.view.accessibility.AccessibilityNodeInfo) {
+                super.onInitializeAccessibilityNodeInfo(host, info)
+                info.className = Button::class.java.name
+            }
+        }
+        CardRows.expandable(header, open)
+        card.addView(body, LinearLayout.LayoutParams(-1, -2))
+        val busy = Readiness.anyBusy()
+        cards.forEachIndexed { index, c ->
+            val title = getString(if (c.testing) R.string.hotfix_os_entry_testing else R.string.hotfix_os_entry, c.serial)
+            val text = fixEntryText(c)
+            if (systemPage) {
+                val (entryIcon, entryColor) = when (c.state) {
+                    HotfixCard.State.INCLUDED -> Icons.drawable.ic_oui_tool_outline to getColor(R.color.oneos_ok)
+                    HotfixCard.State.AT_NEXT_START -> Icons.drawable.ic_oui_refresh to getColor(R.color.oneos_primary_text)
+                    HotfixCard.State.TURNED_OFF -> Icons.drawable.ic_oui_info_outline to getColor(R.color.oneos_warn)
+                }
+                SystemPage.note(body, entryIcon, title, text, entryColor,
+                    action = if (c.canRetry) getString(R.string.hotfix_os_try_again) else null,
+                    onAction = if (c.canRetry && !busy) { { tryFixAgain(c) } } else null)
+            } else {
+                val row = PrebootCards.row(body, title, text)
+                // The first entry sits in the list under the header, so it gets the divider a row there would have.
+                if (index == 0) (row as CardItemView).showTopDivider = true
+                if (c.canRetry) {
+                    PrebootCards.row(body, getString(R.string.hotfix_os_try_again), chevron = true, enabled = !busy) { tryFixAgain(c) }
+                }
+            }
+        }
+    }
+
+    /** Opens or closes the fixes under [header] in place (a short animation), and keeps that for this system. */
+    private fun toggleFixes(column: LinearLayout, header: View, body: View) {
+        val open = body.visibility != View.VISIBLE
+        if (open) openFixes += image.id else openFixes -= image.id
+        if (column.isLaidOut) android.transition.TransitionManager.beginDelayedTransition(column, android.transition.AutoTransition().apply { duration = 200L })
+        body.visibility = if (open) View.VISIBLE else View.GONE
+        CardRows.expandable(header, open)
+    }
+
+    /**
+     * An entry's lines: the fix's notes made readable (never hashes or file names), the day it was issued and what it
+     * touches, then its state.
+     */
+    private fun fixEntryText(c: HotfixCard): String {
+        val notes = c.notes ?: getString(R.string.hotfix_os_notes_fallback)
+        val touches = when {
+            c.touches.size > 1 -> getString(R.string.hotfix_os_touches_both)
+            HotfixCard.Touch.SCRIPTS in c.touches -> getString(R.string.hotfix_os_touches_scripts)
+            HotfixCard.Touch.SYSTEM in c.touches -> getString(R.string.hotfix_os_touches_system)
+            else -> null
+        }
+        val meta = listOfNotNull(c.issued?.let { getString(R.string.hotfix_os_issued, fixDay(it)) }, touches).joinToString(" · ")
+        val state = when (c.state) {
+            HotfixCard.State.INCLUDED -> getString(R.string.hotfix_os_state_included)
+            HotfixCard.State.AT_NEXT_START -> getString(R.string.hotfix_os_state_next_start)
+            HotfixCard.State.TURNED_OFF -> getString(if (c.checkFailed) R.string.hotfix_os_check_failed_line else R.string.hotfix_os_turned_off_line)
+        }
+        return listOf(notes, meta, state).filter { it.isNotEmpty() }.joinToString("\n")
+    }
+
+    /** A short date in the phone's language ("Dec 20, 2026", "20 дек. 2026 г.", "2026年12月20日"). */
+    private fun fixDay(day: java.time.LocalDate): String {
+        val locale = resources.configuration.locales[0]
+        val pattern = android.text.format.DateFormat.getBestDateTimePattern(locale, "yMMMd")
+        return runCatching { java.time.format.DateTimeFormatter.ofPattern(pattern, locale).format(day) }.getOrDefault(day.toString())
+    }
+
+    /** Try again: the turned-off fix is used again from the next start (the page then says it is added then). */
+    private fun tryFixAgain(c: HotfixCard) {
+        if (Readiness.anyBusy()) return
+        HotfixStore.tryAgain(this, c.retrySerials)
+        android.widget.Toast.makeText(this, getString(R.string.hotfix_os_try_again_done, c.serial), android.widget.Toast.LENGTH_LONG).show()
+        fixCardKey = null
+        render()
+    }
+
     private fun channelProfile() = (StageCheck.state.result?.facts ?: facts)?.let {
         com.fahadali.oneos.core.model.Profiles.resolve(it).profile
     }
@@ -832,4 +984,9 @@ class EnvironmentActivity : EdgeToEdgeActivity() {
             ?: findViewById(R.id.environment_toolbar)
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+
+    private companion object {
+        /** The systems whose "OneOS fixes" section is open, while the app runs (collapsed again after a restart). */
+        val openFixes = HashSet<String>()
+    }
 }

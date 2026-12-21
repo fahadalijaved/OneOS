@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hotfix_os_section">OneOS 修复</string>
+    <string name="hotfix_os_entry">OneOS 修复 %1$d</string>
+    <string name="hotfix_os_entry_testing">OneOS 测试修复 %1$d</string>
+    <string name="hotfix_os_issued">发布于 %1$s</string>
+    <string name="hotfix_os_touches_scripts">启动脚本（所有系统）</string>
+    <string name="hotfix_os_touches_system">此系统的文件</string>
+    <string name="hotfix_os_touches_both">启动脚本（所有系统）和此系统的文件</string>
+    <string name="hotfix_os_state_included">已包含在此系统中。</string>
+    <string name="hotfix_os_state_next_start">将在下次启动时添加。下次启动大约多需 2 分钟。你的应用和数据会保留。</string>
+    <string name="hotfix_os_summary_turned_off">启动失败后已关闭</string>
+    <string name="hotfix_os_summary_check_failed">已关闭：未通过此手机上的检查</string>
+    <string name="hotfix_os_summary_next_start">将在下次启动时添加</string>
+    <plurals name="hotfix_os_summary_included">
+        <item quantity="other">已包含 %d 个</item>
+    </plurals>
+    <string name="hotfix_os_turned_off_line">它在一次启动失败后被关闭，因此会使用之前可用的文件。</string>
+    <string name="hotfix_os_check_failed_line">它未通过此手机上的检查，因此会使用之前可用的文件。没有任何更改。</string>
+    <string name="hotfix_os_try_again">重试</string>
+    <string name="hotfix_os_try_again_done">OneOS 修复 %1$d 将在下次启动时添加</string>
+    <string name="hotfix_os_notes_fallback">无需更新应用即可获得的 OneOS 修复。</string>
+    <string name="hotfix_start_note">将先添加 OneOS 修复 %1$d。这次启动大约多需 2 分钟；你的应用和数据会保留。</string>
+    <string name="hotfix_start_note_restore">OneOS 将先恢复之前可用的文件。这次启动大约多需 2 分钟；你的应用和数据会保留。</string>
+    <string name="hotfix_start_adding_first">正在添加 OneOS 修复…</string>
+    <string name="hotfix_start_adding">正在添加 OneOS 修复：%1$s</string>
+    <string name="hotfix_start_not_downloaded">无法下载 OneOS 修复，因此这次启动使用之前设置的文件。</string>
+    <string name="hotfix_start_not_added">无法添加 OneOS 修复，因此这次启动使用之前设置的文件。</string>
+    <string name="hotfix_home_caption">包含新的 OneOS 修复：这次启动大约多需 2 分钟。</string>
+</resources>

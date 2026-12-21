@@ -68,6 +68,39 @@
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
         </service>
+        <!-- Share logs while the system runs (guest-live-spec 2.2): the session's agent collects the redacted
+             zip; this screen follows it and shares it. Dialogs only, never kept in Recents, so a screen restored
+             later can never send a request by itself. -->
+        <activity
+            android:name=".ShareLogsActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.OneOSGuest.Dialogs" />
+        <!-- OneOS fixes while the system runs (guest-live-spec 3.6): download, the session's agent checks and applies
+             (an app, SystemUI or this system's soft restart), Undo. -->
+        <activity
+            android:name=".GuestFixesActivity"
+            android:exported="false"
+            android:label="@string/fixes_title" />
+        <!-- A second tile, "Share logs": asks from the service, so it works when the home screen is broken. -->
+        <service
+            android:name=".LogsTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_logs_tile"
+            android:label="@string/share_logs_title"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+        <!-- The logs zip for the app it is shared with: read only, one granted URI at a time. -->
+        <provider
+            android:name=".LogsProvider"
+            android:authorities="com.fahadali.oneos.guest.logs"
+            android:exported="false"
+            android:grantUriPermissions="true" />
         <!-- 0.5.17: Samsung's Knox provider stand-in for One UI's calling service in OxygenOS (KnoxProviderStub);
              off here, turned on by the session in an OxygenOS guest only. -->
         <provider

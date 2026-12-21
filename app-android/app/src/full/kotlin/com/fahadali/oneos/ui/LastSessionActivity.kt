@@ -208,7 +208,8 @@ class LastSessionFragment : CardsFragment() {
         OutcomeKind.GUEST_SHUTDOWN -> R.string.home_how_off
         OutcomeKind.PREPARE_FAILED, OutcomeKind.REFUSED -> R.string.home_how_none
         OutcomeKind.DRY_RUN -> R.string.home_how_test
-        OutcomeKind.UNKNOWN -> R.string.home_how_other
+        // Never a session's end (a share from inside the running system); kept for the when to stay exhaustive.
+        OutcomeKind.UNKNOWN, OutcomeKind.LIVE -> R.string.home_how_other
     }
 
     private fun confirmCollect() {

@@ -304,6 +304,33 @@ class HomeStateTest {
         assertEquals(Kind.CHECKING, decide(null, checking = true, cached = ready.copy(kind = Kind.SWITCHING)).kind)
     }
 
+    /** 12-20 (owner: no Update button for a OneOS fix): the start adds it, so Home stays ready with Switch. */
+    @Test
+    fun aFixWaitingForTheSystemKeepsSwitch() {
+        val fixWarn = Finding(SwitchGates.ID_IMAGE, Level.WARN, "A OneOS fix is ready", "d", SwitchGates.R_IMAGE_FIX_READY)
+        val fixBlock = block(SwitchGates.ID_IMAGE, SwitchGates.R_IMAGE_FIX_READY)
+        for (f in listOf(fixWarn, fixBlock)) {
+            val s = decide(report(f))
+            assertEquals(f.level.name, Kind.READY, s.kind)
+            assertEquals(FixAction.SWITCH, s.primary)
+            assertEquals(decide(report()).primaryLabel, s.primaryLabel)
+            assertTrue(s.primaryEnabled)
+            // The finding stays, for the caption and Details.
+            assertEquals(f, s.finding)
+            // It survives the kept Home's text form.
+            val kept = s.snapshot(tiles, 1_792_000_000_000)!!
+            assertEquals(Kind.READY, kept.kind)
+            assertEquals(kept, HomeSnapshot.parse(kept.encode()))
+        }
+        // Anything else that blocks comes first, as without a fix.
+        val withBattery = decide(report(fixBlock, battery))
+        assertEquals(Kind.FIX, withBattery.kind)
+        assertEquals(battery, withBattery.finding)
+        assertEquals(Kind.FIX, decide(report(fixWarn, lock)).kind)
+        // A stage that changed for another reason is still Update.
+        assertEquals(Kind.UPDATE, decide(report(block(SwitchGates.ID_IMAGE, SwitchGates.R_IMAGE_FILES_CHANGED))).kind)
+    }
+
     @Test
     fun aKeptHomeSurvivesItsTextForm() {
         val fix = decide(report(lock)).snapshot(tiles + HomeCheck("odd\tid", Level.WARN, "a\\b\nc=d"), 1_792_000_000_000)!!

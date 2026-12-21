@@ -90,6 +90,16 @@ object SessionPrefs {
         val outcome: String? = null,
         /** Seconds into the session when it ended, when the logs say. */
         val afterSeconds: Int? = null,
+        /**
+         * The OneOS fix the stage held at the launch (HotfixStore.activeSerial; null: the built-in files). 12-20: the
+         * auto-revert blames this one, not whatever the last setup staged when the logs are finally read.
+         */
+        val hotfixSerial: Long? = null,
+        /**
+         * 12-20 (docs/guest-live-spec.md 3.5): OneOS fixes were on at the launch (not "built-in files only", keys in the
+         * app), so the guest's agent may have applied one while the session ran: its journal is read after the return.
+         */
+        val liveFixes: Boolean = false,
     ) {
         /** Wall clock minus uptime is the boot time; a boot after the launch means the phone restarted since. */
         fun rebootedSince(nowWall: Long = System.currentTimeMillis(), nowElapsed: Long = SystemClock.elapsedRealtime()): Boolean =
@@ -122,6 +132,8 @@ object SessionPrefs {
             logsCollected = s.getBoolean("launch_logs", false),
             outcome = s.getString("launch_outcome", null),
             afterSeconds = s.getInt("launch_after", -1).takeIf { it >= 0 },
+            hotfixSerial = if (s.contains("launch_hotfix")) s.getLong("launch_hotfix", 0L) else null,
+            liveFixes = s.getBoolean("launch_live", false),
         )
     }
 
@@ -138,6 +150,8 @@ object SessionPrefs {
             .putBoolean("launch_logs", false)
             .remove("launch_outcome")
             .remove("launch_after")
+            .also { e -> if (l.hotfixSerial != null) e.putLong("launch_hotfix", l.hotfixSerial) else e.remove("launch_hotfix") }
+            .putBoolean("launch_live", l.liveFixes)
             .commit()
     }
 
@@ -153,7 +167,8 @@ object SessionPrefs {
 
     fun forgetLaunch(ctx: Context) {
         p(ctx).edit().remove("launch_session").remove("launch_dry").remove("launch_profile").remove("launch_image")
-            .remove("launch_wall").remove("launch_elapsed").remove("launch_logs").remove("launch_outcome").remove("launch_after").apply()
+            .remove("launch_wall").remove("launch_elapsed").remove("launch_logs").remove("launch_outcome").remove("launch_after")
+            .remove("launch_hotfix").apply()
     }
 
     /**

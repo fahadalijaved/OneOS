@@ -55,7 +55,7 @@ class ImagesTest {
         // (Nothing's are product/priv-app GmsCore, Phonesky, GooglePartnerSetup, GoogleRestore, ConfigUpdater
         // and system_ext/priv-app GoogleServicesFramework: six folders guest_prepare.sh's patterns cover).
         assertEquals(
-            listOf(n6, xin, pixel, Images.PIXEL_KODIAK, Images.PIXEL_KOMODO, Images.INFINITYX, Images.HYPEROS_HONGKONG, Images.NOTHING_METROID, Images.NOTHING_ASTEROIDS, Images.OXYGEN16, Images.OXYGEN17_PAD, Images.ORIGINOS7, Images.LINEAGE24, Images.ONEUI95, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.ANDROID18_GSI, Images.PIXEL18_PANTHER),
+            listOf(n6, xin, pixel, Images.PIXEL_KODIAK, Images.PIXEL_KOMODO, Images.INFINITYX, Images.HYPEROS_HONGKONG, Images.NOTHING_METROID, Images.NOTHING_ASTEROIDS, Images.OXYGEN16, Images.OXYGEN17_PAD, Images.ORIGINOS7, Images.LINEAGE24, Images.ONEUI95, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.ANDROID18_GSI, Images.PIXEL18_PANTHER, Images.HELLOUI17),
             Images.ALL.filter { it.googleServices },
         )
         // 0.5.06: LineageOS 24 has none of its own: its Google apps are One UI's, laid over the guest at session time
@@ -92,12 +92,12 @@ class ImagesTest {
         assertFalse(oneui.gmsHideable)
         assertEquals(SystemFamily.ONEUI, oneui.family)
         // 0.4.73: OriginOS 7 presents the Play services of its own gmssystem payload, as the Pixel images.
-        assertEquals(listOf(pixel, Images.PIXEL_KODIAK, Images.PIXEL_KOMODO, Images.INFINITYX, Images.HYPEROS_HONGKONG, Images.NOTHING_ASTEROIDS, Images.ORIGINOS7, Images.ONEUI95, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.PIXEL18_PANTHER), Images.ALL.filter { it.presentsGms })
+        assertEquals(listOf(pixel, Images.PIXEL_KODIAK, Images.PIXEL_KOMODO, Images.INFINITYX, Images.HYPEROS_HONGKONG, Images.NOTHING_ASTEROIDS, Images.ORIGINOS7, Images.ONEUI95, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.PIXEL18_PANTHER, Images.HELLOUI17), Images.ALL.filter { it.presentsGms })
         assertEquals(listOf(n6, xin, Images.NOTHING_METROID, Images.OXYGEN16, Images.OXYGEN17_PAD, Images.LINEAGE24, Images.ANDROID18_GSI), Images.ALL.filter { it.gmsHideable })
         assertTrue(pixel.copy(presentsGms = false).gmsHideable)
         assertEquals(
             listOf(n6, xin, pixel, Images.PIXEL_KODIAK, Images.PIXEL_KOMODO, Images.INFINITYX, Images.HYPEROS_LHASA, Images.HYPEROS_HONGKONG, Images.NOTHING_METROID, Images.NOTHING_ASTEROIDS, Images.OXYGEN16,
-                Images.OXYGEN17_PAD, Images.ORIGINOS7, Images.LINEAGE24, Images.ONEUI95, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.ANDROID18_GSI, Images.PIXEL18_PANTHER),
+                Images.OXYGEN17_PAD, Images.ORIGINOS7, Images.LINEAGE24, Images.ONEUI95, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.ANDROID18_GSI, Images.PIXEL18_PANTHER, Images.HELLOUI17),
             Images.ALL,
         )
         // 0.4.67: OxygenOS 16 is the one SDK 36 image, of its own family; nothing past ARMv8.2 in its core binaries.
@@ -183,6 +183,7 @@ class ImagesTest {
                 SystemFamily.PIXEL, // 0.5.56: Evolution X in the Pixel family for the A36 test
                 SystemFamily.PIXEL, // Android 18 Developer Preview (Google's GSI) in the Pixel family for its data
                 SystemFamily.PIXEL, // Android 18 Developer Preview, Pixel 7 build
+                SystemFamily.MOTOROLA, // Hello UI 17 (owner's A36 test): Motorola's data
             ),
             Images.ALL.map { it.family },
         )
@@ -253,7 +254,7 @@ class ImagesTest {
             "This is the Find N6 image; Galaxy S26 Ultra takes the Find X9 Ultra IN (Nov) image (OneOS_ColorOS17_FindX9Ultra_IN_1105.img.gz) " +
                 "or the Pixel 11 Pro image (OneOS_Pixel11Pro_Full_S26U.img.gz) " +
                 "or the Infinity-X image (OneOS_InfinityX_FindX9Ultra.img.gz) or the OnePlus 15 image (OneOS_LineageOS24_OnePlus15.img.gz) or the Xiaomi 18 Fold image (OneOS_HyperOS_Xiaomi18Fold_ZFold8.img.gz) " +
-                "or the HyperOS 4 Global image (OneOS_HyperOS4_Global.img.gz) or the Nothing OS image (OneOS_NothingOS5_Metroid.img.gz) or the OriginOS 7 image (OneOS_OriginOS7_PD2609MA.img.gz) or the PixelOS image (OneOS_PixelOS17_POCOF7.img.gz) or the Evolution X image (OneOS_EvolutionX17_RedmiNote13Pro.img.gz) or the Pixel 18 image (OneOS_Pixel7_Android18_DP21.img.gz) or the Galaxy S26 Ultra image (OneOS_OneUI9.5b3_S26Ultra.img.gz).",
+                "or the HyperOS 4 Global image (OneOS_HyperOS4_Global.img.gz) or the Nothing OS image (OneOS_NothingOS5_Metroid.img.gz) or the OriginOS 7 image (OneOS_OriginOS7_PD2609MA.img.gz) or the PixelOS image (OneOS_PixelOS17_POCOF7.img.gz) or the Evolution X image (OneOS_EvolutionX17_RedmiNote13Pro.img.gz) or the Pixel 18 image (OneOS_Pixel7_Android18_DP21.img.gz) or the Hello UI image (OneOS_HelloUI17_Signature27.img.gz) or the Galaxy S26 Ultra image (OneOS_OneUI9.5b3_S26Ultra.img.gz).",
             n6OnS26.finding.detail,
         )
         // The Pixel image is the Fold's only (0.3.7): refused on an S Ultra and the Galaxy S25, by size alone already.
@@ -272,7 +273,7 @@ class ImagesTest {
         assertEquals(
             "This is the Pixel 11 Fold image; Galaxy Z Fold7 takes the Find N6 image (OneOS_ColorOS17_FindN6_Global.img.gz) " +
                 "or the Infinity-X image (OneOS_InfinityX_FindX9Ultra.img.gz) or the OnePlus 15 image (OneOS_LineageOS24_OnePlus15.img.gz) or the Xiaomi 18 Fold image (OneOS_HyperOS_Xiaomi18Fold_ZFold8.img.gz) " +
-                "or the HyperOS 4 Global image (OneOS_HyperOS4_Global.img.gz) or the Nothing OS image (OneOS_NothingOS5_Metroid.img.gz) or the OriginOS 7 image (OneOS_OriginOS7_PD2609MA.img.gz) or the Evolution X image (OneOS_EvolutionX17_RedmiNote13Pro.img.gz) or the Galaxy S26 Ultra image (OneOS_OneUI9.5b3_S26Ultra.img.gz).",
+                "or the HyperOS 4 Global image (OneOS_HyperOS4_Global.img.gz) or the Nothing OS image (OneOS_NothingOS5_Metroid.img.gz) or the OriginOS 7 image (OneOS_OriginOS7_PD2609MA.img.gz) or the Evolution X image (OneOS_EvolutionX17_RedmiNote13Pro.img.gz) or the Hello UI image (OneOS_HelloUI17_Signature27.img.gz) or the Galaxy S26 Ultra image (OneOS_OneUI9.5b3_S26Ultra.img.gz).",
             pixelOnFold7.finding.detail,
         )
         // The owner does not want the X9U (CN) image on his Fold; by size alone already.
@@ -285,7 +286,7 @@ class ImagesTest {
                 "This is the Find X9 Ultra IN (Nov) image; Z Fold (F8U) takes the Find N6 image (OneOS_ColorOS17_FindN6_Global.img.gz) " +
                     "or the Pixel 11 Fold image (OneOS_Pixel11Fold_Full_ZFold8.img.gz) or the Infinity-X image (OneOS_InfinityX_FindX9Ultra.img.gz) " +
                     "or the OnePlus 15 image (OneOS_LineageOS24_OnePlus15.img.gz) or the Xiaomi 18 Fold image (OneOS_HyperOS_Xiaomi18Fold_ZFold8.img.gz) " +
-                    "or the HyperOS 4 Global image (OneOS_HyperOS4_Global.img.gz) or the Nothing OS image (OneOS_NothingOS5_Metroid.img.gz) or the OriginOS 7 image (OneOS_OriginOS7_PD2609MA.img.gz) or the Evolution X image (OneOS_EvolutionX17_RedmiNote13Pro.img.gz) or the Galaxy S26 Ultra image (OneOS_OneUI9.5b3_S26Ultra.img.gz).",
+                    "or the HyperOS 4 Global image (OneOS_HyperOS4_Global.img.gz) or the Nothing OS image (OneOS_NothingOS5_Metroid.img.gz) or the OriginOS 7 image (OneOS_OriginOS7_PD2609MA.img.gz) or the Evolution X image (OneOS_EvolutionX17_RedmiNote13Pro.img.gz) or the Hello UI image (OneOS_HelloUI17_Signature27.img.gz) or the Galaxy S26 Ultra image (OneOS_OneUI9.5b3_S26Ultra.img.gz).",
                 x9uOnFold.finding.detail,
             )
         }
@@ -311,29 +312,29 @@ class ImagesTest {
         // 0.4.83 the Exynos S24 and S24+.
         val origin = Images.ORIGINOS7
         val takes = mapOf(
-            Profiles.F8U to listOf(n6, pixel, ifx, lineage, hyper, hyperHk, nothing, origin, Images.EVOX_GARNET, Images.ONEUI95),
-            Profiles.S_ULTRA_8850 to listOf(xin, Images.PIXEL_KODIAK, ifx, lineage, hyper, hyperHk, nothing, origin, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.PIXEL18_PANTHER, Images.ONEUI95),
+            Profiles.F8U to listOf(n6, pixel, ifx, lineage, hyper, hyperHk, nothing, origin, Images.EVOX_GARNET, Images.HELLOUI17, Images.ONEUI95),
+            Profiles.S_ULTRA_8850 to listOf(xin, Images.PIXEL_KODIAK, ifx, lineage, hyper, hyperHk, nothing, origin, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.PIXEL18_PANTHER, Images.HELLOUI17, Images.ONEUI95),
             // 0.4.22: the Pixel 9 Pro XL image on the phones without SVE.
-            Profiles.S_ULTRA_8750 to listOf(xin, Images.PIXEL_KOMODO, ifx, lineage, hyper, hyperHk, nothing, origin, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.PIXEL18_PANTHER, Images.ONEUI95),
-            Profiles.S_8750 to listOf(xin, Images.PIXEL_KOMODO, ifx, lineage, hyper, hyperHk, nothing, origin, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.PIXEL18_PANTHER, Images.ONEUI95),
-            Profiles.FOLD7 to listOf(n6, ifx, lineage, hyper, hyperHk, nothing, origin, Images.EVOX_GARNET, Images.ONEUI95),
-            Profiles.S_PLUS_8750 to listOf(xin, Images.PIXEL_KOMODO, ifx, lineage, hyper, hyperHk, nothing, origin, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.PIXEL18_PANTHER, Images.ONEUI95),
-            Profiles.FOLD8 to listOf(n6, pixel, ifx, lineage, hyper, hyperHk, nothing, origin, Images.EVOX_GARNET, Images.ONEUI95),
-            Profiles.S_8850 to listOf(xin, Images.PIXEL_KODIAK, ifx, lineage, hyper, hyperHk, nothing, origin, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.PIXEL18_PANTHER, Images.ONEUI95),
-            Profiles.S_ULTRA_8650 to listOf(xin, Images.PIXEL_KOMODO, ifx, lineage, hyper, hyperHk, nothing, origin, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.PIXEL18_PANTHER, Images.ONEUI95), // 0.4.82
-            Profiles.S_8550 to listOf(xin, Images.PIXEL_KOMODO, ifx, lineage, hyper, hyperHk, Images.OXYGEN16, nothing, origin, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.PIXEL18_PANTHER, Images.ONEUI95), // 0.4.82; 0.4.91 OxygenOS 16; 0.5.19 Nothing OS
-            Profiles.S_9945 to listOf(xin, Images.PIXEL_KOMODO, ifx, lineage, hyper, hyperHk, nothing, origin, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.PIXEL18_PANTHER, Images.ONEUI95), // 0.4.83
-            Profiles.S_PLUS_9945 to listOf(xin, Images.PIXEL_KOMODO, ifx, lineage, hyper, hyperHk, nothing, origin, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.PIXEL18_PANTHER, Images.ONEUI95), // 0.4.83
-            Profiles.S_FE_9945 to listOf(xin, Images.PIXEL_KOMODO, ifx, lineage, hyper, hyperHk, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.PIXEL18_PANTHER, Images.ONEUI95),
-            Profiles.S_PLUS_8850 to listOf(xin, Images.PIXEL_KODIAK, ifx, lineage, hyper, hyperHk, nothing, origin, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.PIXEL18_PANTHER, Images.ONEUI95),
-            Profiles.S_PLUS_9965 to listOf(xin, Images.PIXEL_KODIAK, ifx, lineage, hyper, hyperHk, nothing, origin, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.PIXEL18_PANTHER, Images.ONEUI95),
-            Profiles.S_9965 to listOf(xin, Images.PIXEL_KODIAK, ifx, lineage, hyper, hyperHk, nothing, origin, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.PIXEL18_PANTHER, Images.ONEUI95),
-            Profiles.FLIP7 to listOf(xin, Images.PIXEL_KOMODO, ifx, lineage, hyper, hyperHk, Images.EVOX_GARNET, Images.ONEUI95),
-            Profiles.A57 to listOf(xin, Images.PIXEL_KOMODO, ifx, lineage, hyper, hyperHk, Images.NOTHING_ASTEROIDS, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.PIXEL18_PANTHER, Images.ONEUI95),
-            Profiles.FLIP5 to listOf(xin, Images.PIXEL_KOMODO, ifx, lineage, hyper, hyperHk, Images.OXYGEN16, nothing, origin, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.ONEUI95), // 0.5.54 Nothing, OxygenOS, PixelOS; 0.5.46 OriginOS; 0.5.57 Evolution X
-            Profiles.FLIP8 to listOf(xin, Images.PIXEL_KODIAK, ifx, lineage, hyper, hyperHk, nothing, Images.EVOX_GARNET, Images.ONEUI95),
-            Profiles.A36 to listOf(xin, ifx, lineage, hyper, hyperHk, Images.NOTHING_ASTEROIDS, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.ANDROID18_GSI, origin, Images.PIXEL18_PANTHER, Images.ONEUI95), // 0.4.57: no Pixel 9 Pro XL on ARMv8.2; 0.5.15: Nothing OS (A series); 0.5.35: PixelOS
-            Profiles.M47 to listOf(xin, ifx, lineage, hyper, hyperHk, Images.NOTHING_ASTEROIDS, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.ANDROID18_GSI, Images.PIXEL18_PANTHER, Images.ONEUI95), // 0.5.77 (pull request #531): the A27's systems
+            Profiles.S_ULTRA_8750 to listOf(xin, Images.PIXEL_KOMODO, ifx, lineage, hyper, hyperHk, nothing, origin, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.PIXEL18_PANTHER, Images.HELLOUI17, Images.ONEUI95),
+            Profiles.S_8750 to listOf(xin, Images.PIXEL_KOMODO, ifx, lineage, hyper, hyperHk, nothing, origin, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.PIXEL18_PANTHER, Images.HELLOUI17, Images.ONEUI95),
+            Profiles.FOLD7 to listOf(n6, ifx, lineage, hyper, hyperHk, nothing, origin, Images.EVOX_GARNET, Images.HELLOUI17, Images.ONEUI95),
+            Profiles.S_PLUS_8750 to listOf(xin, Images.PIXEL_KOMODO, ifx, lineage, hyper, hyperHk, nothing, origin, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.PIXEL18_PANTHER, Images.HELLOUI17, Images.ONEUI95),
+            Profiles.FOLD8 to listOf(n6, pixel, ifx, lineage, hyper, hyperHk, nothing, origin, Images.EVOX_GARNET, Images.HELLOUI17, Images.ONEUI95),
+            Profiles.S_8850 to listOf(xin, Images.PIXEL_KODIAK, ifx, lineage, hyper, hyperHk, nothing, origin, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.PIXEL18_PANTHER, Images.HELLOUI17, Images.ONEUI95),
+            Profiles.S_ULTRA_8650 to listOf(xin, Images.PIXEL_KOMODO, ifx, lineage, hyper, hyperHk, nothing, origin, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.PIXEL18_PANTHER, Images.HELLOUI17, Images.ONEUI95), // 0.4.82
+            Profiles.S_8550 to listOf(xin, Images.PIXEL_KOMODO, ifx, lineage, hyper, hyperHk, Images.OXYGEN16, nothing, origin, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.PIXEL18_PANTHER, Images.HELLOUI17, Images.ONEUI95), // 0.4.82; 0.4.91 OxygenOS 16; 0.5.19 Nothing OS
+            Profiles.S_9945 to listOf(xin, Images.PIXEL_KOMODO, ifx, lineage, hyper, hyperHk, nothing, origin, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.PIXEL18_PANTHER, Images.HELLOUI17, Images.ONEUI95), // 0.4.83
+            Profiles.S_PLUS_9945 to listOf(xin, Images.PIXEL_KOMODO, ifx, lineage, hyper, hyperHk, nothing, origin, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.PIXEL18_PANTHER, Images.HELLOUI17, Images.ONEUI95), // 0.4.83
+            Profiles.S_FE_9945 to listOf(xin, Images.PIXEL_KOMODO, ifx, lineage, hyper, hyperHk, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.PIXEL18_PANTHER, Images.HELLOUI17, Images.ONEUI95),
+            Profiles.S_PLUS_8850 to listOf(xin, Images.PIXEL_KODIAK, ifx, lineage, hyper, hyperHk, nothing, origin, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.PIXEL18_PANTHER, Images.HELLOUI17, Images.ONEUI95),
+            Profiles.S_PLUS_9965 to listOf(xin, Images.PIXEL_KODIAK, ifx, lineage, hyper, hyperHk, nothing, origin, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.PIXEL18_PANTHER, Images.HELLOUI17, Images.ONEUI95),
+            Profiles.S_9965 to listOf(xin, Images.PIXEL_KODIAK, ifx, lineage, hyper, hyperHk, nothing, origin, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.PIXEL18_PANTHER, Images.HELLOUI17, Images.ONEUI95),
+            Profiles.FLIP7 to listOf(xin, Images.PIXEL_KOMODO, ifx, lineage, hyper, hyperHk, Images.EVOX_GARNET, Images.HELLOUI17, Images.ONEUI95),
+            Profiles.A57 to listOf(xin, Images.PIXEL_KOMODO, ifx, lineage, hyper, hyperHk, Images.NOTHING_ASTEROIDS, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.PIXEL18_PANTHER, Images.HELLOUI17, Images.ONEUI95),
+            Profiles.FLIP5 to listOf(xin, Images.PIXEL_KOMODO, ifx, lineage, hyper, hyperHk, Images.OXYGEN16, nothing, origin, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.HELLOUI17, Images.ONEUI95), // 0.5.54 Nothing, OxygenOS, PixelOS; 0.5.46 OriginOS; 0.5.57 Evolution X
+            Profiles.FLIP8 to listOf(xin, Images.PIXEL_KODIAK, ifx, lineage, hyper, hyperHk, nothing, Images.EVOX_GARNET, Images.HELLOUI17, Images.ONEUI95),
+            Profiles.A36 to listOf(xin, ifx, lineage, hyper, hyperHk, Images.NOTHING_ASTEROIDS, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.ANDROID18_GSI, origin, Images.PIXEL18_PANTHER, Images.HELLOUI17, Images.ONEUI95), // 0.4.57: no Pixel 9 Pro XL on ARMv8.2; 0.5.15: Nothing OS (A series); 0.5.35: PixelOS
+            Profiles.M47 to listOf(xin, ifx, lineage, hyper, hyperHk, Images.NOTHING_ASTEROIDS, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.ANDROID18_GSI, Images.PIXEL18_PANTHER, Images.HELLOUI17, Images.ONEUI95), // 0.5.77 (pull request #531): the A27's systems
         )
         for ((p, good) in takes) {
             assertEquals(p.id, good, p.images())
@@ -364,14 +365,14 @@ class ImagesTest {
             "Z Fold (F8U) takes the Find N6 image (OneOS_ColorOS17_FindN6_Global.img.gz) or the Pixel 11 Fold image " +
                 "(OneOS_Pixel11Fold_Full_ZFold8.img.gz) or the Infinity-X image (OneOS_InfinityX_FindX9Ultra.img.gz) or the OnePlus 15 image (OneOS_LineageOS24_OnePlus15.img.gz) or the Xiaomi 18 Fold image " +
                 "(OneOS_HyperOS_Xiaomi18Fold_ZFold8.img.gz) or the HyperOS 4 Global image (OneOS_HyperOS4_Global.img.gz) or the Nothing OS image (OneOS_NothingOS5_Metroid.img.gz) " +
-                "or the OriginOS 7 image (OneOS_OriginOS7_PD2609MA.img.gz) or the Evolution X image (OneOS_EvolutionX17_RedmiNote13Pro.img.gz) or the Galaxy S26 Ultra image (OneOS_OneUI9.5b3_S26Ultra.img.gz)",
+                "or the OriginOS 7 image (OneOS_OriginOS7_PD2609MA.img.gz) or the Evolution X image (OneOS_EvolutionX17_RedmiNote13Pro.img.gz) or the Hello UI image (OneOS_HelloUI17_Signature27.img.gz) or the Galaxy S26 Ultra image (OneOS_OneUI9.5b3_S26Ultra.img.gz)",
             ImageIdentifier.accepts(Profiles.F8U),
         )
         assertEquals(
             "Galaxy S26 Ultra takes the Find X9 Ultra IN (Nov) image (OneOS_ColorOS17_FindX9Ultra_IN_1105.img.gz) " +
                 "or the Pixel 11 Pro image (OneOS_Pixel11Pro_Full_S26U.img.gz) " +
                 "or the Infinity-X image (OneOS_InfinityX_FindX9Ultra.img.gz) or the OnePlus 15 image (OneOS_LineageOS24_OnePlus15.img.gz) or the Xiaomi 18 Fold image (OneOS_HyperOS_Xiaomi18Fold_ZFold8.img.gz) " +
-                "or the HyperOS 4 Global image (OneOS_HyperOS4_Global.img.gz) or the Nothing OS image (OneOS_NothingOS5_Metroid.img.gz) or the OriginOS 7 image (OneOS_OriginOS7_PD2609MA.img.gz) or the PixelOS image (OneOS_PixelOS17_POCOF7.img.gz) or the Evolution X image (OneOS_EvolutionX17_RedmiNote13Pro.img.gz) or the Pixel 18 image (OneOS_Pixel7_Android18_DP21.img.gz) or the Galaxy S26 Ultra image (OneOS_OneUI9.5b3_S26Ultra.img.gz)",
+                "or the HyperOS 4 Global image (OneOS_HyperOS4_Global.img.gz) or the Nothing OS image (OneOS_NothingOS5_Metroid.img.gz) or the OriginOS 7 image (OneOS_OriginOS7_PD2609MA.img.gz) or the PixelOS image (OneOS_PixelOS17_POCOF7.img.gz) or the Evolution X image (OneOS_EvolutionX17_RedmiNote13Pro.img.gz) or the Pixel 18 image (OneOS_Pixel7_Android18_DP21.img.gz) or the Hello UI image (OneOS_HelloUI17_Signature27.img.gz) or the Galaxy S26 Ultra image (OneOS_OneUI9.5b3_S26Ultra.img.gz)",
             ImageIdentifier.accepts(Profiles.S_ULTRA_8850),
         )
     }

@@ -2,11 +2,13 @@ package com.fahadali.oneos.ui
 
 import android.content.Intent
 import android.os.Bundle
+import android.widget.Toast
 import androidx.preference.Preference
 import androidx.preference.PreferenceCategory
 import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.SwitchPreferenceCompat
 import androidx.appcompat.app.AlertDialog
+import com.fahadali.oneos.session.HotfixStore
 import com.fahadali.oneos.session.RemoveJob
 import com.fahadali.oneos.R
 import com.fahadali.oneos.session.LogJob
@@ -34,6 +36,7 @@ class SettingsPreferenceFragment : InsetPreferenceFragment() {
         }
     }
     override fun onStop() { unsubscribe?.invoke(); unsubscribe = null; super.onStop() }
+
     override fun onCreatePreferences(state: Bundle?, rootKey: String?) {
         val ctx = preferenceManager.context
         preferenceScreen = preferenceManager.createPreferenceScreen(ctx)
@@ -87,6 +90,16 @@ class SettingsPreferenceFragment : InsetPreferenceFragment() {
             value = com.fahadali.oneos.session.MirrorProbe.preference(ctx)
             setOnPreferenceChangeListener { _, next -> com.fahadali.oneos.session.MirrorProbe.setPreference(ctx, next as String); true }
         })
+        // OneOS fixes (12-20): signed script/set fixes for this app version, without a new APK (docs/hotfix-spec.md).
+        // Owner 12-20: fixes belong with the system they fix, so each system's page shows its fix and the start adds
+        // it; the app checks on its own (app start, Home, a system's page, the Switch confirm, the start itself).
+        // Only the choice of channel is here; the status, Check now and "built-in files only" are the team's.
+        val fixes = category(R.string.hotfix_category)
+        toggle(fixes, R.string.hotfix_testing_title, R.string.hotfix_testing_summary, HotfixStore.isTesting(ctx)) {
+            HotfixStore.setTesting(ctx, it)
+            // Turning it on fetches the testing fix now instead of at the next app start (quietly: the pages show it).
+            if (it) HotfixStore.refreshAsync(ctx.applicationContext) {}
+        }
         val sessions = category(R.string.advanced_card_sessions)
         row(sessions, R.string.last_title, target = LastSessionActivity::class.java)
         toggle(sessions, R.string.advanced_heat_cap_title, R.string.advanced_heat_cap_summary, SessionPrefs.heatCap(ctx)) { SessionPrefs.setHeatCap(ctx, it) }
@@ -180,14 +193,15 @@ class SettingsPreferenceFragment : InsetPreferenceFragment() {
     }
 
     /**
-     * New look (wr3cckl3ss): every setting gets its icon in a round badge, in its group's colour (system blue, sessions green,
-     * experimental purple, risky orange, help blue), as on a system's page; toggles get one too.
+     * New look (wr3cckl3ss): every setting gets its icon in a round badge, in its group's colour (system and OneOS fixes
+     * blue, sessions green, experimental purple, risky orange, help blue), as on a system's page; toggles get one too.
      */
     private fun badgeIcons() {
         val ctx = preferenceManager.context
         val icons = mapOf(
             "setting_download_source" to OuiIcons.drawable.ic_oui_download,
             "remove_data" to OuiIcons.drawable.ic_oui_delete_outline,
+            "setting_${R.string.hotfix_testing_title}" to OuiIcons.drawable.ic_oui_tool_outline,
             "setting_${R.string.last_title}" to OuiIcons.drawable.ic_oui_time,
             "setting_${R.string.advanced_heat_cap_title}" to OuiIcons.drawable.ic_oui_battery_filled,
             "setting_${R.string.advanced_full_logs_title}" to OuiIcons.drawable.ic_oui_file_type_txt,
@@ -204,6 +218,7 @@ class SettingsPreferenceFragment : InsetPreferenceFragment() {
         )
         val colors = listOf(
             ctx.getColor(R.color.oneos_primary_text),
+            ctx.getColor(R.color.oneos_primary_text), // OneOS fixes: setup files, so the system group's blue
             ctx.getColor(R.color.oneos_ok),
             ctx.getColor(R.color.oneos_purple_text),
             ctx.getColor(R.color.oneos_warn),

@@ -21,6 +21,13 @@ object Reports {
     /** The largest zip the service takes (the biggest session bundle so far was 27 MB). */
     const val MAX_ZIP_BYTES = 64L * 1024 * 1024
 
+    /**
+     * The Telegram apps a report or a log share goes to first, in this order (0.5.24: reports are posted from the
+     * user's own Telegram into the OneOSReports group); the share sheet otherwise. Here in core:model (12-20) so the
+     * guest app's Share logs tries the same apps (docs/guest-live-spec.md 2.2).
+     */
+    val TELEGRAM_PACKAGES = listOf("org.telegram.messenger", "org.telegram.messenger.web", "org.thunderdog.challegram", "com.fahadali.xgram")
+
     const val NOTE_MAX = 500
     const val CONTACT_MAX = 64
 

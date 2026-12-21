@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Home, once (12-20): a OneOS fix (docs/hotfix-spec.md) was turned off on this phone after the session that used it failed to start. -->
+    <string name="hotfix_notice_title">OneOS fix turned off</string>
+    <string name="hotfix_notice_message">The last OneOS fix was turned off after a failed start, so the next start uses the files that worked before. You can try it again on the system\'s page.</string>
+</resources>

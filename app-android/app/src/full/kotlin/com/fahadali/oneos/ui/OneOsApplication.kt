@@ -14,5 +14,8 @@ class OneOsApplication : android.app.Application() {
         super.onCreate()
         com.fahadali.oneos.AppText.init(this)
         androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
+        // OneOS fixes (12-20, docs/hotfix-spec.md): this app version's signed fix is checked once per app start, on its
+        // own thread; nothing waits for it (setup checks again itself, briefly, before it stages).
+        com.fahadali.oneos.session.HotfixStore.refreshAsync(this) {}
     }
 }

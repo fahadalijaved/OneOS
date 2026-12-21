@@ -1,5 +1,6 @@
 # OneOS package set nothing-a: sha256sum of out/overlays_nothing_a_r1 (scripts/make-overlays.sh on the Nothing Phone (3a) build Asteroids_C5.0-261106-1007, 2026-11-15; vold and SurfaceFlinger pinned for it; nothing_product_media.tar from nothing_r35; samcam_a.tar: the Galaxy A36's camera, build-cached.sh SAMCAM_BAR=1 on this image), minus tethering_payload.img.
 # app/build.gradle.kts packs exactly these files into the APK and fails the build when out/overlays_nothing_a_r1 differs.
+#  r9 (0.5.79 test 14, 2026-12-19): previous + services_patched.jar with patches/guest_sched_policy_root.py (root audioserver real-time priority)
 4cbccca519181662abaebb159d4d83de8e48eb1ca75831ad7f40195ee9653476  NothingLauncher3_patched.apk
 87d0f0e64e9e35c186851a9db95ff8770c437c5a947bbb2059174f910a608adc  OneOSBrightnessRange.apk
 d2d8f8b76b1b67ab71b5252330dcb3e265ebbf9f0d32288a9937d87ffe460ac7  OneOSBrightnessRange34.apk
@@ -24,7 +25,7 @@ fb572a3afe6617b71136bd5d54449de4a2a6b9dd1655f7293f4c244e5697073b  crashrecovery_
 392cf5bb8530b650f202ead6fba4a2c2a1b70c4a5792848d9bedabb3fbea7b3d  extservices_payload.img
 d53f75f1f9e28d8766964d3c6e5625ad94de120ee60dfdf9555d5745cadceffc  framework_patched.jar
 1a5cd6ad67122bb9c249e03f6629aa0eb80be4c2e71848cda211bd53c65d629b  gmssystem_payload.img
-6f4edfb9d005e28f3def6c6340807b45f0eef6fe040d2dc1f1ddcf659e3b629e  guards.txt
+0ebc41c2f7cb7be699d8f6e2ef92905ef82e4477aa2d82e5bc0b63febb59bb73  guards.txt
 178cbf61a3ec4e3f94f1149f9c4d4fa824a8f953e3d3736c70ed9ca86312d42c  healthfitness_payload.img
 86483c7ec3287db52592205dd05b2786a189007a6bea78741cea66a0c53fdbca  i18n_payload.img
 2ccfafa98538904445c6cb714842b65473b76f4a49da67a543efc586d3ac0ad9  ims-ext-common_patched.jar
@@ -44,7 +45,7 @@ a5287b18de337adfe78d1fee50df0f9e3550cacdc5a1e9cea91addbaad97e2e3  runtime_payloa
 3a97b89455791415aebd4ec7313a3b9555387fa66c590936a9c698e40d258502  samcam_a.tar
 8ed7589969f1ca29fbdcf0a0f05386420001b94fdd8a76730cfd88933707a2ee  sdkext_payload.img
 f37f052c577c7a2f7de5ef13fbdf070531933add94507ff2ab0713eeabcfab4a  service.incremental_patched.so
-0d53329ac46d74abead5644899d3d49dc9f6fc601720a3850ad1b9f5baad89e9  services_patched.jar
+6f33febae25d8d8d7481b95ac744d5373fc954b6c35c9808c4a666bdbf1de0d7  services_patched.jar
 c7286b338b715aab75a5c626efe5f8cc0092bfca5533252bd103b42056687476  surfaceflinger_patched
 0967030df0a29ee0f1c1c92e5a89c0c4a1cc2952c6d9ba721007adad8999ea97  telephony-common_patched.jar
 027946a3c268cc441c875f62503c578374125ba3ab128e2ce9ad1b0f5e378aa4  vold_patched

@@ -1,0 +1,15 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<resources>
+    <string name="hotfix_store_busy">Проверка исправлений OneOS уже идёт</string>
+    <string name="hotfix_store_none_for_version">Для этой версии нет исправлений OneOS</string>
+    <string name="hotfix_store_check_failed">Не удалось проверить исправления OneOS (%1$s)</string>
+    <string name="hotfix_store_new">Исправление OneOS %1$d готово; следующий запуск добавит его</string>
+    <string name="hotfix_store_reverted">Исправление OneOS отозвано; следующий запуск использует встроенные файлы</string>
+    <string name="hotfix_store_unchanged">Новых исправлений OneOS нет с прошлой проверки (последнее: исправление %1$d)</string>
+    <string name="hotfix_store_up_to_date">Исправления OneOS актуальны</string>
+    <string name="hotfix_store_line_none">Нет</string>
+    <string name="hotfix_store_line_opt_out">Только встроенные файлы</string>
+    <string name="hotfix_store_line_fix">Исправление %1$d от %2$s: %3$s</string>
+    <string name="hotfix_store_line_turned_off">Нет (исправление %1$d отключено после неудачного запуска)</string>
+    <string name="hotfix_store_guards_failed">Исправление OneOS %1$d не прошло проверку, поэтому телефон теперь использует встроенные файлы. Ничего не изменено: нажмите «Повторить».</string>
+</resources>

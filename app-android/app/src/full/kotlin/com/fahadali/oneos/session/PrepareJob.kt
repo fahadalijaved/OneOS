@@ -9,6 +9,8 @@ import com.fahadali.oneos.BuildConfig
 import com.fahadali.oneos.core.model.Finding
 import com.fahadali.oneos.core.model.GatePhase
 import com.fahadali.oneos.core.model.Hashes
+import com.fahadali.oneos.core.model.HotfixCards
+import com.fahadali.oneos.core.model.HotfixStart
 import com.fahadali.oneos.core.model.ImageIdentifier
 import com.fahadali.oneos.core.model.ImageRef
 import com.fahadali.oneos.core.model.Images
@@ -80,7 +82,16 @@ object PrepareJob : BackgroundJob<PrepareJob.State>(State(), "oneos-prepare") {
      * are decided by [SetupPlan] from the stage and the image (Home, the new
      * screens); the old Prepare screen still passes both.
      */
-    data class Plan(val mode: RootScript.BeginMode? = null, val source: SessionPrefs.Source? = null) {
+    data class Plan(
+        val mode: RootScript.BeginMode? = null,
+        val source: SessionPrefs.Source? = null,
+        /**
+         * 12-20, the fix step of a start (LaunchJob, [com.fahadali.oneos.core.model.HotfixStart]) for an optional fix:
+         * when the fix's own files cannot be downloaded, stop before anything is written instead of staging the
+         * built-in files, so an offline start keeps the files that worked before (a still-trusted older fix included).
+         */
+        val keepStageIfFixMissing: Boolean = false,
+    ) {
         companion object {
             val AUTO = Plan()
         }
@@ -113,8 +124,15 @@ object PrepareJob : BackgroundJob<PrepareJob.State>(State(), "oneos-prepare") {
         val finding: Finding? = null,
         /** Why it failed or stopped, in plain words. */
         val plain: PlainMessage? = null,
+        /**
+         * The fix step of a start ([runForStart]): LaunchJob owns this run. The setup screens and the notification send
+         * the user to the start's own screen, and Stop goes through LaunchJob.cancel (before `begin` only).
+         */
+        val forStart: Boolean = false,
     ) {
         val busy: Boolean get() = phase == Phase.RUNNING
+        /** Root's `begin` ran (or runs): the stage is no longer the one this setup found. */
+        val stageTouched: Boolean get() = Step.BEGIN in done || (step != null && step.ordinal >= Step.BEGIN.ordinal)
         val userStep: UserStep? get() = step?.userStep
         val percent: Int? get() = if (bytesTotal > 0) (bytesDone * 100 / bytesTotal).toInt().coerceIn(0, 100) else null
         /** The current step's own share done, 0..1, or null when the step does not measure bytes. */
@@ -136,27 +154,80 @@ object PrepareJob : BackgroundJob<PrepareJob.State>(State(), "oneos-prepare") {
         update(State(Phase.RUNNING, Step.CHECK, detail = AppText.get(R.string.job_prepare_checking_root), fetching = fetching))
         lastBytesUpdateMs = 0L
         PrepareService.start(app)
-        executor.execute {
-            try {
-                run(app, plan)
-            } catch (e: Stop) {
-                val stopped = cancelled
-                update(
-                    state.copy(
-                        phase = if (stopped) Phase.STOPPED else Phase.FAILED, message = e.message, finding = e.finding,
-                        plain = e.plain ?: Plain.setupFailed(e.message.orEmpty(), stopped, state.image),
-                    ),
-                )
-                if (!stopped) recordFailure(app, plan, e)
-                republishStage(app)
-            } catch (e: Throwable) {
-                val msg = "${e.javaClass.simpleName}: ${e.message.orEmpty()}".take(500)
-                update(state.copy(phase = Phase.FAILED, message = msg, plain = Plain.setupFailed(msg, cancelled, state.image)))
-                recordFailure(app, plan, e)
-                republishStage(app)
-            }
+        executor.execute { execute(app, plan) }
+    }
+
+    /**
+     * LaunchJob's fix step (12-20, [com.fahadali.oneos.core.model.HotfixStart]): the same setup as [start], every check
+     * and verification included, on the caller's thread while LaunchJob holds the start (it is busy, so no check or
+     * other setup can begin meanwhile). Returns how it ended, or null when it could not begin (another job runs).
+     */
+    internal fun runForStart(ctx: Context, plan: Plan): State? {
+        val app = ctx.applicationContext
+        synchronized(beginLock) {
+            if (state.busy || StageCheck.state.busy || LogJob.state.busy) return null
+            cancelled = false
+            Rate.reset()
+            update(State(Phase.RUNNING, Step.CHECK, detail = AppText.get(R.string.job_prepare_checking_root), forStart = true))
+        }
+        lastBytesUpdateMs = 0L
+        // Still a foreground service: once root's `begin` ran, the process must live until the stage is whole again.
+        // Its notification opens the start's screen for this run (PrepareService).
+        PrepareService.start(app)
+        execute(app, plan)
+        return state
+    }
+
+    /**
+     * When a start's optional fix could not be downloaded (elapsed realtime by serial): the next starts within
+     * [HotfixStart.FIX_DOWNLOAD_RETRY_MS] start without waiting for it again (LaunchJob). In memory only.
+     */
+    private val fixDownloadFailedAt = java.util.concurrent.ConcurrentHashMap<Long, Long>()
+
+    internal fun fixDownloadFailedAt(serial: Long): Long? = fixDownloadFailedAt[serial]
+
+    /** After a start's fix step: back to idle, so Home and the pages do not show that setup's end as their own. */
+    internal fun clearAfterStart() {
+        if (!state.busy) update(State())
+    }
+
+    /**
+     * LaunchJob's Cancel during its fix step: only while nothing is written. Taken under [beginLock], as [step] enters
+     * BEGIN, so a cancel either stops the setup before `begin` or is refused once it began. True when cancelled.
+     */
+    internal fun cancelBeforeBegin(): Boolean = synchronized(beginLock) {
+        if (!state.busy || state.stageTouched) return false
+        cancel()
+        true
+    }
+
+    private val beginLock = Any()
+
+    private fun execute(app: Context, plan: Plan) {
+        try {
+            run(app, plan)
+        } catch (e: Stop) {
+            val stopped = cancelled
+            update(
+                state.copy(
+                    phase = if (stopped) Phase.STOPPED else Phase.FAILED, message = e.message, finding = e.finding,
+                    plain = e.plain ?: Plain.setupFailed(e.message.orEmpty(), stopped, state.image),
+                ),
+            )
+            // A quiet stop, or any stop before `begin` of a start's optional fix, is that start's own fallback (it starts
+            // with the files set up before), not a failed setup for Send report to explain.
+            if (!stopped && !e.quiet && !startFallback(plan)) recordFailure(app, plan, e)
+            republishStage(app)
+        } catch (e: Throwable) {
+            val msg = "${e.javaClass.simpleName}: ${e.message.orEmpty()}".take(500)
+            update(state.copy(phase = Phase.FAILED, message = msg, plain = Plain.setupFailed(msg, cancelled, state.image)))
+            if (!startFallback(plan)) recordFailure(app, plan, e)
+            republishStage(app)
         }
     }
+
+    /** A start's optional fix stopped before anything was written: the start goes on as before (LaunchJob). */
+    private fun startFallback(plan: Plan): Boolean = plan.keepStageIfFixMissing && !state.stageTouched
 
     /** Why setup stopped, kept in the app's files for the screen and the next report (0.5.56). */
     private fun recordFailure(app: Context, plan: Plan, e: Throwable) {
@@ -192,7 +263,7 @@ object PrepareJob : BackgroundJob<PrepareJob.State>(State(), "oneos-prepare") {
         fetchConnections.forEach { runCatching { it.disconnect() } }
     }
 
-    private class Stop(message: String, val finding: Finding? = null, val plain: PlainMessage? = null) : Exception(message)
+    private class Stop(message: String, val finding: Finding? = null, val plain: PlainMessage? = null, val quiet: Boolean = false) : Exception(message)
 
     /** The stop for an update that would use a system the phone no longer holds. */
     internal fun onPhoneGone(system: String) =
@@ -200,7 +271,7 @@ object PrepareJob : BackgroundJob<PrepareJob.State>(State(), "oneos-prepare") {
 
     private val STOPPED get() = AppText.get(R.string.job_prepare_stopped)
 
-    private fun step(s: Step, detail: String? = null) {
+    private fun step(s: Step, detail: String? = null) = synchronized(beginLock) {
         if (cancelled) throw Stop(STOPPED)
         update(state.copy(step = s, done = state.done + (state.step?.takeIf { it != s }?.let { setOf(it) } ?: emptySet()), detail = detail,
             stepDone = 0, stepTotal = 0))
@@ -419,7 +490,57 @@ object PrepareJob : BackgroundJob<PrepareJob.State>(State(), "oneos-prepare") {
             detail(AppText.get(R.string.job_prepare_checking_patches))
             PatchChannels.refresh(app, set, profile.id)
         }
-        val files = AppAssets.files(app, set, profile.id)
+        // OneOS fixes (12-20, docs/hotfix-spec.md): a short check for a newer signed fix right before the single
+        // snapshot below; no answer, a refused manifest or no network keep the cached one (or the built-in files).
+        if (!HotfixStore.isOptOut(app)) {
+            detail(AppText.get(R.string.hotfix_checking))
+            HotfixStore.refresh(app, budgetMs = 15_000L)
+        }
+        // The fix this setup stages, taken once: the files, the downloads and the record after finish all use it.
+        var hotfix = HotfixStore.current(app, profile.id)
+        var files = AppAssets.files(app, set, profile.id, hotfix)
+        // The fix's own files first (review 12-20): when none of its hosts hands them out (offline, a host down),
+        // this setup uses the built-in files instead of stopping, so a fix can never be what keeps a phone from
+        // setting up. Nothing is turned off: the next setup tries the fix again.
+        val fixFiles = files.filter { it.sources.isNotEmpty() }
+        if (hotfix != null && fixFiles.isNotEmpty()) {
+            // A start's optional fix gets one overall budget (review 12-20: offline or on hosts that dropped the files,
+            // every source's retries held the start for minutes): past it the connections are closed, so a blocked
+            // connect or read ends at once, and the start goes on with the stage as it is. The connections are the
+            // job's own, so Cancel closes them too.
+            val overBudget = java.util.concurrent.atomic.AtomicBoolean(false)
+            val watchdog = if (plan.keepStageIfFixMissing) {
+                java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "oneos-fix-budget").apply { isDaemon = true } }.also {
+                    it.schedule({
+                        overBudget.set(true)
+                        fetchConnections.forEach { c -> runCatching { c.disconnect() } }
+                    }, HotfixStart.FIX_DOWNLOAD_BUDGET_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
+                }
+            } else {
+                null
+            }
+            val failed = try {
+                runCatching {
+                    val need = AppAssets.toDownload(app, fixFiles)
+                    if (need.isNotEmpty()) detail(AppText.get(R.string.hotfix_downloading))
+                    for ((f, ids) in need) SetDownloader.fetch(app, f, ids, { cancelled || overBudget.get() }, fetchConnections) {}
+                }.exceptionOrNull()
+            } finally {
+                watchdog?.shutdownNow()
+            }
+            if (cancelled) throw Stop(STOPPED)
+            if (failed != null && plan.keepStageIfFixMissing) {
+                // A start's optional fix (LaunchJob): nothing is written, and the start goes on with the stage as it is.
+                android.util.Log.w("OneOS", "hotfix ${hotfix.serial} files not downloaded${if (overBudget.get()) " in time" else ""}, the start keeps the stage: ${failed.message}")
+                fixDownloadFailedAt[hotfix.serial] = SystemClock.elapsedRealtime()
+                throw Stop(AppText.get(R.string.hotfix_start_not_downloaded), quiet = true)
+            }
+            if (failed != null) {
+                android.util.Log.w("OneOS", "hotfix ${hotfix.serial} files not downloaded, built-in files this setup: ${failed.message}")
+                hotfix = null
+                files = AppAssets.files(app, set, profile.id, null)
+            }
+        }
         val code = BuildConfig.VERSION_CODE.toString()
         val filesBytes = files.sumOf { it.bytes }
         update(state.copy(bytesTotal = base + (if (onPhone) 0L else image.gzBytes) + filesBytes))
@@ -498,6 +619,16 @@ object PrepareJob : BackgroundJob<PrepareJob.State>(State(), "oneos-prepare") {
                 }
             }
             base += need
+        }
+        // A fix that changes the set must carry a guards.txt that pins its guard files (hotfix.py checks it before
+        // signing; this is the phone's own check, before root writes anything). If not, the fix is turned off on
+        // this phone and Try again stages the built-in files.
+        if (hotfix != null) {
+            val guards = AppAssets.hotfixGuardProblems(app, set, files, hotfix)
+            if (guards.isNotEmpty()) {
+                HotfixStore.markBad(app, hotfix.serial, HotfixCards.GUARDS_REASON + guards.first())
+                throw Stop(AppText.get(R.string.hotfix_store_guards_failed, hotfix.serial))
+            }
         }
 
         // 3. begin.
@@ -588,6 +719,11 @@ object PrepareJob : BackgroundJob<PrepareJob.State>(State(), "oneos-prepare") {
         if (problems.isNotEmpty()) throw Stop(AppText.get(R.string.job_prepare_stage_not_ok, problems.first()))
         // Bring apps (0.4.75): a kept stage kept its brought apps; its marker's date is new, so the list follows it.
         if (mode == RootScript.BeginMode.KEEP) BringAppsJob.carry(app, st.marker?.takeIf { st.ours }, after.marker)
+        // The fix this setup staged (only the names whose staged file is the fix's: a channel may replace one), for
+        // the auto-revert after a failed start and for "A OneOS fix is ready" when a newer one arrives.
+        HotfixStore.recordActive(
+            app, hotfix, AppAssets.hotfixChanges(app, set, hotfix).filter { (n, sha) -> files.any { it.name == n && it.sha256 == sha } },
+        )
         // Downloads no list of this app names any more (a set before an update) go.
         runCatching { SetDownloader.prune(app, AppAssets.allSetHashes(app)) }
         // 0.5.57: the system is installed, so the .img.gz this app downloaded goes (a failed setup keeps it, so

@@ -1474,7 +1474,7 @@ binder_status_t providerOnTransact(AIBinder* binder, transaction_code_t code,
     switch (code) {
         case 1: {  // endSession
             logf("AIDL endSession(session=%u)", ctx->sessionType);
-            sehSimpleStatusCall(ctx->sehHandle, 4 /* sehEndSession */, false, 0);
+            if (ctx->sehHandle) sehSimpleStatusCall(ctx->sehHandle, 4 /* sehEndSession */, false, 0);
             unregisterPortCallback(ctx->portToken);
             ctx->portToken = 0;
             {
@@ -1488,6 +1488,12 @@ binder_status_t providerOnTransact(AIBinder* binder, transaction_code_t code,
             return STATUS_OK;
         }
         case 2: {  // startSession
+            if (!ctx->sehHandle) {
+                // The placeholder for the hardware-offload session (see openProvider): nothing to start.
+                logf("AIDL startSession(session=%u): no offload session behind this provider, refused", ctx->sessionType);
+                writeAidlError(out, EX_SERVICE_SPECIFIC, "no hardware offload session", -1);
+                return STATUS_OK;
+            }
             AIBinder* hostIf = nullptr;
             if (AParcel_readStrongBinder(in, &hostIf) != STATUS_OK || !hostIf) {
                 writeAidlError(out, EX_ILLEGAL_ARGUMENT, "null hostIf");
@@ -1553,7 +1559,7 @@ binder_status_t providerOnTransact(AIBinder* binder, transaction_code_t code,
             AParcel_readInt32(in, &st);
             uint8_t hst = mapAidlBtStatusToHidl(st);
             logf("AIDL streamStarted(%d -> %u)", st, hst);
-            sehSimpleStatusCall(ctx->sehHandle, 2 /* sehStreamStarted */, true, hst);
+            if (ctx->sehHandle) sehSimpleStatusCall(ctx->sehHandle, 2 /* sehStreamStarted */, true, hst);
             AParcel_writeInt32(out, 0);
             return STATUS_OK;
         }
@@ -1562,7 +1568,7 @@ binder_status_t providerOnTransact(AIBinder* binder, transaction_code_t code,
             AParcel_readInt32(in, &st);
             uint8_t hst = mapAidlBtStatusToHidl(st);
             logf("AIDL streamSuspended(%d -> %u)", st, hst);
-            sehSimpleStatusCall(ctx->sehHandle, 3 /* sehStreamSuspended */, true, hst);
+            if (ctx->sehHandle) sehSimpleStatusCall(ctx->sehHandle, 3 /* sehStreamSuspended */, true, hst);
             AParcel_writeInt32(out, 0);
             return STATUS_OK;
         }
@@ -1596,6 +1602,22 @@ binder_status_t factoryOnTransact(AIBinder*, transaction_code_t code,
         case 2: {  // openProvider
             int32_t sessionType = 0;
             AParcel_readInt32(in, &sessionType);
+            if (sessionType == 2) {
+                // A2DP_HARDWARE_OFFLOAD_ENCODING_DATAPATH. One UI 9.5's Bluetooth stack opens it at every start,
+                // whatever persist.bluetooth.a2dp_offload.disabled says (BtifAvSource::Init sets its offload flag
+                // to a constant 1), and aborts after three refusals: Bluetooth never turned on (S22 Ultra One UI
+                // 9.5, 0.5.79 test 11: "openProvider(A2DP_HARDWARE_OFFLOAD_ENCODING_DATAPATH) failed 3 times",
+                // 35 crashes). The capabilities above list no offload codec, so the stack streams on the software
+                // session; this provider only has to exist. It opens nothing in Samsung's HAL and refuses a start.
+                auto* ctx = new AidlProviderCtx();
+                ctx->sessionType = 2;
+                AIBinder* prov = AIBinder_new(gProviderCls, ctx);
+                logf("openProvider(session=2) -> placeholder (no hardware offload through this bridge)");
+                AParcel_writeInt32(out, 0);
+                AParcel_writeStrongBinder(out, prov);
+                AIBinder_decStrong(prov);
+                return STATUS_OK;
+            }
             if (sessionType != 1 && sessionType != 3) {
                 writeAidlError(out, EX_ILLEGAL_ARGUMENT, "unsupported sessionType");
                 return STATUS_OK;

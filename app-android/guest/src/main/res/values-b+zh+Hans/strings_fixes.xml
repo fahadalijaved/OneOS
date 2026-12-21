@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fixes_title">OneOS 修复</string>
+    <string name="fixes_check">检查修复</string>
+    <string name="fixes_off">OneOS 修复已关闭</string>
+    <string name="fixes_off_summary">One UI 中的 OneOS 应用已开启“仅使用自带的文件”</string>
+
+    <string name="fixes_card_busy">正在应用 OneOS 修复…</string>
+    <string name="fixes_card_live">OneOS 修复 %1$d 已在运行中应用</string>
+    <string name="fixes_card_staged">正在使用 OneOS 修复 %1$d</string>
+    <string name="fixes_card_summary">无需返回 One UI 即可获取此系统的修复</string>
+    <string name="fixes_card_summary_next">修复将在下次从 One UI 启动时添加</string>
+
+    <string name="fixes_in_use">当前使用</string>
+    <string name="fixes_entry">OneOS 修复 %1$d</string>
+    <string name="fixes_entry_testing">OneOS 测试修复 %1$d</string>
+    <string name="fixes_live_at">已在运行中应用，时间 %1$s</string>
+    <string name="fixes_live_checking">已于 %1$s 应用。正在检查一切是否仍正常运行…</string>
+    <string name="fixes_staged_summary">在此系统启动时添加</string>
+    <string name="fixes_staged_under_live">在此系统启动时添加；目前由上面的修复替代</string>
+    <string name="fixes_none">未使用修复</string>
+    <string name="fixes_none_summary">此系统使用 OneOS 的内置文件</string>
+    <string name="fixes_undo">撤销此修复</string>
+    <string name="fixes_progress_note">你可以离开此页面。再次打开即可查看结果。</string>
+    <string name="fixes_planned">OneOS 修复 %1$d 已检查</string>
+    <string name="fixes_planned_summary">点按查看更改内容并应用</string>
+    <string name="fixes_last">上一个修复</string>
+    <string name="fixes_last_undone">已再次移除：%1$s</string>
+    <string name="fixes_last_failed">未应用：%1$s</string>
+    <string name="fixes_note">修复由 OneOS 签名，并在任何更改之前于 One UI 一侧进行检查。如果修复后有内容停止工作，修复会自动移除。</string>
+    <string name="fixes_note_off">在此会话中，系统运行时不会应用修复。修复将在下次从 One UI 启动时添加。</string>
+
+    <string name="fixes_scope_app">重启 %1$s</string>
+    <string name="fixes_scope_app_and_self">重启 %1$s 和此 OneOS 应用</string>
+    <string name="fixes_scope_self">重启此 OneOS 应用。此页面会关闭；再次打开即可查看结果</string>
+    <string name="fixes_scope_systemui">重启 SystemUI，约 2 秒。主屏幕也会重启</string>
+    <string name="fixes_scope_soft">重启此系统的 Android，约 40 秒，你会留在这里。打开的应用会关闭</string>
+    <string name="fixes_scope_none">无需重启</string>
+    <string name="fixes_scope_next">将在下次从 One UI 启动时应用</string>
+
+    <string name="fixes_st_looking">正在查找修复…</string>
+    <string name="fixes_st_downloading">正在下载修复… 第 %1$d 个文件，共 %2$d 个（%3$s）</string>
+    <string name="fixes_st_asking">正在询问 OneOS…</string>
+    <string name="fixes_st_slow">仍在等待 OneOS…</string>
+    <string name="fixes_st_checking">正在检查修复…</string>
+    <string name="fixes_st_staging">正在准备…</string>
+    <string name="fixes_st_applying">正在放入修复… %1$d/%2$d</string>
+    <string name="fixes_st_restarting_app">正在重启 %1$s…</string>
+    <string name="fixes_st_restarting_self">正在重启此 OneOS 应用…</string>
+    <string name="fixes_st_restarting_systemui">正在重启 SystemUI…</string>
+    <string name="fixes_st_restarting_soft">正在重启此系统的 Android… 你会留在这里</string>
+    <string name="fixes_st_watching">正在检查一切是否仍正常运行… %1$d 秒</string>
+    <string name="fixes_st_working">处理中…</string>
+
+    <string name="fixes_none_published">此版本暂无 OneOS 修复。</string>
+    <string name="fixes_offline">无法查找修复（%1$s）。请检查网络连接后重试。</string>
+    <string name="fixes_already_staged">此系统已包含 OneOS 修复 %1$d：它在系统启动时已添加。</string>
+    <string name="fixes_already_live">OneOS 修复 %1$d 已应用。</string>
+    <string name="fixes_not_this_system">此修复不会更改此系统中的任何内容。</string>
+    <string name="fixes_revert">此修复会恢复 OneOS 的内置文件，将在下次从 One UI 启动时进行。</string>
+    <string name="fixes_next_only">它将在下次从 One UI 启动时应用。现在不会有任何更改。</string>
+    <string name="fixes_apply_off">在此会话中，系统运行时不会应用修复，因此它将在下次从 One UI 启动时应用。</string>
+    <string name="fixes_soft_unavailable">此会话无法就地重启其 Android，因此它将在下次从 One UI 启动时应用。</string>
+    <string name="fixes_not_ready">OneOS 仍在准备中，请几秒后重试。</string>
+    <string name="fixes_busy">OneOS 正在应用修复，请在完成后重试。</string>
+    <string name="fixes_download_failed">无法下载修复（%1$s）。没有任何更改。</string>
+    <string name="fixes_no_space">可用空间不足，无法下载修复。没有任何更改。</string>
+    <string name="fixes_request_failed">无法询问 OneOS：%1$s</string>
+    <string name="fixes_no_answer">OneOS 没有响应。没有任何更改；修复将在下次从 One UI 启动时添加。</string>
+    <string name="fixes_no_answer_undo">OneOS 没有响应。修复会保留到你返回 One UI。</string>
+    <string name="fixes_notes_fallback">无需更新应用即可获得的 OneOS 修复。</string>
+
+    <string name="fixes_plan_gone">已检查的修复不在了。请再次点按“检查修复”。</string>
+    <string name="fixes_plan_now">现在：%1$s。</string>
+    <string name="fixes_plan_replaces">会先移除当前已应用的 OneOS 修复 %1$d。</string>
+    <string name="fixes_plan_next">将在下次从 One UI 启动时应用的部分：%1$d。</string>
+    <string name="fixes_apply_now">立即应用</string>
+    <string name="fixes_at_next_start">下次启动时</string>
+    <string name="fixes_at_next_start_toast">修复将在下次从 One UI 启动时添加</string>
+    <string name="fixes_done">修复已应用，一切仍正常运行。</string>
+    <string name="fixes_undone">修复已被再次移除：%1$s。</string>
+    <string name="fixes_undone_by_you">修复已移除。此系统使用启动时的文件。</string>
+    <string name="fixes_failed">修复未应用：%1$s。没有任何更改。</string>
+    <string name="fixes_undo_failed">无法移除修复：%1$s。修复仍在使用中。</string>
+    <string name="fixes_check_failed">无法在这里检查修复：%1$s</string>
+    <string name="fixes_undo_q">撤销 OneOS 修复 %1$d？</string>
+    <string name="fixes_undo_msg">%1$s。</string>
+</resources>

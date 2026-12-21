@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fixes_title">Исправления OneOS</string>
+    <string name="fixes_check">Проверить исправления</string>
+    <string name="fixes_off">Исправления OneOS отключены</string>
+    <string name="fixes_off_summary">В приложении OneOS в OneUI включено «Только встроенные файлы»</string>
+
+    <string name="fixes_card_busy">Применяется исправление OneOS…</string>
+    <string name="fixes_card_live">Исправление OneOS %1$d применено на ходу</string>
+    <string name="fixes_card_staged">Используется исправление OneOS %1$d</string>
+    <string name="fixes_card_summary">Исправления для этой системы без возврата в OneUI</string>
+    <string name="fixes_card_summary_next">Исправления добавляются при следующем запуске из OneUI</string>
+
+    <string name="fixes_in_use">Используется сейчас</string>
+    <string name="fixes_entry">Исправление OneOS %1$d</string>
+    <string name="fixes_entry_testing">Тестовое исправление OneOS %1$d</string>
+    <string name="fixes_live_at">Применено на ходу в %1$s</string>
+    <string name="fixes_live_checking">Применено в %1$s. Проверяем, что всё работает…</string>
+    <string name="fixes_staged_summary">Добавлено при запуске этой системы</string>
+    <string name="fixes_staged_under_live">Добавлено при запуске этой системы; пока его заменяет исправление выше</string>
+    <string name="fixes_none">Исправлений нет</string>
+    <string name="fixes_none_summary">Эта система использует встроенные файлы OneOS</string>
+    <string name="fixes_undo">Отменить это исправление</string>
+    <string name="fixes_progress_note">Можно уйти с этого экрана. Откройте его снова, чтобы увидеть результат.</string>
+    <string name="fixes_planned">Исправление OneOS %1$d проверено</string>
+    <string name="fixes_planned_summary">Нажмите, чтобы увидеть изменения и применить</string>
+    <string name="fixes_last">Последнее исправление</string>
+    <string name="fixes_last_undone">Снова снято: %1$s</string>
+    <string name="fixes_last_failed">Не применено: %1$s</string>
+    <string name="fixes_note">Исправления подписаны OneOS и проверяются на стороне OneUI до любых изменений. Если после исправления что-то перестанет работать, оно снимется само.</string>
+    <string name="fixes_note_off">В этом сеансе исправления не применяются, пока система работает. Они добавятся при следующем запуске из OneUI.</string>
+
+    <string name="fixes_scope_app">Перезапускает %1$s</string>
+    <string name="fixes_scope_app_and_self">Перезапускает %1$s и это приложение OneOS</string>
+    <string name="fixes_scope_self">Перезапускает это приложение OneOS. Экран закроется; откройте его снова, чтобы увидеть результат</string>
+    <string name="fixes_scope_systemui">Перезапускает SystemUI, около 2 с. Главный экран тоже перезапустится</string>
+    <string name="fixes_scope_soft">Перезапускает Android этой системы: около 40 секунд, вы остаётесь здесь. Открытые приложения закроются</string>
+    <string name="fixes_scope_none">Ничего не перезапускается</string>
+    <string name="fixes_scope_next">Применится при следующем запуске из OneUI</string>
+
+    <string name="fixes_st_looking">Поиск исправлений…</string>
+    <string name="fixes_st_downloading">Загрузка исправления… файл %1$d из %2$d (%3$s)</string>
+    <string name="fixes_st_asking">Запрос к OneOS…</string>
+    <string name="fixes_st_slow">Всё ещё ждём ответа OneOS…</string>
+    <string name="fixes_st_checking">Проверка исправления…</string>
+    <string name="fixes_st_staging">Подготовка…</string>
+    <string name="fixes_st_applying">Установка исправления… %1$d из %2$d</string>
+    <string name="fixes_st_restarting_app">Перезапуск %1$s…</string>
+    <string name="fixes_st_restarting_self">Перезапуск приложения OneOS…</string>
+    <string name="fixes_st_restarting_systemui">Перезапуск SystemUI…</string>
+    <string name="fixes_st_restarting_soft">Перезапуск Android этой системы… Вы остаётесь здесь</string>
+    <string name="fixes_st_watching">Проверяем, что всё работает… %1$d с</string>
+    <string name="fixes_st_working">Выполняется…</string>
+
+    <string name="fixes_none_published">Для этой версии исправлений OneOS пока нет.</string>
+    <string name="fixes_offline">Не удалось найти исправления (%1$s). Проверьте подключение к интернету и повторите.</string>
+    <string name="fixes_already_staged">В этой системе уже есть исправление OneOS %1$d: оно добавлено при запуске системы.</string>
+    <string name="fixes_already_live">Исправление OneOS %1$d уже применено.</string>
+    <string name="fixes_not_this_system">Это исправление ничего не меняет в этой системе.</string>
+    <string name="fixes_revert">Это исправление возвращает встроенные файлы OneOS. Это произойдёт при следующем запуске из OneUI.</string>
+    <string name="fixes_next_only">Оно применится при следующем запуске из OneUI. Сейчас ничего не меняется.</string>
+    <string name="fixes_apply_off">В этом сеансе исправления не применяются, пока система работает, поэтому оно применится при следующем запуске из OneUI.</string>
+    <string name="fixes_soft_unavailable">Этот сеанс не может перезапустить свой Android на месте, поэтому исправление применится при следующем запуске из OneUI.</string>
+    <string name="fixes_not_ready">OneOS ещё готовится. Повторите через несколько секунд.</string>
+    <string name="fixes_busy">OneOS сейчас применяет исправление. Повторите, когда оно завершится.</string>
+    <string name="fixes_download_failed">Не удалось загрузить исправление (%1$s). Ничего не изменено.</string>
+    <string name="fixes_no_space">Недостаточно свободного места для исправления. Ничего не изменено.</string>
+    <string name="fixes_request_failed">Не удалось обратиться к OneOS: %1$s</string>
+    <string name="fixes_no_answer">OneOS не ответил. Ничего не изменено; исправление добавится при следующем запуске из OneUI.</string>
+    <string name="fixes_no_answer_undo">OneOS не ответил. Исправление останется до возврата в OneUI.</string>
+    <string name="fixes_notes_fallback">Исправление OneOS, которое приходит без обновления приложения.</string>
+
+    <string name="fixes_plan_gone">Проверенного исправления больше нет. Нажмите «Проверить исправления» ещё раз.</string>
+    <string name="fixes_plan_now">Сейчас: %1$s.</string>
+    <string name="fixes_plan_replaces">Сначала будет снято исправление OneOS %1$d, применённое сейчас.</string>
+    <string name="fixes_plan_next">Частей, которые применятся при следующем запуске из OneUI: %1$d.</string>
+    <string name="fixes_apply_now">Применить сейчас</string>
+    <string name="fixes_at_next_start">При следующем запуске</string>
+    <string name="fixes_at_next_start_toast">Исправление добавится при следующем запуске из OneUI</string>
+    <string name="fixes_done">Исправление применено, всё работает.</string>
+    <string name="fixes_undone">Исправление снова снято: %1$s.</string>
+    <string name="fixes_undone_by_you">Исправление снято. Система использует файлы, с которыми запустилась.</string>
+    <string name="fixes_failed">Исправление не применено: %1$s. Ничего не изменено.</string>
+    <string name="fixes_undo_failed">Не удалось снять исправление: %1$s. Оно остаётся применённым.</string>
+    <string name="fixes_check_failed">Исправление не удалось проверить здесь: %1$s</string>
+    <string name="fixes_undo_q">Отменить исправление OneOS %1$d?</string>
+    <string name="fixes_undo_msg">%1$s.</string>
+</resources>

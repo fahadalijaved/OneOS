@@ -156,6 +156,9 @@ data class HomeState(
             SwitchGates.R_IMAGE_OTHER_PHONE, SwitchGates.R_IMAGE_OTHER_VERSION, SwitchGates.R_IMAGE_OTHER_SET, SwitchGates.R_IMAGE_FILES_CHANGED,
         )
 
+        /** The fix-ready gate (12-20): the start adds the fix itself ([com.fahadali.oneos.core.model.HotfixStart]), so it is never Home's Update. */
+        private fun fixReady(f: Finding?): Boolean = f?.id == SwitchGates.ID_IMAGE && f.reason == SwitchGates.R_IMAGE_FIX_READY
+
         /**
          * The kinds a cold start may show from the last check: settled states,
          * not a job, a failed check or root (those are about this start).
@@ -234,7 +237,7 @@ data class HomeState(
             stageGate?.takeIf { it.level == Level.BLOCK }?.let {
                 return state(if (it.reason == SwitchGates.R_STAGE_NOT_READ) Kind.CHECK_FAILED else Kind.RESTART, it)
             }
-            val imageGate = block(SwitchGates.ID_IMAGE)
+            val imageGate = block(SwitchGates.ID_IMAGE)?.takeUnless(::fixReady)
             // 7. Nothing set up: choose a system, or set up the one whose file was chosen.
             if (imageGate?.reason == SwitchGates.R_IMAGE_NOTHING) {
                 val picked = i.picked
@@ -249,13 +252,17 @@ data class HomeState(
             if (imageGate != null && imageGate.reason in UPDATE_REASONS) return state(Kind.UPDATE, imageGate)
             imageGate?.let { return state(Kind.CHECK_FAILED, it) }
             // 9. Screen lock, battery, space, or any other check that stops the switch.
-            r.report.sorted.firstOrNull { it.level == Level.BLOCK }?.let { return state(Kind.FIX, it) }
+            r.report.sorted.firstOrNull { it.level == Level.BLOCK && !fixReady(it) }?.let { return state(Kind.FIX, it) }
             // 10. Back from a session, once.
             if (i.last?.welcomeDue == true) {
                 return state(Kind.WELCOME_BACK, primary = FixAction.SWITCH, label = switchLabel(image))
             }
-            // 11. Ready.
-            return state(Kind.READY, primary = FixAction.SWITCH, label = switchLabel(image))
+            // 11. Ready. 12-20 (owner: no Update button for a fix): a OneOS fix waiting for this system is added by the
+            // start itself (LaunchJob, HotfixStart), as a WARN (a newer fix over a stage that still starts) or a block
+            // (the staged fix was turned off or withdrawn: the start puts the files back). Switch is the button; the
+            // finding stays for the caption and Details.
+            val fix = r.find(SwitchGates.ID_IMAGE)?.finding?.takeIf(::fixReady)
+            return state(Kind.READY, fix, primary = FixAction.SWITCH, label = switchLabel(image))
         }
 
         private fun switchLabel(image: ImageRef?) = "Switch to ${Images.systemName(image)}"

@@ -1,0 +1,15 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<resources>
+    <string name="hotfix_store_busy">已在检查 OneOS 修复</string>
+    <string name="hotfix_store_none_for_version">此版本没有 OneOS 修复</string>
+    <string name="hotfix_store_check_failed">无法检查 OneOS 修复（%1$s）</string>
+    <string name="hotfix_store_new">OneOS 修复 %1$d 已就绪；下次启动将添加它</string>
+    <string name="hotfix_store_reverted">OneOS 修复已撤回；下次启动将使用自带的文件</string>
+    <string name="hotfix_store_unchanged">自上次检查以来没有新的 OneOS 修复（最新：修复 %1$d）</string>
+    <string name="hotfix_store_up_to_date">OneOS 修复已是最新</string>
+    <string name="hotfix_store_line_none">无</string>
+    <string name="hotfix_store_line_opt_out">仅使用自带的文件</string>
+    <string name="hotfix_store_line_fix">修复 %1$d（%2$s）：%3$s</string>
+    <string name="hotfix_store_line_turned_off">无（修复 %1$d 因启动失败已关闭）</string>
+    <string name="hotfix_store_guards_failed">OneOS 修复 %1$d 未通过检查，此手机现在使用自带的文件。未做任何更改：请点按“重试”。</string>
+</resources>

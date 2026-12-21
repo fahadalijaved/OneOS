@@ -208,6 +208,11 @@ enum class OutcomeKind(val label: String) {
     DRY_RUN("Test run finished"),
     HARD_RESET("The phone restarted without the return"),
     UNKNOWN("Not known"),
+    /**
+     * 12-20 (docs/guest-live-spec.md 2.2): not an end at all. The logs were shared from inside the other system while
+     * it ran (its OneOS app's Share logs), so the session was still going; never read from a log, only set by that share.
+     */
+    LIVE("Shared while the system was running"),
     ;
 
     /** The user came back on purpose, or a test run ended as planned. */
@@ -230,6 +235,7 @@ enum class OutcomeKind(val label: String) {
             DRY_RUN -> "Test run finished: $system can start"
             HARD_RESET -> "Your phone was force-restarted"
             UNKNOWN -> "We couldn't tell how the session ended"
+            LIVE -> "Logs shared while $system was running"
         }
     }
 }
@@ -267,6 +273,7 @@ data class ReturnOutcome(
             OutcomeKind.DRY_RUN -> "Everything was set up and checked, then OneOS returned to One UI without starting $system."
             OutcomeKind.HARD_RESET -> "No return was logged and the phone booted for another reason (${bootReason ?: "unknown"}): a force restart or a crash."
             OutcomeKind.UNKNOWN -> "The logs do not say how the session ended."
+            OutcomeKind.LIVE -> "These logs were shared from $system while it was running${after()}; the session had not ended."
         } + (line?.let { "\n$it" } ?: "")
     }
 
@@ -375,6 +382,8 @@ data class LogBundleInput(
     /** Entries that did not finish (id: status). */
     val incomplete: List<String>,
     val learnedNames: Int,
+    /** 12-20: shared from inside the running session (the host CLI's `logs`), not collected after the return. */
+    val live: Boolean = false,
 )
 
 /**
@@ -413,6 +422,7 @@ object LogBundle {
             append("OneOS session logs ${input.sessionId}\n")
             append("App ${input.app.versionName} (${input.app.versionCode}), profile ${input.profileId ?: "unknown"}, image ${input.imageId ?: "unknown"}")
             append(if (input.dryRun) ", dry run\n" else "\n")
+            if (input.live) append("Shared while the session was running (from the other system's OneOS app)\n")
             if (ran != null && ran != input.app.versionCode) {
                 append("Session ran on app build $ran (stage/current.json); build ${input.app.versionCode} collected these logs\n")
             }
@@ -423,7 +433,10 @@ object LogBundle {
             // Full session logs off, and it read as a missing capture).
             val env = File(folder, "stage/session.env").takeIf { it.isFile }?.readText().orEmpty()
             if (Regex("(?m)^ONEOS_FULL_LOGS=0$").containsMatchIn(env)) {
-                append("Full session logs: off for this session (no logcat capture; turn them on before switching)\n")
+                // A live share carries its own logcat (capture/live_logcat.txt), so "no logcat capture" was wrong there
+                // (A36 Hello UI 17 share, 12-20).
+                if (input.live) append("Full session logs: off for this session (live logcat from the share time only)\n")
+                else append("Full session logs: off for this session (no logcat capture; turn them on before switching)\n")
             }
             append("Files: ${files.size}; lines ${stats.lines}, dropped ${stats.droppedLines}, personal values removed ${redactor.log.total}, file names masked ${stats.maskedFiles}\n")
         }
@@ -444,6 +457,7 @@ object LogBundle {
             "image" to input.imageId,
             "installdTableSha256" to input.tableSha256,
             "dryRun" to input.dryRun,
+            "live" to input.live,
             "outcome" to linkedMapOf(
                 "kind" to input.outcome.kind.name,
                 "afterSeconds" to input.outcome.afterSeconds,

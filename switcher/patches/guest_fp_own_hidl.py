@@ -19,6 +19,10 @@ data/system/oneos_guest_fp_own) both helpers return what they were given: the ad
 OneOSGuestFp.on() is false on these phones (data/system/oneos_guest_fp_hidl), so guest_no_biometric_cleanup.py's and
 guest_no_biometric_remove.py's guards stay on: nothing can be deleted from the sensor while this is new.
 
+One UI 9.5 (0.5.79 test 13, S22 Ultra R3856): its adapter has no setActiveGroup; FingerprintUpdateActiveUserClient calls
+the HAL's IBiometricsFingerprint.setActiveGroup itself. The group and folder are remapped into two new registers right
+before that call (the target user stays for the authenticator ids and onUserStarted); the adapter's user reads as above.
+
 Also puts the checked-in OneOSGuestFp.smali (own(), hidl(), hidlDir()) over the jar's older copy.
 Runs on a jar that already carries guest_fp_own.py. A jar without OneOSGuestFp or without the HIDL adapter is left
 alone (a note on stderr, exit 0). A jar that already has this patch only gets the helper refreshed.
@@ -39,6 +43,14 @@ ADAPTER_REL = os.path.join("com", "android", "server", "biometrics", "sensors", 
                            "HidlToAidlSessionAdapter.smali")
 ADAPTER = "Lcom/android/server/biometrics/sensors/fingerprint/hidl/HidlToAidlSessionAdapter;"
 SET_GROUP = re.compile(r"^\.method (?:(?:public|protected|private|final|synthetic|bridge) )*setActiveGroup\(ILjava/lang/String;\)V$")
+# One UI 9.5 (0.5.79 test 13): the adapter has no setActiveGroup; FingerprintUpdateActiveUserClient.startHalOperation calls
+# the HAL's IBiometricsFingerprint.setActiveGroup itself, with the target user it also uses afterwards (authenticator
+# ids, onUserStarted), so the remapped group and folder go into two new registers and only the call takes them.
+CLIENT_REL = os.path.join("com", "android", "server", "biometrics", "sensors", "fingerprint", "hidl",
+                          "FingerprintUpdateActiveUserClient.smali")
+HAL_SET = re.compile(r"^(\s*)invoke-interface \{([vp]\d+), ([vp]\d+), ([vp]\d+)\}, "
+                     r"(Landroid/hardware/biometrics/fingerprint/V2_1/IBiometricsFingerprint;->setActiveGroup\(ILjava/lang/String;\)I)$")
+LOCALS = re.compile(r"^(\s*)\.locals (\d+)$")
 USER_READ = re.compile(r"^(\s*)iget ([vp]\d+), [vp]\d+, " + re.escape(ADAPTER) + r"->mUserId:I$")
 MARK = "# OneOS fp-own HIDL (patches/guest_fp_own_hidl.py)"
 
@@ -51,7 +63,47 @@ def top(root, path):
     return os.path.relpath(path, root).split(os.sep)[0]
 
 
-def patch_adapter(path):
+def patch_update_client(path):
+    """One UI 9.5: setActiveGroup(group, folder) called from FingerprintUpdateActiveUserClient, not the adapter."""
+    lines = open(path, encoding="utf-8").read().split("\n")
+    if any(MARK in l for l in lines):
+        return False
+    hits = [i for i, l in enumerate(lines) if HAL_SET.match(l)]
+    if len(hits) != 1:
+        sys.exit(f"guest_fp_own_hidl: {len(hits)} IBiometricsFingerprint.setActiveGroup calls in FingerprintUpdateActiveUserClient")
+    i = hits[0]
+    k = i
+    while k >= 0 and not lines[k].startswith(".method "):
+        k -= 1
+    loc = next((j for j in range(k, i) if LOCALS.match(lines[j])), None)
+    if k < 0 or loc is None:
+        sys.exit("guest_fp_own_hidl: setActiveGroup's method has no .locals")
+    n = int(LOCALS.match(lines[loc]).group(2))
+    if n + 1 > 15:
+        sys.exit("guest_fp_own_hidl: too many locals for the setActiveGroup call")
+    ind, hal, grp, folder, ref = HAL_SET.match(lines[i]).groups()
+    t, u = f"v{n}", f"v{n + 1}"
+    lines[loc] = f"{LOCALS.match(lines[loc]).group(1)}.locals {n + 2}"
+    lines[i:i + 1] = [
+        f"{ind}{MARK}: group 0 -> 90 and its own folder while the guest's own fingerprints are on",
+        f"{ind}invoke-static/range {{{grp} .. {grp}}}, {FP}->mapUser(I)I",
+        "",
+        f"{ind}move-result {t}",
+        "",
+        f"{ind}move-object/from16 {u}, {folder}",
+        "",
+        f"{ind}invoke-static/range {{{t} .. {u}}}, {FP}->hidlDir(ILjava/lang/String;)Ljava/lang/String;",
+        "",
+        f"{ind}move-result-object {u}",
+        "",
+        f"{ind}invoke-interface {{{hal}, {t}, {u}}}, {ref}",
+    ]
+    open(path, "w", encoding="utf-8", newline="\n").write("\n".join(lines))
+    print("guest_fp_own_hidl: FingerprintUpdateActiveUserClient's setActiveGroup remapped (One UI 9.5)", file=sys.stderr)
+    return True
+
+
+def patch_adapter(path, need_set=True):
     lines = open(path, encoding="utf-8").read().split("\n")
     if any(MARK in l for l in lines):
         return False
@@ -108,7 +160,7 @@ def patch_adapter(path):
                 f"{ind}move-result {reg}",
             ]
             reads += 1
-    if not set_done:
+    if not set_done and need_set:
         sys.exit("guest_fp_own_hidl: setActiveGroup(ILjava/lang/String;)V not found in the HIDL adapter")
     if reads == 0:
         sys.exit("guest_fp_own_hidl: no mUserId read in the HIDL adapter")
@@ -132,7 +184,14 @@ def main(root):
     if not filecmp.cmp(src, helpers[0], shallow=False):
         shutil.copyfile(src, helpers[0])
         changed.add(top(root, helpers[0]))
-    if patch_adapter(adapters[0]):
+    has_set = any(SET_GROUP.match(l) for l in open(adapters[0], encoding="utf-8").read().split("\n"))
+    if not has_set:
+        clients = find(root, CLIENT_REL)
+        if len(clients) != 1:
+            sys.exit("guest_fp_own_hidl: no setActiveGroup in the adapter and no FingerprintUpdateActiveUserClient")
+        if patch_update_client(clients[0]):
+            changed.add(top(root, clients[0]))
+    if patch_adapter(adapters[0], need_set=has_set):
         changed.add(top(root, adapters[0]))
     for d in sorted(changed):
         print(d)

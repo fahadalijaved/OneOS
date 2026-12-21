@@ -1,5 +1,7 @@
 #  OneOS package set android18: sha256sum of out/overlays_android18_r6 (scripts/make-overlays.sh with ONEOS_GUEST_FP_CHAIN=1 on Google's Android 18 Developer Preview GSI gsi_gms_arm64-exp-DP21.261120.006, MysticGSI --type=custom without debloat, 2026-12-05), minus tethering_payload.img cellbroadcast_payload.img; Evolution X r6's OneOSPixelDoze, OneOSBrightnessRange(34), samcam_a.tar and samcam_bar.tar. r2: the image's os.statsd and uprobestats; r3: CameraStatus without its sixth field (clientUserId); r4: guest_face_own and the fingerprint chain named in guards.txt (the guest's own fingerprint and face under uid 90). r5: Next: OneOSGuestFp talks to gatekeeperd directly in One UI's reply format (the preview's GateKeeperResponse misread it), camera_public_ids.py (only camera IDs 0 and 1), OneOSKeyguardClock.apk (large clock below the status bar), samcam_a/samcam_bar built against this image.
 #  app/build.gradle.kts packs exactly these files into the APK and fails the build when out/overlays_android18_r6 differs.
+#  r7 (0.5.79 test 14, 2026-12-19): previous + services_patched.jar with patches/guest_sched_policy_root.py (root audioserver real-time priority)
+#  r8 (0.5.79 test 17, 2026-12-19): previous + services_patched.jar with patches/guest_fp_own_cleanup.py (guest fingerprints deletable on HIDL phones)
 87d0f0e64e9e35c186851a9db95ff8770c437c5a947bbb2059174f910a608adc  OneOSBrightnessRange.apk
 d2d8f8b76b1b67ab71b5252330dcb3e265ebbf9f0d32288a9937d87ffe460ac7  OneOSBrightnessRange34.apk
 a2efd9b1170675a011ce4e667dcdd1b277c419617656dd3c1b77ff537f000afd  OneOSFoldCutout.apk
@@ -17,7 +19,7 @@ de23aa6d3acf9d695e88b462d805efdcb0c24a8438751ce7f8523cadb0ea528d  art_payload.im
 36ae0a128c23f08555b0763251cdffd25d9306e9ef9a5c193b57e3cab460b6a6  crashrecovery_payload.img
 6db862744d7352af4dbf7ed3133928b360e5f0c3f085beddfeed69aaa424d032  extservices_payload.img
 4421363531a9035594de68fa2bd4a1ddedc97406715b7072dae74198398930cd  framework_patched.jar
-68bc750eb8e5bb5521ff2d948a6097699c9e11e3592cc3c97612d31bdbc68075  guards.txt
+e1abcfcc5fc879b0c279689e6280cc29b9a0ef0651831af71adc7af7ee7d55c2  guards.txt
 cea53082a57274a27f489238a1792fd91ecf49f9c2a14844fbb9c15c87b864b5  healthfitness_payload.img
 094cb9a290e3907baed2db47adb90ea319621232d536df3b73462178c18c0fd8  i18n_payload.img
 168e9b02696089a2ff26778af5286f1f4c1a0752b6fd2e634e3e9467d7000391  libbootanimation_preapex_patched.so
@@ -38,7 +40,7 @@ c303ec28daafd14de3f324eb92e1a4564ba4fb4d531a1e54eca1c04fb1d5a4f6  samcam_a.tar
 6176583165ef172c1871b5c9b8386c6cbe104f74121ee5f6310f99e5e135a476  samcam_bar.tar
 93cdb9b63ec13482afca49e88dbaf3c2099c840edda0303b5c91b3d07c5799be  sdkext_payload.img
 35b71269e787c2f6ae6bf061ec422f41a7263db5158a6d730166c9cfb2929ec1  service.incremental_patched.so
-193f6fc89bcd6b15e5c235c3286b86d0614866ba0eb87b0dc1d84750126f625f  services_patched.jar
+e41e174d68c9567d87673505c0692e426de61387ec63d80d51f296a36a49e4c4  services_patched.jar
 0b319b0350e3d787976b298b7d642c2838ac84c241622fe72f77c421e8e76b22  telephony-common_patched.jar
 dfe19386d0c4aa9f366099be142392eb17cbf92a46b810ae26ca556be9e8ee56  telephonycore_payload.img
 1765df85b241c5c141547a5e0e4a53c41e2aac3d0084fcd97064a3aec1cb80d0  uprobestats_payload.img

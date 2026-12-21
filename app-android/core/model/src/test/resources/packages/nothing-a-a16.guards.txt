@@ -8,7 +8,7 @@
 # biometric-remove guard: services_patched.jar never removes a fingerprint or face template (patches/guest_no_biometric_remove.py); the fingerprint sensor through AIDL (patches/guest_force_aidl_fingerprint.py, from pull request #152)
 # guest lock enrolment handle: verifyGatekeeperPasswordHandle answers the guest lock's own handle with a placeholder token (patches/guest_local_lock_hat.py, from pull request #152)
 # in-display fingerprint place: FingerprintProvider.getWorkaroundSensorProps asks OneOSUdfps (/data/system/oneos_udfps, from the phone's sysfs) first (patches/guest_udfps_location.py)
-0115330d0eaf4e41d6d966894ac01b08dbd6038eac03c857509832fc421596b9  services_patched.jar
+97ae1b6131e6d5f873e7dca5f296ef16636e8de4291e30f472501e2174c65f64  services_patched.jar
 027946a3c268cc441c875f62503c578374125ba3ab128e2ce9ad1b0f5e378aa4  vold_patched
 f37f052c577c7a2f7de5ef13fbdf070531933add94507ff2ab0713eeabcfab4a  service.incremental_patched.so
 a5b718efb9435f345168b0d3900b8fd595c06c32770943eec957966e4fed7bb3  framework_patched.jar
@@ -21,3 +21,4 @@ ac2d0bea35b384d9e6d55d17e678d61ebf1e9ac4b598ecc6c0e76d3acc87f3c4  framework_patc
 # 0.5.70 nothing_a_a16 r5: services_patched.jar + patches/guest_seh_touch_refresh.py (OneOSSehTouch 5c557c4d: finger down/up over Samsung's HIDL fingerprint HAL, Galaxy S23 FE R2850; full brightness on panels without local HBM, A34)
 # 0.5.71 nothing_a_a16 r6: services_patched.jar + patches/guest_seh_touch_refresh.py (OneOSSehTouch: /data/system/oneos_fp_bright while the finger holds the screen bright, for the brightness bridge, A34 R2934; HIDL screen status request 36 at finger down, S23 FE R2962)
 # 0.5.75 nothing_a_a16_r7: services_patched.jar + patches/guest_seh_touch_refresh.py (OneOSSehTouch over Samsung's HIDL HAL sends the finger as One UI does, request 22: works on the F55 in ColorOS, R3321)
+# 0.5.79 test 14 (overlays_nothing_a_a16_r8, 2026-12-19) = overlays_nothing_a_a16_r7 + services_patched.jar with patches/guest_sched_policy_root.py: uid 0 (the guest's root audioserver) gets real-time priority from SchedulingPolicyService (Kadir A26 EvoX R3873: Roblox 3 fps, FMOD's AAudio stream restarted ~1400 times after registerAudioThread was refused)

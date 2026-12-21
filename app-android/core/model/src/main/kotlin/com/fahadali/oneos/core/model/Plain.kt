@@ -355,6 +355,13 @@ object Plain {
             )
             // 0.4.38: mostly a newer OneOS build with new files for this system (testers tapped "Repair" for an update).
             SwitchGates.R_IMAGE_FILES_CHANGED -> m("Update $sys", "OneOS has newer files for it. No download, about 2 minutes. Your apps and data stay.", FixAction.REPAIR)
+            // 12-20: a signed OneOS fix arrived without an app update (or one was turned off): only its files change,
+            // and the start adds them (HotfixStart). REPAIR stays the action for a page that still offers the update.
+            SwitchGates.R_IMAGE_FIX_READY -> if (f.level == Level.BLOCK) {
+                m("The OneOS fix changed", "The files that worked before are put back when you start $sys, about 2 minutes. Your apps and data stay.", FixAction.REPAIR)
+            } else {
+                m("A OneOS fix is ready", "It's added when you start $sys, about 2 minutes. Your apps and data stay.", FixAction.REPAIR)
+            }
             else -> null
         }
     }

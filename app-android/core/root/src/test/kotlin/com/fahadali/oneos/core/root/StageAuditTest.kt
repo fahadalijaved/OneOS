@@ -357,7 +357,7 @@ class StageAuditTest {
         assertTrue(data.indexOf(StageStatus.PIXEL_WORD) < data.indexOf("\"${StageStatus.HYPEROS_WORD}\""))
         assertTrue(data.contains("com.coloros."))
         val status = File(Shipped.fullAssets, "root/status.list").readText()
-        assertTrue(status.contains("for w in com.oplus. com.coloros. org.lineageos. ${StageStatus.PIXEL_WORD} ${StageStatus.INFINITYX_WORD} ${StageStatus.HYPEROS_WORD} ${StageStatus.OXYGENOS_WORD} ${StageStatus.ORIGINOS_WORD} ${StageStatus.PIXELOS_WORD} ${StageStatus.EVOX_WORD}; do"))
+        assertTrue(status.contains("for w in com.oplus. com.coloros. org.lineageos. ${StageStatus.PIXEL_WORD} ${StageStatus.INFINITYX_WORD} ${StageStatus.HYPEROS_WORD} ${StageStatus.OXYGENOS_WORD} ${StageStatus.ORIGINOS_WORD} ${StageStatus.PIXELOS_WORD} ${StageStatus.EVOX_WORD} ${StageStatus.MOTOROLA_WORD}; do"))
         // 0.5.56: Evolution X's updater before PixelOS's and Infinity-X's (its data has LineageOS packages too).
         assertTrue(data.indexOf(StageStatus.EVOX_WORD) in 0 until data.indexOf(StageStatus.PIXELOS_WORD))
         // 0.5.35: PixelOS's updater first (its data has Pixel's launcher and LineageOS packages too).
@@ -393,7 +393,7 @@ class StageAuditTest {
         val exec = Regex("""^\s+(\S+)\) echo 0755 ;;$""", RegexOption.MULTILINE).find(function("file_mode"))!!.groupValues[1].split('|')
         fun mode(n: String) = if (exec.any { glob(it, n) }) "0755" else "0644"
         for (set in PackageSets.ALL) for (f in set.files) assertEquals("${set.id} ${f.name}", f.mode, mode(f.name))
-        val notExecutable = setOf("guest_zygisk.so", "guest_vector.bundle", "guest_manager.apk", "oneos_boot_icon.png", "OneOSBootStatus.dex", "host_installd.txt", "OneOSEdmStub.dex", "OneOSOverlayDimen.dex", "OneOSAmbientTrigger.dex", "OneOSCsc.dex", "OneOSPixelCorners.apk", "OneOSEvoxCorners.apk", "OneOSPixel18Corners.apk", "OneOSGsi18Corners.apk", "OneOSPixel18Display.apk", "OneOSDefaultRefresh.apk", "OneOSJackInput.apk", "OneOSNoHidlBiometrics.apk", "OneOSPowerProfile.apk", "OneOSHyperDoze.apk", "OneOSMicTile.apk", "oneos_devices.tsv", "oneos_devpics.tar", "OneOSFold8Geometry.dex", "OneOSGalleryStub.apk", "oneos_c2nrect.so", "liboneos_sbaidl.so", "OneOSRcdCorners.apk", "OneOSTabS9FeBrightness.apk", "OneOSTabS9FeCamCompat.jar", "samcam_oneui_compat.txt", "OneOSCamOneUiCompat-e5.m.jar", "OneOSCamOneUiCompat-f5.k.jar")
+        val notExecutable = setOf("guest_zygisk.so", "guest_vector.bundle", "guest_manager.apk", "oneos_boot_icon.png", "OneOSBootStatus.dex", "host_installd.txt", "OneOSEdmStub.dex", "OneOSOverlayDimen.dex", "OneOSAmbientTrigger.dex", "OneOSCsc.dex", "OneOSPixelCorners.apk", "OneOSEvoxCorners.apk", "OneOSPixel18Corners.apk", "OneOSGsi18Corners.apk", "OneOSMotoCorners.apk", "OneOSPixel18Display.apk", "OneOSDefaultRefresh.apk", "OneOSJackInput.apk", "OneOSNoHidlBiometrics.apk", "OneOSPowerProfile.apk", "OneOSHyperDoze.apk", "OneOSMicTile.apk", "oneos_devices.tsv", "oneos_devpics.tar", "OneOSFold8Geometry.dex", "OneOSGalleryStub.apk", "oneos_c2nrect.so", "liboneos_sbaidl.so", "OneOSRcdCorners.apk", "OneOSTabS9FeBrightness.apk", "OneOSTabS9FeCamCompat.jar", "samcam_oneui_compat.txt", "OneOSCamOneUiCompat-e5.m.jar", "OneOSCamOneUiCompat-f5.k.jar")
         for (n in RootScript.SCRIPTS) assertEquals(n, if (n in notExecutable) "0644" else "0755", mode(n))
         // session.env values: what root accepts is what the app generates (StageScriptTest runs it).
         for (p in enabled) SessionEnv.generate(p)

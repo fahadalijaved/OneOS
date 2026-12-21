@@ -86,6 +86,13 @@ object Readiness {
             return
         }
         val launch = SessionPrefs.lastLaunch(app) ?: return
+        // 12-20, OneOS fixes: a session that launched with a fix is judged from its return logs alone, whether its
+        // logs are saved or not (auto save off, Skip, a save that failed); HotfixNotice reads only then, once.
+        // Also one that could take fixes while it ran (guest-live-spec.md 3.5): its agent's journal and state.
+        // Home redraws for its notice and the gates (the turned-off fix makes the stage an update).
+        if (check.phase == StageCheck.Phase.DONE && (launch.hotfixSerial != null || launch.liveFixes) && launch.endedSince()) {
+            HotfixNotice.checkPending(app) { StageCheck.state.result?.let(StageCheck::publish) }
+        }
         if (!launch.logsCollected && launch.endedSince() && logsTriedFor != launch.sessionId && check.phase == StageCheck.Phase.DONE) {
             logsTriedFor = launch.sessionId
             // Off: as Skip saving logs (nothing kept, Boot and Update don't wait), without the wait.

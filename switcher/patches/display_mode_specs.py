@@ -110,6 +110,43 @@ NEW_SAMSUNG = f"""    # OneOS: no mode specs from the SurfaceFlinger without the
 {ranges_to_infinity("v6", "v9")}"""
 
 
+# Motorola Hello UI 17 (edge 70 fusion A171WEM): TAG = v0, display token = v2, DynamicDisplayInfo = v6,
+# specs = v7 (the stock message/return is OLD's shape). v0 is overwritten right after the check (mDevices) and
+# v1 is written before it is read again, so they are the scratch registers.
+MOTO_NEEDED = (
+    re.compile(r"invoke-virtual \{v\d+, v2\}, \S+;->getDesiredDisplayModeSpecs\(Landroid/os/IBinder;\)"
+               + re.escape(DS) + r"\n\n    move-result-object v7\n(?:\n|    \.(?:line|local) [^\n]*\n)*    if-nez v7, "),
+    re.compile(r"iget v\d+, v6, Landroid/view/SurfaceControl\$DynamicDisplayInfo;->activeDisplayModeId:I"),
+    re.compile(r"    const-string v1, \"Desired display mode specs from SurfaceFlinger are null\"\n\n"
+               r"    invoke-static \{v0, v1\}, Landroid/util/Slog;"),
+)
+
+
+def ranges_to_infinity_in(spec, chain, inf):
+    return ranges_to_infinity(chain, inf).replace(", v8, " + DS, ", " + spec + ", " + DS)
+
+
+NEW_MOTO = f"""    # OneOS: no mode specs from the SurfaceFlinger without the vendor display
+    # HALs (Motorola Hello UI 17); use the active mode with unrestricted ranges.
+    const-string v1, "OneOS: desired display mode specs from SurfaceFlinger are null, using the active mode"
+
+    invoke-static {{v0, v1}}, Landroid/util/Slog;->w(Ljava/lang/String;Ljava/lang/String;)I
+
+    new-instance v7, {DS}
+
+    invoke-direct {{v7}}, {DS}-><init>()V
+
+    iput-object v2, v7, {DS}->displayToken:Landroid/os/IBinder;
+
+    iget v1, v6, Landroid/view/SurfaceControl$DynamicDisplayInfo;->activeDisplayModeId:I
+
+    iput v1, v7, {DS}->defaultMode:I
+
+    const v1, 0x7f800000    # +Infinity
+
+{ranges_to_infinity_in("v7", "v0", "v1")}"""
+
+
 def main(path):
     with open(path) as f:
         smali = f.read()
@@ -123,6 +160,12 @@ def main(path):
         return
     if len(OLD.findall(smali)) != 1:
         sys.exit(f"{path}: expected the null mode specs check exactly once")
+    # The DynamicDisplayInfo is read from v6 more than once (its log line); v6 holds it at the check.
+    if [min(len(n.findall(smali)), 1 if k == 1 else 2) for k, n in enumerate(MOTO_NEEDED)] == [1, 1, 1]:
+        with open(path, "w") as f:
+            f.write(OLD.sub(lambda m: NEW_MOTO, smali))
+        print(f"patched {path} (Motorola shape)")
+        return
     for n in NEEDED:
         if len(n.findall(smali)) != 1:
             sys.exit(f"{path}: registers differ ({n.pattern[:60]}...)")

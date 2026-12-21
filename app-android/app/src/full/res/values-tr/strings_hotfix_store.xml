@@ -1,0 +1,15 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<resources>
+    <string name="hotfix_store_busy">OneOS düzeltme kontrolü zaten çalışıyor</string>
+    <string name="hotfix_store_none_for_version">Bu sürüm için OneOS düzeltmesi yok</string>
+    <string name="hotfix_store_check_failed">OneOS düzeltmeleri kontrol edilemedi (%1$s)</string>
+    <string name="hotfix_store_new">OneOS düzeltmesi %1$d hazır; sonraki başlatma onu ekler</string>
+    <string name="hotfix_store_reverted">OneOS düzeltmesi geri çekildi; sonraki başlatma yerleşik dosyaları kullanır</string>
+    <string name="hotfix_store_unchanged">Son kontrolden beri yeni OneOS düzeltmesi yok (en yenisi: düzeltme %1$d)</string>
+    <string name="hotfix_store_up_to_date">OneOS düzeltmeleri güncel</string>
+    <string name="hotfix_store_line_none">Yok</string>
+    <string name="hotfix_store_line_opt_out">Yalnızca yerleşik dosyalar</string>
+    <string name="hotfix_store_line_fix">Düzeltme %1$d, %2$s: %3$s</string>
+    <string name="hotfix_store_line_turned_off">Yok (düzeltme %1$d başarısız bir başlatmadan sonra kapatıldı)</string>
+    <string name="hotfix_store_guards_failed">OneOS düzeltmesi %1$d kontrolden geçemedi, bu yüzden telefon artık yerleşik dosyaları kullanıyor. Hiçbir şey değiştirilmedi: Tekrar dene\'ye dokunun.</string>
+</resources>

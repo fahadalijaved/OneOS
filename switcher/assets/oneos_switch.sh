@@ -502,6 +502,17 @@ FULLLOGS_STATE="$STAGE/data/oneos_bootui/full_logs"
 GUEST_ANIM_REQ="$STAGE/data/user/0/com.fahadali.oneos.guest/files/oneos_anim_level"
 ANIM_STATE="$STAGE/data/oneos_bootui/anim_level"
 rm -f "$GUEST_RETURN_REQ" "$GUEST_RESTART_REQ" "$GUEST_FULLLOGS_REQ" "$GUEST_ANIM_REQ"
+# 12-20: the in-guest agent's state from an earlier session (guest_agent.sh, which guest_prepare.sh starts):
+# the guest OneOS app's requests and the zips handed to it, the agent's answers (an old agent.info would show
+# Share logs before this session's agent runs), the agent's root-only work folder in the stage's tmp, and the
+# live fixes' host-only state and copies. A session that ended in a hard reset leaves them all; the OneOS app has
+# read $STAGE/live before this launch. The guest's /data is checked for links first (a link there would point
+# these deletions at One UI's own files).
+rm -rf "$STAGE/live" "$STAGE/tmp/guest_agent"
+if [ -d "$STAGE/data" ] && [ ! -L "$STAGE/data" ]; then
+    rm -rf "$STAGE/data/oneos_live" "$STAGE/data/oneos_guest_agent"
+    [ -d "$STAGE/data/oneos_bootui" ] && [ ! -L "$STAGE/data/oneos_bootui" ] && rm -rf "$STAGE/data/oneos_bootui/agent"
+fi
 # An earlier session's mark (it would make this session's report look like full logs were on).
 rm -f "$STAGE/full_logs_mid.log" "$STAGE/full_logs_keep" "$STAGE/logcat_cut"
 # One UI's protected state, recorded now and compared by return_to_oneui.sh:
@@ -1928,6 +1939,15 @@ if [ $PREP_RET -ne 0 ]; then
     exit 1
 fi
 awk '$5 ~ /^\/apex(\/|$)/ {print $5, $10}' /proc/1/mountinfo | sort > "$STAGE/host_apex.after"
+# 0.5.79 test 12: the one change made on purpose. On the S22s (kernel 5.10) guest_prepare.sh binds a patched
+# copy of the tethering module's libnetd_updatable.so over One UI's own for the session (One UI's netd serves the
+# guest; return_to_oneui.sh takes it off first) and lists each bind in netd_k510_host.binds. Those mount points,
+# exactly, are left out of the comparison; test 11 aborted every such start here (abhera R3850, S22 Ultra).
+if [ -s "$STAGE/netd_k510_host.binds" ]; then
+    awk 'NR == FNR { skip[$0] = 1; next } !($1 in skip)' "$STAGE/netd_k510_host.binds" "$STAGE/host_apex.after" \
+        > "$STAGE/host_apex.after.tmp" && mv -f "$STAGE/host_apex.after.tmp" "$STAGE/host_apex.after"
+    echo "One UI's /apex mounts: the session's netd library binds left out of the check ($(tr '\n' ' ' < "$STAGE/netd_k510_host.binds"))"
+fi
 if ! cmp -s "$STAGE/host_apex.before" "$STAGE/host_apex.after"; then
     echo "ERROR: the container setup changed One UI's /apex mounts:"
     diff "$STAGE/host_apex.before" "$STAGE/host_apex.after" | head -20
@@ -2264,6 +2284,76 @@ if [ "${ONEOS_GUEST_AUDIO:-1}" = "1" ]; then
             echo "!!! WARNING: Audio policy (Exynos AIDL): could not bind $STAGE/oneos_primary_a2dp_sw.xml over $EX_PRI_XML"
         fi
     fi
+    # 0.5.79 test 4: Qualcomm AIDL phones on software A2DP (guest_props.sh qti_nocap: the S25 family, S24 Ultra).
+    # Turning offload off in the guest's Bluetooth stack was not enough: Qualcomm's HAL builds its "default" module
+    # from audio_module_config_primary*.xml, whose BT A2DP Out/Headphones/Speaker ports (connection bt-a2dp) are the
+    # hardware-offload path, and the guest's policy still routed music there (S25+ ColorOS R3692, mohammeddtariqq:
+    # "setAudioPatch [deep_buffer -> BT A2DP Out]", offload session not active, silence). Copies without those ports
+    # and their routes are bound over every such file that exists (plain, _sec_on_gsi, the SKU's) while the HAL is
+    # down, so A2DP goes to IModule/bluetooth (btaudio_sw) as on Exynos. Recorded in exynos_a2dp_sw_xml, one path a
+    # line; return_to_oneui.sh unbinds them before One UI's HAL restarts. ONEOS_GUEST_BT_OFFLOAD=1 skips it.
+    if [ "${ONEOS_GUEST_BT_OFFLOAD:-0}" = 0 ] && [ "$(cat "$STAGE/guest_bt_sw" 2>/dev/null)" = qti_nocap ]; then
+        QSKU=$(getprop ro.boot.product.vendor.sku)
+        qn=0
+        for QX in /vendor/etc/audio/audio_module_config_primary.xml /vendor/etc/audio/audio_module_config_primary_sec_on_gsi.xml \
+                  ${QSKU:+/vendor/etc/audio/sku_$QSKU/audio_module_config_primary.xml /vendor/etc/audio/sku_$QSKU/audio_module_config_primary_sec_on_gsi.xml}; do
+            [ -f "$QX" ] && [ ! -L "$QX" ] || continue
+            $BB umount -l "$QX" 2>/dev/null || true
+            qn=$((qn + 1))
+            QS="$STAGE/oneos_primary_a2dp_sw_$qn.xml"
+            if $BB awk 'function flush_dp(  tn) {
+    if (blk ~ /connection="bt-a2dp"/ && blk ~ /role="sink"/) {
+        if (match(blk, /tagName="[^"]*"/)) { tn = substr(blk, RSTART + 9, RLENGTH - 10); drop[tn] = 1 }
+        n++
+    } else printf "%s", blk
+    blk = ""; st = 0
+}
+function flush_rt(  sn) {
+    sn = ""
+    if (match(blk, /sink="[^"]*"/)) sn = substr(blk, RSTART + 6, RLENGTH - 7)
+    if (!(sn in drop)) printf "%s", blk
+    blk = ""; st = 0
+}
+{
+    line = $0 "\n"
+    if (st == 0) {
+        if ($0 ~ /<devicePort([ \t>]|$)/) {
+            blk = line
+            if ($0 ~ /<\/devicePort>/ || $0 ~ /\/>[ \t\r]*$/) flush_dp(); else st = 1
+            next
+        }
+        if ($0 ~ /<route([ \t>]|$)/) {
+            blk = line
+            if ($0 ~ /\/>[ \t\r]*$/ || $0 ~ /<\/route>/) flush_rt(); else st = 3
+            next
+        }
+        printf "%s", line
+    } else if (st == 1) {
+        blk = blk line
+        if ($0 ~ /<\/devicePort>/) flush_dp()
+    } else {
+        blk = blk line
+        if ($0 ~ /\/>[ \t\r]*$/ || $0 ~ /<\/route>/) flush_rt()
+    }
+}
+END { if (blk != "") printf "%s", blk; exit (n > 0 ? 0 : 1) }' "$QX" > "$QS" && [ -s "$QS" ] && $BB grep -qs '</module>' "$QS" &&
+               $BB grep -qs 'OUT_SPEAKER' "$QS" && ! $BB grep -qs 'connection="bt-a2dp"[^>]*role="sink"' "$QS" &&
+               ! $BB grep -qs 'sink="BT A2DP' "$QS"; then
+                chmod 644 "$QS"
+                chcon u:object_r:vendor_configs_file:s0 "$QS" 2>/dev/null || true
+                if $BB mount -o bind,ro "$QS" "$QX"; then
+                    echo "$QX" >> "$STAGE/exynos_a2dp_sw_xml"
+                    echo "Audio policy (Qualcomm AIDL): bound $QX without its bt-a2dp offload ports (A2DP through IModule/bluetooth)"
+                else
+                    rm -f "$QS"
+                    echo "!!! WARNING: Audio policy (Qualcomm AIDL): could not bind an A2DP-free copy over $QX"
+                fi
+            else
+                rm -f "$QS"
+                echo "Audio policy (Qualcomm AIDL): $QX has no bt-a2dp offload ports to take out, left as it is"
+            fi
+        done
+    fi
     for s in $AHAL; do setprop ctl.start $s; done
     AUDIO_COMP_RESTARTED=""
     for s in $AUDIO_COMP_BEFORE; do
@@ -2459,10 +2549,11 @@ else
             # The S24 Ultra with the images that play through the vendor's Bluetooth
             # module (guest_prepare.sh, apm_s24u_module) takes the name back only when
             # servicemanager says another process registered it (pull request #358).
+            # 12-21 Hello UI on every One UI 9 phone: helloui17-wukong in the list too.
             BT_WATCH=""
             case "$(getprop ro.product.model):$(getprop ro.soc.model)" in
                 SM-S928*:SM8650)
-                    grep -q -E '^  "image": "(pixel9proxl-komodo|pixelos17-onyx|lineage24-infiniti|infinityx41-findx9u|evox17-garnet|pixel18-panther)",$' "$STAGE/.oneos_stage" 2>/dev/null &&
+                    grep -q -E '^  "image": "(pixel9proxl-komodo|pixelos17-onyx|lineage24-infiniti|infinityx41-findx9u|evox17-garnet|pixel18-panther|helloui17-wukong)",$' "$STAGE/.oneos_stage" 2>/dev/null &&
                         BT_WATCH=--watch-replacements ;;
             esac
             (umask 027; $BB nohup "$STAGE/oneos_btaudio" $BT_WATCH > "$STAGE/oneos_btaudio.log" 2>&1 </dev/null &)
@@ -3777,17 +3868,20 @@ cat > "$STAGE/tmp/ovl_early.sh" <<'OVLEARLY'
 P=$1; BB=$2; ST=$3
 G() { "$BB" nsenter -t "$P" -m /system/bin/sh /data/oneos_genv.sh "$@"; }
 [ -d "$ST" ] && [ ! -L "$ST" ] || exit 0
-t=0
-while [ $t -lt 900 ]; do
-    kill -0 "$P" 2>/dev/null || exit 0
-    # 0.5.59: statusbar, not overlay (S23 FE 1880ac66: overlay changes while WindowManager was still being set up
-    # deadlocked system_server, main holding WindowManagerGlobalLock and waiting for ActivityManagerProcLock,
-    # android.fg the other way round, PLATFORM WATCHDOG RESET 70 s later). statusbar is published after
-    # setWindowManager and still before SystemUI starts.
-    case "$(G /system/bin/service check statusbar 2>/dev/null)" in *": found"*) break ;; esac
-    sleep 0.1; t=$((t + 1))
-done
-[ $t -lt 900 ] || { echo "[UI Activator] early overlays: the guest's status bar service did not answer"; exit 0; }
+# 0.5.59: not while WindowManager is set up (S23 FE 1880ac66: overlay changes then deadlocked system_server, main
+# holding WindowManagerGlobalLock and waiting for ActivityManagerProcLock, android.fg the other way round, PLATFORM
+# WATCHDOG RESET 70 s later). 0.5.79: waiting for the statusbar service was not enough (A36 Hello UI 17, 12-20): the
+# overlay work on android.fg (OverlayManagerService.updateActivityManager: ProcLock, then WindowManagerGlobalLock)
+# still ran when ActivityTaskManagerService.onSystemReady (main: WindowManagerGlobalLock, then ProcLock) came 3 s
+# later; the watchdog killed system_server 69 s on and the session went back to One UI. Now after "System now ready",
+# which ActivityManagerService logs once that locked part is over; SystemUI starts about 0.2 s later, so it is
+# restarted below when it came up before the overlays were all on (still under the boot animation).
+t0=$(date +%s)
+ready() { logcat -d -b system -v brief -s ActivityManager:I 2>/dev/null | grep -q "( *$P): System now ready"; }
+ready || "$BB" timeout 120 logcat -b system -v brief -T 300 -s ActivityManager:I 2>/dev/null | grep -m 1 -q "( *$P): System now ready"
+kill -0 "$P" 2>/dev/null || exit 0
+ready || { echo "[UI Activator] early overlays: the guest's system_server did not report ready"; exit 0; }
+t=$(( ($(date +%s) - t0) * 10 ))
 ON=''; n0=0
 for f in "$ST"/OneOS*; do
     [ -f "$f" ] && [ ! -L "$f" ] || continue
@@ -3809,11 +3903,14 @@ for f in "$ST"/OneOS*; do
 done
 wait
 ON=$(G /system/bin/cmd overlay list --user 0 2>/dev/null | sed -n 's/^.*\[x\] com\.android\.shell:\(OneOS[A-Za-z0-9_]*\)$/\1/p' | tr '\n' ' ')
-echo "[UI Activator] early overlays: $n0 saved, on before SystemUI: ${ON:-none} ($((t / 10)) s for the status bar service; SystemUI $(G /system/bin/pidof com.android.systemui >/dev/null 2>&1 && echo already up || echo not up yet))"
+SU=''
+[ -z "$ON" ] || SU=$(G /system/bin/pidof com.android.systemui 2>/dev/null)
+case "$SU" in *[!0-9]*|'') SU='' ;; *) G /system/bin/kill "$SU" 2>/dev/null || SU='' ;; esac
+echo "[UI Activator] early overlays: $n0 saved, on: ${ON:-none} ($((t / 10)) s for system_server ready; SystemUI $([ -n "$SU" ] && echo "restarted, it was up before them" || echo "not up yet"))"
 OVLEARLY
 chmod 700 "$STAGE/tmp/ovl_early.sh"
 # 0.5.18: kept in a variable, written to a file through a here-document (no argument: /system/bin/sh's printf is a
-# program) and run from there. As `sh -c "<script>"` it hit the kernel's 128 KiB limit for one argument once it grew
+# program) and run from there. As the argument of sh -c it hit the kernel's 128 KiB limit for one argument once it grew
 # past it (A36, Nothing: "Argument list too long", no status bar, power key or cutout overlays that session).
 UIA="
 BB=\"$BB\"
@@ -3850,6 +3947,11 @@ while true; do
             if [ $GUEST_ONEUI = 1 ] && [ \"${ONEOS_GUEST_OMC_SETUP:-0}\" != 1 ]; then
                 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/pm disable com.samsung.android.app.omcagent/com.samsung.android.app.omcagent.rna.ui.SUWActivity 2>/dev/null | grep -q disabled &&
                     echo '[UI Activator] One UI: the OMC agent setup screen off (no carrier files for this SKU in the image)'
+                # 0.5.79 test 15 (pull request #535 by Ravanbro, issue #493): a US S23 Ultra on a T-Mobile SIM got OMC's
+                # \"Restart and switch carrier\" popup instead, whose Please wait never ends inside the guest. The guest takes
+                # the image's own customization, so the whole OMC agent is off for the session (the guest's own pm only).
+                $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/pm disable com.samsung.android.app.omcagent 2>/dev/null | grep -q disabled &&
+                    echo '[UI Activator] One UI: OMC agent package off (carrier switch popup)'
             fi
             # The camera hole for the size the guest runs the panel at
             # (guest_panel_fit.sh, see where the switch writes it): the switch
@@ -4265,15 +4367,17 @@ while true; do
                         mkdir $STAGE/data/oneos_blur_on_default 2>/dev/null && echo \"[UI Activator] window blur on once (mid-range Galaxy, as ColorOS)\"
                 fi ;;
             esac
-            # Nothing OS haptics at full strength once per guest data (0.5.15). Nothing hides Android's vibration
-            # intensity settings and leaves them at medium; Samsung's vibrator HAL then plays every effect at
-            # EffectStrength MEDIUM (amplitude 6700 on the A36: owner, \"haptics feel weak af\"). 3 = high, the
-            # HAL's STRONG. Once (marker), so the values can still be changed from adb.
-            if [ -e $STAGE/rootfs/system_ext/framework/nt-telephony-common.jar ] && [ ! -f $STAGE/data/oneos_haptics_default ]; then
-                for k in haptic_feedback_intensity notification_vibration_intensity ring_vibration_intensity alarm_vibration_intensity media_vibration_intensity; do
+            # Nothing OS and Motorola haptics at full strength once per guest data (Nothing 0.5.15, Moto 12-20).
+            # Both leave Android's vibration intensities at medium (Nothing hides the settings); Samsung's vibrator
+            # HAL then plays every effect at EffectStrength MEDIUM (amplitude 6700 on the A36: owner, \"haptics feel
+            # weak af\", Hello UI 17 \"very weak haptic\"). 3 = high, the HAL's STRONG. Once (marker), so the values
+            # can still be changed in Settings or from adb.
+            if { [ -e $STAGE/rootfs/system_ext/framework/nt-telephony-common.jar ] || [ -e $STAGE/rootfs/system_ext/priv-app/SettingsMoto/SettingsMoto.apk ]; } &&
+               [ ! -f $STAGE/data/oneos_haptics_default ]; then
+                for k in haptic_feedback_intensity hardware_haptic_feedback_intensity notification_vibration_intensity ring_vibration_intensity alarm_vibration_intensity media_vibration_intensity; do
                     $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings put system \$k 3 2>/dev/null
                 done
-                touch $STAGE/data/oneos_haptics_default && echo \"[UI Activator] Nothing OS vibration intensities at high once (Samsung HAL: STRONG)\"
+                touch $STAGE/data/oneos_haptics_default && echo \"[UI Activator] vibration intensities at high once (Nothing OS / Motorola on Samsung's HAL: STRONG)\"
             fi
             NAVM=\$($BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings get secure navigation_mode 2>/dev/null)
             echo \"[UI Activator] navigation: hide_navigationbar_enable=\$NAVK navigation_mode=\$NAVM\"
@@ -4516,7 +4620,10 @@ while true; do
                 # tile below was set to another mode. It ends by
                 # itself on a phone whose audio HAL has no such key. HyperOS guests (the only system it was run on)
                 # with the class in the dex; ONEOS_GUEST_MIC_MODE=0: off.
-                if [ $GUEST_MIUI = 1 ] && [ \"${ONEOS_GUEST_MIC_MODE:-1}\" = 1 ] && grep -q -F OneOSMicMode $STAGE/OneOSEdmStub.dex 2>/dev/null; then
+                # Every guest (S24 Ultra, Pixel 18 / EvoX / ColorOS: the far end heard the mic quiet and the room
+                # loud; the HAL restarts with the guest, and only One UI's MicModeManager sends the keys again).
+                # The tile below stays HyperOS-only; elsewhere the default (Voice focus, One UI's default) applies.
+                if [ \"${ONEOS_GUEST_MIC_MODE:-1}\" = 1 ] && grep -q -F OneOSMicMode $STAGE/OneOSEdmStub.dex 2>/dev/null; then
                     ($BB nohup $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/env CLASSPATH=/data/oneos_edm_stub.dex /system/bin/app_process /system/bin OneOSMicMode \$PID > $STAGE/mic_mode.log 2>&1 </dev/null &)
                     sleep 2
                     echo \"[UI Activator] call mic mode: \$(head -n 1 $STAGE/mic_mode.log 2>/dev/null | tr -d '\n' || true)\"
@@ -4527,7 +4634,7 @@ while true; do
                     # tiles then. Until a published set lists the file a stage made by hand holds it as
                     # mictile_apk.bin (the launch refuses an .apk the set's list does not name).
                     MTA=$STAGE/OneOSMicTile.apk; [ -f \$MTA ] || MTA=$STAGE/mictile_apk.bin
-                    if [ -f \$MTA ] && [ ! -L \$MTA ]; then
+                    if [ $GUEST_MIUI = 1 ] && [ -f \$MTA ] && [ ! -L \$MTA ]; then
                         MTS=\$(sha256sum \$MTA | cut -d' ' -f1)
                         if [ \"\$(cat $STAGE/data/oneos_mictile.sha 2>/dev/null)\" != \"\$MTS\" ] || ! $BB timeout 15 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/pm path oneos.mictile >/dev/null 2>&1; then
                             cp \$MTA $STAGE/data/local/tmp/OneOSMicTile.apk && chmod 644 $STAGE/data/local/tmp/OneOSMicTile.apk &&
@@ -5884,6 +5991,36 @@ while true; do
                     fi
                 fi
             fi
+            # Motorola's optical fingerprint on a Galaxy (Hello UI 17, owner's A36, 12-20: the circle took every touch and
+            # the sensor never scanned). Motorola's SystemUI starts a scan from its fingerprint driver's key (an input
+            # device with vendor 0xBEEF, keycode 281, PhoneWindowManager.isUdfpsKey -> handleUdfpsKey), not from the
+            # touch: with its framework's config_udfps_full_keys_supported (true in this build) every touch DOWN on
+            # the circle is skipped, and with SystemUI's config_udfps_use_aosp_trigger_finger_down off as well.
+            # Its pointer-down then goes only through Motorola's local-HBM path (config_udfps_local_hbm_supported:
+            # MotoHbmController -> SensorOverlays -> PanelsService, which answered on the A36). All three read when
+            # SystemUI starts: made once, kept in oneos_ovl_state so ovl_early.sh has them before SystemUI on every
+            # later start, and SystemUI restarted the first time. Live on the A36: onPointerDown reached Samsung's HAL
+            # and enrolment completed. Only where Motorola's SystemUI has the flag; ONEOS_GUEST_MOTO_UDFPS=0 leaves it.
+            if [ \"${ONEOS_GUEST_MOTO_UDFPS:-1}\" = 1 ] && [ -f $STAGE/data/system/oneos_fp_lhbm ]; then
+                MUT=\$(timeout 20 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/cmd overlay lookup com.android.systemui com.android.systemui:bool/config_udfps_use_aosp_trigger_finger_down 2>/dev/null | tr -d '\\r' | head -n 1)
+                case \"\$MUT\" in
+                    true|false)
+                        MUC=''; MUF=''
+                        for mus in 'OneOSMotoUdfpsTrig com.android.systemui com.android.systemui:bool/config_udfps_use_aosp_trigger_finger_down 0xffffffff' \\
+                                   'OneOSMotoUdfpsKeys android android:bool/config_udfps_full_keys_supported 0x0' \\
+                                   'OneOSMotoUdfpsLhbm android android:bool/config_udfps_local_hbm_supported 0xffffffff'; do
+                            set -- \$mus
+                            ovl_same \"\$1\" \"fabricate --target \$2 --name \$1 \$3 0x12 \$4\" || MUC=1
+                            if gxo fabricate --target \"\$2\" --name \"\$1\" \"\$3\" 0x12 \"\$4\" && gxo enable --user 0 \"com.android.shell:\$1\"; then :; else MUF=\"\$MUF \$1\"; fi
+                        done
+                        if [ -n \"\$MUF\" ]; then
+                            echo \"[UI Activator] Moto fingerprint: !!! not made:\$MUF (the circle will not scan)\"
+                        elif [ -n \"\$MUC\" ]; then
+                            SUIR=\"\$SUIR Moto fingerprint from the touch;\"
+                            echo '[UI Activator] Moto fingerprint: scans from the touch (AOSP trigger on, full keys off, local HBM on)'
+                        fi ;;
+                esac
+            fi
             if [ -n \"\$SUIR\" ]; then
                 sp=\$(timeout 10 $BB nsenter -t \$PID -m /system/bin/pidof com.android.systemui 2>/dev/null)
                 case \"\$sp\" in ''|*[!0-9\ ]*) ;; *) kill \$sp 2>/dev/null && echo \"[UI Activator] SystemUI restarted for:\$SUIR\" ;; esac
@@ -6860,7 +6997,8 @@ rm -f "$STAGE/heat_cap.active" "$STAGE/charge_bridge.active"
 HEAT_CAP=0; [ "${ONEOS_HEAT_CAP:-1}" = 1 ] && HEAT_CAP=1
 GUEST_THERMAL_MAP=0
 # 0.5.56: Evolution X (evox17-*) too, the same Pixel framework and JobScheduler (EvoX audit, 12-01).
-[ "${ONEOS_GUEST_THERMAL_MAP:-1}" = 1 ] && grep -qE '^  "image": "(pixel|evox)' "$STAGE/.oneos_stage" 2>/dev/null && GUEST_THERMAL_MAP=1
+# 12-21 Hello UI on every One UI 9 phone: Hello UI (helloui17-*, AOSP framework) too.
+[ "${ONEOS_GUEST_THERMAL_MAP:-1}" = 1 ] && grep -qE '^  "image": "(pixel|evox|helloui)' "$STAGE/.oneos_stage" 2>/dev/null && GUEST_THERMAL_MAP=1
 # ColorOS too (0.5.20): Samsung's HAL says SEVERE from 45 C skin, and ColorOS throttles its frames and
 # animations at SEVERE (A36 11-17, charging at 43-45 C: "superrrr laggy"; status NONE live: smooth again).
 [ "${ONEOS_GUEST_THERMAL_MAP:-1}" = 1 ] && [ "$GUEST_OPLUS" = 1 ] && GUEST_THERMAL_MAP=1

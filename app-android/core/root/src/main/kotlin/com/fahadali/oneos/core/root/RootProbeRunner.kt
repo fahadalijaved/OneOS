@@ -11,6 +11,9 @@ import kotlin.concurrent.thread
  * Runs the probe as root: exactly `su -c "sh <runner> <list>"`, where the
  * runner and the list are the app's own copies of `assets/probe/probe.sh` and
  * `assets/probe/commands.list` (docs/app/compat-safety-logs.md section 7).
+ * [shell] is what runs that command line: `su -c` from the app; the host CLI
+ * that shares logs from inside the other system already runs as root
+ * (12-20, docs/guest-live-spec.md 2.2) and passes `/system/bin/sh -c`.
  * Root writes nothing: the runner prints every output base64 framed, and the
  * lines go straight to [ProbeStreamParser], whose sink is the app's cache.
  *
@@ -18,9 +21,9 @@ import kotlin.concurrent.thread
  * prints nothing for longer than [silenceLimitMs] (the current entry's
  * timeout plus a margin) or runs past [TOTAL_LIMIT_MS] is killed.
  */
-class RootProbeRunner(private val runner: File, private val list: File) {
+class RootProbeRunner(private val runner: File, private val list: File, private val shell: List<String> = SU) {
     data class End(
-        /** Exit code of su; null when it never started or was killed. */
+        /** Exit code of su (or [shell]); null when it never started or was killed. */
         val exitCode: Int?,
         /** The last few kB su printed on stderr. */
         val stderr: String,
@@ -47,10 +50,11 @@ class RootProbeRunner(private val runner: File, private val list: File) {
         val cmd = "sh ${runner.absolutePath} ${list.absolutePath}"
         require(SAFE_PATH.matches(runner.absolutePath) && SAFE_PATH.matches(list.absolutePath)) { "unexpected path: $cmd" }
         if (cancelled) return End(null, "", cancelled = true, killed = false, error = null)
+        require(shell.isNotEmpty()) { "no shell to run the probe with" }
         val proc = try {
-            ProcessBuilder("su", "-c", cmd).start()
+            ProcessBuilder(shell + cmd).start()
         } catch (e: IOException) {
-            return End(null, "", cancelled = false, killed = false, error = "su could not be started: ${e.message}")
+            return End(null, "", cancelled = false, killed = false, error = "${shell.first()} could not be started: ${e.message}")
         }
         process = proc
         val stderr = StringBuilder()
@@ -108,6 +112,9 @@ class RootProbeRunner(private val runner: File, private val list: File) {
     companion object {
         /** Hard cap for one run (the longest entry is 300 s; a full run takes about a minute). */
         const val TOTAL_LIMIT_MS = 20 * 60 * 1000L
+
+        /** The app's way to root. */
+        val SU: List<String> = listOf("su", "-c")
 
         /** Paths passed through `su -c` are the app's own and need no quoting. */
         private val SAFE_PATH = Regex("^/[A-Za-z0-9._/-]+$")

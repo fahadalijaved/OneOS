@@ -10,6 +10,7 @@ import com.fahadali.oneos.core.device.FactProbe
 import com.fahadali.oneos.core.model.Finding
 import com.fahadali.oneos.core.model.GatePhase
 import com.fahadali.oneos.core.model.Hashes
+import com.fahadali.oneos.core.model.HotfixStart
 import com.fahadali.oneos.core.model.ImageRef
 import com.fahadali.oneos.core.model.Images
 import com.fahadali.oneos.core.model.Level
@@ -117,6 +118,8 @@ object LaunchJob : BackgroundJob<LaunchJob.State>(State(), "oneos-launch") {
         val cancellable: Boolean = false,
         /** The boot screen's line about the brought apps ([BringAppsJob.beforeLaunch]); stays until One UI closes. */
         val apps: String? = null,
+        /** A short note for this start that stays on the boot screen (12-20: the OneOS fix could not be added). */
+        val note: String? = null,
     ) {
         val busy: Boolean get() = phase == Phase.RUNNING
     }
@@ -125,7 +128,15 @@ object LaunchJob : BackgroundJob<LaunchJob.State>(State(), "oneos-launch") {
     /** The root script's step line once the detached switch runs (oneos_root.sh, do_launch). */
     private const val SWITCH_STARTED = "switch started"
     private class Cancelled : Exception()
-    fun cancel(): Boolean = state.busy && state.cancellable && attempt?.cancel() == true
+
+    /** The start is adding a OneOS fix through PrepareJob (12-20, [HotfixStart]); Cancel stops that too, before `begin` only. */
+    @Volatile private var fixStaging = false
+
+    fun cancel(): Boolean {
+        if (!state.busy || !state.cancellable) return false
+        if (fixStaging && !PrepareJob.cancelBeforeBegin()) return false
+        return attempt?.cancel() == true
+    }
 
     private class Refused(message: String, val plain: PlainMessage?, val finding: Finding? = null, val image: ImageRef? = null) : Exception(message)
 
@@ -180,7 +191,7 @@ object LaunchJob : BackgroundJob<LaunchJob.State>(State(), "oneos-launch") {
         if (lock == null || (lock && !allowLock)) throw lockRefusal(lock, allowLock)
         // The last check when it is fresh and complete (installd read); else this job's own, published for Home.
         val last = StageCheck.state.result?.takeIf { it.ageMs <= StageCheck.FRESH_MS && it.installd != null }
-        val fresh = if (last == null) {
+        var fresh = if (last == null) {
             update(state.copy(detail = AppText.get(R.string.job_launch_checking_phone)))
             try {
                 StageCheck.runBlocking(app, StageCheck.Mode.FULL) { update(state.copy(detail = it)) }
@@ -196,15 +207,52 @@ object LaunchJob : BackgroundJob<LaunchJob.State>(State(), "oneos-launch") {
         }
         if (guard.isCancelled()) throw Cancelled()
         StageCheck.publish(fresh)
-        val facts = fresh.facts
-        val report = StageCheck.gates(app, fresh, GatePhase.SWITCH, screenLock = FactProbe.screenLockSet(app), facts = facts)
+        // 12-20: the last session's return is judged before the gates (it was after them): a fix that session's failure
+        // turns off is then no longer the one the gates expect, so this start puts the files back instead of starting
+        // the failed fix once more. It also imports the live-fix state before root's launch clears $STAGE/live
+        // (docs/guest-live-spec.md 3.5). A few small files, bounded; it never stops the launch.
+        if (!guard.isCancelled()) HotfixNotice.beforeLaunch(app)
+        if (guard.isCancelled()) throw Cancelled()
+        var facts = fresh.facts
+        var report = StageCheck.gates(app, fresh, GatePhase.SWITCH, screenLock = FactProbe.screenLockSet(app), facts = facts)
         update(state.copy(image = report.image))
-        report.gates.firstOrNull { it.level == Level.BLOCK }?.let {
-            throw Refused(com.fahadali.oneos.ModelText.finding(it.finding).let { f -> "${f.title}. ${f.detail}" }, Plain.of(it.finding, report, facts), it.finding, report.image)
+        fun refuse(g: com.fahadali.oneos.core.model.Gate, r: com.fahadali.oneos.core.model.GateReport, f: com.fahadali.oneos.core.model.DeviceFacts): Refused =
+            Refused(com.fahadali.oneos.ModelText.finding(g.finding).let { t -> "${t.title}. ${t.detail}" }, Plain.of(g.finding, r, f), g.finding, r.image)
+        HotfixStart.otherBlock(report)?.let { throw refuse(it, report, facts) }
+        val path = HotfixStart.path(report)
+        if (HotfixStart.stages(path)) {
+            // Warnings not ticked yet stop here, before minutes of setup, as they would after it.
+            val p0 = report.profile
+            val i0 = report.image
+            if (p0 != null && i0 != null) {
+                val all0 = ticked + SessionPrefs.acks(app, p0.id, i0.id)
+                report.toTick.firstOrNull { it.tickKey !in all0 }?.let {
+                    throw Refused(AppText.get(R.string.job_launch_tick_warnings), Plain.of(it.finding, report, facts), it.finding, i0)
+                }
+            }
+            val skipSerial = report.profile?.let { HotfixStore.current(app, it.id)?.serial }
+            if (skipSerial != null && HotfixStart.skipFixStep(path, PrepareJob.fixDownloadFailedAt(skipSerial), SystemClock.elapsedRealtime())) {
+                // Its files could not be downloaded a few minutes ago: no second wait, the stage that worked before starts.
+                android.util.Log.w("OneOS", "fix $skipSerial not downloaded a few minutes ago, the start keeps the stage")
+                update(state.copy(note = AppText.get(R.string.hotfix_start_not_downloaded)))
+            } else {
+                fresh = addFix(app, path, guard, fresh)
+            }
+            StageCheck.publish(fresh)
+            facts = fresh.facts
+            report = StageCheck.gates(app, fresh, GatePhase.SWITCH, screenLock = FactProbe.screenLockSet(app), facts = facts)
+            update(state.copy(image = report.image))
+            // Strict now: any block refuses, the fix-ready one included (the step runs once per start, never in a loop).
+            // A fix-ready WARN is the stage that worked before, kept because the fix could not be added (offline).
+            report.gates.firstOrNull { it.level == Level.BLOCK }?.let { throw refuse(it, report, facts) }
         }
         val profile = report.profile ?: throw IllegalStateException(AppText.get(R.string.job_launch_no_profile))
         val image = report.image ?: throw IllegalStateException(AppText.get(R.string.job_launch_no_image))
-        PatchChannels.setFor(profile.id, image.id)?.let { PatchChannels.snapshot(app, it, profile.id) }
+        // 12-20: a snapshot that no longer reads (another app version's channel manifest) never stops the boot here:
+        // the stage is what root checks, and the gates above already judge a stage that differs from the effective
+        // lists (a block, or a WARN when only a newer OneOS fix arrived over a stage that still starts). Only logged.
+        runCatching { PatchChannels.setFor(profile.id, image.id)?.let { PatchChannels.snapshot(app, it, profile.id) } }
+            .onFailure { android.util.Log.w("OneOS", "patch channel snapshot not read at launch: ${it.message}") }
         val remembered = SessionPrefs.acks(app, profile.id, image.id)
         val all = ticked + remembered
         report.toTick.firstOrNull { it.tickKey !in all }?.let {
@@ -245,9 +293,16 @@ object LaunchJob : BackgroundJob<LaunchJob.State>(State(), "oneos-launch") {
         if (!guard.commit()) throw Cancelled()
         update(state.copy(cancellable = false))
         val sid = ByteArray(8).also { SecureRandom().nextBytes(it) }.let(Hashes::hex)
+        // This launch's fix state for the host CLI (argument 14, $STAGE/session/hotfix.env): a fix offered inside the
+        // running system is judged by the same rules as the next setup's.
+        val hotfixToken = HotfixStore.launchToken(app)
         SessionPrefs.saveLaunch(
             app,
-            SessionPrefs.Launch(sid, dryRun, profile.id, image.id, System.currentTimeMillis(), SystemClock.elapsedRealtime(), logsCollected = false),
+            SessionPrefs.Launch(
+                sid, dryRun, profile.id, image.id, System.currentTimeMillis(), SystemClock.elapsedRealtime(), logsCollected = false,
+                hotfixSerial = HotfixStore.activeSerial(app),
+                liveFixes = HotfixStore.liveFixesOn(app),
+            ),
         )
         if (!dryRun) com.fahadali.oneos.report.UsageCheckIn.switchStarted(app)
         update(state.copy(detail = AppText.get(R.string.job_launch_root_switch)))
@@ -262,6 +317,7 @@ object LaunchJob : BackgroundJob<LaunchJob.State>(State(), "oneos-launch") {
                 if (features.mediaChip) "1" else "0",
                 if (features.nowPlaying) "1" else "0",
                 features.cscMask.toString(),
+                hotfixToken,
             ),
             silenceMs = 5 * 60_000L,
         )
@@ -275,7 +331,7 @@ object LaunchJob : BackgroundJob<LaunchJob.State>(State(), "oneos-launch") {
         val system = Images.systemName(image)
         update(
             State(
-                Phase.LAUNCHED, dryRun, image = image, apps = state.apps,
+                Phase.LAUNCHED, dryRun, image = image, apps = state.apps, note = state.note,
                 message = if (dryRun) {
                     AppText.get(R.string.job_launch_test_started, system)
                 } else {
@@ -283,5 +339,66 @@ object LaunchJob : BackgroundJob<LaunchJob.State>(State(), "oneos-launch") {
                 },
             ),
         )
+    }
+
+    /**
+     * The fix step of a start (12-20, owner: a new OneOS fix is used by the next start without an Update tap): the
+     * setup's own update of the stage ([PrepareJob.runForStart], the same as Update: a fresh root check, the PREPARE
+     * gates, hash-checked downloads, the guards, root's sha256 on every file, keep-raw, files.sha256, the stage read
+     * back), then the stage read again for the strict gates. [HotfixStart.launchAfterStage] says whether the start
+     * goes on when it did not finish: only an optional fix that stopped before anything was written. Returns the
+     * check to judge.
+     */
+    private fun addFix(app: Context, path: HotfixStart.Path, guard: com.fahadali.oneos.core.model.LaunchCommitGuard, before: StageCheck.Result): StageCheck.Result {
+        if (guard.isCancelled()) throw Cancelled()
+        fixStaging = true
+        update(state.copy(detail = AppText.get(R.string.hotfix_start_adding_first)))
+        val unsubscribe = PrepareJob.observe { s ->
+            if (!s.busy || !state.busy) return@observe
+            val label = s.step?.label
+            update(
+                state.copy(
+                    detail = if (label != null) AppText.get(R.string.hotfix_start_adding, label) else AppText.get(R.string.hotfix_start_adding_first),
+                    cancellable = !s.stageTouched,
+                ),
+            )
+        }
+        val s = try {
+            PrepareJob.runForStart(
+                app,
+                PrepareJob.Plan(RootScript.BeginMode.KEEP, SessionPrefs.Source.ON_PHONE, keepStageIfFixMissing = path == HotfixStart.Path.STAGE_THEN_LAUNCH),
+            )
+        } finally {
+            unsubscribe()
+            fixStaging = false
+        }
+        if (guard.isCancelled()) {
+            PrepareJob.clearAfterStart()
+            throw Cancelled()
+        }
+        val done = s?.phase == PrepareJob.Phase.DONE
+        val stopped = s?.phase == PrepareJob.Phase.STOPPED
+        val touched = s?.stageTouched == true
+        if (!HotfixStart.launchAfterStage(path, done, stopped, touched)) {
+            // The setup's own failure (its plain message, usually "Retry update"); PrepareJob keeps it for Home.
+            throw Refused(
+                s?.message ?: AppText.get(R.string.job_launch_no_reason),
+                s?.plain, s?.finding, s?.image ?: state.image,
+            )
+        }
+        // Not added (offline, its check failed, another job ran): said on the boot screen, which the confirm told it would be.
+        val note = if (done) {
+            null
+        } else {
+            android.util.Log.w("OneOS", "fix not staged, the start keeps the stage: ${s?.message ?: "setup busy"}")
+            val notDownloaded = AppText.get(R.string.hotfix_start_not_downloaded)
+            if (s?.message == notDownloaded) notDownloaded else AppText.get(R.string.hotfix_start_not_added)
+        }
+        PrepareJob.clearAfterStart()
+        update(state.copy(detail = AppText.get(R.string.job_prepare_reading_stage_again), cancellable = true, note = note))
+        if (guard.isCancelled()) throw Cancelled()
+        val status = StageCheck.readStatus(app)
+        val facts = StageCheck.facts(app, before.su, status)
+        return before.copy(facts = facts, status = status, oldSwitcher = RootProbe(app).oldSwitcherInstalled(), at = SystemClock.elapsedRealtime())
     }
 }

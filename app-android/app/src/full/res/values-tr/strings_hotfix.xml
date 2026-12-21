@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hotfix_category">OneOS düzeltmeleri</string>
+    <string name="hotfix_check_now">OneOS düzeltmelerini şimdi kontrol et</string>
+    <string name="hotfix_checking">OneOS düzeltmeleri kontrol ediliyor…</string>
+    <string name="hotfix_opt_out_title">Yalnızca yerleşik dosyaları kullan</string>
+    <string name="hotfix_opt_out_summary">Sonraki başlatma, OneOS düzeltmeleri olmadan bu uygulamayla gelen dosyaları kullanır. Düzeltmeleri yeniden almak için kapatın.</string>
+    <string name="hotfix_testing_title">Test düzeltmelerini erken al</string>
+    <string name="hotfix_downloading">OneOS düzeltmesi indiriliyor…</string>
+    <string name="hotfix_testing_summary">Hâlâ test edilen düzeltmeler önce buraya gelir. Her sistemin sayfası aldığı düzeltmeyi gösterir; bir başlatma onunla başarısız olursa bu telefon onu kullanmayı bırakır.</string>
+</resources>

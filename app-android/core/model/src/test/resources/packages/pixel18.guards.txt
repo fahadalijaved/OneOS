@@ -8,7 +8,7 @@
 # telephony-common_patched.jar: the SMS service centre as an international number (patches/guest_smsc_international.py); SEND_SMS error 66 (sent, no result payload) counted as sent (patches/guest_sms_invalid_response.py)
 # libcamera_client_patched.so, libcameracompatbilityinfo_patched.so: the native camera client with One UI's codes (patches/pixel_camera_native.py)
 # pixel18 r8: services_patched.jar: a vendor signer stanza emptied by ignore_mac_permissions_package dropped, not fatal (patches/oneui_mmac_empty_signer.py, Android 18 form)
-a0ff147e03d7b65a71e2ad8aa47d711b3bf95ff428ac56e6b0e8cdeaa33e2eee  services_patched.jar
+52b0b2d8ed0c83ac711e54337f1883ea81b5c693e4d0c106f4df1ae9d41189ee  services_patched.jar
 0f378298cf9832b6ac7903135f4a1860a86f685da8493ad66a0687fcf135f21b  vold_patched
 172c2fe51fc2b9ee99046d854a36ae1a198c1e4fab2586a9ab3386d174aae360  service.incremental_patched.so
 4752bd2c9183dc0c91a92ae84ba0d749db68df2ccdd24a13fcf5f41256a0ab29  framework_patched.jar
@@ -19,3 +19,5 @@ a61dc916dfb0e0133c11d579cf8dc81fe3f2b986034d0e45883f700920837c13  libcamera_clie
 6f33f527b8241dd711e73440c0afad2c2fd536f617e862be3c98dd3162c77996  framework_patched_oneui95.jar
 64f4de728669109e95784218ef8d09c296792d843ef56c95ef65e9c0dc439b31  libcamera_client_patched_oneui95.so
 # 0.5.72 pixel18_panther r9: services_patched.jar + patches/guest_seh_touch_refresh.py (OneOSSehTouch: /data/system/oneos_fp_bright while the finger holds the screen bright, A34; HIDL screen status 36) + patches/guest_fp_own_hidl.py (guest's own fingerprints in group 90 on Samsung's HIDL fingerprint HAL: S23 FE, S22s, F55/M55s, A52s; R2988)
+# 0.5.79 test 14 (overlays_pixel18_panther_r10, 2026-12-19) = overlays_pixel18_panther_r9 + services_patched.jar with patches/guest_sched_policy_root.py: uid 0 (the guest's root audioserver) gets real-time priority from SchedulingPolicyService (Kadir A26 EvoX R3873: Roblox 3 fps, FMOD's AAudio stream restarted ~1400 times after registerAudioThread was refused)
+# 0.5.79 test 17 (overlays_pixel18_panther_r11, 2026-12-19) = overlays_pixel18_panther_r10 + services_patched.jar with patches/guest_fp_own_cleanup.py (removal check own()): Settings deletes the guest's own fingerprints on Samsung's HIDL fingerprint HAL too (group 90; S23 FE ColorOS, Zeydush R3913: removal refused

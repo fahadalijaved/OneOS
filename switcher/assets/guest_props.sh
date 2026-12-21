@@ -1981,6 +1981,16 @@ ro.miui.backdrop_sampling_enabled=true"
                 drop_new ro.oneos.fp_lhbm
                 echo "ro.oneos.fp_lhbm=1" >> "$NEW"
                 echo "guest_props: ro.oneos.fp_lhbm=1 (the panel lights the fingerprint spot itself)"
+            elif [ "$fpt" = optical ] && [ "${ONEOS_GUEST_FP_NODIM:-1}" = 1 ]; then
+                # 0.5.79 test 10: an optical sensor without local HBM (Galaxy A34, S23 FE). ColorOS darkened the whole
+                # screen for the scan (its dim layer, for an OPPO panel that raises its backlight), which no Galaxy
+                # does: OneOS's white circle sat under that layer, dim, and only ColorOS's own icon above it was
+                # bright (Axryed R3819: "make the white circle always full brightness"). OneOS lights the finger
+                # here (the white circle with the panel at its maximum while the finger is down), so ColorOS is
+                # told the panel does it, as on the A36: no dim layer. ONEOS_GUEST_FP_NODIM=0 keeps ColorOS's.
+                drop_new ro.oneos.fp_lhbm
+                echo "ro.oneos.fp_lhbm=1" >> "$NEW"
+                echo "guest_props: ro.oneos.fp_lhbm=1 (optical sensor lit by OneOS's white circle: no ColorOS dim layer)"
             fi
         else
             echo "guest_props: OPPO fingerprint: no in-display sensor known (features '${fpf}', position '${UPOS}', dpi '${UDPI}')"
@@ -2007,7 +2017,11 @@ ro.miui.backdrop_sampling_enabled=true"
     case "${ONEOS_GUEST_BL_HWC_AUTO:-}" in
         1) BHA=1 ;;
         0) BHA=0 ;;
-        *) [ "$(getprop ro.soc.manufacturer)" = Mediatek ] && BHA=1 || BHA=0 ;;
+        *) [ "$(getprop ro.soc.manufacturer)" = Mediatek ] && BHA=1 || BHA=0
+           # 0.5.79 test 8: not the Galaxy A34 (Dimensity 1080), whose composer takes the brightness: with the forced call
+           # skipped (0.5.77 on) the slider went to the lights HAL, which left the panel node at 0 whatever it said
+           # (Axryed R3753: "worked on 0.5.76", dead from a fresh restart), and the fingerprint's composer boost was off.
+           case "$(getprop ro.product.model)" in SM-A346*) BHA=0 ;; esac ;;
     esac
     if [ $BHA = 1 ]; then
         echo "persist.oneos.bl_hwc_auto=1" >> "$NEW"
@@ -2064,7 +2078,9 @@ ro.miui.backdrop_sampling_enabled=true"
     # buffer, bailing out (-12)", and 0 frames reached the recorder). Set debug.sf.enable_hwc_vds=0
     # so SurfaceFlinger uses GPU composition for VirtualDisplays. ONEOS_GUEST_HWC_VDS=1 keeps HWC VDS.
     # ColorOS/OxygenOS guests, and Pixel 18 on the Galaxy Tab A9 (pull request #482; captures only, not primary-display Mapper 7).
-    if [ "${ONEOS_GUEST_HWC_VDS:-0}" != 1 ] && [ "$(getprop ro.soc.manufacturer)" != QTI ] && { [ -d "$ROOTFS/my_product" ] || [ -e "$ROOTFS/system/framework/oplus-services.jar" ] || { case "${ONEOS_PROFILE:-}" in gta9|gta9wifi) true ;; *) false ;; esac && grep -q '^  "image": "pixel18-panther",$' "$STAGE/.oneos_stage" 2>/dev/null; }; }; then
+    # 12-21 Hello UI on every One UI 9 phone: Hello UI (helloui17-*) too; its surfaceflinger_patched keeps
+    # the QTI composer3 / vds_allow_hwc path like ColorOS's. Snapdragon hosts unchanged.
+    if [ "${ONEOS_GUEST_HWC_VDS:-0}" != 1 ] && [ "$(getprop ro.soc.manufacturer)" != QTI ] && { [ -d "$ROOTFS/my_product" ] || [ -e "$ROOTFS/system/framework/oplus-services.jar" ] || grep -q '^  "image": "helloui17-' "$STAGE/.oneos_stage" 2>/dev/null || { case "${ONEOS_PROFILE:-}" in gta9|gta9wifi) true ;; *) false ;; esac && grep -q '^  "image": "pixel18-panther",$' "$STAGE/.oneos_stage" 2>/dev/null; }; }; then
         key=debug.sf.enable_hwc_vds
         if grep -qxF "$key" "$HOST"; then
             hv=$(getprop "$key")
@@ -2126,7 +2142,8 @@ ro.miui.backdrop_sampling_enabled=true"
     # Setting prefer_hw_codecs=false makes FrameDecoder use CPU buffer mode (c2.android.avc.decoder) for
     # thumbnails only (video playback still uses c2.exynos.* hardware codecs). ONEOS_GUEST_THUMB_SW=0 leaves it.
     # ColorOS/OxygenOS guests, and Pixel 18 on the Galaxy Tab A9 (pull request #482; thumbnails only, playback keeps hardware decode).
-    if [ "${ONEOS_GUEST_THUMB_SW:-1}" = 1 ] && [ "$(getprop ro.soc.manufacturer)" != QTI ] && { [ -d "$ROOTFS/my_product" ] || [ -e "$ROOTFS/system/framework/oplus-services.jar" ] || { case "${ONEOS_PROFILE:-}" in gta9|gta9wifi) true ;; *) false ;; esac && grep -q '^  "image": "pixel18-panther",$' "$STAGE/.oneos_stage" 2>/dev/null; }; }; then
+    # 12-21 Hello UI on every One UI 9 phone: Hello UI (helloui17-*) too, with the VirtualDisplay setting above.
+    if [ "${ONEOS_GUEST_THUMB_SW:-1}" = 1 ] && [ "$(getprop ro.soc.manufacturer)" != QTI ] && { [ -d "$ROOTFS/my_product" ] || [ -e "$ROOTFS/system/framework/oplus-services.jar" ] || grep -q '^  "image": "helloui17-' "$STAGE/.oneos_stage" 2>/dev/null || { case "${ONEOS_PROFILE:-}" in gta9|gta9wifi) true ;; *) false ;; esac && grep -q '^  "image": "pixel18-panther",$' "$STAGE/.oneos_stage" 2>/dev/null; }; }; then
         key=media.stagefright.thumbnail.prefer_hw_codecs
         if grep -qxF "$key" "$HOST"; then
             hv=$(getprop "$key")
@@ -2283,8 +2300,10 @@ ro.miui.backdrop_sampling_enabled=true"
     # adpf=false (the SF low-latency block); other guests on Qualcomm keep the image's HWUI hints.
     if [ "${ONEOS_GUEST_DISABLE_HWUI_ADPF:-1}" = 1 ] &&
        { [ "$_qti_soc" = 0 ] || [ -e "$ROOTFS/system/framework/oplus-services.jar" ] || [ -L "$ROOTFS/system/framework/oplus-services.jar" ] ||
-         [ -f "$ROOTFS/system/framework/vivo-services.jar" ]; }; then
+         [ -f "$ROOTFS/system/framework/vivo-services.jar" ] || grep -q '^  "image": "helloui17-' "$STAGE/.oneos_stage" 2>/dev/null; }; then
         # 0.5.77: OriginOS on Qualcomm too (A36 12-15: use_hint_manager true, as ColorOS before PR #456).
+        # 12-20: Motorola Hello UI 17 too (A36: launcher 21 ms median with HWUI's hints, 12.6 ms GPU per frame; with
+        # them off, blur on, owner: "much better").
         key=debug.hwui.use_hint_manager
         hv=$(getprop "$key")
         if [ "$hv" != false ]; then
@@ -2402,6 +2421,14 @@ ro.miui.backdrop_sampling_enabled=true"
                 echo "guest_props: $key='$g' for the session (One UI: $h; the guest has no 32-bit zygote)"
         done
     fi
+    # Moto's per-app volume (Settings > Sound > multi-volume, com.motorola.dynamicvolume): the app turns its screen off
+    # unless ro.audio.relative_volume or persist.sys.audio.relative_volume is true, which Moto's vendor sets and a
+    # Galaxy's has not (12-20, A36 Hello UI 17: the entry fell back to Settings; on with the property).
+    if grep -q '^  "image": "helloui17-' "$STAGE/.oneos_stage" 2>/dev/null && [ -z "$(getprop ro.audio.relative_volume)" ] &&
+       "$RP" -n ro.audio.relative_volume true 2>/dev/null; then
+        grep -qxF ro.audio.relative_volume "$ADDED" 2>/dev/null || echo ro.audio.relative_volume >> "$ADDED"
+        echo "guest_props: ro.audio.relative_volume=true for the session (Moto's multi-volume)"
+    fi
     # 120 Hz headroom-matched SurfaceFlinger work durations tuned from live Exynos 2400e framestats:
     # 10.5/6.0 ms late (2-frame 16.5 ms), 14.5/8.0 ms early and 13.5/11.0 ms earlyGl (3-frame 22.5-24.5 ms
     # with zero wasted idle phase vs 7.0/5.5 ms previously, giving Launcher 13.5-14.5 ms and SkiaGL/ANGLE 11 ms),
@@ -2416,10 +2443,13 @@ ro.miui.backdrop_sampling_enabled=true"
     # 0.5.77 (owner, A36 OriginOS 12-15: "animations stutter, do what the ColorOS PR did"): OriginOS too. It ran One
     # UI's 60 Hz-sized 13.7/10.5 ms at 120 Hz, a three-frame pipeline; launcher 90th percentile 36 ms.
     # ONEOS_GUEST_VIVO_SF_LOW_LATENCY=0 keeps One UI's for OriginOS.
+    # 12-20 (owner, A36 Hello UI 17: "kinda sluggish"): Moto's too. It ran One UI's 13.7/10.5 ms at 120 Hz, launcher
+    # 50th percentile 21 ms, 36 % janky. ONEOS_GUEST_MOTO_SF_LOW_LATENCY=0 keeps One UI's for Hello UI.
     if [ "${ONEOS_GUEST_SF_LOW_LATENCY:-1}" = 1 ] &&
        grep -qE 'fps=1(19|20)\.' "$STAGE/display_host.txt" 2>/dev/null &&
        { [ -e "$ROOTFS/system/framework/oplus-services.jar" ] || [ -L "$ROOTFS/system/framework/oplus-services.jar" ] ||
-         { [ -f "$ROOTFS/system/framework/vivo-services.jar" ] && [ "${ONEOS_GUEST_VIVO_SF_LOW_LATENCY:-1}" = 1 ]; }; }; then
+         { [ -f "$ROOTFS/system/framework/vivo-services.jar" ] && [ "${ONEOS_GUEST_VIVO_SF_LOW_LATENCY:-1}" = 1 ]; } ||
+         { grep -q '^  "image": "helloui17-' "$STAGE/.oneos_stage" 2>/dev/null && [ "${ONEOS_GUEST_MOTO_SF_LOW_LATENCY:-1}" = 1 ]; }; }; then
         for kv in \
             debug.sf.use_phase_offsets_as_durations=1 \
             debug.sf.late.app.duration=10500000 \

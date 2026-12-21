@@ -1,1 +1,12 @@
-<resources><style name="Theme.OneOSGuest" parent="OneUITheme"><item name="android:windowBackground">@color/guest_page_background</item></style></resources>
+<resources><style name="Theme.OneOSGuest" parent="OneUITheme"><item name="android:windowBackground">@color/guest_page_background</item></style>
+    <!-- ShareLogsActivity: its dialogs over whatever was on screen, no page behind them. -->
+    <style name="Theme.OneOSGuest.Dialogs" parent="OneUITheme">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="windowNoTitle">true</item>
+        <item name="windowActionBar">false</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
+</resources>

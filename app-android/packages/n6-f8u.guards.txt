@@ -17,7 +17,7 @@
 # 0.5.00: services_patched.jar + guest_pdb_frp_writes_fail.py (with One UI's FRP active a guest PDB write fails as an I/O error instead of killing system_server's main thread: no black screen at the first start)
 # 0.5.01: framework_patched.jar + guest_secims_ready.py (Samsung IMS hears telephony is ready for a call's callbacks once telephony attaches to the session: calls end in the guest)
 # oplus-framework_patched.jar: outgoing calls over IMS where the carrier asks for VoLTE provisioning (patches/oplus_ims_provision.py; Samsung's IMS answers 0), 0.5.05
-be388808f9dce519350ccfe82999a7de2b10d491e932eddb50435c3ad2b161b4  services_patched.jar
+eb22a5796e992f0daf36318281acbe8573720c774b9a522f3695bfefc7781bc1  services_patched.jar
 61e7201e74ee8cae5ff1dad10d0c8190fa3c54dfb33efb37b8473f062bc9f415  oplus-services_patched.jar
 2d9ee6309c7581f5d55a0ec9e89686413fe0c9c3c4971cbcda81ddc0e013d845  vold_patched
 e0c49883974c10f5601950c0f54c3da29658dda1ce17c08c5af1364bbd31bdd8  service.incremental_patched.so
@@ -27,3 +27,4 @@ cd94fcbe2cb7ab7d0952f41b468df756609b5ce7089af224be2ef936157db706  framework_patc
 7bc8d7e815d755cccb3e1cc0addb1c3da6663f47a4086c98c990ebe75746b159  oplus-framework_patched.jar
 # 0.5.71 n6g r24: oplus-framework_patched.jar + patches/coloros_privacy_pass.py (OneOSPrivacyPass answers ColorOS's privacy password commands when OPPO's cryptoeng HAL is missing: App lock looped on 'set password', A36 + A34 12-12; live-tested on the A36)
 # 0.5.74 n6g_r25: framework_patched.jar + patches/coloros_camera1_package.py (old-API cameras keep the app's package name: WhatsApp/Telegram QR scanners were dropped by One UI's cameraserver, A34 R3219)
+# 0.5.79 test 14 (overlays_n6g_r26, 2026-12-19) = overlays_n6g_r25 + services_patched.jar with patches/guest_sched_policy_root.py: uid 0 (the guest's root audioserver) gets real-time priority from SchedulingPolicyService (Kadir A26 EvoX R3873: Roblox 3 fps, FMOD's AAudio stream restarted ~1400 times after registerAudioThread was refused)

@@ -83,6 +83,14 @@ class ReadOnlyRun(private val listAsset: String, private val dirName: String) {
         val assets = ctx.applicationContext.assets
         val list = assets.open(listAsset).use { it.readBytes().toString(Charsets.UTF_8) }
         val runner = assets.open(RUNNER_ASSET).use { it.readBytes().toString(Charsets.UTF_8) }
+        return bundled(list, runner)
+    }
+
+    /**
+     * The list and the runner from wherever they were read (12-20: the host CLI reads them from its own APK with
+     * ZipFile, without a Context), audited the same way: a list that fails is never run.
+     */
+    fun bundled(list: String, runner: String): Bundled {
         val problems = mutableListOf<String>()
         val commands = try {
             ProbeCommandList.parse(list)
@@ -109,10 +117,23 @@ class ReadOnlyRun(private val listAsset: String, private val dirName: String) {
         onStarted: (String) -> Unit = {},
         onFinished: (ProbeResult) -> Unit = {},
         cancelled: () -> Boolean = { false },
+    ): Outcome = run(bundled(ctx), File(ctx.applicationContext.filesDir, dirName), sink, RootProbeRunner.SU, onStarted, onFinished, cancelled)
+
+    /**
+     * [run] without a Context: [b] audited ([bundled]), copied into [dir] and run with [shell] (`su -c` from the app,
+     * `/system/bin/sh -c` from the host CLI, which is root already). Blocks.
+     */
+    fun run(
+        b: Bundled,
+        dir: File,
+        sink: (String) -> OutputStream,
+        shell: List<String>,
+        onStarted: (String) -> Unit = {},
+        onFinished: (ProbeResult) -> Unit = {},
+        cancelled: () -> Boolean = { false },
     ): Outcome {
-        val b = bundled(ctx)
         check(b.problems.isEmpty()) { "the bundled list failed its read-only check: ${b.problems.first()}" }
-        val dir = File(ctx.applicationContext.filesDir, dirName).apply { mkdirs() }
+        dir.mkdirs()
         val runnerFile = File(dir, "probe.sh").apply { writeText(b.runnerText) }
         val listFile = File(dir, File(listAsset).name).apply { writeText(b.listText) }
         check(Hashes.sha256(runnerFile) == b.runnerSha256 && Hashes.sha256(listFile) == b.listSha256) { "the list did not copy exactly" }
@@ -127,7 +148,7 @@ class ReadOnlyRun(private val listAsset: String, private val dirName: String) {
 
             override fun probeFinished(result: ProbeResult) = onFinished(result)
         })
-        val r = RootProbeRunner(runnerFile, listFile)
+        val r = RootProbeRunner(runnerFile, listFile, shell)
         runner = r
         if (cancelled()) r.cancel()
         val end = r.run(parser) { silence.get() }

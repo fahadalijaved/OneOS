@@ -20,6 +20,7 @@ import com.fahadali.oneos.core.model.Profiles
 import com.fahadali.oneos.core.model.OverallProgress
 import com.fahadali.oneos.core.model.Units
 import com.fahadali.oneos.session.OldStagesJob
+import com.fahadali.oneos.session.LaunchJob
 import com.fahadali.oneos.session.PrepareJob
 import com.fahadali.oneos.session.SessionPrefs
 import com.fahadali.oneos.session.StageCheck
@@ -221,6 +222,17 @@ class SetupProgressFragment : Fragment() {
         val root = view ?: return
         val ctx = root.context
         val phase = s.phase
+        // A start's fix step (12-20, PrepareJob.runForStart) is the start's: its own screen shows it, with Cancel before
+        // `begin` only. This screen's Stop (at any step) and its end (the system's page over the start) are not for it.
+        if (previewImage == null && s.forStart) {
+            if (!routed) {
+                routed = true
+                val a = activity ?: return
+                (LaunchJob.state.image ?: s.image)?.let { startActivity(BootProgressActivity.intent(a, it)) }
+                a.finish()
+            }
+            return
+        }
         if (phase == PrepareJob.Phase.DONE && !routed && s.image != null) {
             routed = true
             val a = activity ?: return
@@ -783,7 +795,8 @@ class SetupProgressFragment : Fragment() {
                         .setMessage(R.string.prepare_stop_summary)
                         .setPositiveButton(R.string.setup_stop) { _, _ ->
                             stopping = true
-                            PrepareJob.cancel()
+                            // A start's fix step stops only through the start (before `begin`).
+                            if (PrepareJob.state.forStart) LaunchJob.cancel() else PrepareJob.cancel()
                             bind(displayedState())
                         }
                         .setNegativeButton(R.string.setup_keep_going, null)

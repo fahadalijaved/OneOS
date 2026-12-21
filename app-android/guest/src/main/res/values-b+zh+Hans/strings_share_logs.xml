@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="share_logs_title">分享日志</string>
+    <string name="share_logs_short">精简（推荐）</string>
+    <string name="share_logs_short_summary">系统启动阶段和最近 10 分钟。体积更小，速度更快</string>
+    <string name="share_logs_full">全部</string>
+    <string name="share_logs_full_summary">本次会话至今的全部日志。体积更大，耗时更长</string>
+    <string name="share_logs_prev">上次会话</string>
+    <string name="share_logs_prev_summary">你上次返回 One UI 时 OneOS 保存的日志</string>
+    <string name="share_logs_note">通过你的 Telegram 发送到 OneOS 报告群组，每天最多 5 次。已保存的 Wi-Fi 和蓝牙名称会先被移除。</string>
+    <string name="share_logs_busy">正在收集日志…</string>
+    <string name="share_logs_busy_summary">点按查看进度。准备好后会打开 Telegram</string>
+    <string name="share_logs_ready">日志已可发送</string>
+    <string name="share_logs_ready_summary">收集于 %1$s。点按即可发送</string>
+    <string name="share_logs_send_ready">发送 %1$s 收集的日志</string>
+    <string name="share_logs_waiting">正在请求 OneOS…</string>
+    <string name="share_logs_slow">仍在等待 OneOS…</string>
+    <string name="share_logs_collecting">正在收集日志… %1$d / %2$d</string>
+    <string name="share_logs_copying">正在准备文件（%1$s）…</string>
+    <string name="share_logs_hide">隐藏</string>
+    <string name="share_logs_failed">无法收集日志：%1$s</string>
+    <string name="share_logs_no_answer">OneOS 没有响应。返回 One UI 时会保存你的日志，请在那里通过 OneOS 应用发送。</string>
+    <string name="share_logs_unavailable">此会话无法在这里分享日志。请返回 One UI，在 OneOS 应用中发送报告。</string>
+    <string name="share_logs_not_ready">OneOS 仍在准备中，请几秒后重试。</string>
+    <string name="share_logs_request_failed">无法请求日志：%1$s</string>
+    <string name="share_logs_caption">OneOS 日志</string>
+    <string name="share_logs_caption_in">来自 %1$s 的 OneOS 日志</string>
+    <string name="share_logs_no_telegram_title">此处没有 Telegram</string>
+    <string name="share_logs_no_telegram">OneOS 报告群组通过你的 Telegram 接收日志。你可以从 One UI 迁移 Telegram（保留登录状态）、用其他方式分享，或在返回 One UI 后再发送。</string>
+    <string name="share_logs_bring">迁移 Telegram</string>
+    <string name="share_logs_other_app">其他应用</string>
+    <string name="share_logs_later">返回后发送</string>
+    <string name="share_logs_later_toast">返回 One UI 时会保存你的日志，请在那里通过 OneOS 应用发送。</string>
+    <string name="share_logs_no_app">此处没有可以接收该文件的应用</string>
+    <string name="share_logs_tile_busy">正在收集…</string>
+</resources>

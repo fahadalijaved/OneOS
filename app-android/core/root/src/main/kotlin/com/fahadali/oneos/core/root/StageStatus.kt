@@ -54,6 +54,9 @@ enum class GuestData {
      * so this word goes first. Never kept for Google's Pixel builds, nor theirs for it.
      */
     PIXELOS,
+
+    /** Motorola's packages, com.motorola. (Hello UI 17, owner's A36 test): never kept for another family's image. */
+    MOTOROLA,
     OTHER,
     ;
 
@@ -67,6 +70,7 @@ enum class GuestData {
             OXYGENOS -> SystemFamily.OXYGENOS
             ORIGINOS -> SystemFamily.ORIGINOS
             PIXELOS -> SystemFamily.PIXELOS
+            MOTOROLA -> SystemFamily.MOTOROLA
             else -> null
         }
 
@@ -163,7 +167,7 @@ data class StageStatus(
             ours -> listOf(RootScript.BeginMode.KEEP, RootScript.BeginMode.ASIDE)
             partial && guest != GuestData.LINEAGEOS -> listOf(RootScript.BeginMode.KEEP, RootScript.BeginMode.ASIDE)
             guest == GuestData.COLOROS || guest == GuestData.PIXEL || guest == GuestData.INFINITYX || guest == GuestData.HYPEROS ||
-                guest == GuestData.OXYGENOS || guest == GuestData.ORIGINOS || guest == GuestData.PIXELOS ->
+                guest == GuestData.OXYGENOS || guest == GuestData.ORIGINOS || guest == GuestData.PIXELOS || guest == GuestData.MOTOROLA ->
                 listOf(RootScript.BeginMode.KEEP, RootScript.BeginMode.ASIDE)
             else -> listOf(RootScript.BeginMode.ASIDE)
         }
@@ -407,6 +411,7 @@ data class StageStatus(
                 // Read as LineageOS, an update that did not finish (Wi-Fi lost) could never be kept again (owner, A36).
                 guestLines.any { it == "packages $EVOX_WORD" } -> GuestData.PIXEL
                 guestLines.any { it == "packages $PIXELOS_WORD" } -> GuestData.PIXELOS
+                guestLines.any { it == "packages $MOTOROLA_WORD" } -> GuestData.MOTOROLA
                 guestLines.any { it == "packages $INFINITYX_WORD" } -> GuestData.INFINITYX
                 guestLines.any { it == "packages $OXYGENOS_WORD" } -> GuestData.OXYGENOS
                 guestLines.any { it == "packages $ORIGINOS_WORD" } -> GuestData.ORIGINOS
@@ -464,6 +469,9 @@ data class StageStatus(
 
         /** PixelOS's updater (its system_ext/priv-app/Updater). */
         const val PIXELOS_WORD = "net.pixelos.ota"
+
+        /** Motorola's packages (Hello UI; its data has Google's apps but not Pixel's launcher). */
+        const val MOTOROLA_WORD = "com.motorola."
 
         /** Infinity-X's updater (its system_ext/priv-app/Updater). */
         const val INFINITYX_WORD = "com.infinity.updater"

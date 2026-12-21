@@ -218,10 +218,17 @@ public final class OneOSMicMode {
     static String send(String key, String value) {
         Parcel d = Parcel.obtain(), r = Parcel.obtain();
         try {
-            IBinder hal = (IBinder) Class.forName("android.os.ServiceManager").getMethod("getService", String.class)
+            IBinder hal = (IBinder) Class.forName("android.os.ServiceManager").getMethod("checkService", String.class)
                     .invoke(null, MODULE + "/default");
             if (hal == null) {
-                return "no " + MODULE + "/default";
+                // A HIDL audio HAL (S23/S24 family, audio@7.1 IDevicesFactory): no IModule, and the guest's
+                // AudioFlinger hands every key to the HAL's set_parameters as it is (Pixel 18 on the S24 Ultra,
+                // report 5c0cc378: g_effect_dolby_* and g_hw_speaker_amp_temp_* from the guest reached
+                // "AHAL: AudioDevice: SetParameters ... exit"). One UI's MicModeManager.restoreMicMode sends the
+                // same pair through its AudioFlinger ("set call_isolation_mode as 1", "set voip_isolation_mode as 1").
+                Class<?> as = Class.forName("android.media.AudioSystem");
+                int st = (Integer) as.getMethod("setParameters", String.class).invoke(null, key + "=" + value);
+                return st == 0 ? "sent (AudioFlinger)" : "AudioFlinger status " + st;
             }
             int vs = 4 + s16(value);
             int hs = s16(VSTRING) + vs;

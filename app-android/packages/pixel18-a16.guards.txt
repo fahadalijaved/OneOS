@@ -14,7 +14,7 @@ a61dc916dfb0e0133c11d579cf8dc81fe3f2b986034d0e45883f700920837c13  libcamera_clie
 9fbf5ce3d223f7c6cc1e219392d2b8eaab5741975452505c8ed76bb9a6de803b  libcameracompatbilityinfo_patched.so
 # 0.5.62 pixel18 r7: services_patched.jar + patches/guest_sysui_restart.py (a guest's Restart SystemUI restarts SystemUI only, not the framework); One UI 9.5 phones' camera codes (host_camera_oneui95.txt, ONEOS_CAMERA_KEEP_COMPAT=1; this framework already writes and reads One UI 9.5's sixth CameraCompatibilityInfo field, cci_oneui95.py changed nothing): framework_patched_oneui95.jar and libcamera_client_patched_oneui95.so, bound by guest_prepare.sh when ro.build.version.oneui >= 90500
 # 0.5.62 pixel18-a16 r1 (One UI 8 tester): pixel18 r7 + the One UI 8 patches (scripts/make-a16-set.sh; a16_bootphase_connectivity.py Android 18 form)
-624f76a4e7d94eb23cf7f34f548bac4eca0c56b1f9a34d1a0d220e9b5d334e29  services_patched.jar
+ff676fe5558ab259fabb414e009ce56984101982c1969d7efab8c2dd1742642f  services_patched.jar
 b9d27ebb4428926ff36e7b932330676af80732a3c5607f322bc636219226e3dc  framework_patched.jar
 c5b50fd7fefe21988c8f920aa68dcd81e7b826cd0abe5b7509c999d6d8f0cdf2  telephony-common_patched.jar
 7df8a52408267a6a7efbddf2210eb2d7255c105472e71c2e3cebc695e6f839b6  framework_patched_oneui8.jar
@@ -23,3 +23,5 @@ c5b50fd7fefe21988c8f920aa68dcd81e7b826cd0abe5b7509c999d6d8f0cdf2  telephony-comm
 # 0.5.71 pixel18_a16 r8: services_patched.jar + patches/guest_seh_touch_refresh.py (OneOSSehTouch: /data/system/oneos_fp_bright while the finger holds the screen bright, for the brightness bridge, A34 R2934; HIDL screen status request 36 at finger down, S23 FE R2962)
 # 0.5.72 pixel18_a16 r9: services_patched.jar + patches/guest_fp_own_hidl.py (guest's own fingerprints in group 90 on Samsung's HIDL fingerprint HAL: S23 FE, S22s, F55/M55s, A52s; R2988)
 # 0.5.75 pixel18_a16_r10: services_patched.jar + patches/guest_seh_touch_refresh.py (OneOSSehTouch over Samsung's HIDL HAL sends the finger as One UI does, request 22: works on the F55 in ColorOS, R3321)
+# 0.5.79 test 14 (overlays_pixel18_a16_r11, 2026-12-19) = overlays_pixel18_a16_r10 + services_patched.jar with patches/guest_sched_policy_root.py: uid 0 (the guest's root audioserver) gets real-time priority from SchedulingPolicyService (Kadir A26 EvoX R3873: Roblox 3 fps, FMOD's AAudio stream restarted ~1400 times after registerAudioThread was refused)
+# 0.5.79 test 17 (overlays_pixel18_a16_r12, 2026-12-19) = overlays_pixel18_a16_r11 + services_patched.jar with patches/guest_fp_own_cleanup.py (removal check own()): Settings deletes the guest's own fingerprints on Samsung's HIDL fingerprint HAL too (group 90; S23 FE ColorOS, Zeydush R3913: removal refused

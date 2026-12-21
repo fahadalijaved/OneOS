@@ -558,21 +558,23 @@ if [ -n "$URCC_FRAG" ]; then
     fi
 fi
 
-EX_A2DP_XML=$(cat $S/exynos_a2dp_sw_xml 2>/dev/null)
-if [ -n "$EX_A2DP_XML" ]; then
+# One path a line: Exynos's primary GSI config, or (0.5.79) Qualcomm's primary module configs.
+EX_A2DP_LEFT=""
+for EX_A2DP_XML in $(cat $S/exynos_a2dp_sw_xml 2>/dev/null); do
     n=0
     while [ $n -lt 5 ] && awk -v m="$EX_A2DP_XML" '$5 == m { f = 1 } END { exit !f }' /proc/1/mountinfo 2>/dev/null; do
         if [ -n "$BB" ]; then in_init_ns "$BB" umount -l "$EX_A2DP_XML" 2>/dev/null; else in_init_ns umount -D -l "$EX_A2DP_XML" 2>/dev/null; fi
         n=$((n + 1))
     done
     if awk -v m="$EX_A2DP_XML" '$5 == m { f = 1 } END { exit !f }' /proc/1/mountinfo 2>/dev/null; then
-        echo "!!! Audio policy (Exynos AIDL): $EX_A2DP_XML still bound; rebooting"
+        echo "!!! Audio policy (A2DP-free copy): $EX_A2DP_XML still bound; rebooting"
         ONEOS_RETURN_MODE=reboot
+        EX_A2DP_LEFT=1
     else
-        rm -f $S/exynos_a2dp_sw_xml $S/oneos_primary_a2dp_sw.xml
-        echo "Audio policy (Exynos AIDL): $EX_A2DP_XML is the vendor's again"
+        echo "Audio policy (A2DP-free copy): $EX_A2DP_XML is the vendor's again"
     fi
-fi
+done
+[ -n "$EX_A2DP_LEFT" ] || rm -f $S/exynos_a2dp_sw_xml $S/oneos_primary_a2dp_sw.xml $S/oneos_primary_a2dp_sw_*.xml
 
 # 0.5.62: the guest's SoundBoosterPlus on a Qualcomm Galaxy (oneos_switch.sh: the effect configuration bound and
 # liboneos_sbaidl.so overlaid into /vendor/lib64/soundfx), taken away before One UI's audio HAL restarts below.
@@ -905,6 +907,17 @@ done
 # Inbound SMS (0.4.61): the session NOPs Samsung rild's queue branch and
 # bind-mounts the vendor library. Remove it before the stage-mount check below,
 # which would otherwise see /local/tmp/oneos/ in field 4 and reboot.
+# 0.5.79 test 11: the patched libnetd_updatable.so guest_prepare.sh bound over One UI's tethering module for its netd
+# (kernel 5.10 to 5.14); only paths under /apex/com.android.tethering, before the stage-mount check below.
+if [ -f "$S/netd_k510_host.binds" ]; then
+    while IFS= read -r HL; do
+        case "$HL" in
+            /apex/com.android.tethering/lib64/libnetd_updatable.so|/apex/com.android.tethering@*/lib64/libnetd_updatable.so)
+                in_init_ns "$BB" umount -l "$HL" >>"$IPLOG" 2>&1 || true ;;
+        esac
+    done < "$S/netd_k510_host.binds"
+    rm -f "$S/netd_k510_host.binds"
+fi
 # One UI 9.5 on One UI 8: the ring buffers guest_prepare.sh pinned (one per line; only these paths).
 if [ -f "$S/bpf_ringbuf.created" ]; then
     while IFS= read -r RB; do
@@ -1039,9 +1052,16 @@ SELF_NS=$(readlink /proc/$$/ns/mnt 2>/dev/null)
 # and the bootstrap one that holds the stage was made in the session: its processes are killed (thawed
 # first: a frozen cgroup holds back the kill) and its stage mounts tried again. The alternative is the
 # failsafe reboot.
+# 0.5.79 test 15: the pids in a mount namespace from one busybox ls, not a readlink per process: on a busy phone that
+# loop took a minute and more per pass (S22 Ultra One UI 9.5, Amir R3879: seven app namespaces, each killed and waited
+# for that way, the return hung 6+ minutes until he rebooted; the A36 idle: over 200 s for one pass).
+ns_pids() { # <mnt ns>
+    "$BB" ls -l /proc/[0-9]*/ns/mnt 2>/dev/null | "$BB" awk -v n="$1" '$NF == n { split($(NF - 2), a, "/"); print a[3] }'
+}
 kill_ns() { # <mnt ns>: kills every process in it, waits up to 3 s; prints what it killed
     kl=""
-    for q in /proc/[0-9]*; do
+    for q in $(ns_pids "$1"); do
+        q=/proc/$q
         [ "$(readlink "$q/ns/mnt" 2>/dev/null)" = "$1" ] || continue
         cg=$("$BB" awk -F: '$1 == "0" { print $3; exit }' "$q/cgroup" 2>/dev/null)
         case "$cg" in /*) [ -f "/sys/fs/cgroup$cg/cgroup.freeze" ] && echo 0 > "/sys/fs/cgroup$cg/cgroup.freeze" 2>/dev/null ;; esac
@@ -1050,16 +1070,23 @@ kill_ns() { # <mnt ns>: kills every process in it, waits up to 3 s; prints what 
     done
     w=0
     while [ $w -lt 15 ]; do
-        al=0
-        for q in /proc/[0-9]*; do [ "$(readlink "$q/ns/mnt" 2>/dev/null)" = "$1" ] && { al=1; break; }; done
-        [ $al = 0 ] && break
+        [ -n "$(ns_pids "$1")" ] || break
         sleep 0.2; w=$((w + 1))
     done
     echo "${kl# }"
 }
+# 0.5.79 test 12: busybox as this shell's root sees it. nsenter runs it inside the other namespace, where the
+# guest's app namespaces lose /data/adb once their /data binds (sorted before /apex) are unmounted: the S22 Ultra
+# One UI 9.5 return (Amir, test 11) unmounted 50 of 54, then "nsenter: can't execute '/data/adb/ksu/bin/busybox'"
+# for the /apex binds (tethering, service-bluetooth), and the check below rebooted the phone. /proc/<pid>/root
+# resolves in this shell's own namespace from any namespace with /proc.
+NSBB="/proc/$$/root$BB"
+[ -x "$NSBB" ] || NSBB=$BB
 seen=" "
-for p in /proc/[0-9]*; do
-    n=$(readlink "$p/ns/mnt" 2>/dev/null) || continue
+# 0.5.79 test 15: one busybox ls for every process's namespace (see ns_pids), the first pid of each namespace.
+for pn in $("$BB" ls -l /proc/[0-9]*/ns/mnt 2>/dev/null | "$BB" awk '{ split($(NF - 2), a, "/"); print a[3] "@" $NF }'); do
+    p=/proc/${pn%%@*}; n=${pn#*@}
+    [ -d "$p" ] || continue
     [ -n "$n" ] && [ -n "$I_NS" ] && [ "$n" != "$I_NS" ] || continue
     case "$seen" in *" $n "*) continue ;; esac
     seen="$seen$n "
@@ -1071,7 +1098,7 @@ for p in /proc/[0-9]*; do
     u=0; t=0; pv=0
     for mp in $mps; do
         t=$((t + 1))
-        "$BB" nsenter -t "${p##*/}" -m -- "$BB" mount --make-private "$mp" 2>/dev/null && pv=$((pv + 1))
+        "$BB" nsenter -t "${p##*/}" -m -- "$NSBB" mount --make-private "$mp" 2>/dev/null && pv=$((pv + 1))
     done
     if [ $pv != $t ]; then
         say "stage mounts in another mount namespace ($n, pid ${p##*/} $(cat "$p/comm" 2>/dev/null)): only $pv of $t could be made private, none unmounted there"
@@ -1082,8 +1109,31 @@ for p in /proc/[0-9]*; do
     fi
     err=""
     for mp in $mps; do
-        e=$("$BB" nsenter -t "${p##*/}" -m -- "$BB" umount -l "$mp" 2>&1) && u=$((u + 1)) || err="${err:-$mp: $e}"
+        e=$("$BB" nsenter -t "${p##*/}" -m -- "$NSBB" umount -l "$mp" 2>&1) && u=$((u + 1)) || err="${err:-$mp: $e}"
     done
+    # 0.5.79 test 13: binds stacked on one mount point. The list above is unique by mount point and one umount
+    # takes only the top one: the S22 Ultra One UI 9.5 return (Amir, test 12) unmounted 54 of 54 in WhatsApp's
+    # namespace and the check below still found the guest's SamsungDeviceHealthManagerService_patched.apk bind
+    # under it, and rebooted. That namespace is read again and what is left unmounted, up to three more rounds.
+    r=0
+    while [ $u = $t ] && [ $r -lt 3 ]; do
+        more=$("$BB" awk -v s="$S/" -v r="/local/tmp/oneos/" 'index($5, s) == 1 || index($4, r) == 1 {print $5}' "$p/mountinfo" 2>/dev/null | "$BB" sort -r -u)
+        [ -n "$more" ] || break
+        r=$((r + 1))
+        for mp in $more; do
+            t=$((t + 1))
+            "$BB" nsenter -t "${p##*/}" -m -- "$NSBB" mount --make-private "$mp" 2>/dev/null
+            e=$("$BB" nsenter -t "${p##*/}" -m -- "$NSBB" umount -l "$mp" 2>&1) && u=$((u + 1)) || err="${err:-$mp: $e}"
+        done
+    done
+    [ $r = 0 ] || say "  stacked stage mounts there: $r more round(s)"
+    # 0.5.79 test 15: what counts is what is left. Amir R3879: in every app namespace the stacked round's umount of the
+    # SDHMS apk bind said "Invalid argument" (the lazy umount before it had already taken it) and nothing of the stage
+    # was left there, yet the namespace was counted failed and its app killed.
+    if [ $u != $t ] && [ -z "$("$BB" awk -v s="$S/" -v r="/local/tmp/oneos/" 'index($5, s) == 1 || index($4, r) == 1' "$p/mountinfo" 2>/dev/null)" ]; then
+        say "  nothing of the stage left there ($((t - u)) umount error(s) on mounts already gone: ${err%%: *})"
+        u=$t
+    fi
     say "stage mounts in another mount namespace ($n, pid ${p##*/} $(cat "$p/comm" 2>/dev/null)): $t made private, $u of $t unmounted there"
     # 0.4.50: who holds what stays (owner's Fold, 2026-11-04 22:02: a long-lived sh kept rootfs, proc and
     # sys, and the failsafe below rebooted): the namespace's processes by name, parent, uid, and the
@@ -1209,6 +1259,17 @@ for p in /proc/[0-9]*; do
     # still sharing the container's mount namespace. Gate B rechecks.
     [ -n "$GUEST_NS" ] && [ "$(readlink "$p/ns/mnt" 2>/dev/null)" = "$GUEST_NS" ] && g=$((g + 1))
 done
+# 0.5.79 test 13 (Galaxy A24 ColorOS, R3863): one guest process outlived the kill loop and the phone rebooted with no
+# name in the log. Who it is (name, state, parent), thawed and killed once more (a frozen cgroup holds back
+# SIGKILL), then counted again; the failsafe stays for one that still will not go.
+if [ $g != 0 ] && [ -n "$GUEST_NS" ] && [ "$GUEST_NS" != "$I_NS" ] && [ "$GUEST_NS" != "$B_NS" ] && [ "$GUEST_NS" != "$SELF_NS" ]; then
+    say "  $g guest process(es) outlived the kill loop: $(kill_ns "$GUEST_NS")"
+    for p in $(ns_pids "$GUEST_NS"); do
+        p=/proc/$p
+        say "  still there: pid ${p##*/} $(cat "$p/comm" 2>/dev/null) $("$BB" awk '/^State:/ {print $2}' "$p/status" 2>/dev/null) wchan $(cat "$p/wchan" 2>/dev/null) parent $("$BB" awk '/^PPid:/ {print $2}' "$p/status" 2>/dev/null)"
+    done
+    g=$(ns_pids "$GUEST_NS" | "$BB" wc -l)
+fi
 [ $g = 0 ] || failsafe "$g guest processes still running"
 [ "$(getprop init.svc.zygote)" != running ] && ! pidof system_server >/dev/null || failsafe "One UI's zygote or system_server started before the return was ready"
 # Props before any One UI daemon reads them: the guest's own (added and

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hotfix_os_section">OneOS düzeltmeleri</string>
+    <string name="hotfix_os_entry">OneOS düzeltmesi %1$d</string>
+    <string name="hotfix_os_entry_testing">OneOS test düzeltmesi %1$d</string>
+    <string name="hotfix_os_issued">Yayın tarihi: %1$s</string>
+    <string name="hotfix_os_touches_scripts">Başlatma betikleri (tüm sistemler)</string>
+    <string name="hotfix_os_touches_system">Bu sistemin dosyaları</string>
+    <string name="hotfix_os_touches_both">Başlatma betikleri (tüm sistemler) ve bu sistemin dosyaları</string>
+    <string name="hotfix_os_state_included">Bu sisteme dahil.</string>
+    <string name="hotfix_os_state_next_start">Sonraki başlatmada eklenir. Sonraki başlatma yaklaşık 2 dakika daha uzun sürer. Uygulamalarınız ve verileriniz kalır.</string>
+    <string name="hotfix_os_summary_turned_off">Başarısız bir başlatmadan sonra kapatıldı</string>
+    <string name="hotfix_os_summary_check_failed">Kapatıldı: bu telefondaki kontrolü geçemedi</string>
+    <string name="hotfix_os_summary_next_start">Sonraki başlatmada eklenir</string>
+    <plurals name="hotfix_os_summary_included">
+        <item quantity="one">%d dahil</item>
+        <item quantity="other">%d dahil</item>
+    </plurals>
+    <string name="hotfix_os_turned_off_line">Başarısız bir başlatmadan sonra kapatıldı, bu yüzden daha önce çalışan dosyalar kullanılıyor.</string>
+    <string name="hotfix_os_check_failed_line">Bu telefondaki kontrolü geçemedi, bu yüzden daha önce çalışan dosyalar kullanılıyor. Hiçbir şey değiştirilmedi.</string>
+    <string name="hotfix_os_try_again">Tekrar dene</string>
+    <string name="hotfix_os_try_again_done">OneOS düzeltmesi %1$d sonraki başlatmada eklenecek</string>
+    <string name="hotfix_os_notes_fallback">Uygulama güncellemesi olmadan gelen OneOS düzeltmeleri.</string>
+    <string name="hotfix_start_note">Önce OneOS düzeltmesi %1$d eklenir. Bu başlatma yaklaşık 2 dakika daha uzun sürer; uygulamalarınız ve verileriniz kalır.</string>
+    <string name="hotfix_start_note_restore">OneOS önce daha önce çalışan dosyaları geri koyar. Bu başlatma yaklaşık 2 dakika daha uzun sürer; uygulamalarınız ve verileriniz kalır.</string>
+    <string name="hotfix_start_adding_first">OneOS düzeltmesi ekleniyor…</string>
+    <string name="hotfix_start_adding">OneOS düzeltmesi ekleniyor: %1$s</string>
+    <string name="hotfix_start_not_downloaded">OneOS düzeltmesi indirilemedi, bu yüzden bu başlatma daha önce kurulan dosyaları kullanır.</string>
+    <string name="hotfix_start_not_added">OneOS düzeltmesi eklenemedi, bu yüzden bu başlatma daha önce kurulan dosyaları kullanır.</string>
+    <string name="hotfix_home_caption">Yeni bir OneOS düzeltmesi içerir: bu başlatma yaklaşık 2 dakika daha uzun sürer.</string>
+</resources>

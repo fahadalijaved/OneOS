@@ -703,7 +703,9 @@ object Profiles {
         codename = "a56x",
         socModel = "s5e8855",
         form = FormFactor.BAR,
-        choices = listOf(X9U_IN_1105_CHOICE, PIXEL9_CHOICE, INFINITYX_CHOICE, LINEAGE_CHOICE, HYPEROS_CHOICE, HYPEROS_HK_CHOICE.copy(tested = true), NOTHING_A_CHOICE) + ONEUI95_CHOICE.copy(tested = true),
+        // 0.5.79 (owner 12-18: "a36 tested originOS nicely. So a56 should work too"): OriginOS 7, untested here.
+        choices = listOf(X9U_IN_1105_CHOICE, PIXEL9_CHOICE, INFINITYX_CHOICE, LINEAGE_CHOICE, HYPEROS_CHOICE, HYPEROS_HK_CHOICE.copy(tested = true), NOTHING_A_CHOICE,
+            ORIGINOS_CHOICE) + ONEUI95_CHOICE.copy(tested = true),
         notes = listOf(EXYNOS),
     ))
 
@@ -825,7 +827,9 @@ object Profiles {
             ImageChoice(Images.ID_EVOX_GARNET, PackageSets.ID_EVOX, tested = false),
             ImageChoice(Images.ID_ANDROID18_GSI, PackageSets.ID_ANDROID18, tested = false),
             ORIGINOS_CHOICE, // 0.5.77 (owner 12-14): tried on the A36
-            ImageChoice(Images.ID_PIXEL18_PANTHER, PackageSets.ID_PIXEL18, tested = false)) + ONEUI95_CHOICE,
+            ImageChoice(Images.ID_PIXEL18_PANTHER, PackageSets.ID_PIXEL18, tested = false),
+            // Hello UI 17 (Motorola signature 27 build, the new Hello UI), the owner's A36 test (12-19, 12-20).
+            ImageChoice(Images.ID_HELLOUI17, PackageSets.ID_HELLOUI17, tested = false)) + ONEUI95_CHOICE,
         notes = listOf(OLDER_VENDOR),
     ))
 
@@ -1732,6 +1736,23 @@ object Profiles {
         }
     }
 
+    /** OriginOS 7 on One UI 8 (0.5.79) with its One UI 8 set; untested. */
+    private val ORIGINOS_A16_CHOICE = ImageChoice(Images.ID_ORIGINOS7, PackageSets.ID_ORIGINOS_A16, tested = false)
+
+    /**
+     * 0.5.79 (owner 12-17: "Add originOS to S22 series and S23FE and all"): OriginOS 7 with its One UI 8 set
+     * ([PackageSets.ORIGINOS_A16]) on every phone of [AOSP_A16_PROFILES] (the S22s, the S23 FEs and the other One UI 8
+     * bar phones; no tablets), after HyperOS 4 Global (else at the end); a phone that already lists the image keeps its
+     * own choice. Root's ORIGINOS_A16 routing (a17_on_a16_set) agrees. Untested.
+     */
+    fun withOriginOsOnA16(profiles: List<PhoneProfile>): List<PhoneProfile> = profiles.map { p ->
+        if (!p.enabled || p.id !in AOSP_A16_PROFILES || p.choices.any { it.imageId == Images.ID_ORIGINOS7 }) p
+        else {
+            val at = p.choices.indexOfFirst { it.packageSetId == PackageSets.ID_HYPER_HK_A16 }.let { if (it < 0) p.choices.size else it + 1 }
+            p.copy(choices = p.choices.subList(0, at) + ORIGINOS_A16_CHOICE + p.choices.subList(at, p.choices.size))
+        }
+    }
+
     /**
      * 0.5.57 testing APK (owner 12-03: "add evox to s22 this build", "post a test apk with EvoX in testing topic"): the S22s
      * in [S22_A16_PROFILES] also offer the AOSP-family systems of [Experimental.AOSP_A16_SETS] with their One UI 8
@@ -1789,6 +1810,7 @@ object Profiles {
             .let { withPixel18OnA16(it) }
             .let { withNothingOnA16(it) }
             .let { withHyperOsOnA16(it) }
+            .let { withOriginOsOnA16(it) } // 0.5.79
             .let { withAospOnA16(it) } // 0.5.69: every build (aospOnA16 no longer needed)
     }
 
@@ -1808,13 +1830,15 @@ object Profiles {
         // Folds and Flips on One UI 9, untested, on the main screen like the other bar-phone systems there (Nothing OS,
         // PixelOS on the Flip5): no cover screen or hinge handling of its own. After PixelOS where a phone has it, else
         // right before One UI 9.5.
-        if (p.form != FormFactor.BAR) {
-            if (p.choices.any { it.imageId == Images.ID_EVOX_GARNET }) return p
-            val px = p.choices.indexOfFirst { it.imageId == Images.ID_PIXELOS_ONYX }
-            val i = if (px >= 0) px + 1 else oneUi
-            return p.copy(choices = p.choices.subList(0, i) + ImageChoice(Images.ID_EVOX_GARNET, PackageSets.ID_EVOX, tested = false) + p.choices.subList(i, p.choices.size))
-        }
         var c = p.choices
+        if (p.form != FormFactor.BAR) {
+            if (c.none { it.imageId == Images.ID_EVOX_GARNET }) {
+                val px = c.indexOfFirst { it.imageId == Images.ID_PIXELOS_ONYX }
+                val i = if (px >= 0) px + 1 else oneUi
+                c = c.subList(0, i) + ImageChoice(Images.ID_EVOX_GARNET, PackageSets.ID_EVOX, tested = false) + c.subList(i, c.size)
+            }
+            return withHelloUi(p, c, after = Images.ID_EVOX_GARNET)
+        }
         if (c.none { it.imageId == Images.ID_PIXELOS_ONYX }) {
             c = c.subList(0, oneUi) + ImageChoice(Images.ID_PIXELOS_ONYX, PackageSets.ID_PIXELOS, tested = false) + c.subList(oneUi, c.size)
         }
@@ -1830,6 +1854,18 @@ object Profiles {
         if (c.none { it.imageId == Images.ID_PIXEL18_PANTHER }) {
             val i = c.indexOfFirst { it.imageId == Images.ID_EVOX_GARNET } + 1
             c = c.subList(0, i) + ImageChoice(Images.ID_PIXEL18_PANTHER, PackageSets.ID_PIXEL18, tested = false) + c.subList(i, c.size)
+        }
+        return withHelloUi(p, c, after = Images.ID_PIXEL18_PANTHER)
+    }
+
+    // 0.5.79 (owner 12-21: "Offer to all OneUI 9 bruh. Always."): Motorola's Hello UI 17 on every One UI 9 phone, untested
+    // beyond the A36: bar phones after Pixel 18, Folds and Flips after Evolution X (main screen only, like it). One UI 8
+    // phones would need a One UI 8 set of their own; none is built yet.
+    private fun withHelloUi(p: PhoneProfile, choices: List<ImageChoice>, after: String): PhoneProfile {
+        var c = choices
+        if (c.none { it.imageId == Images.ID_HELLOUI17 }) {
+            val i = c.indexOfFirst { it.imageId == after } + 1
+            c = c.subList(0, i) + ImageChoice(Images.ID_HELLOUI17, PackageSets.ID_HELLOUI17, tested = false) + c.subList(i, c.size)
         }
         return if (c == p.choices) p else p.copy(choices = c)
     }
