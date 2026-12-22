@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="config_biometric_sensors" translatable="false">
+        <item>0:2:15</item>
+    </string-array>
+    <integer-array name="config_udfps_sensor_props" translatable="false">
+        <item>540</item>
+        <item>1816</item>
+        <item>122</item>
+    </integer-array>
+    <integer name="config_fingerprintMaxTemplatesPerUser">4</integer>
+</resources>

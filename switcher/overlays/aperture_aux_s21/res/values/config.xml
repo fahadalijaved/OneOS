@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <bool name="config_enableAuxCameras">true</bool>
+    <bool name="config_ignoreLogicalAuxCameras">true</bool>
+    <string-array name="config_ignoredAuxCameraIds">
+        <item>3</item>
+        <item>4</item>
+        <item>20</item>
+        <item>21</item>
+        <item>23</item>
+        <item>50</item>
+        <item>52</item>
+    </string-array>
+</resources>

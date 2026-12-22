@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.oneos.overlay.framework.s21"
+    android:versionCode="37"
+    android:versionName="17">
+    <uses-sdk android:minSdkVersion="37" android:targetSdkVersion="37" />
+    <application android:hasCode="false" />
+    <overlay
+        android:targetPackage="android"
+        android:isStatic="true"
+        android:priority="900" />
+</manifest>
