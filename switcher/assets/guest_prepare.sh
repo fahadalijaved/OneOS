@@ -92,7 +92,8 @@ for need in services_patched.jar $(awk '$2 == "oplus-services_patched.jar" || $2
                                         $2 == "framework_patched.jar" || $2 == "miui-wifi-service_patched.jar" || $2 == "miui-telephony-common_patched.jar" ||
                                         $2 == "libcamera_client_patched.so" || $2 == "libcameracompatbilityinfo_patched.so" ||
                                         $2 == "framework_patched_oneui95.jar" || $2 == "libcamera_client_patched_oneui95.so" ||
-                                        $2 == "framework_patched_oneui8.jar" || $2 == "framework_patched_oneui85.jar" ||
+                                        $2 == "framework_patched_oneui7.jar" || $2 == "framework_patched_oneui8.jar" || $2 == "framework_patched_oneui85.jar" ||
+                                        $2 == "libbinder64_ap3a.so" || $2 == "libo_arm64.so" || $2 == "libbinder32_ap3a.so" || $2 == "libo_arm32.so" ||
                                         $2 == "service-bluetooth_patched.jar" ||
                                         $2 == "libsurfaceflinger_patched.so" || $2 == "telephony-common_patched.jar" ||
                                         $2 == "vivo-services_patched.jar" || $2 == "vivo-telephony-common-platform-ex_patched.jar" ||
@@ -288,7 +289,7 @@ while true; do
 done
 WDOG
     chmod 700 "$STAGE/oneos_wdog_feeder.sh"
-    nohup $BB sh "$STAGE/oneos_wdog_feeder.sh" </dev/null >/dev/null 2>&1 &
+    $BB nohup $BB sh "$STAGE/oneos_wdog_feeder.sh" </dev/null >/dev/null 2>&1 &
 fi
 
 echo "=== 2. $(date +%T) Creating Loop Device Nodes ==="
@@ -474,6 +475,64 @@ if ! mount | grep -q "$ROOTFS/sys "; then
     $BB mount --rbind /sys "$ROOTFS/sys"
     $BB mount --make-rslave "$ROOTFS/sys"
 fi
+if [ "$(sed -n 's/^ro.build.version.sdk=//p' "$ROOTFS/system/build.prop" 2>/dev/null | tail -n 1)" -ge 36 ] 2>/dev/null ||
+   grep -q '/sys/fs/cgroup/system' "$ROOTFS/system/etc/cgroups.json" 2>/dev/null; then
+    for _cgd in system apps; do
+        mkdir -p "/sys/fs/cgroup/$_cgd" 2>/dev/null || true
+        chown 1000:1000 "/sys/fs/cgroup/$_cgd" 2>/dev/null || true
+        chmod 0775 "/sys/fs/cgroup/$_cgd" 2>/dev/null || true
+        # Linux cgroup v2 requires write permission on common_ancestor/cgroup.procs
+        # when system_server (uid 1000) moves an app_zygote child (uid 90000+)
+        # between /sys/fs/cgroup/apps/uid_* subdirs; otherwise createProcessGroup
+        # fails with -EACCES (-13) and ProcessList crashes system_server.
+        for _cgf in cgroup.procs cgroup.freeze cgroup.threads; do
+            [ -e "/sys/fs/cgroup/$_cgd/$_cgf" ] || continue
+            chown 1000:1000 "/sys/fs/cgroup/$_cgd/$_cgf" 2>/dev/null || true
+            chmod 0664 "/sys/fs/cgroup/$_cgd/$_cgf" 2>/dev/null || true
+        done
+    done
+fi
+
+# Guest init.rc does not run under OneOS, so Android 16+ cpuset and cpuctl
+# groups declared in the guest's task_profiles.json (foreground_window) must
+# exist and be writable by system_server (uid 1000) on Android 15 hosts.
+_TP_JSON="$ROOTFS/system/etc/task_profiles.json"
+if grep -q '"foreground_window"' "$_TP_JSON" 2>/dev/null; then
+    _CUR_BOOT=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)
+    if [ "$(cat "$STAGE/guest_cgroups.boot" 2>/dev/null)" != "$_CUR_BOOT" ]; then
+        rm -f "$STAGE/guest_cgroups.created"
+        echo "$_CUR_BOOT" > "$STAGE/guest_cgroups.boot"
+    fi
+    _cg_ensure_cpuset() {
+        _d="/dev/cpuset/$1"
+        if [ -d /dev/cpuset ] && [ ! -d "$_d" ]; then
+            if mkdir "$_d" 2>/dev/null; then
+                grep -qxF "$_d" "$STAGE/guest_cgroups.created" 2>/dev/null || echo "$_d" >> "$STAGE/guest_cgroups.created"
+            fi
+        fi
+        if [ -d "$_d" ]; then
+            cat /dev/cpuset/cpus > "$_d/cpus" 2>/dev/null || true
+            cat /dev/cpuset/mems > "$_d/mems" 2>/dev/null || true
+            chown 1000:1000 "$_d" "$_d/cpus" "$_d/tasks" "$_d/cgroup.procs" 2>/dev/null || true
+            chmod 0664 "$_d/cpus" "$_d/tasks" "$_d/cgroup.procs" 2>/dev/null || true
+        fi
+    }
+    _cg_ensure_cpuctl() {
+        _d="/dev/cpuctl/$1"
+        if [ -d /dev/cpuctl ] && [ ! -d "$_d" ]; then
+            if mkdir "$_d" 2>/dev/null; then
+                grep -qxF "$_d" "$STAGE/guest_cgroups.created" 2>/dev/null || echo "$_d" >> "$STAGE/guest_cgroups.created"
+            fi
+        fi
+        if [ -d "$_d" ]; then
+            chown 1000:1000 "$_d" "$_d/tasks" "$_d/cgroup.procs" 2>/dev/null || true
+            chmod 0664 "$_d/tasks" "$_d/cgroup.procs" 2>/dev/null || true
+        fi
+    }
+    _cg_ensure_cpuset foreground_window
+    _cg_ensure_cpuctl foreground_window
+    echo "Guest cgroups: foreground_window=1"
+fi
 
 if [ ! -e /dev/binderfs/binder ]; then
     mount -t binder binder /dev/binderfs 2>/dev/null || true
@@ -599,9 +658,11 @@ rm -f "$STAGE/a16_camera_on"
 # Android 17 modules for a One UI 8 phone (x9u-in-1105-a16: uprobestats_payload.img and the rest, the
 # connectivity library, One UI 8's camera codes). Other Android 17 images on Android 16 phones (OxygenOS 17 Pad
 # on the tablets) keep their own way, unchanged.
-if [ "$(getprop ro.build.version.sdk)" = 36 ] &&
-   { grep -q '^ro.build.version.oneui=' "$ROOTFS/system/build.prop" 2>/dev/null || [ -f "$STAGE/uprobestats_payload.img" ]; } &&
-   [ "$(sed -n 's/^ro.build.version.sdk=//p' "$ROOTFS/system/build.prop" 2>/dev/null | tail -n 1)" = 37 ]; then
+HSDK_NOW=$(getprop ro.build.version.sdk)
+GSDK_IMG=$(sed -n 's/^ro.build.version.sdk=//p' "$ROOTFS/system/build.prop" 2>/dev/null | tail -n 1)
+if { { [ "$HSDK_NOW" = 35 ] && { [ "$GSDK_IMG" = 36 ] || [ "$GSDK_IMG" = 37 ]; }; } ||
+     { [ "$HSDK_NOW" = 36 ] && [ "$GSDK_IMG" = 37 ]; }; } &&
+   { grep -q '^ro.build.version.oneui=' "$ROOTFS/system/build.prop" 2>/dev/null || [ -f "$STAGE/uprobestats_payload.img" ]; }; then
     A17_ON_A16=1
     # 0.5.39: a set with framework_patched_oneui8.jar (patches/a16_camera.py: the same jar with One UI 8's
     # camera codes, switcher/patches/host_camera_oneui8.txt, read on the S22 Ultra) turns the camera on:
@@ -613,6 +674,7 @@ if [ "$(getprop ro.build.version.sdk)" = 36 ] &&
     # framework_patched_oneui85.jar (host_camera_oneui85.txt) on such a phone; without it the camera stays off.
     A16_OUI=$(getprop ro.build.version.oneui); case "$A16_OUI" in ''|*[!0-9]*) A16_OUI=0 ;; esac
     A16_JAR=framework_patched_oneui8.jar; A16_NAME="One UI 8"
+    [ "$A16_OUI" -lt 80000 ] && A16_JAR=framework_patched_oneui7.jar && A16_NAME="One UI 7"
     [ "$A16_OUI" -ge 80500 ] && A16_JAR=framework_patched_oneui85.jar && A16_NAME="One UI 8.5"
     if [ -f "$STAGE/$A16_JAR" ] && [ "${ONEOS_A16_CAMERA:-1}" = 1 ] &&
        awk -v j="$A16_JAR" '/^#/ { next } $2 == j { f = 1 } END { exit !f }' "$STAGE/guards.txt"; then
@@ -888,6 +950,9 @@ sec_ims_farm_bind() {
             fi
         done
         if [ $secims_farm_ok = 1 ] && sec_ims_bind; then
+            for _sd in priv-app framework lib64 etc etc/permissions; do
+                [ -d "$GUEST_SYSTEM_EXT/$_sd" ] && $BB mount -o remount,bind,ro "$GUEST_SYSTEM_EXT/$_sd" 2>/dev/null || true
+            done
             SECIMS_BOUND=1
         else
             SEC_IMS=0; rm -f "$STAGE/data/oneos_sec_ims"
@@ -910,6 +975,7 @@ sec_ims_bind() {
             [ -e "$t" ] || : > "$t" || return 1
             $BB mount --bind "$f" "$t" || return 1
             $BB mount --make-rslave "$t" 2>/dev/null || true
+            $BB mount -o remount,bind,ro "$t" 2>/dev/null || true
             n=$((n + 1))
         done
     done
@@ -2214,8 +2280,13 @@ if { [ -d /system_ext/apex ] && [ -d "$GUEST_SYSTEM_EXT" ]; } || [ $INJ = 1 ] ||
             fi
         fi
         if [ $INJ = 0 ] && { [ ! -d "$GUEST_SYSTEM_EXT/apex" ] || [ $HWSM = 1 ] || [ $SEC_IMS = 1 ] || [ $SAMCAM = 1 ] || [ $TAB_CAM_COMPAT = 1 ]; }; then
+            # Samsung 5.4 kernels with CONFIG_FASTUH_KDP trap EL2 inside
+            # ovl_fill_super -> kdp_set_mnt_flags() on read-write overlayfs
+            # (lowerdir=ext4, upperdir=tmpfs), causing an immediate WDT bite.
+            OVL_RW_OK=1
+            case "$(uname -r 2>/dev/null)" in 5.4.*) OVL_RW_OK=0 ;; esac
             mkdir -p "$OV/work"
-            if $BB mount -t overlay overlay \
+            if [ "$OVL_RW_OK" = 1 ] && $BB mount -t overlay overlay \
                 -o "lowerdir=$GUEST_SYSTEM_EXT,upperdir=$OV/up,workdir=$OV/work" \
                 "$GUEST_SYSTEM_EXT"; then
                 echo "Overlay on $GUEST_SYSTEM_EXT for the apex mount point$([ $HWSM = 1 ] && echo ' and bin/hwservicemanager')"
@@ -2238,8 +2309,8 @@ if { [ -d /system_ext/apex ] && [ -d "$GUEST_SYSTEM_EXT" ]; } || [ $INJ = 1 ] ||
                         echo "Samsung IMS in the guest: off (bind-mount onto the read-only $GUEST_SYSTEM_EXT failed)"
                     fi
                 fi
-            elif [ $SEC_IMS = 1 ] && [ $NT_A16 = 1 ]; then
-                # Nothing OS 5 on One UI 8 (pull request #416): bound copies without overlayfs below instead.
+            elif [ $SEC_IMS = 1 ] && { [ $NT_A16 = 1 ] || [ "$OVL_RW_OK" = 0 ]; }; then
+                # Nothing OS 5 on One UI 8 (pull request #416) and kernel 5.4 hosts: bound copies without overlayfs below instead.
                 echo "Samsung IMS in the guest: overlay on $GUEST_SYSTEM_EXT refused (bound copies without overlayfs next)"
             elif [ $SEC_IMS = 1 ] && [ -d "$GUEST_SYSTEM_EXT/apex" ]; then
                 # 0.5.66 (S23 FE ColorOS 17 R2619, Australia: LTE only, no 3G): both overlay forms refused and
@@ -2331,7 +2402,7 @@ if { [ -d /system_ext/apex ] && [ -d "$GUEST_SYSTEM_EXT" ]; } || [ $INJ = 1 ] ||
                         echo "!!! HIDL: could not add hwservicemanager to a bound copy of system_ext/bin"
                     fi
                 fi
-                if [ $NT_A16 = 1 ] && [ $SEC_IMS = 1 ] && [ $SECIMS_BOUND = 0 ]; then
+                if { [ $NT_A16 = 1 ] || [ "$OVL_RW_OK" = 0 ]; } && [ $SEC_IMS = 1 ] && [ $SECIMS_BOUND = 0 ]; then
                     sec_ims_farm_bind
                 fi
                 # 0.5.51: Samsung Camera's system_ext entries (priv-app/SamsungCamera, its jars and permission
@@ -2393,6 +2464,50 @@ if { [ -d /system_ext/apex ] && [ -d "$GUEST_SYSTEM_EXT" ]; } || [ $INJ = 1 ] ||
             echo "Bound host /system_ext/apex -> $GUEST_SYSTEM_EXT/apex"
         else
             echo "!!! WARNING: no $GUEST_SYSTEM_EXT/apex mount point; PackageManagerService will fail on host system_ext apexes"
+        fi
+    fi
+fi
+# Native IServiceManager AP3A translator (libbinder{64,32}_ap3a.so + libo.so) for running
+# unmodified prebuilt Android 15 QPR1+/16/17 AOSP or OEM GSIs on One UI 7 (SDK 35 AP3A) hosts.
+# Placed after the system_ext overlay/no-overlayfs and sec_ims_farm_bind steps so replacing
+# system_ext's top level (for images without system_ext/apex, e.g. LineageOS 24) cannot drop
+# the libo.so bind mount; farm_dir uses --rbind so existing secims lib64 binds are preserved.
+if [ -f "$STAGE/libbinder64_ap3a.so" ] && [ -f "$STAGE/libo_arm64.so" ] && [ -f "$ROOTFS/system/lib64/libbinder.so" ]; then
+    SEXT_L64="$ROOTFS/system/system_ext/lib64"
+    [ -d "$SEXT_L64" ] || SEXT_L64="$ROOTFS/system_ext/lib64"
+    if [ -d "$SEXT_L64" ]; then
+        chown 0:0 "$STAGE/libo_arm64.so" "$STAGE/libbinder64_ap3a.so" 2>/dev/null || true
+        chmod 644 "$STAGE/libo_arm64.so" "$STAGE/libbinder64_ap3a.so" 2>/dev/null || true
+        $BB chcon u:object_r:system_lib_file:s0 "$STAGE/libo_arm64.so" "$STAGE/libbinder64_ap3a.so" 2>/dev/null || true
+        if farm_dir "$SEXT_L64" "$STAGE/ap3a_sext_lib64" libo.so &&
+           $BB mount --bind "$STAGE/libo_arm64.so" "$SEXT_L64/libo.so" &&
+           $BB mount --bind "$STAGE/libbinder64_ap3a.so" "$ROOTFS/system/lib64/libbinder.so"; then
+            $BB mount -o remount,bind,ro "$SEXT_L64" 2>/dev/null || true
+            $BB mount -o remount,bind,ro "$SEXT_L64/libo.so" 2>/dev/null || true
+            $BB mount -o remount,bind,ro "$ROOTFS/system/lib64/libbinder.so" 2>/dev/null || true
+            echo "AP3A ServiceManager bridge: bound disk-backed ro 64-bit libbinder.so + libo.so in $SEXT_L64"
+        else
+            unfarm_dir "$SEXT_L64" "$STAGE/ap3a_sext_lib64"
+            echo "!!! AP3A ServiceManager bridge: 64-bit bind failed"
+        fi
+    fi
+    if [ -f "$STAGE/libbinder32_ap3a.so" ] && [ -f "$STAGE/libo_arm32.so" ] && [ -f "$ROOTFS/system/lib/libbinder.so" ]; then
+        SEXT_L32="$ROOTFS/system/system_ext/lib"
+        [ -d "$SEXT_L32" ] || SEXT_L32="$ROOTFS/system_ext/lib"
+        if [ -d "$SEXT_L32" ]; then
+            chown 0:0 "$STAGE/libo_arm32.so" "$STAGE/libbinder32_ap3a.so" 2>/dev/null || true
+            chmod 644 "$STAGE/libo_arm32.so" "$STAGE/libbinder32_ap3a.so" 2>/dev/null || true
+            $BB chcon u:object_r:system_lib_file:s0 "$STAGE/libo_arm32.so" "$STAGE/libbinder32_ap3a.so" 2>/dev/null || true
+            if farm_dir "$SEXT_L32" "$STAGE/ap3a_sext_lib32" libo.so &&
+               $BB mount --bind "$STAGE/libo_arm32.so" "$SEXT_L32/libo.so" &&
+               $BB mount --bind "$STAGE/libbinder32_ap3a.so" "$ROOTFS/system/lib/libbinder.so"; then
+                $BB mount -o remount,bind,ro "$SEXT_L32" 2>/dev/null || true
+                $BB mount -o remount,bind,ro "$SEXT_L32/libo.so" 2>/dev/null || true
+                $BB mount -o remount,bind,ro "$ROOTFS/system/lib/libbinder.so" 2>/dev/null || true
+                echo "AP3A ServiceManager bridge: bound disk-backed ro 32-bit libbinder.so + libo.so in $SEXT_L32"
+            else
+                unfarm_dir "$SEXT_L32" "$STAGE/ap3a_sext_lib32"
+            fi
         fi
     fi
 fi
@@ -2636,9 +2751,16 @@ else
     # panel at all, sent -1.0 from the slider and sat at 5 of 12750 (cfa53628).
     DDC_PORTS="147 148"
     DDC_PROX=1
-    if [ "${ONEOS_GUEST_FORM:-fold}" != fold ] || [ "${ONEOS_PROFILE:-f8u}" != f8u ]; then
-        DDC_PORTS=$(sed -n 's/^Display [0-9]* (HWC display [0-9]*): port=\([0-9]*\) .*/\1/p' "$STAGE/display_modes_host.log" 2>/dev/null | sort -u | tr '\n' ' ')
-        DDC_PROX=0
+    _HOST_PORTS=$(sed -n 's/^Display [0-9]* (HWC display [0-9]*): port=\([0-9]*\) .*/\1/p' "$STAGE/display_modes_host.log" 2>/dev/null | sort -u | tr '\n' ' ')
+    if [ "${ONEOS_GUEST_FORM:-fold}" != fold ] || [ "${ONEOS_PROFILE:-f8u}" != f8u ] ||
+       { [ -n "$_HOST_PORTS" ] && ! echo " $_HOST_PORTS " | grep -q ' 147 '; }; then
+        DDC_PORTS="$_HOST_PORTS"
+        if [ -e /sys/class/sensors/proximity_sensor ] &&
+           LC_ALL=C /system/bin/grep -aqF "com.samsung.sensor.physical_proximity" /vendor/lib64/sensors*.so 2>/dev/null; then
+            DDC_PROX=1
+        else
+            DDC_PROX=0
+        fi
     fi
     [ -n "$DDC_PORTS" ] || echo "Display config: no panel ports from One UI's SurfaceFlinger (display_modes_host.log), none written"
     DDC_MAX=""
@@ -2688,7 +2810,7 @@ else
         cp -a -n "$PETC/displayconfig/." "$DOV/up/displayconfig/" &&
         { $BB chcon -R u:object_r:system_file:s0 "$DOV/up/displayconfig" 2>/dev/null || true; } &&
         $BB mount --bind "$DOV/up/displayconfig" "$PETC/displayconfig"; then
-        echo "Display config: no overlayfs; the image's displayconfig copied with display_port_ for ports ${DDC_PORTS:-none} (One UI's nits curve) and bound over it"
+        echo "Display config: no overlayfs; the image's displayconfig copied with display_port_ for ports ${DDC_PORTS:-none} (One UI's nits curve$([ "$DDC_LIGHTS" = 1 ] && echo " on the lights HAL's scale"), brightnessMaximum${DDC_MAX:- none}$([ $DDC_PROX = 1 ] && echo ", Samsung's IR proximity")$([ $DDC_AUTO = 1 ] && echo ", One UI-like auto brightness")) and bound over it"
     # 12-20: an image whose product is itself an overlay ("maximum fs stacking depth exceeded") and has no
     # displayconfig folder (Motorola Hello UI 17): DisplayDeviceConfig reads vendor's next, so ours goes over the
     # guest's view of One UI's /vendor/etc/displayconfig (an rslave bind: nothing reaches One UI). Without it the
@@ -6151,6 +6273,27 @@ if [ -f "$STAGE/OneOSNoHidlBiometrics.apk" ] && [ ! -L "$STAGE/OneOSNoHidlBiomet
         OEM_FILES="$OEM_FILES overlay/OneOSNoHidlBiometrics.apk" &&
         echo "Biometrics: OriginOS's HIDL sensor list emptied, the phone's AIDL fingerprint HAL only (OneOSNoHidlBiometrics.apk)"
 fi
+rm -f "$STAGE/oem/overlay/OneOSHidlBiometrics.apk"
+if [ -f "$STAGE/OneOSHidlBiometrics.apk" ] && [ ! -L "$STAGE/OneOSHidlBiometrics.apk" ] &&
+   [ "${ONEOS_GUEST_BIOMETRICS:-1}" = 1 ] &&
+   lshal --neat -i 2>/dev/null | grep -q 'android.hardware.biometrics.fingerprint@2'; then
+    mkdir -p "$STAGE/oem/overlay" &&
+        cp "$STAGE/OneOSHidlBiometrics.apk" "$STAGE/oem/overlay/" &&
+        chmod 755 "$STAGE/oem" "$STAGE/oem/overlay" && chmod 644 "$STAGE/oem/overlay/OneOSHidlBiometrics.apk" &&
+        OEM_FILES="$OEM_FILES overlay/OneOSHidlBiometrics.apk" &&
+        echo "Biometrics: HIDL fingerprint sensor declared for generic GSI (OneOSHidlBiometrics.apk)"
+fi
+for _ov in OneOSApertureAux.apk OneOSS21Framework.apk OneOSS21SystemUI.apk; do
+    rm -f "$STAGE/oem/overlay/$_ov"
+    if [ "${ONEOS_PROFILE:-}" = o1q ] && [ -f "$STAGE/$_ov" ] && [ ! -L "$STAGE/$_ov" ] &&
+       [ ! -f "$ROOTFS/system/product/overlay/$_ov" ]; then
+        mkdir -p "$STAGE/oem/overlay" &&
+            cp "$STAGE/$_ov" "$STAGE/oem/overlay/" &&
+            chmod 755 "$STAGE/oem" "$STAGE/oem/overlay" && chmod 644 "$STAGE/oem/overlay/$_ov" &&
+            OEM_FILES="$OEM_FILES overlay/$_ov" &&
+            echo "Overlay: staged $_ov under /oem/overlay"
+    fi
+done
 # PixelOS's screen corners at this phone's radius (0.5.36, switcher/overlays/pixel_corners): its
 # SystemUI's corner images are AOSP's 8 dp, so apps rounding to the display's radius (One UI's,
 # 118 px on the A36) left grey corners the panel did not hide (owner, A36: "that grey area is coming
@@ -6484,7 +6627,9 @@ SEAPP_FILES="$GUEST_SYSTEM_EXT/etc/selinux/system_ext_seapp_contexts $GUEST_PROD
 # selinux_android_setcontext ("Invalid argument") and setup could not go on. So with A17_ON_A16 the plat
 # file is rewritten too, and in every file a missing <type>_<number> becomes <type> when the policy has
 # that (commenting the rule out would drop those apps to the untrusted_app rules below it).
-[ "$A17_ON_A16" = 1 ] && SEAPP_FILES="$ROOTFS/system/etc/selinux/plat_seapp_contexts $SEAPP_FILES"
+if [ "$A17_ON_A16" = 1 ] || [ "${GSDK_IMG:-0}" -gt "${HSDK_NOW:-99}" ] 2>/dev/null; then
+    SEAPP_FILES="$ROOTFS/system/etc/selinux/plat_seapp_contexts $SEAPP_FILES"
+fi
 for f in $SEAPP_FILES; do $BB umount -l "$f" 2>/dev/null; done
 if [ "${ONEOS_GUEST_SEAPP:-1}" = 1 ]; then
     HOST_TYPES="$STAGE/host_sepolicy_types.txt"
@@ -6813,7 +6958,8 @@ fi
 # libsensorservice_patched.so (vivo OriginOS): One UI's light and hinge events as
 # scalars (make-overlays.sh; system_server aborted on the first one).
 for pair in $CAM_CL:libcamera_client.so ${CAM_CI:+$CAM_CI:libcameracompatbilityinfo.so} \
-            libsensorservice_patched.so:libsensorservice.so; do
+            libsensorservice_patched.so:libsensorservice.so \
+            libstagefright_patched.so:libstagefright.so; do
     # Experimental One UI 9.5 on One UI 8: these carry One UI 9.0's camera codes, never sent to One UI 8's cameraserver
     # while the camera is off. 0.5.42: with the camera on (A16_CAMERA, framework_patched_oneui8.jar) they are bound:
     # the native client's getCameraVendorTagDescriptor (11) and getCameraVendorTagCache (12) are One UI 8's numbers
@@ -6902,14 +7048,15 @@ if [ $FPO_HIDL = 1 ]; then
         rm -f "$STAGE"/data/system/users/0/settings_fingerprint*.xml
         [ "$fph_old" -gt 0 ] && echo "Guest biometrics: the guest's earlier fingerprint list removed ($fph_old file(s)); add fingerprints in the guest"
     fi
-    # The HAL's folder for group 90, made like One UI's User_0 (owner, mode, label); never through a link.
-    FPH=/data/vendor/biometrics/fp
-    if [ -d $FPH/User_0 ] && [ ! -L $FPH/User_0 ] && [ ! -L $FPH/User_90 ] && [ ! -d $FPH/User_90 ]; then
-        mkdir $FPH/User_90 && chown "$(stat -c %u:%g $FPH/User_0)" $FPH/User_90 &&
-            chmod "$(stat -c %a $FPH/User_0)" $FPH/User_90 &&
-            $BB chcon "$(ls -Zd $FPH/User_0 | awk '{print $1}')" $FPH/User_90 2>/dev/null
-        echo "Guest biometrics: $FPH/User_90 made for the guest's group ($(ls -ldZ $FPH/User_90 2>/dev/null | awk '{print $1, $3, $4, $5}'))"
-    fi
+    # The HAL's folder for group 90, made like One UI's User_0 (or its parent if User_0 is absent); never through a link.
+    for FPH in /data/vendor/biometrics/fp /data/vendor/biometrics/info; do
+        [ -d "$FPH" ] && [ ! -L "$FPH" ] && [ ! -L "$FPH/User_90" ] && [ ! -d "$FPH/User_90" ] || continue
+        FPH_REF="$FPH"; [ -d "$FPH/User_0" ] && [ ! -L "$FPH/User_0" ] && FPH_REF="$FPH/User_0"
+        mkdir "$FPH/User_90" && chown "$(stat -c %u:%g "$FPH_REF")" "$FPH/User_90" &&
+            chmod "$(stat -c %a "$FPH_REF")" "$FPH/User_90" &&
+            $BB chcon "$(ls -Zd "$FPH_REF" | awk '{print $1}')" "$FPH/User_90" 2>/dev/null
+        echo "Guest biometrics: $FPH/User_90 made for the guest's group ($(ls -ldZ "$FPH/User_90" 2>/dev/null | awk '{print $1, $3, $4, $5}'))"
+    done
 elif [ ! -L "$FPO_HIDL_FLAG" ]; then
     rm -f "$FPO_HIDL_FLAG"
 fi
@@ -10982,6 +11129,7 @@ mount_payload "healthfitness" "com.android.healthfitness"
 mount_payload "ondevicepersonalization" "com.android.ondevicepersonalization"
 mount_payload "configinfrastructure" "com.android.configinfrastructure"
 mount_payload "bt" "com.android.bt"
+mount_payload "btservices" "com.android.btservices"
 # The image's own copies of modules One UI's build cannot serve it, only when
 # make-overlays.sh staged them (Pixel: android.telecom lives in telephonycore;
 # conscrypt and profiling match its ART and framework). Never extracted here.
@@ -11361,6 +11509,9 @@ for a in /apex/*; do
         *samsung*)
        [ "$GUEST_ONEUI" = 1 ] || continue
        ;;
+        com.android.btservices|com.android.btservices@*)
+       case "$APEX_MOUNTED" in *" com.android.bt "*) continue ;; esac
+       ;;
     esac
     case "$APEX_MOUNTED" in
         *" $base "*) continue ;;
@@ -11408,7 +11559,7 @@ if [ "$A17_ON_A16" = 1 ]; then
                 echo "Bound tethering_connectivity_native_a17.so -> $CNL (the image's, for its libandroid.so)"
         done
         [ "$CNN" -gt 0 ] || echo "!!! WARNING: the image's connectivity_native was bound nowhere: the image's libandroid.so will not load (AConnectivityNative_getNetworkBlockedReason)"
-    else
+    elif [ "${GSDK_IMG:-37}" -ge 37 ]; then
         echo "!!! WARNING: tethering_connectivity_native_a17.so is not staged: the image's libandroid.so will not load on One UI 8's tethering module"
     fi
 fi
@@ -11493,7 +11644,8 @@ rm -f "$STAGE/bpf_ringbuf.created"
 if [ "$A17_ON_A16" = 1 ]; then
     LSC="$ROOTFS/apex/com.android.tethering/lib64/libservice-connectivity.so"
     LSJ="$ROOTFS/apex/com.android.tethering/javalib/service-connectivity.jar"
-    for RBN in loopback_access tcp_metrics; do
+    RB_MISSING=0
+    for RBN in loopback_access tcp_metrics local_net_note_op; do
         RB=/sys/fs/bpf/netd_shared/map_netd_${RBN}_ringbuf
         if [ -e "$RB" ]; then
             echo "Ring buffer $RBN: One UI pinned its own; left alone"
@@ -11521,10 +11673,47 @@ if [ "$A17_ON_A16" = 1 ]; then
                 echo "$RB" >> "$STAGE/bpf_ringbuf.created"
                 echo "Ring buffer $RBN: no new map allowed on this phone; One UI's $RBA pinned at $RB for the session"
             else
-                echo "!!! Ring buffer $RBN: could not pin $RB; the guest's system_server will abort"
+                RB_MISSING=1
+                echo "!!! Ring buffer $RBN: could not pin $RB; trying libservice-connectivity.so ringbuf stub fallback"
             fi
         fi
     done
+    if [ "$RB_MISSING" = 1 ] && [ -f "$LSC" ] && [ -x "$STAGE/oneos_bpf_ringbuf" ]; then
+        mkdir -p "$STAGE/tmp"
+        SCP="$STAGE/tmp/libservice-connectivity.so"
+        if "$STAGE/oneos_bpf_ringbuf" patch-sc "$LSC" "$SCP"; then
+            SC_CTX=$(stat -c %C "$LSC" 2>/dev/null || true)
+            [ -n "$SC_CTX" ] && chcon "$SC_CTX" "$SCP" 2>/dev/null || true
+            SCN=0
+            for d in "$ROOTFS/apex/com.android.tethering" "$ROOTFS/apex/com.android.tethering"@*; do
+                SCL="$d/lib64/libservice-connectivity.so"
+                [ -f "$SCL" ] && [ ! -L "$SCL" ] || continue
+                $BB mount --make-private "$d" 2>/dev/null || { echo "!!! could not make $d private, leaving its libservice-connectivity.so alone"; continue; }
+                $BB umount -l "$SCL" 2>/dev/null || true
+                $BB mount --bind "$SCP" "$SCL" && SCN=$((SCN + 1)) &&
+                    echo "Bound ringbuf-patched libservice-connectivity.so -> $SCL (kernel lacks BPF_MAP_TYPE_RINGBUF)"
+            done
+            [ "$SCN" -gt 0 ] || echo "!!! WARNING: ringbuf-patched libservice-connectivity.so bound nowhere"
+        else
+            echo "!!! Ring buffer fallback: could not patch $LSC; system_server may abort"
+        fi
+        LBJ="$ROOTFS/apex/com.android.tethering/lib64/libnet_utils_device_common_bpfjni.so"
+        BJP="$STAGE/tmp/libnet_utils_device_common_bpfjni.so"
+        if [ -f "$LBJ" ] && "$STAGE/oneos_bpf_ringbuf" patch-bpfjni "$LBJ" "$BJP"; then
+            BJ_CTX=$(stat -c %C "$LBJ" 2>/dev/null || true)
+            [ -n "$BJ_CTX" ] && chcon "$BJ_CTX" "$BJP" 2>/dev/null || true
+            BJN=0
+            for d in "$ROOTFS/apex/com.android.tethering" "$ROOTFS/apex/com.android.tethering"@*; do
+                BJL="$d/lib64/libnet_utils_device_common_bpfjni.so"
+                [ -f "$BJL" ] && [ ! -L "$BJL" ] || continue
+                $BB mount --make-private "$d" 2>/dev/null || continue
+                $BB umount -l "$BJL" 2>/dev/null || true
+                $BB mount --bind "$BJP" "$BJL" && BJN=$((BJN + 1)) &&
+                    echo "Bound ringbuf-patched libnet_utils_device_common_bpfjni.so -> $BJL (kernel lacks BPF_MAP_TYPE_RINGBUF)"
+            done
+            [ "$BJN" -gt 0 ] || echo "!!! WARNING: ringbuf-patched libnet_utils_device_common_bpfjni.so bound nowhere"
+        fi
+    fi
 fi
 # oneui8test13: the guest's netd (Android 17) asks One UI 8's tethering module (train 374205010 on the S22)
 # for the socket-ops program prog_netd_sockops_prog. Some boots of that phone had no such pin (test11
@@ -11578,6 +11767,49 @@ if [ "$A17_ON_A16" = 1 ]; then
         echo "L4S map: an empty one (L4S off) pinned at $L4S for the session"
     else
         echo "!!! L4S map: could not pin $L4S; the guest's NetworkStatsService may die on 'Cannot open l4s_accecn_ map'"
+    fi
+fi
+# One UI 7 (SDK 35) hosting Android 17 (SDK 37): host tethering's BpfNetMaps.initBpfMaps
+# sees isAtLeast25Q2() == true under ro.build.version.sdk=37 and opens local_net_access_map
+# (LPM_TRIE, key=28, val=1) and local_net_blocked_uid_map (HASH, key=4, val=1), which One UI 7's
+# loader did not pin. Pin empty maps for the session and remove them in return_to_oneui.sh.
+rm -f "$STAGE/bpf_local_net.created"
+if [ "$A17_ON_A16" = 1 ] && [ -d /sys/fs/bpf/netd_shared ] && [ -x "$STAGE/oneos_bpf_ringbuf" ]; then
+    LNA=/sys/fs/bpf/netd_shared/map_netd_local_net_access_map
+    LNB=/sys/fs/bpf/netd_shared/map_netd_local_net_blocked_uid_map
+    LNH=/sys/fs/bpf/netd_shared/map_netd_local_net_uid_host_allowlist_map
+    LNG=/sys/fs/bpf/netd_shared/map_netd_local_net_cache_generation_id_map
+    if [ ! -e "$LNA" ]; then
+        if "$STAGE/oneos_bpf_ringbuf" lpm-create "$LNA" 28 1 1000 && [ -e "$LNA" ]; then
+            echo "$LNA" >> "$STAGE/bpf_local_net.created"
+            echo "LocalNet map: pinned empty LPM_TRIE at $LNA for the session"
+        else
+            echo "!!! LocalNet map: could not pin $LNA"
+        fi
+    fi
+    if [ ! -e "$LNB" ]; then
+        if "$STAGE/oneos_bpf_ringbuf" hash-create "$LNB" 4 1 1000 && [ -e "$LNB" ]; then
+            echo "$LNB" >> "$STAGE/bpf_local_net.created"
+            echo "LocalNet map: pinned empty HASH at $LNB for the session"
+        else
+            echo "!!! LocalNet map: could not pin $LNB"
+        fi
+    fi
+    if [ ! -e "$LNH" ]; then
+        if "$STAGE/oneos_bpf_ringbuf" lpm-create "$LNH" 28 1 1000 && [ -e "$LNH" ]; then
+            echo "$LNH" >> "$STAGE/bpf_local_net.created"
+            echo "LocalNet map: pinned empty LPM_TRIE at $LNH for the session"
+        else
+            echo "!!! LocalNet map: could not pin $LNH"
+        fi
+    fi
+    if [ ! -e "$LNG" ]; then
+        if "$STAGE/oneos_bpf_ringbuf" array-create "$LNG" 4 8 1 && [ -e "$LNG" ]; then
+            echo "$LNG" >> "$STAGE/bpf_local_net.created"
+            echo "LocalNet map: pinned empty ARRAY at $LNG for the session"
+        else
+            echo "!!! LocalNet map: could not pin $LNG"
+        fi
     fi
 fi
 # oneui8test13: Bluetooth stuck turning on (S22 Ultra test11 8ba80911: State BLE_TURNING_ON all session,
@@ -11807,6 +12039,48 @@ pass == 2 {
         echo "!!! WARNING: guest linker config not made ($(head -c 300 "$STAGE/ld.config.guest.log" 2>/dev/null)); One UI's stays"
     fi
 fi
+# Host Play System APEX updates can rename JNI libraries (e.g. libicing.so -> libicing_anywhere.so
+# in com.android.appsearch) or omit guest-only APEX JNI entries in /linkerconfig/apex.libraries.config.txt.
+# Bind a guest copy with the guest payloads' JNI libraries added ($ROOTFS/linkerconfig is rslave).
+GALC="$ROOTFS/linkerconfig/apex.libraries.config.txt"
+if [ -f "$GALC" ]; then
+    cp "$GALC" "$STAGE/apex.libraries.config.guest.txt"
+    ALC_CHG=0
+    if [ -f "$STAGE/appsearch_payload.img" ] && ! grep -q 'libicing\.so' "$STAGE/apex.libraries.config.guest.txt" 2>/dev/null; then
+        if grep -q '^jni com_android_appsearch ' "$STAGE/apex.libraries.config.guest.txt"; then
+            $BB sed -i '/^jni com_android_appsearch / s/$/:libicing.so/' "$STAGE/apex.libraries.config.guest.txt"
+        else
+            echo "jni com_android_appsearch libicing.so" >> "$STAGE/apex.libraries.config.guest.txt"
+        fi
+        ALC_CHG=1
+    fi
+    if [ -f "$STAGE/nfcservices_payload.img" ] && ! grep -q 'libnfc_nci_jni\.so' "$STAGE/apex.libraries.config.guest.txt" 2>/dev/null; then
+        echo "jni com_android_nfcservices libnfc_nci_jni.so" >> "$STAGE/apex.libraries.config.guest.txt"
+        ALC_CHG=1
+    fi
+    if [ -f "$STAGE/extservices_payload.img" ] && ! grep -q '^jni com_android_extservices ' "$STAGE/apex.libraries.config.guest.txt" 2>/dev/null; then
+        echo "jni com_android_extservices libtflite_support_classifiers_native.so" >> "$STAGE/apex.libraries.config.guest.txt"
+        ALC_CHG=1
+    fi
+    if [ -f "$STAGE/bt_payload.img" ] && ! grep -q '^jni com_android_bt ' "$STAGE/apex.libraries.config.guest.txt" 2>/dev/null; then
+        echo "jni com_android_bt libbluetooth_jni.so" >> "$STAGE/apex.libraries.config.guest.txt"
+        ALC_CHG=1
+    fi
+    if [ -f "$STAGE/npumanager_payload.img" ] && ! grep -q '^jni com_android_npumanager ' "$STAGE/apex.libraries.config.guest.txt" 2>/dev/null; then
+        echo "jni com_android_npumanager libnpumanager_service_jni.so" >> "$STAGE/apex.libraries.config.guest.txt"
+        ALC_CHG=1
+    fi
+    if [ -f "$STAGE/uwb_payload.img" ] && ! grep -q '^jni com_android_uwb ' "$STAGE/apex.libraries.config.guest.txt" 2>/dev/null; then
+        echo "jni com_android_uwb libuwb_uci_jni_rust.so" >> "$STAGE/apex.libraries.config.guest.txt"
+        ALC_CHG=1
+    fi
+    if [ "$ALC_CHG" = 1 ]; then
+        chmod 644 "$STAGE/apex.libraries.config.guest.txt"
+        $BB chcon "$(ls -Z "$GALC" | $BB awk '{print $1}')" "$STAGE/apex.libraries.config.guest.txt" 2>/dev/null || true
+        $BB mount --bind "$STAGE/apex.libraries.config.guest.txt" "$GALC" &&
+            echo "Guest apex.libraries.config.txt: added guest APEX JNI exports"
+    fi
+fi
 # When HIDL VaultKeeper (libvkmanager.so + vendor.samsung.hardware.security.vaultkeeper@2.0.so)
 # was supplied in /system/lib64, allow com_android_bt (isolated APEX linker namespace for
 # com.android.bluetooth) to resolve vaultkeeper@2.0.so and its HIDL deps from the default namespace.
@@ -11854,8 +12128,9 @@ fi
 # javalib/lib dirs stay, the boot class path references them. Each bind is made
 # private first: it is still a shared peer of the host's /apex mount here, and
 # a mount inside it would otherwise propagate into One UI's own APEX.
-for m in com.android.nfcservices com.android.bt; do
+for m in com.android.nfcservices com.android.bt com.android.btservices; do
     [ -f "$STAGE/${m#com.android.}_payload.img" ] && continue
+    [ "$m" = com.android.btservices ] && [ -f "$STAGE/bt_payload.img" ] && continue
     for d in "$ROOTFS/apex/$m" "$ROOTFS/apex/$m"@*; do
         [ -d "$d" ] || continue
         $BB mount --make-private "$d" 2>/dev/null || { echo "!!! could not make $d private, leaving it alone"; continue; }
@@ -11870,7 +12145,7 @@ done
 # google_apps/active): hide One UI's own GmsCore in the gmssystem APEX bind, so
 # the guest's package manager finds Play services once, where the image's
 # privapp-permissions-google-product.xml grants it. Private first, as above.
-if [ -f "$STAGE/google_apps/active" ] || { [ "$TAB_S9_FE_HOST" = 1 ] && [ "$GMS_WANT" != 1 ] && [ -f "$GUEST_PRODUCT/priv-app/GmsCore/GmsCore.apk" ]; }; then
+if [ -f "$STAGE/google_apps/active" ] || { [ "$GMS_WANT" != 1 ] && { [ -f "$GUEST_PRODUCT/priv-app/GmsCore/GmsCore.apk" ] || [ -f "$GUEST_PRODUCT/priv-app/PrebuiltGmsCore/PrebuiltGmsCore.apk" ] || [ -f "$GUEST_PRODUCT/priv-app/PrebuiltGmsCoreVic/PrebuiltGmsCoreVic.apk" ]; }; }; then
     for d in "$ROOTFS/apex/com.google.android.gmssystem" "$ROOTFS/apex/com.google.android.gmssystem"@*; do
         [ -d "$d/priv-app" ] || continue
         $BB mount --make-private "$d" 2>/dev/null || { echo "!!! could not make $d private, leaving it alone"; continue; }
@@ -13435,6 +13710,55 @@ if [ "$A17_ON_A16" = 1 ] && [ "${ONEOS_GUEST_TELECOM_APPS:-1}" = 1 ] && [ ! -e /
         fi
     fi
 fi
+# Bluetooth on One UI 7 (SDK 35): Android 17 ships Bluetooth.apk inside com.android.bt,
+# while One UI 7's apexd only reports com.android.btservices, so PackageManager never
+# scans /apex/com.android.bt/app. Promote Bluetooth.apk + JNI libs + permissions into
+# /system/priv-app/Bluetooth via farm_dir (same pattern as NFC and Telecom above).
+if [ "$A17_ON_A16" = 1 ] && [ ! -e /apex/com.android.bt ] && [ -d "$ROOTFS/apex/com.android.bt/app" ]; then
+    BM="$ROOTFS/apex/com.android.bt"; BSYS="$ROOTFS/system"; BW="$STAGE/bt_app"
+    rm -rf "$BW" && mkdir -p "$BW/app/Bluetooth/lib/arm64" "$BW/perm" "$BW/sysconfig"
+    bapk=$(ls "$BM"/app/Bluetooth*/Bluetooth.apk "$BM"/app/Bluetooth/Bluetooth.apk 2>/dev/null | head -n 1)
+    bok=1
+    if [ -n "$bapk" ] && [ ! -e "$BSYS/priv-app/Bluetooth" ]; then
+        cp "$bapk" "$BW/app/Bluetooth/Bluetooth.apk" || bok=0
+        for blib in "$BM"/lib64/libbluetooth_jni.so "$BM"/lib64/libcrypto.so; do
+            [ -f "$blib" ] && { cp "$blib" "$BW/app/Bluetooth/lib/arm64/" || bok=0; }
+        done
+        bperm=""; bsys=""
+        for f in "$BM"/etc/permissions/*.xml; do
+            [ -f "$f" ] && [ ! -e "$BSYS/etc/permissions/${f##*/}" ] || continue
+            cp "$f" "$BW/perm/" && bperm="$bperm ${f##*/}" || bok=0
+        done
+        for f in "$BM"/etc/sysconfig/*.xml; do
+            [ -f "$f" ] && [ ! -e "$BSYS/etc/sysconfig/${f##*/}" ] || continue
+            cp "$f" "$BW/sysconfig/" && bsys="$bsys ${f##*/}" || bok=0
+        done
+        if [ $bok = 1 ] && [ -d "$BSYS/priv-app" ]; then
+            find "$BW" -type d -exec chmod 755 {} +; find "$BW" -type f -exec chmod 644 {} +
+            $BB chcon -R u:object_r:system_file:s0 "$BW" 2>/dev/null
+            if farm_dir "$BSYS/priv-app" "$STAGE/bt_privapp_farm" "Bluetooth/"; then
+                $BB mount --bind "$BW/app/Bluetooth" "$BSYS/priv-app/Bluetooth" || bok=0
+            else
+                bok=0
+            fi
+            if [ $bok = 1 ] && [ -n "$bperm" ] && [ -d "$BSYS/etc/permissions" ]; then
+                # shellcheck disable=SC2086
+                farm_dir "$BSYS/etc/permissions" "$STAGE/bt_perm_farm" $bperm || bok=0
+                for f in $bperm; do
+                    [ $bok = 1 ] && { $BB mount --bind "$BW/perm/$f" "$BSYS/etc/permissions/$f" || bok=0; }
+                done
+            fi
+            if [ $bok = 1 ] && [ -n "$bsys" ] && [ -d "$BSYS/etc/sysconfig" ]; then
+                # shellcheck disable=SC2086
+                if farm_dir "$BSYS/etc/sysconfig" "$STAGE/bt_sysconfig_farm" $bsys; then
+                    for f in $bsys; do $BB mount --bind "$BW/sysconfig/$f" "$BSYS/etc/sysconfig/$f" || echo "!!! Bluetooth app: $f not bound"; done
+                fi
+            fi
+            [ $bok = 1 ] && echo "Bluetooth app: promoted com.android.bt Bluetooth.apk to ${BSYS#$ROOTFS/}/priv-app/Bluetooth (One UI 7 has no com.android.bt apex); permissions:${bperm:- none}" \
+                || echo "!!! Bluetooth app: failed to bind Bluetooth into ${BSYS#$ROOTFS/}/priv-app"
+        fi
+    fi
+fi
 # OPPO region overlays in a global image (the Find X9 Ultra IN keeps them in
 # my_product/cust/<region>/overlay, one folder per region). OPPO's own first
 # stage maps the phone's region onto an allowed path; the container does not
@@ -13796,14 +14120,45 @@ if [ -s "$S/host_audio_hal_svcs" ] && [ ! -L "$S/host_audio_hal_svcs" ]; then
     for s in $AHAL; do setprop ctl.start "$s"; done
     echo "$(date +%T) soft reboot: audio HAL services restarted: ${AHAL:-none}"
 fi
+RP=""
+for c in /data/adb/ksu/bin/resetprop /data/adb/ap/bin/resetprop /debug_ramdisk/resetprop /sbin/resetprop; do
+    [ -x "$c" ] && { RP=$c; break; }
+done
+[ -n "$RP" ] || RP=$(command -v resetprop 2>/dev/null)
 if [ -s "$S/host_boot_hardware" ] && [ ! -L "$S/host_boot_hardware" ]; then
-    RP=""
-    for c in /data/adb/ksu/bin/resetprop /data/adb/ap/bin/resetprop /debug_ramdisk/resetprop /sbin/resetprop; do
-        [ -x "$c" ] && { RP=$c; break; }
-    done
-    [ -n "$RP" ] || RP=$(command -v resetprop 2>/dev/null)
     [ -n "$RP" ] && "$RP" -n ro.boot.hardware qcom 2>/dev/null &&
         echo "$(date +%T) soft reboot: ro.boot.hardware=qcom for new zygote64 preload"
+fi
+# Cross-SDK (host <=35, guest >=36): host netd's libnetd_updatable.so static
+# constructor aborts if netd restarts while ro.build.version.sdk>=36 is active.
+# Temporarily restore the host SDK around ctl.restart netd and leave
+# data/netd_restarted so guest_start.sh does not restart netd under SDK >= 36.
+_sr_hsdk=$(sed -n 's/^ro\.build\.version\.sdk=//p' "$S/guest_props.overridden" 2>/dev/null | head -n 1)
+_sr_gsdk=$(getprop ro.build.version.sdk)
+if [ -n "$RP" ] && [ "${_sr_hsdk:-0}" -gt 0 ] 2>/dev/null && [ "${_sr_hsdk:-0}" -le 35 ] 2>/dev/null && [ "${_sr_gsdk:-0}" -ge 36 ] 2>/dev/null; then
+    _sr_gsdk_full=$(getprop ro.build.version.sdk_full)
+    _sr_hsdk_full=$(sed -n 's/^ro\.build\.version\.sdk_full=//p' "$S/guest_props.overridden" 2>/dev/null | head -n 1)
+    "$RP" -n ro.build.version.sdk "$_sr_hsdk" 2>/dev/null || true
+    if [ -n "$_sr_hsdk_full" ]; then
+        "$RP" -n ro.build.version.sdk_full "$_sr_hsdk_full" 2>/dev/null || true
+    elif [ -n "$_sr_gsdk_full" ]; then
+        "$RP" -n --delete ro.build.version.sdk_full 2>/dev/null || true
+    fi
+    setprop ctl.restart netd
+    _nn=0
+    while [ $_nn -lt 50 ]; do
+        case "$(getprop init.svc.zygote)" in running|restarting) setprop ctl.stop zygote 2>/dev/null || true ;; esac
+        case "$(getprop init.svc.zygote_secondary)" in running|restarting) setprop ctl.stop zygote_secondary 2>/dev/null || true ;; esac
+        [ "$(getprop init.svc.netd)" = running ] && service check dnsresolver 2>/dev/null | grep -q ": found" && break
+        _nn=$((_nn + 1)); sleep 0.2
+    done
+    setprop ctl.stop zygote 2>/dev/null || true
+    [ -n "$(getprop init.svc.zygote_secondary)" ] && setprop ctl.stop zygote_secondary 2>/dev/null || true
+    setprop ctl.stop bootanim 2>/dev/null || true
+    "$RP" -n ro.build.version.sdk "$_sr_gsdk" 2>/dev/null || true
+    [ -n "$_sr_gsdk_full" ] && "$RP" -n ro.build.version.sdk_full "$_sr_gsdk_full" 2>/dev/null || true
+    : > "$S/data/netd_restarted"
+    echo "$(date +%T) soft reboot: cross-SDK host netd restarted under SDK $_sr_hsdk ($(getprop init.svc.netd)) after $((_nn / 5))s"
 fi
 $BB unshare -m $BB sh $S/data/guest_start.sh </dev/null >>$S/data/takeover.log 2>&1 &
 TP=$!
