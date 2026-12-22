@@ -17,8 +17,11 @@ class HelloUi17FixesTest(unittest.TestCase):
     def test_shell_guards_present(self):
         # 1. Samsung IMS farm-bind fallback without overlayfs
         self.assertIn("sec_ims_farm_bind", PREPARE)
-        # 2. Adaptive side-fingerprint sensor position parsing (3-field Samsung sysfs)
+        # 2. Adaptive side-fingerprint sensor position parsing (3-field Samsung sysfs) without falsely marking optical LHBM
         self.assertIn("n == 2 || n == 3", PREPARE)
+        self.assertIn('UINDISP=1; UXYR=${UXYR#in }', PREPARE)
+        self.assertIn('[ "$UINDISP" = 1 ]', PREPARE)
+        self.assertIn("*ultrasonic*|*side*|*powerkey*|*capacitive*|*rear*", PREPARE)
         # 3. Blur client composition cache re-enable
         self.assertIn("debug.sf.disable_client_composition_cache", PROPS)
         # 4. Side-FP excluded from persist.oneos.fp_bright

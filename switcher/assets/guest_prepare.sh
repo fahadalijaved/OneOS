@@ -7193,22 +7193,28 @@ if [ "${ONEOS_GUEST_BIOMETRICS:-1}" = 1 ] && grep -q '^# biometric-remove guard'
     UGEO=''; [ -n "$UWH" ] && [ -n "$UDPI" ] && UGEO="$UWH $UDPI"
     # The guest's /data/system (BIO_DST is its users/0: one level up was users/, where OneOSUdfps never looked).
     UFILE=$STAGE/data/system/oneos_udfps
+    UINDISP=0
     rm -f "$UFILE" "$STAGE/data/system/users/oneos_udfps"
     if [ -n "$UPOS" ] && [ -n "$UGEO" ]; then
         UXYR=$(echo "$UPOS $UGEO" | awk '{ n = split($1, p, ","); w = $2; h = $3; dpi = $4;
             if (w < 100 || h < 100 || dpi < 100) exit; ppm = dpi / 25.4;
             if (n >= 6) {
                 x = int(w / 2 + p[2] * ppm + 0.5); y = int(h - (p[1] + p[4] / 2) * ppm + 0.5); r = int(p[5] / 2 * ppm + 0.5);
-                if (p[1] > 0 && y > 0 && y < h && x > 0 && x < w && r > 10) print x, y, r
+                if (p[1] > 0 && y > 0 && y < h && x > 0 && x < w && r > 10) print "in", x, y, r
             } else if (n == 2 || n == 3) {
                 # Side-key sensor (e.g. Galaxy Z Fold/Flip): top_mm, length_mm[, cover_top_mm] along the right edge.
                 x = w; y = int(p[1] * ppm + 0.5); r = int(p[2] / 2 * ppm + 0.5);
-                if (p[1] > 0 && p[2] > 0 && y > 0 && y < h && r > 10) print x, y, r
+                if (p[1] > 0 && p[2] > 0 && y > 0 && y < h && r > 10) print "side", x, y, r
             } }')
+        case "$UXYR" in
+            "in "*) UINDISP=1; UXYR=${UXYR#in } ;;
+            "side "*) UINDISP=0; UXYR=${UXYR#side } ;;
+            *) UXYR='' ;;
+        esac
         if [ -n "$UXYR" ]; then
             echo "$UXYR" > "$UFILE" && chown 1000:1000 "$UFILE" && chmod 644 "$UFILE" &&
                 $BB chcon u:object_r:system_data_file:s0 "$UFILE" 2>/dev/null
-            echo "Guest biometrics: sensor at $UXYR (x y radius px; from '$UPOS' and $UGEO)"
+            echo "Guest biometrics: sensor at $UXYR (x y radius px; in_display=$UINDISP; from '$UPOS' and $UGEO)"
         fi
     fi
     # An optical sensor with the panel's local HBM (One UI's floating features, as its fingerprint service reads
@@ -7217,14 +7223,14 @@ if [ "${ONEOS_GUEST_BIOMETRICS:-1}" = 1 ] && grep -q '^# biometric-remove guard'
     LFILE=$STAGE/data/system/oneos_fp_lhbm
     rm -f "$LFILE" "$STAGE/data/system/oneos_fp_green"
     FF=/system/etc/floating_feature.xml
+    FP_FEAT=$(sed -n 's/.*<SEC_FLOATING_FEATURE_BIOAUTH_CONFIG_FINGERPRINT_FEATURES>\([^<]*\)<.*/\1/p' "$FF" 2>/dev/null | head -n 1)
     if grep -q '<SEC_FLOATING_FEATURE_LCD_CONFIG_LOCAL_HBM>1</SEC_FLOATING_FEATURE_LCD_CONFIG_LOCAL_HBM>' "$FF" 2>/dev/null &&
-       grep -q '<SEC_FLOATING_FEATURE_BIOAUTH_CONFIG_FINGERPRINT_FEATURES>[^<]*optical' "$FF" 2>/dev/null &&
+       case "$FP_FEAT" in *optical*) true ;; *) false ;; esac &&
        [ -e /sys/class/lcd/panel/local_hbm ]; then
         : > "$LFILE" && chown 1000:1000 "$LFILE" && chmod 644 "$LFILE" && $BB chcon u:object_r:system_data_file:s0 "$LFILE" 2>/dev/null
         echo "Guest biometrics: optical sensor with local HBM: the spot and Samsung's touch request on each touch"
-    elif [ -f "$UFILE" ] && [ "${ONEOS_GUEST_FP_SEH_NOLHBM:-1}" = 1 ] &&
-         { grep -q '<SEC_FLOATING_FEATURE_BIOAUTH_CONFIG_FINGERPRINT_FEATURES>[^<]*optical' "$FF" 2>/dev/null ||
-           ! grep -q '<SEC_FLOATING_FEATURE_BIOAUTH_CONFIG_FINGERPRINT_FEATURES>[^<]*ultrasonic' "$FF" 2>/dev/null; }; then
+    elif [ -f "$UFILE" ] && [ "$UINDISP" = 1 ] && [ "${ONEOS_GUEST_FP_SEH_NOLHBM:-1}" = 1 ] &&
+         case "$FP_FEAT" in *optical*) true ;; *ultrasonic*|*side*|*powerkey*|*capacitive*|*rear*) false ;; *) true ;; esac; then
         # 12-02: any in-display sensor that is not ultrasonic counts as optical (A54 Evolution X d35a450d, Goodix optical:
         # neither line above was logged, the same endless wait as the A34; its feature list may not say "optical").
         # 0.5.57: an optical sensor WITHOUT local HBM (Galaxy A34, MediaTek: no local_hbm node, no LOCAL_HBM feature).
