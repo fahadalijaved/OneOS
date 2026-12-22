@@ -192,8 +192,9 @@ object CompatEvaluator {
         } else if (oneUi.raw !in Profiles.ONE_UI_SEEN &&
             // One UI 8.0 and 8.5 are known where the phone has an Android 16 system (0.4.85).
             !(oneUi.raw in Profiles.ONE_UI_SEEN_A16 && offered.any { it.second.sdk == f.sdk }) &&
-            // Tester build: One UI 8.0/8.5 under its One UI 9.5 (the Android version finding below says so).
-            !(oneUi.raw in Profiles.ONE_UI_SEEN_A16 && Experimental.a17OnA16Offered(f.sdk, profile, a17OnA16, images))
+            // Tester build: One UI 8.0/8.5 under its One UI 9.5, and S21 One UI 7.0 under its LineageOS 24 GMS build.
+            !(oneUi.raw in Profiles.ONE_UI_SEEN_A16 && Experimental.a17OnA16Offered(f.sdk, profile, a17OnA16, images)) &&
+            !(oneUi.raw in Profiles.ONE_UI_SEEN_A15 && Experimental.a17OnA16Offered(f.sdk, profile, a17OnA16, images))
         ) {
             val seen = Profiles.ONE_UI_SEEN.sorted().mapNotNull { OneUiVersion.parse(it.toString()) }
             out += Finding(

@@ -6762,6 +6762,24 @@
           "tested": true
         }
       ]
+    },
+    {
+      "id": "o1q",
+      "label": "Galaxy S21 (Snapdragon)",
+      "model": "SM-G991",
+      "codename": "o1q",
+      "chip": "SM8350",
+      "form": "bar",
+      "enabled": true,
+      "disabledReason": null,
+      "systems": [
+        {
+          "image": "lineage24-infiniti",
+          "label": "LineageOS 24, OnePlus 15 build",
+          "set": "lineage-a15",
+          "tested": true
+        }
+      ]
     }
   ]
 }

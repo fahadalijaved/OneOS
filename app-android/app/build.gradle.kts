@@ -92,6 +92,7 @@ val packageSets: Map<String, Pair<File, List<String>>> = linkedMapOf(
     // payload (One UI's Google apps are laid over the guest at session time). Tethering never mounts; its source-built
     // cellbroadcast module is left out like Infinity-X's.
     "lineage" to (File(repoRoot, "out/overlays_lineage_r25") to listOf("tethering_payload.img", "cellbroadcast_payload.img")),
+    "lineage-a15" to (File(repoRoot, "out/overlays_lineage_a15") to listOf("tethering_payload.img", "cellbroadcast_payload.img")),
     // One UI 9.5 (0.5.22, untested): the Galaxy S26 Ultra build, on the phones on One UI 9. Tethering never mounts.
     "oneui95" to (File(repoRoot, "out/overlays_oneui95_r19") to listOf("tethering_payload.img")),
     "oneui95-f8" to (File(repoRoot, "out/overlays_oneui95_f8_r16") to listOf("tethering_payload.img")),
@@ -221,6 +222,10 @@ val sessionScripts: Map<String, File> = linkedMapOf(
     "OneOSPixel18Display.apk" to File(repoRoot, "switcher/assets/OneOSPixel18Display.apk"),
     "OneOSDefaultRefresh.apk" to File(repoRoot, "switcher/assets/OneOSDefaultRefresh.apk"),
     "OneOSJackInput.apk" to File(repoRoot, "switcher/assets/OneOSJackInput.apk"),
+    "OneOSHidlBiometrics.apk" to File(repoRoot, "switcher/assets/OneOSHidlBiometrics.apk"),
+    "OneOSApertureAux.apk" to File(repoRoot, "switcher/assets/OneOSApertureAux.apk"),
+    "OneOSS21Framework.apk" to File(repoRoot, "switcher/assets/OneOSS21Framework.apk"),
+    "OneOSS21SystemUI.apk" to File(repoRoot, "switcher/assets/OneOSS21SystemUI.apk"),
     "OneOSNoHidlBiometrics.apk" to File(repoRoot, "switcher/assets/OneOSNoHidlBiometrics.apk"),
     // 0.5.69: power estimates for the Pixel-family guests (switcher/overlays/power_profile; RRO=power_profile
     // scripts/build-pixel-doze-rro.sh); guest_prepare.sh puts it in the guest's /oem/overlay.
@@ -236,6 +241,8 @@ val sessionScripts: Map<String, File> = linkedMapOf(
     "oneos_devpics.tar" to File(repoRoot, "switcher/assets/oneos_devpics.tar"),
     "OneOSGalleryStub.apk" to File(repoRoot, "switcher/assets/OneOSGalleryStub.apk"),
     "oneos_c2nrect.so" to File(repoRoot, "switcher/assets/oneos_c2nrect.so"),
+    "libo_arm32.so" to File(repoRoot, "switcher/assets/libo_arm32.so"),
+    "libo_arm64.so" to File(repoRoot, "switcher/assets/libo_arm64.so"),
     // 0.5.62: Samsung SoundBoosterPlus as an AIDL effect for guests on Qualcomm Galaxies (switcher/native/sbaidl).
     "liboneos_sbaidl.so" to File(repoRoot, "switcher/assets/liboneos_sbaidl.so"),
     "OneOSRcdCorners.apk" to File(repoRoot, "switcher/assets/OneOSRcdCorners.apk"),
