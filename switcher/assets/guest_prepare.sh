@@ -3729,7 +3729,7 @@ apm_a2dp() {
         1) apm_mod=1 ;;
         *) apm_mod=1
            case "$(getprop ro.soc.manufacturer):$(getprop ro.soc.model)" in
-               QTI:SM8550|QTI:SM8450) ;;
+               QTI:SM8550|QTI:SM8450|QTI:SM8350) ;;
                QTI:*) apm_mod=0 ;;
            esac
            if apm_s24u_module; then apm_mod=1; apm_s24u=1; fi ;;

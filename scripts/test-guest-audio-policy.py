@@ -521,6 +521,8 @@ class Copy(unittest.TestCase):
             self.assertNotIn(BT_FILE, text)
         line, text, etc = self.copy(env={'SOC_PROP': 'QTI', 'SOC_MODEL': 'SM8450'}, **BT_ONLY)
         self.assertEqual(f'rc=0 note={BT_SAID}', line)
+        line, text, etc = self.copy(env={'SOC_PROP': 'QTI', 'SOC_MODEL': 'SM8350'}, bt=HIDL_BT, **BT_ONLY)
+        self.assertEqual(f'rc=0 note={BT_SAID}', line)
         line, text, etc = self.copy(env={'SOC_PROP': 'QTI', 'ONEOS_GUEST_APM_BT_MODULE': '1'}, **BT_ONLY)
         self.assertEqual(f'rc=0 note={BT_SAID}', line)
         line, text, etc = self.copy(env={'ONEOS_GUEST_APM_BT_MODULE': 'auto'}, **BT_ONLY)
