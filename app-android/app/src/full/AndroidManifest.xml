@@ -45,6 +45,12 @@
             android:exported="false"
             android:label="@string/oneios_title"
             android:parentActivityName=".ui.SystemsActivity" />
+        <!-- macOS 27 (OneMacOS)'s page (docs/oneios.md, "OneMacOS"): the iOS 27 page's look with the macOS steps. -->
+        <activity
+            android:name=".ui.OnemacosActivity"
+            android:exported="false"
+            android:label="@string/onemacos_title"
+            android:parentActivityName=".ui.SystemsActivity" />
         <!-- Switches: xnuhost's settings in the staged image's xnuhost.conf, from the runtime's catalog (docs/oneios.md, "UI (2026-11-25)"). -->
         <activity
             android:name=".ui.OneiosSwitchesActivity"

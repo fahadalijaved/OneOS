@@ -12,6 +12,7 @@ data class OneiosUsage(val parts: Map<Part, Long>, val freeBytes: Long) {
         RUNTIME("runtime"),
         HOSTED_DATA("hosted-data"),
         IKERNEL("ikernel"),
+        MACOS("remove-macos"),
         DOWNLOADS("downloads"),
         OLD_IOS("old-ios"),
         KERNEL_BACKUP("kernel-backup"),
@@ -55,6 +56,7 @@ data class OneiosUsage(val parts: Map<Part, Long>, val freeBytes: Long) {
         add(Part.KERNEL_BACKUP)
         if (engine != OneiosEngine.IKERNEL) add(Part.IKERNEL)
         if (engine != OneiosEngine.XNU) add(Part.HOSTED_DATA)
+        add(Part.MACOS)
         add(Part.GUNYAH)
     }
 
@@ -65,11 +67,12 @@ data class OneiosUsage(val parts: Map<Part, Long>, val freeBytes: Long) {
             Part.KERNEL_BACKUP,
             Part.IKERNEL,
             Part.HOSTED_DATA,
+            Part.MACOS,
             Part.GUNYAH,
         )
 
         /** The ones root's `storage clean` deletes; `old-ios` and `gunyah` have verbs with checks of their own. */
-        val PLAIN: Set<Part> = setOf(Part.DOWNLOADS, Part.KERNEL_BACKUP, Part.IKERNEL, Part.HOSTED_DATA)
+        val PLAIN: Set<Part> = setOf(Part.DOWNLOADS, Part.KERNEL_BACKUP, Part.IKERNEL, Part.HOSTED_DATA, Part.MACOS)
 
         /** Null when root did not measure. An id of a newer script is counted as [Part.OTHER]. */
         fun parse(results: List<String>): OneiosUsage? {

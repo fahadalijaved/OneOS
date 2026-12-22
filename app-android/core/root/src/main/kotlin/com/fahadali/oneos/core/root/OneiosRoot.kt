@@ -47,6 +47,9 @@ object OneiosRoot {
 
         /** The iOS copy the 27.3 update replaced, deleted once 27.3 is installed and whole. */
         REMOVE_OLD_IOS("remove-old-ios", Stdin.NONE),
+
+        /** Prepare the separate experimental macOS root (`$STAGE/ikernel-macos-root`). Never touches iOS. */
+        PREPARE_MACOS("prepare-macos", Stdin.NONE),
         GUNYAH_PREPARE("gunyah-prepare", Stdin.NONE),
         /** The Gunyah guest, its data and what a failed setup left, deleted. The installed iOS image stays. */
         GUNYAH_RESET("gunyah-reset", Stdin.NONE),
@@ -190,7 +193,9 @@ object OneiosRoot {
     /** Problems with these arguments for [verb]; empty = the launcher may carry them. */
     fun problems(verb: Verb, args: List<String>): List<String> {
         val p = mutableListOf<String>()
-        args.filterNot(TOKEN::matches).forEach { p += "argument '${it.take(40)}' is not a plain word" }
+        if (verb != Verb.PREPARE_MACOS) {
+            args.filterNot(TOKEN::matches).forEach { p += "argument '${it.take(40)}' is not a plain word" }
+        }
         fun need(n: Int) {
             if (args.size != n) p += "${verb.word} takes $n arguments, got ${args.size}"
         }
@@ -210,6 +215,14 @@ object OneiosRoot {
             }
             Verb.REMOVE, Verb.RETURN, Verb.LOGS, Verb.UNTOOL, Verb.KBCLEAN,
             Verb.REPAIR_IKERNEL, Verb.UPDATE_IKERNEL, Verb.REMOVE_OLD_IOS, Verb.GUNYAH_PREPARE, Verb.GUNYAH_RESET -> need(0)
+            Verb.PREPARE_MACOS -> {
+                if (args.size > 1) p += "prepare-macos takes at most 1 argument, got ${args.size}"
+                args.getOrNull(0)?.let {
+                    val okUrl = MACOS_IPSW_URL.matches(it) && ".." !in it
+                    val okPath = MACOS_IPSW_PATH.matches(it) && ".." !in it && "//" !in it
+                    if (!okUrl && !okPath) p += "prepare-macos: '${it.take(40)}' is not an HTTPS URL or local .ipsw path"
+                }
+            }
             Verb.STORAGE -> when (args.firstOrNull()) {
                 "show" -> need(1)
                 "clean" -> {
@@ -366,6 +379,12 @@ object OneiosRoot {
     /** A folder of the stage: a plain absolute path without `..` (root checks that it is inside the stage). */
     private val STAGE_DIR = Regex("^/[A-Za-z0-9._/-]{1,200}$")
 
+    /** Local macOS IPSW path on the phone: plain absolute path ending `.ipsw`, no shell metacharacters. */
+    private val MACOS_IPSW_PATH = Regex("^/[A-Za-z0-9._/-]{1,300}\\.ipsw$")
+
+    /** HTTPS macOS IPSW URL: plain HTTPS URL without query/fragments or shell metacharacters. */
+    private val MACOS_IPSW_URL = Regex("^https://[A-Za-z0-9.-]{1,128}/[A-Za-z0-9._/%+-]{1,300}$")
+
     const val TEMPLATE = $$"""umask 077
 set -- @ARGS@
 S=@STAGE@
@@ -462,6 +481,10 @@ data class OneiosStatus(
     val ikernelAvailable: Boolean = false,
     /** Whether the staged runtime lists and contains executable `bin/ikernel-gpuhost`. */
     val ikernelGpuHostAvailable: Boolean = false,
+    /** Whether `$STAGE/ikernel-macos-root` exists, is root-owned, and contains a macOS SystemVersion.plist. */
+    val macosRootReady: Boolean = false,
+    /** Active guest OS from staged `config/xnuhost.conf` (`"ios"` default, or `"macos"` experimental). */
+    val guestOs: String = GUEST_OS_IOS,
     /** "inplace", "failsafe" or "reboot": how the last session came back; null = none yet. */
     val lastReturn: String? = null,
     val lastReturnDetail: String? = null,
@@ -505,6 +528,9 @@ data class OneiosStatus(
 
     /** The engine change and switch verify both executables against the staged hashes. */
     val ikernelReady: Boolean get() = ikernelAvailable && ikernelGpuHostAvailable
+
+    /** True when iKernel is selected and configured to boot the experimental macOS guest OS. */
+    val macosGuestActive: Boolean get() = engine == OneiosEngine.IKERNEL && guestOs == GUEST_OS_MACOS
     val canUpdateNative: Boolean
         get() = engine == OneiosEngine.IKERNEL && ikernelReady && runtime != null &&
             image?.build in setOf("24B156", "24C69") &&
@@ -549,6 +575,11 @@ data class OneiosStatus(
         if (kernelBuild == com.fahadali.oneos.core.model.OneiosImageChoice.IOS_27.build) kb else kbs[kernelBuild] ?: Kb(null, 0)
 
     companion object {
+        const val GUEST_OS_IOS = "ios"
+        const val GUEST_OS_MACOS = "macos"
+        const val MACOS_ROOT_PATH = "${OneiosRoot.STAGE}/ikernel-macos-root"
+        const val MACOS_SCRATCH_PATH = "${OneiosRoot.STAGE}/ikernel-macos-scratch"
+
         fun parse(results: List<String>): OneiosStatus {
             val native = results.singleOrNull { it.startsWith("native ") }?.removePrefix("native ")
             var s = OneiosStatus(
@@ -588,6 +619,10 @@ data class OneiosStatus(
                         ikernelAvailable = w[2] == "1",
                         ikernelGpuHostAvailable = w.getOrNull(3) == "1",
                     )
+                    "macos-root" -> s = s.copy(macosRootReady = w.getOrNull(1) == "ready")
+                    "guest-os" -> w.getOrNull(1)?.takeIf { it == GUEST_OS_IOS || it == GUEST_OS_MACOS }?.let {
+                        s = s.copy(guestOs = it)
+                    }
                     "session" -> s = s.copy(sessionOpen = w.getOrNull(1) == "open", sessionState = w.getOrNull(2))
                     "outcome" -> if (w.getOrNull(1) in setOf("inplace", "failsafe", "reboot")) {
                         s = s.copy(lastReturn = w[1], lastReturnDetail = rest(3))

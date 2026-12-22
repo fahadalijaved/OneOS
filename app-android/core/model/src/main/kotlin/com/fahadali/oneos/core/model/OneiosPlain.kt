@@ -125,6 +125,14 @@ object OneiosPlain {
                 problem("iKernel installation is incomplete", "Keep your iOS files. Review the error or choose Hosted XNU under Runtime engine.", OneiosFix.RUNTIME_ENGINE)
             "ikernel preparation failed" in p ->
                 problem("iKernel setup failed", "Open Session logs and choose Switch to see which preparation step failed. Keep your iOS files.", OneiosFix.SESSION_LOGS)
+            "macos root is not prepared" in p ->
+                problem("macOS root is not prepared", "Prepare the experimental macOS root first, or switch Guest OS back to iOS in Switches.")
+            "macos prepare: ipsw file not found" in p ->
+                problem("macOS IPSW file not found", "Check that the .ipsw file exists on this phone and is not a symlink, then try again.", OneiosFix.CHECK_AGAIN, OneiosPart.IMAGE)
+            "macos prepare failed" in p ->
+                problem("macOS setup failed", "Check free space and network access, then try preparing macOS root again. Your iOS files are unchanged.", OneiosFix.CHECK_AGAIN, OneiosPart.OTHER)
+            "macos root could not be verified" in p ->
+                problem("macOS root could not be verified", "Setup finished, but a valid macOS SystemVersion.plist was not found. Try preparing again.", OneiosFix.CHECK_AGAIN, OneiosPart.OTHER)
             else -> null
         }
     }

@@ -179,7 +179,7 @@ object OneiosSteps {
             i.status == null || i.flow.mark(OneiosFlow.Step.PHONE) == OneiosFlow.Mark.FAILED -> null
             // Not staged, or not usable; a failed later run with a usable package staged does not hold the switch back.
             i.status.runtime == null || i.status.runtime.placeholder || i.flow.runtime == OneiosFlow.Check.FAILED -> Id.RUNTIME
-            i.status.image == null || i.flow.image == OneiosFlow.Check.FAILED -> Id.IMAGE
+            (i.status.image == null && !(i.status.macosGuestActive && i.status.macosRootReady)) || i.flow.image == OneiosFlow.Check.FAILED -> Id.IMAGE
             else -> null
         }
     }

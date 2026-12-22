@@ -62,7 +62,7 @@ class OneiosUsageTest {
     fun onlyOldFilesPassTheVerb() {
         assertEquals(
             emptyList<String>(),
-            OneiosRoot.problems(OneiosRoot.Verb.STORAGE, listOf("clean", "downloads", "kernel-backup", "ikernel", "hosted-data")),
+            OneiosRoot.problems(OneiosRoot.Verb.STORAGE, listOf("clean", "downloads", "kernel-backup", "ikernel", "hosted-data", "remove-macos")),
         )
         for (bad in listOf(emptyList(), listOf("clean"), listOf("clean", "image"), listOf("clean", "runtime"), listOf("clean", "gunyah"), listOf("show", "x"), listOf("drop"))) {
             assertTrue(bad.toString(), OneiosRoot.problems(OneiosRoot.Verb.STORAGE, bad).isNotEmpty())

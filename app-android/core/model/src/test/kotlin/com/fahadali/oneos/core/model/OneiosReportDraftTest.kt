@@ -201,6 +201,43 @@ class OneiosReportDraftTest {
     }
 
     @Test
+    fun macosGuestSwitchesAreAllowlistedWhileRootAndScratchPathsStayStripped() {
+        val conf = OneiosConf.Show(
+            path = "/data/local/tmp/oneios/config/xnuhost.conf",
+            text = "",
+            set = mapOf(
+                "engine" to "ikernel",
+                "ikernel-os" to "macos",
+                "ikernel-input" to "trackpad",
+                "ikernel-root" to "/data/local/tmp/oneios/ikernel-macos-root",
+                "ikernel-scratch" to "/data/local/tmp/oneios/ikernel-macos-scratch",
+            ),
+            bootArgsAdd = emptyMap(),
+            unknown = emptyList(),
+            errors = emptyList(),
+        )
+        assertEquals(listOf("ikernel-os=macos", "ikernel-input=trackpad"), OneiosReportDraft.settings(conf))
+        for (os in listOf("auto", "ios", "macos")) {
+            assertTrue(os, "ikernel-os=$os" in OneiosReportDraft.settings(conf.copy(set = mapOf("ikernel-os" to os))))
+        }
+        for (input in listOf("auto", "trackpad", "touch-mouse")) {
+            assertTrue(input, "ikernel-input=$input" in OneiosReportDraft.settings(conf.copy(set = mapOf("ikernel-input" to input))))
+        }
+        assertEquals(
+            emptyList<String>(),
+            OneiosReportDraft.settings(conf.copy(set = mapOf("ikernel-os" to "windows", "ikernel-input" to "/secret/path"))),
+        )
+
+        val sanitized = OneiosReportDraft.sanitizedConfSettings(conf)
+        assertTrue("ikernel-os=macos" in sanitized)
+        assertTrue("ikernel-input=trackpad" in sanitized)
+        val joined = sanitized.joinToString("\n")
+        assertFalse(joined.contains("ikernel-root"))
+        assertFalse(joined.contains("ikernel-scratch"))
+        assertFalse(joined.contains("ikernel-macos-root"))
+    }
+
+    @Test
     fun validatesIssueNumbersAndBoundsLocalHistory() {
         assertEquals(153, OneiosReportDraft.issueNumber(" #153 "))
         for (invalid in listOf("", "0", "-5", "5/../foo", "1?access_token=x", "1234567890")) {

@@ -908,6 +908,29 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
             "iKernel files verified."
         }
 
+    /** Prepare the separate experimental macOS root (`$STAGE/ikernel-macos-root`) in One UI. Never touches iOS. */
+    fun prepareMacos(ctx: Context, ipsw: String? = null) =
+        job(ctx, Phase.STAGING, OneiosFlow.Job.PREPARE_MACOS, ctx.getString(R.string.oneios_macos_prepare_check)) { app ->
+            upgrade?.step(Stage.PREPARE, label = ctx.getString(R.string.oneios_macos_prepare_check))
+            val arg = ipsw?.trim()?.takeIf { it.isNotEmpty() }
+            val args = listOfNotNull(arg)
+            val problems = OneiosRoot.problems(OneiosRoot.Verb.PREPARE_MACOS, args)
+            if (problems.isNotEmpty()) throw Failed(problems.first())
+            must(
+                root(
+                    app, OneiosRoot.Verb.PREPARE_MACOS, args,
+                    silenceMs = 30 * 60_000L, firstLineMs = ROOT_FIRST_LINE_MS,
+                    onLine = { reply ->
+                        reply.steps.lastOrNull()?.takeIf { it != state.message }?.let { label ->
+                            upgrade?.noteLine(label)
+                            say(label)
+                        }
+                    },
+                ),
+            )
+            app.getString(R.string.oneios_macos_prepare_done)
+        }
+
     /** Download and stage the Gunyah guest in One UI. Switching remains a separate user action. */
     fun prepareGunyah(ctx: Context) =
         job(ctx, Phase.STAGING, OneiosFlow.Job.GUNYAH_PREPARE, ctx.getString(R.string.oneios_gunyah_prepare_check)) { app ->
@@ -1264,6 +1287,8 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
             // read); the phone's recommended choice when none was read.
             val name = OneiosSystem.shortName(state.status?.bootVersion ?: OneiosImageChoice.of(profile).version)
             when {
+                engine == OneiosEngine.IKERNEL && state.status?.guestOs == OneiosStatus.GUEST_OS_MACOS ->
+                    "Switching to macOS (experimental · iKernel)…"
                 engine == OneiosEngine.IKERNEL -> "Switching to $name (iKernel Native)…"
                 engine == OneiosEngine.GUNYAH -> "Switching to iOS 27 (Gunyah)…"
                 effectiveTakeover -> "Switching to $name (Android takeover)…"

@@ -19,6 +19,7 @@ import com.fahadali.oneos.core.model.OneiosSystem
 import com.fahadali.oneos.core.model.Units
 import com.fahadali.oneos.core.root.OneiosCorefp
 import com.fahadali.oneos.core.root.OneiosFlow
+import com.fahadali.oneos.core.root.OneiosRoot
 import com.fahadali.oneos.core.root.OneiosStatus
 import com.fahadali.oneos.session.OneiosConfJob
 import com.fahadali.oneos.session.OneiosGunyahPrefs
@@ -323,6 +324,86 @@ internal object OneiosActions {
         choose(a, R.string.oneios_engine_title, ordered)
     }
 
+    /** Active Guest OS label for [OneiosSwitchesActivity]. */
+    fun guestOsTitle(a: android.content.Context, st: OneiosStatus): String = a.getString(
+        if (st.guestOs == OneiosStatus.GUEST_OS_MACOS) R.string.oneios_guest_os_macos_label else R.string.oneios_guest_os_ios_label,
+    )
+
+    /** Active Guest OS + macOS root readiness summary for [OneiosActivity] and [OneiosSwitchesActivity]. */
+    fun guestOsSummary(a: android.content.Context, st: OneiosStatus): String {
+        val os = guestOsTitle(a, st)
+        val rootState = a.getString(if (st.macosRootReady) R.string.oneios_guest_os_macos_ready else R.string.oneios_guest_os_macos_missing)
+        return a.getString(R.string.oneios_guest_os_summary, os, rootState)
+    }
+
+    /**
+     * Picker for switching between iOS (default) and macOS (experimental, iKernel) in `config/xnuhost.conf`.
+     * Never auto-enables macOS; if the macOS root is not prepared yet, offers preparing it on-device or via PC CLI.
+     */
+    fun askGuestOs(a: AppCompatActivity, st: OneiosStatus) {
+        if (st.sessionOpen || st.sessionReturning || !OneiosConfJob.canWrite()) {
+            OneiosErrors.show(a, R.string.oneios_guest_os_title, a.getString(R.string.oneios_error_busy), R.string.oneios_error_check)
+            return
+        }
+        val isMacos = st.guestOs == OneiosStatus.GUEST_OS_MACOS
+        val iosTitle = a.getString(R.string.oneios_guest_os_ios_label).let {
+            if (!isMacos) a.getString(R.string.oneios_engine_selected, it) else it
+        }
+        val macosTitle = a.getString(R.string.oneios_guest_os_macos_choice).let {
+            if (isMacos) a.getString(R.string.oneios_engine_selected, it) else it
+        }
+        val macosLine = a.getString(if (st.macosRootReady) R.string.oneios_guest_os_macos_choice_ready else R.string.oneios_guest_os_macos_choice_missing)
+        val items = listOf(
+            pair(a, iosTitle, a.getString(R.string.oneios_guest_os_ios_line)) to {
+                OneiosConfJob.setGuestOs(a, macos = false)
+            },
+            pair(a, macosTitle, macosLine) to {
+                if (st.macosRootReady) {
+                    OneiosConfJob.setGuestOs(a, macos = true)
+                } else {
+                    confirmPrepareMacos(a)
+                }
+            },
+        )
+        choose(a, R.string.oneios_guest_os_title, items)
+    }
+
+    /** Asks before preparing `$STAGE/ikernel-macos-root` via `OneiosRoot.Verb.PREPARE_MACOS`. */
+    fun confirmPrepareMacos(a: AppCompatActivity) {
+        if (!OneiosJob.canStart() || OneiosToolJob.state.busy) return OneiosErrors.busy(a, R.string.oneios_macos_prepare)
+        val input = EditText(a).apply {
+            hint = a.getString(R.string.oneios_macos_prepare_ipsw_hint)
+            isSingleLine = true
+        }
+        val frame = FrameLayout(a).apply {
+            val d = a.resources.displayMetrics.density
+            setPadding((24 * d).toInt(), (8 * d).toInt(), (24 * d).toInt(), 0)
+            addView(input)
+        }
+        val dialog = AlertDialog.Builder(a)
+            .setTitle(R.string.oneios_macos_prepare)
+            .setMessage(R.string.oneios_macos_prepare_confirm)
+            .setView(frame)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.oneios_macos_prepare_start, null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val raw = input.text?.toString().orEmpty().trim()
+                val args = if (raw.isEmpty()) emptyList() else listOf(raw)
+                val problems = OneiosRoot.problems(OneiosRoot.Verb.PREPARE_MACOS, args)
+                if (problems.isNotEmpty()) {
+                    input.error = problems.first()
+                } else {
+                    dialog.dismiss()
+                    OneiosJob.prepareMacos(a, raw.ifEmpty { null })
+                    if (a !is OneiosActivity && a !is OnemacosActivity) a.startActivity(OnemacosActivity.intent(a))
+                }
+            }
+        }
+        dialog.show()
+    }
+
     /** The runtime's other ways (an older release, a file), for the runtime section of iOS 27's page. */
     fun askRuntimeOther(a: AppCompatActivity, picker: OneiosPicker) = choose(
         a, R.string.oneios_runtime_choose_title,
@@ -506,6 +587,7 @@ internal object OneiosActions {
             OneiosFlow.Job.REPAIR_IKERNEL -> R.string.oneios_running_repair_ikernel
             OneiosFlow.Job.UPDATE_IKERNEL -> R.string.oneios_running_update_ikernel
             OneiosFlow.Job.REMOVE_OLD_IOS -> R.string.oneios_running_old_ios
+            OneiosFlow.Job.PREPARE_MACOS -> R.string.oneios_macos_prepare_running
             OneiosFlow.Job.GUNYAH_PREPARE -> R.string.oneios_gunyah_prepare_running
             OneiosFlow.Job.GUNYAH_RESET -> R.string.oneios_gunyah_reset_running
             OneiosFlow.Job.CLEAN_STORAGE -> R.string.oneios_usage_running

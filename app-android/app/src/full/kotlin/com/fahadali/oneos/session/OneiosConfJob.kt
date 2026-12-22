@@ -5,6 +5,7 @@ import com.fahadali.oneos.core.model.OneiosConf
 import com.fahadali.oneos.core.model.OneiosConfLint
 import com.fahadali.oneos.core.model.OneiosEngine
 import com.fahadali.oneos.core.root.OneiosRoot
+import com.fahadali.oneos.core.root.OneiosStatus
 import com.fahadali.oneos.core.root.RootShell
 
 /**
@@ -114,6 +115,37 @@ object OneiosConfJob : BackgroundJob<OneiosConfJob.State>(State(), "oneos-oneios
                 OneiosIkernelPrefs.onEngineSet(app, engine)
                 OneiosJob.refresh(app)
             }
+        }
+    }
+
+    /**
+     * Switches the iKernel guest OS in `$STAGE/config/xnuhost.conf` via `conf set` / `conf unset`.
+     * Selecting iOS (default) unsets `ikernel-os`, `ikernel-root`, and `ikernel-scratch` so iOS 27 boots normally.
+     * Selecting macOS (experimental) points iKernel at the separate macOS root and scratch directories.
+     * Refreshes [OneiosJob] status afterwards so every screen reflects the active guest OS and readiness.
+     */
+    fun setGuestOs(ctx: Context, macos: Boolean) {
+        if (state.busy || !canWrite()) return
+        val app = ctx.applicationContext
+        update(state.copy(writing = true, problem = null, draft = null))
+        executor.execute {
+            val ok = if (macos) {
+                val puts = listOf(
+                    OneiosConf.Change.Put("ikernel-os", OneiosStatus.GUEST_OS_MACOS),
+                    OneiosConf.Change.Put("ikernel-root", OneiosStatus.MACOS_ROOT_PATH),
+                    OneiosConf.Change.Put("ikernel-scratch", OneiosStatus.MACOS_SCRATCH_PATH),
+                )
+                call(app, "set", OneiosConf.stdin(puts))
+            } else {
+                val unsets = listOf(
+                    OneiosConf.Change.Unset("ikernel-os"),
+                    OneiosConf.Change.Unset("ikernel-root"),
+                    OneiosConf.Change.Unset("ikernel-scratch"),
+                )
+                call(app, "unset", OneiosConf.stdin(unsets))
+            }
+            update(state.copy(writing = false))
+            if (ok) OneiosJob.refresh(app)
         }
     }
 

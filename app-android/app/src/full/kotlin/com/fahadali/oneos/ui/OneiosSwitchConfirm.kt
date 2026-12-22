@@ -14,6 +14,7 @@ import androidx.appcompat.app.AppCompatActivity
 import com.fahadali.oneos.R
 import com.fahadali.oneos.core.model.OneiosEngine
 import com.fahadali.oneos.core.model.OneiosSystem
+import com.fahadali.oneos.core.root.OneiosStatus
 import com.fahadali.oneos.session.OneiosGunyahPrefs
 import com.fahadali.oneos.session.OneiosJob
 
@@ -50,8 +51,10 @@ internal object OneiosSwitchConfirm {
         }
         val inflater = LayoutInflater.from(a)
         val view = inflater.inflate(R.layout.dialog_switch, null)
-        val updated = engine != OneiosEngine.GUNYAH && s.status?.nativeUpdated == true
+        val isMacos = engine == OneiosEngine.IKERNEL && s.status?.guestOs == OneiosStatus.GUEST_OS_MACOS
+        val updated = !isMacos && engine != OneiosEngine.GUNYAH && s.status?.nativeUpdated == true
         val title = when {
+            isMacos -> a.getString(R.string.confirm_switch_title, a.getString(R.string.oneios_guest_os_macos_label))
             afterUpdate && updated -> a.getString(R.string.oneios_updated_title)
             updated -> a.getString(R.string.confirm_switch_title, OneiosSystem.shortName(s.status?.bootVersion))
             else -> a.getString(R.string.confirm_switch_title, a.getString(R.string.oneios_short))
@@ -77,6 +80,7 @@ internal object OneiosSwitchConfirm {
             s.flow.runtimeLine?.let { a.getString(R.string.oneios_switch_note_runtime, it) },
             engineNote,
             when {
+                isMacos -> a.getString(R.string.oneios_guest_os_switch_note)
                 engine == OneiosEngine.GUNYAH -> a.getString(R.string.oneios_gunyah_prepare_done)
                 updated -> a.getString(R.string.oneios_native_current)
                 else -> s.flow.imageLine?.let { a.getString(R.string.oneios_switch_note_image, it) }
@@ -154,7 +158,11 @@ internal object OneiosSwitchConfirm {
 
         val dialog = AlertDialog.Builder(a).setView(view).create()
         val go = view.findViewById<Button>(R.id.switch_go)
-        go.setText(if (updated) R.string.oneios_switch_updated else R.string.oneios_switch)
+        go.setText(when {
+            isMacos -> R.string.oneios_switch_macos
+            updated -> R.string.oneios_switch_updated
+            else -> R.string.oneios_switch
+        })
         if (afterUpdate) view.findViewById<Button>(R.id.switch_cancel).setText(R.string.oneios_update_later)
         fun update() {
             takeoverUntestedBox?.visibility = if (takeoverUntestedNeeded()) View.VISIBLE else View.GONE
