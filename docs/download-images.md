@@ -2,13 +2,13 @@
 
 Generated from the app's phone list (`ImageGuide`); `ImageGuideTest` keeps it in step. Download only the `.gz` of a system your phone is listed under, then pick it in OneOS. OneOS checks the file's SHA-256 before it uses it.
 
-Downloads: each system's own link below (the SourceForge mirror, resumable); all of them are also in the Google Drive folder https://drive.google.com/drive/folders/1KuyNegquzVGxX3WfqyjQW5NErAYNEsUv
+Downloads: each system's own link below (Hugging Face, resumable); all of them are also in the Google Drive folder https://drive.google.com/drive/folders/1KuyNegquzVGxX3WfqyjQW5NErAYNEsUv
 
 ## ColorOS 17, Find N6 global build
 
 - File: `OneOS_ColorOS17_FindN6_Global.img.gz` (7.21 GB)
 - SHA-256: `b3061160ab3fdb37cd491e94c05e41238898320c1a5efb016debabc20991f3ee`
-- Download: https://sourceforge.net/projects/oneos-mirror/files/images/OneOS_ColorOS17_FindN6_Global.img.gz/download
+- Download: https://huggingface.co/datasets/fahadalijaved/OneOS-mirror/resolve/main/images/OneOS_ColorOS17_FindN6_Global.img.gz
 - Phones:
   - Z Fold (F8U) (SM-F976, SM8850)
   - Galaxy Z Fold7 (SM-F966, SM8750), not tested yet
@@ -20,7 +20,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
 
 - File: `OneOS_ColorOS17_FindX9Ultra_IN_1105.img.gz` (7.10 GB)
 - SHA-256: `43eeb00bcb7105c406d5fe299259fb8e84568c6631e6c8d763bb3ff23b1d0d20`
-- Download: https://sourceforge.net/projects/oneos-mirror/files/images/OneOS_ColorOS17_FindX9Ultra_IN_1105.img.gz/download
+- Download: https://huggingface.co/datasets/fahadalijaved/OneOS-mirror/resolve/main/images/OneOS_ColorOS17_FindX9Ultra_IN_1105.img.gz
 - Phones:
   - Galaxy S26 Ultra (SM-S948, SM8850)
   - Galaxy S25 Ultra (SM-S938, SM8750)
@@ -101,7 +101,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
 
 - File: `OneOS_Pixel11Fold_Full_ZFold8.img.gz` (3.29 GB)
 - SHA-256: `8fbe950c47629c439af0807fc6bbb2afa29308c65c215849bcfa7a01f6b9290d`
-- Download: https://sourceforge.net/projects/oneos-mirror/files/images/OneOS_Pixel11Fold_Full_ZFold8.img.gz/download
+- Download: https://huggingface.co/datasets/fahadalijaved/OneOS-mirror/resolve/main/images/OneOS_Pixel11Fold_Full_ZFold8.img.gz
 - Phones:
   - Z Fold (F8U) (SM-F976, SM8850)
   - Galaxy Z Fold8 (SM-F971, SM8850)
@@ -110,7 +110,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
 
 - File: `OneOS_Pixel11Pro_Full_S26U.img.gz` (3.27 GB)
 - SHA-256: `ee9b6005a086627220841618ea2edaa278c4e153460f7f947fc7fc9dea8d727c`
-- Download: https://sourceforge.net/projects/oneos-mirror/files/images/OneOS_Pixel11Pro_Full_S26U.img.gz/download
+- Download: https://huggingface.co/datasets/fahadalijaved/OneOS-mirror/resolve/main/images/OneOS_Pixel11Pro_Full_S26U.img.gz
 - Phones:
   - Galaxy S26 Ultra (SM-S948, SM8850), not tested yet
   - Galaxy S26 (SM-S942, SM8850), not tested yet
@@ -124,7 +124,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
 
 - File: `OneOS_Pixel9ProXL_Full_S25U.img.gz` (2.93 GB)
 - SHA-256: `b49a3f8e8825241083d564c6e49118e59049f5bc887443e19411909e6d770266`
-- Download: https://sourceforge.net/projects/oneos-mirror/files/images/OneOS_Pixel9ProXL_Full_S25U.img.gz/download
+- Download: https://huggingface.co/datasets/fahadalijaved/OneOS-mirror/resolve/main/images/OneOS_Pixel9ProXL_Full_S25U.img.gz
 - Phones:
   - Galaxy S25 Ultra (SM-S938, SM8750), not tested yet
   - Galaxy S25 (SM-S931, SM8750), not tested yet
@@ -156,7 +156,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
 
 - File: `OneOS_InfinityX_FindX9Ultra.img.gz` (3.32 GB)
 - SHA-256: `608bb8602dcc0c85fc80127a2f9713a695508438b8c2d31eef3df25d23109bb5`
-- Download: https://sourceforge.net/projects/oneos-mirror/files/images/OneOS_InfinityX_FindX9Ultra.img.gz/download
+- Download: https://huggingface.co/datasets/fahadalijaved/OneOS-mirror/resolve/main/images/OneOS_InfinityX_FindX9Ultra.img.gz
 - Phones:
   - Z Fold (F8U) (SM-F976, SM8850)
   - Galaxy S26 Ultra (SM-S948, SM8850)
@@ -240,7 +240,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
 
 - File: `OneOS_HyperOS_Xiaomi18Fold_ZFold8.img.gz` (4.67 GB)
 - SHA-256: `745e43c2d116c4277af06b65c5d8fbaefec11731dcc23f0c067631fce04554a3`
-- Download: https://sourceforge.net/projects/oneos-mirror/files/images/OneOS_HyperOS_Xiaomi18Fold_ZFold8.img.gz/download
+- Download: https://huggingface.co/datasets/fahadalijaved/OneOS-mirror/resolve/main/images/OneOS_HyperOS_Xiaomi18Fold_ZFold8.img.gz
 - Phones:
   - Z Fold (F8U) (SM-F976, SM8850), not tested yet
   - Galaxy S26 Ultra (SM-S948, SM8850), not tested yet
@@ -301,7 +301,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
 
 - File: `OneOS_HyperOS4_Global.img.gz` (5.63 GB)
 - SHA-256: `c9dbf413b8d4cd14387b2cac68b6d5a62a160c920f7b63dc55f07216828258b7`
-- Download: https://sourceforge.net/projects/oneos-mirror/files/images/OneOS_HyperOS4_Global.img.gz/download
+- Download: https://huggingface.co/datasets/fahadalijaved/OneOS-mirror/resolve/main/images/OneOS_HyperOS4_Global.img.gz
 - Phones:
   - Z Fold (F8U) (SM-F976, SM8850), not tested yet
   - Galaxy S26 Ultra (SM-S948, SM8850), not tested yet
@@ -375,7 +375,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
 
 - File: `OneOS_NothingOS5_Metroid.img.gz` (3.28 GB)
 - SHA-256: `3026923ea476e998fd1ae828f441937106ffbe8fbaf613a316bce444998997bd`
-- Download: https://sourceforge.net/projects/oneos-mirror/files/images/OneOS_NothingOS5_Metroid.img.gz/download
+- Download: https://huggingface.co/datasets/fahadalijaved/OneOS-mirror/resolve/main/images/OneOS_NothingOS5_Metroid.img.gz
 - Phones:
   - Z Fold (F8U) (SM-F976, SM8850)
   - Galaxy S26 Ultra (SM-S948, SM8850), not tested yet
@@ -411,7 +411,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
 
 - File: `OneOS_NothingOS5_ASeries.img.gz` (3.07 GB)
 - SHA-256: `c64cddcff3c56c21a26c6fdb7350fddaa32b1a9c8b4edebdb713b20f52dce9fe`
-- Download: https://sourceforge.net/projects/oneos-mirror/files/images/OneOS_NothingOS5_ASeries.img.gz/download
+- Download: https://huggingface.co/datasets/fahadalijaved/OneOS-mirror/resolve/main/images/OneOS_NothingOS5_ASeries.img.gz
 - Phones:
   - Galaxy A56 (SM-A566, s5e8855), not tested yet
   - Galaxy A57 (SM-A576, s5e8865), not tested yet
@@ -450,7 +450,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
 
 - File: `OneOS_OxygenOS16_CPH2745.img.gz` (6.17 GB)
 - SHA-256: `21e9b1fe37adb0ce4820610f017cdcce6373457c435aa242262b2e4ed214c5f0`
-- Download: https://sourceforge.net/projects/oneos-mirror/files/images/OneOS_OxygenOS16_CPH2745.img.gz/download
+- Download: https://huggingface.co/datasets/fahadalijaved/OneOS-mirror/resolve/main/images/OneOS_OxygenOS16_CPH2745.img.gz
 - Phones:
   - Galaxy S23 (SM-S911, SM8550), not tested yet
   - Galaxy S23+ (SM-S916, SM8550), not tested yet
@@ -504,7 +504,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
 
 - File: `OneOS_OxygenOS17_Pad4.img.gz` (5.82 GB)
 - SHA-256: `015852af3c161867f764b47a18008de1d581681e300fac8f358a4e4ed8717183`
-- Download: https://sourceforge.net/projects/oneos-mirror/files/images/OneOS_OxygenOS17_Pad4.img.gz/download
+- Download: https://huggingface.co/datasets/fahadalijaved/OneOS-mirror/resolve/main/images/OneOS_OxygenOS17_Pad4.img.gz
 - Phones:
   - Galaxy Tab S9 (SM-X710, SM8550), not tested yet
   - Galaxy Tab A9 (SM-X115, MT8781V/CA), not tested yet
@@ -528,7 +528,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
 
 - File: `OneOS_OriginOS7_PD2609MA.img.gz` (8.55 GB)
 - SHA-256: `f55cf849b1c0510d633595bc7d74946c650da628d110a370684e390c8fdb61ad`
-- Download: https://sourceforge.net/projects/oneos-mirror/files/images/OneOS_OriginOS7_PD2609MA.img.gz/download
+- Download: https://huggingface.co/datasets/fahadalijaved/OneOS-mirror/resolve/main/images/OneOS_OriginOS7_PD2609MA.img.gz
 - Phones:
   - Z Fold (F8U) (SM-F976, SM8850)
   - Galaxy S26 Ultra (SM-S948, SM8850), not tested yet
@@ -585,7 +585,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
 
 - File: `OneOS_LineageOS24_OnePlus15.img.gz` (1.08 GB)
 - SHA-256: `20fdf29d8dae4579b28608b7d94b6355cc720964994a4c130d34bb6568354c33`
-- Download: https://sourceforge.net/projects/oneos-mirror/files/images/OneOS_LineageOS24_OnePlus15.img.gz/download
+- Download: https://huggingface.co/datasets/fahadalijaved/OneOS-mirror/resolve/main/images/OneOS_LineageOS24_OnePlus15.img.gz
 - Phones:
   - Z Fold (F8U) (SM-F976, SM8850)
   - Galaxy S26 Ultra (SM-S948, SM8850), not tested yet
@@ -669,7 +669,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
 
 - File: `OneOS_OneUI9.5b3_S26Ultra.img.gz` (7.92 GB)
 - SHA-256: `8531cabff7050aa449b0d74af059897883603ef4376aaf8853c61ce977827c7c`
-- Download: https://sourceforge.net/projects/oneos-mirror/files/images/OneOS_OneUI9.5b3_S26Ultra.img.gz/download
+- Download: https://huggingface.co/datasets/fahadalijaved/OneOS-mirror/resolve/main/images/OneOS_OneUI9.5b3_S26Ultra.img.gz
 - Phones:
   - Z Fold (F8U) (SM-F976, SM8850), not tested yet
   - Galaxy S26 Ultra (SM-S948, SM8850), not tested yet
@@ -773,7 +773,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
 
 - File: `OneOS_PixelOS17_POCOF7.img.gz` (2.56 GB)
 - SHA-256: `4362ae40bb217d9a51934d5e48f6678d460c0152327f74db654f3c4f9930f7ca`
-- Download: https://sourceforge.net/projects/oneos-mirror/files/images/OneOS_PixelOS17_POCOF7.img.gz/download
+- Download: https://huggingface.co/datasets/fahadalijaved/OneOS-mirror/resolve/main/images/OneOS_PixelOS17_POCOF7.img.gz
 - Phones:
   - Galaxy S26 Ultra (SM-S948, SM8850), not tested yet
   - Galaxy S25 Ultra (SM-S938, SM8750), not tested yet
@@ -848,7 +848,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
 
 - File: `OneOS_EvolutionX17_RedmiNote13Pro.img.gz` (3.22 GB)
 - SHA-256: `1eb2c32d932f4c0fbbee8624dcb02251aaa689a5e32c924eadea0d17a2beeb9f`
-- Download: https://sourceforge.net/projects/oneos-mirror/files/images/OneOS_EvolutionX17_RedmiNote13Pro.img.gz/download
+- Download: https://huggingface.co/datasets/fahadalijaved/OneOS-mirror/resolve/main/images/OneOS_EvolutionX17_RedmiNote13Pro.img.gz
 - Phones:
   - Z Fold (F8U) (SM-F976, SM8850), not tested yet
   - Galaxy S26 Ultra (SM-S948, SM8850), not tested yet
@@ -932,7 +932,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
 
 - File: `OneOS_Android18_GSI_DP21.img.gz` (2.13 GB)
 - SHA-256: `9bb2391ff46e16ac10b4579782966c66d339a1584c3e282ac8d104defcacf532`
-- Download: https://sourceforge.net/projects/oneos-mirror/files/images/OneOS_Android18_GSI_DP21.img.gz/download
+- Download: https://huggingface.co/datasets/fahadalijaved/OneOS-mirror/resolve/main/images/OneOS_Android18_GSI_DP21.img.gz
 - Phones:
   - Galaxy A36 (SM-A366, SM6475), not tested yet
   - Galaxy A27 (SM-A276, SM6475), not tested yet
@@ -942,7 +942,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
 
 - File: `OneOS_Pixel7_Android18_DP21.img.gz` (3.30 GB)
 - SHA-256: `ee241b04ddaf599c4a4f0458279fd810d87d129377bc33a0019896ac2cdba95e`
-- Download: https://sourceforge.net/projects/oneos-mirror/files/images/OneOS_Pixel7_Android18_DP21.img.gz/download
+- Download: https://huggingface.co/datasets/fahadalijaved/OneOS-mirror/resolve/main/images/OneOS_Pixel7_Android18_DP21.img.gz
 - Phones:
   - Galaxy S26 Ultra (SM-S948, SM8850), not tested yet
   - Galaxy S25 Ultra (SM-S938, SM8750), not tested yet
@@ -1018,7 +1018,7 @@ Downloads: each system's own link below (the SourceForge mirror, resumable); all
 
 - File: `OneOS_HelloUI17_Signature27.img.gz` (10.11 GB)
 - SHA-256: `69090d54bba7a020ba37599e1a56b3b120ff31b049bf4c19ba8b4ac89c86e8ba`
-- Download: https://sourceforge.net/projects/oneos-mirror/files/images/OneOS_HelloUI17_Signature27.img.gz/download
+- Download: https://huggingface.co/datasets/fahadalijaved/OneOS-mirror/resolve/main/images/OneOS_HelloUI17_Signature27.img.gz
 - Phones:
   - Z Fold (F8U) (SM-F976, SM8850), not tested yet
   - Galaxy S26 Ultra (SM-S948, SM8850), not tested yet
