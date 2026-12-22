@@ -2238,8 +2238,9 @@ if { [ -d /system_ext/apex ] && [ -d "$GUEST_SYSTEM_EXT" ]; } || [ $INJ = 1 ] ||
                         echo "Samsung IMS in the guest: off (bind-mount onto the read-only $GUEST_SYSTEM_EXT failed)"
                     fi
                 fi
-            elif [ $SEC_IMS = 1 ] && [ $NT_A16 = 1 ]; then
-                # Nothing OS 5 on One UI 8 (pull request #416): bound copies without overlayfs below instead.
+            elif [ $SEC_IMS = 1 ] && [ ! -d "$GUEST_SYSTEM_EXT/apex" ] && [ -d /system_ext/apex ]; then
+                # Nothing OS 5 on One UI 8 (pull request #416) and images whose /system_ext sits on root_ov
+                # (Hello UI 17: overlayfs maximum fs stacking depth exceeded): bound copies without overlayfs below.
                 echo "Samsung IMS in the guest: overlay on $GUEST_SYSTEM_EXT refused (bound copies without overlayfs next)"
             elif [ $SEC_IMS = 1 ] && [ -d "$GUEST_SYSTEM_EXT/apex" ]; then
                 # 0.5.66 (S23 FE ColorOS 17 R2619, Australia: LTE only, no 3G): both overlay forms refused and
@@ -2331,7 +2332,7 @@ if { [ -d /system_ext/apex ] && [ -d "$GUEST_SYSTEM_EXT" ]; } || [ $INJ = 1 ] ||
                         echo "!!! HIDL: could not add hwservicemanager to a bound copy of system_ext/bin"
                     fi
                 fi
-                if [ $NT_A16 = 1 ] && [ $SEC_IMS = 1 ] && [ $SECIMS_BOUND = 0 ]; then
+                if [ $SEC_IMS = 1 ] && [ $SECIMS_BOUND = 0 ]; then
                     sec_ims_farm_bind
                 fi
                 # 0.5.51: Samsung Camera's system_ext entries (priv-app/SamsungCamera, its jars and permission
@@ -4841,7 +4842,7 @@ if [ -f "$STAGE/SettingsMoto_patched.apk" ] && [ -f "$SMP_APK" ] && [ ! -L "$SMP
         $BB mount --bind "$STAGE/SettingsMoto_patched.apk" "$SMP_APK" &&
             $BB mount -o remount,bind,ro "$STAGE/SettingsMoto_patched.apk" "$SMP_APK" 2>/dev/null
         if [ "$(stat -c %d:%i "$SMP_APK" 2>/dev/null)" = "$(stat -c %d:%i "$STAGE/SettingsMoto_patched.apk")" ]; then
-            echo "Bound SettingsMoto_patched.apk -> $SMP_APK (face enrolment: the face HAL owns the camera)"
+            echo "Bound SettingsMoto_patched.apk -> $SMP_APK (face enrolment preview/prompts + SFPS FindSensor)"
         else
             echo "!!! WARNING: SettingsMoto_patched.apk is not in place; Moto's face enrolment will fail"
         fi
@@ -7180,6 +7181,8 @@ if [ "${ONEOS_GUEST_BIOMETRICS:-1}" = 1 ] && grep -q '^# biometric-remove guard'
     UPOS=$(head -n 1 /sys/class/fingerprint/fingerprint/position 2>/dev/null)
     ULINE=$(grep 'type INTERNAL' "$STAGE/display_host.txt" 2>/dev/null | grep 'FLAG_ALLOWED_TO_BE_DEFAULT_DISPLAY' | head -n 1)
     UWH=$(printf '%s\n' "$ULINE" | sed -n 's/.*physicalDisplayWidth=\([0-9]*\) physicalDisplayHeight=\([0-9]*\).*/\1 \2/p')
+    [ -z "$UWH" ] && UWH=$(printf '%s\n' "$ULINE" | sed -n 's/.*displayWidth=\([0-9]*\), displayHeight=\([0-9]*\).*/\1 \2/p')
+    [ -z "$UWH" ] && UWH=$(printf '%s\n' "$ULINE" | sed -n 's/.*, \([0-9][0-9]*\) x \([0-9][0-9]*\), modeId .*/\1 \2/p')
     UDPI=$(printf '%s\n' "$ULINE" | sed -n 's/.*density [0-9]*, \([0-9.]*\) x [0-9.]* dpi.*/\1/p')
     # 0.5.32: the panel's own density, the dpi of its widest mode in One UI's SurfaceFlinger (display_modes_host.log),
     # as the HyperOS glyph has it (guest_props.sh). The display line's dpi is the running mode's: a QHD panel at its
@@ -7193,13 +7196,19 @@ if [ "${ONEOS_GUEST_BIOMETRICS:-1}" = 1 ] && grep -q '^# biometric-remove guard'
     rm -f "$UFILE" "$STAGE/data/system/users/oneos_udfps"
     if [ -n "$UPOS" ] && [ -n "$UGEO" ]; then
         UXYR=$(echo "$UPOS $UGEO" | awk '{ n = split($1, p, ","); w = $2; h = $3; dpi = $4;
-            if (n < 6 || w < 100 || h < 100 || dpi < 100) exit; ppm = dpi / 25.4;
-            x = int(w / 2 + p[2] * ppm + 0.5); y = int(h - (p[1] + p[4] / 2) * ppm + 0.5); r = int(p[5] / 2 * ppm + 0.5);
-            if (p[1] > 0 && y > 0 && y < h && x > 0 && x < w && r > 10) print x, y, r }')
+            if (w < 100 || h < 100 || dpi < 100) exit; ppm = dpi / 25.4;
+            if (n >= 6) {
+                x = int(w / 2 + p[2] * ppm + 0.5); y = int(h - (p[1] + p[4] / 2) * ppm + 0.5); r = int(p[5] / 2 * ppm + 0.5);
+                if (p[1] > 0 && y > 0 && y < h && x > 0 && x < w && r > 10) print x, y, r
+            } else if (n == 2 || n == 3) {
+                # Side-key sensor (e.g. Galaxy Z Fold/Flip): top_mm, length_mm[, cover_top_mm] along the right edge.
+                x = w; y = int(p[1] * ppm + 0.5); r = int(p[2] / 2 * ppm + 0.5);
+                if (p[1] > 0 && p[2] > 0 && y > 0 && y < h && r > 10) print x, y, r
+            } }')
         if [ -n "$UXYR" ]; then
             echo "$UXYR" > "$UFILE" && chown 1000:1000 "$UFILE" && chmod 644 "$UFILE" &&
                 $BB chcon u:object_r:system_data_file:s0 "$UFILE" 2>/dev/null
-            echo "Guest biometrics: in-display sensor at $UXYR (x y radius px; from '$UPOS' and $UGEO)"
+            echo "Guest biometrics: sensor at $UXYR (x y radius px; from '$UPOS' and $UGEO)"
         fi
     fi
     # An optical sensor with the panel's local HBM (One UI's floating features, as its fingerprint service reads

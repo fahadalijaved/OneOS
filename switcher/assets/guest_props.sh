@@ -304,6 +304,17 @@ add)
         elif ! grep -q "^$BLUR=" "$NEW"; then
             echo "$BLUR=1" >> "$NEW"
         fi
+        # One UI panels with supports_background_blur=0 also set disable_client_composition_cache=1; with
+        # blur enabled in the guest that forces RenderEngine to re-blur every frame on GPU (Fold8U Hello UI 17:
+        # 14,169 GPU missed frames). Re-enable client composition cache for the session. ONEOS_GUEST_SF_CLIENT_CACHE=0 leaves it.
+        if [ "${ONEOS_GUEST_SF_CLIENT_CACHE:-1}" = 1 ]; then
+            CCC=debug.sf.disable_client_composition_cache
+            ccv=$(getprop "$CCC")
+            if [ "$ccv" = 1 ] && "$RP" -n "$CCC" 0 2>/dev/null; then
+                echo "$CCC=$ccv" >> "$OVR"
+                echo "guest_props: $CCC=1 overridden to 0 for the session (client composition cache for window blur)"
+            fi
+        fi
     fi
     # 0.5.35, an AOSP SystemUI guest (Pixel, PixelOS, LineageOS; not ColorOS, HyperOS, Nothing OS or One UI):
     # - Linear brightness slider. AOSP's slider is a gamma curve whose middle is 1/12 of the range (PixelOS
@@ -2003,8 +2014,9 @@ ro.miui.backdrop_sampling_enabled=true"
     # ONEOS_GUEST_FP_BRIGHT=0 leaves it.
     FB_F=$(sed -n 's/.*<SEC_FLOATING_FEATURE_BIOAUTH_CONFIG_FINGERPRINT_FEATURES>\([^<]*\)<.*/\1/p' /system/etc/floating_feature.xml 2>/dev/null | head -n 1)
     drop_new persist.oneos.fp_bright
-    if [ "${ONEOS_GUEST_FP_BRIGHT:-1}" = 1 ] && [ -n "$(head -n 1 /sys/class/fingerprint/fingerprint/position 2>/dev/null)" ] &&
-       case "$FB_F" in *ultrasonic*|*side*) false ;; *) true ;; esac &&
+    if [ "${ONEOS_GUEST_FP_BRIGHT:-1}" = 1 ] &&
+       awk -F, 'NR == 1 && NF >= 6 && $1 + 0 > 0 { ok = 1 } END { exit !ok }' /sys/class/fingerprint/fingerprint/position 2>/dev/null &&
+       case "$FB_F" in *ultrasonic*|*side*|*powerkey*|*capacitive*) false ;; *) true ;; esac &&
        ! grep -q '<SEC_FLOATING_FEATURE_LCD_CONFIG_LOCAL_HBM>1</SEC_FLOATING_FEATURE_LCD_CONFIG_LOCAL_HBM>' /system/etc/floating_feature.xml 2>/dev/null; then
         echo "persist.oneos.fp_bright=1" >> "$NEW"
         echo "guest_props: persist.oneos.fp_bright=1 (in-display sensor without local HBM: full brightness while the finger is down)"
@@ -2429,6 +2441,67 @@ ro.miui.backdrop_sampling_enabled=true"
         grep -qxF ro.audio.relative_volume "$ADDED" 2>/dev/null || echo ro.audio.relative_volume >> "$ADDED"
         echo "guest_props: ro.audio.relative_volume=true for the session (Moto's multi-volume)"
     fi
+    # Moto About Phone hardware info (CpuInfoPreferenceController reads ro.product.soc.mkt_name, which the Moto
+    # donor image hardcodes to its own SoC e.g. "Qualcomm Snapdragon 8 Elite Extreme Gen 6"; HardwareCameraPreferenceController
+    # reads our ro.oneos.about.camera_front / camera_rear when present so Samsung's binned 12 MP fallback is replaced by
+    # the host's real physical lenses). Adaptive across all Qualcomm, Exynos and MediaTek Galaxy hosts.
+    # ONEOS_GUEST_MOTO_ABOUT=0 leaves them alone.
+    if [ "${ONEOS_GUEST_MOTO_ABOUT:-1}" = 1 ] &&
+       { grep -q '^  "image": "helloui17-' "$STAGE/.oneos_stage" 2>/dev/null || [ -n "$(getprop ro.product.soc.mkt_name)" ]; }; then
+        msoc=$(getprop ro.soc.model)
+        mmfg=$(getprop ro.soc.manufacturer)
+        mmod=$(getprop ro.product.vendor.model)
+        [ -n "$mmod" ] || mmod=$(getprop ro.product.model)
+        mcpu=""
+        case "$msoc" in
+            SM8850|sm8850) mcpu="Qualcomm Snapdragon 8 Elite Gen 5" ;;
+            SM8750|sm8750) mcpu="Qualcomm Snapdragon 8 Elite" ;;
+            SM8650|sm8650) mcpu="Qualcomm Snapdragon 8 Gen 3" ;;
+            SM8550|sm8550) mcpu="Qualcomm Snapdragon 8 Gen 2" ;;
+            SM8475|sm8475) mcpu="Qualcomm Snapdragon 8+ Gen 1" ;;
+            SM8450|sm8450) mcpu="Qualcomm Snapdragon 8 Gen 1" ;;
+            SM8350|sm8350) mcpu="Qualcomm Snapdragon 888" ;;
+            SM7635|sm7635) mcpu="Qualcomm Snapdragon 7s Gen 3" ;;
+            SM7550|sm7550) mcpu="Qualcomm Snapdragon 7 Gen 3" ;;
+            SM7475|sm7475) mcpu="Qualcomm Snapdragon 7+ Gen 2" ;;
+            SM6475|sm6475) mcpu="Qualcomm Snapdragon 6 Gen 3" ;;
+            SM6450|sm6450) mcpu="Qualcomm Snapdragon 6 Gen 1" ;;
+            s5e9965) mcpu="Samsung Exynos 2600" ;;
+            s5e9955) mcpu="Samsung Exynos 2500" ;;
+            s5e9945)
+                case "$mmod" in
+                    SM-S721*) mcpu="Samsung Exynos 2400e" ;;
+                    *) mcpu="Samsung Exynos 2400" ;;
+                esac ;;
+            s5e9925) mcpu="Samsung Exynos 2200" ;;
+            s5e8855) mcpu="Samsung Exynos 1580" ;;
+            s5e8845) mcpu="Samsung Exynos 1480" ;;
+            s5e8835) mcpu="Samsung Exynos 1380" ;;
+            s5e8825) mcpu="Samsung Exynos 1280" ;;
+            s5e8535) mcpu="Samsung Exynos 1330" ;;
+            ?*)
+                case "$mmfg" in
+                    QTI|Qualcomm) mcpu="Qualcomm $msoc" ;;
+                    Samsung|S.LSI) mcpu="Samsung $msoc" ;;
+                    *) mcpu="$msoc" ;;
+                esac ;;
+        esac
+        if [ -n "$mcpu" ] && "$RP" -n ro.product.soc.mkt_name "$mcpu" 2>/dev/null; then
+            grep -qxF ro.product.soc.mkt_name "$ADDED" 2>/dev/null || echo ro.product.soc.mkt_name >> "$ADDED"
+            echo "guest_props: ro.product.soc.mkt_name='$mcpu' for the session (host SoC: $msoc)"
+        fi
+        if [ -f "$STAGE/host_cameras" ]; then
+            mcf=$(sed -n 's/^front=\([0-9,][0-9,]*\)$/\1/p' "$STAGE/host_cameras" 2>/dev/null | head -n 1)
+            mcr=$(sed -n 's/^rear=\([0-9,][0-9,]*\)$/\1/p' "$STAGE/host_cameras" 2>/dev/null | head -n 1)
+            if [ -n "$mcf" ] && "$RP" -n ro.oneos.about.camera_front "$mcf" 2>/dev/null; then
+                grep -qxF ro.oneos.about.camera_front "$ADDED" 2>/dev/null || echo ro.oneos.about.camera_front >> "$ADDED"
+            fi
+            if [ -n "$mcr" ] && "$RP" -n ro.oneos.about.camera_rear "$mcr" 2>/dev/null; then
+                grep -qxF ro.oneos.about.camera_rear "$ADDED" 2>/dev/null || echo ro.oneos.about.camera_rear >> "$ADDED"
+            fi
+            [ -n "$mcf$mcr" ] && echo "guest_props: Moto About cameras front=${mcf:-none} rear=${mcr:-none} MP"
+        fi
+    fi
     # 120 Hz headroom-matched SurfaceFlinger work durations tuned from live Exynos 2400e framestats:
     # 10.5/6.0 ms late (2-frame 16.5 ms), 14.5/8.0 ms early and 13.5/11.0 ms earlyGl (3-frame 22.5-24.5 ms
     # with zero wasted idle phase vs 7.0/5.5 ms previously, giving Launcher 13.5-14.5 ms and SkiaGL/ANGLE 11 ms),
@@ -2445,23 +2518,49 @@ ro.miui.backdrop_sampling_enabled=true"
     # ONEOS_GUEST_VIVO_SF_LOW_LATENCY=0 keeps One UI's for OriginOS.
     # 12-20 (owner, A36 Hello UI 17: "kinda sluggish"): Moto's too. It ran One UI's 13.7/10.5 ms at 120 Hz, launcher
     # 50th percentile 21 ms, 36 % janky. ONEOS_GUEST_MOTO_SF_LOW_LATENCY=0 keeps One UI's for Hello UI.
+    # Dual-SIM hosts (e.g. Fold8U) set a single-slot ro.telephony.default_network=26 while keeping both slots in
+    # Samsung's persist.radio.def_network=26,26. AOSP guests parse ro.telephony.default_network per slot and fall
+    # back to GSM_ONLY (32771) on slot 1 when only one value is present, leaving SIM 2 with no service on 4G/5G
+    # carriers. Override to the guest's multi-slot value (or "<host>,<host>") for the session.
+    # ONEOS_GUEST_DUAL_SIM_NET=0 leaves it alone.
+    if [ "${ONEOS_GUEST_DUAL_SIM_NET:-1}" = 1 ] &&
+       [ "$(getprop ro.multisim.simslotcount 2>/dev/null)" -ge 2 ] 2>/dev/null; then
+        hdn=$(getprop ro.telephony.default_network)
+        case "$hdn" in
+            *,*) ;;
+            *[!0-9]*|'') ;;
+            *)
+                gdn=$(sed -n 's/^ro\.telephony\.default_network=//p' \
+                    "$ROOTFS/system/build.prop" "$ROOTFS/system/product/etc/build.prop" 2>/dev/null | grep ',' | tail -n 1)
+                [ -n "$gdn" ] || gdn="${hdn},${hdn}"
+                if [ "$gdn" != "$hdn" ] && "$RP" -n ro.telephony.default_network "$gdn" 2>/dev/null; then
+                    grep -q '^ro\.telephony\.default_network=' "$OVR" 2>/dev/null ||
+                        echo "ro.telephony.default_network=$hdn" >> "$OVR"
+                    echo "guest_props: ro.telephony.default_network=$hdn overridden to $gdn for the session (dual-SIM slot 1 default)"
+                fi
+                ;;
+        esac
+    fi
     if [ "${ONEOS_GUEST_SF_LOW_LATENCY:-1}" = 1 ] &&
        grep -qE 'fps=1(19|20)\.' "$STAGE/display_host.txt" 2>/dev/null &&
        { [ -e "$ROOTFS/system/framework/oplus-services.jar" ] || [ -L "$ROOTFS/system/framework/oplus-services.jar" ] ||
          { [ -f "$ROOTFS/system/framework/vivo-services.jar" ] && [ "${ONEOS_GUEST_VIVO_SF_LOW_LATENCY:-1}" = 1 ]; } ||
          { grep -q '^  "image": "helloui17-' "$STAGE/.oneos_stage" 2>/dev/null && [ "${ONEOS_GUEST_MOTO_SF_LOW_LATENCY:-1}" = 1 ]; }; }; then
-        for kv in \
-            debug.sf.use_phase_offsets_as_durations=1 \
-            debug.sf.late.app.duration=10500000 \
-            debug.sf.late.sf.duration=6000000 \
-            debug.sf.early.app.duration=14500000 \
-            debug.sf.early.sf.duration=8000000 \
-            debug.sf.earlyGl.app.duration=13500000 \
-            debug.sf.earlyGl.sf.duration=11000000 \
-            debug.sf.hwc.min.duration=0 \
-            debug.sf.enable_adpf_cpu_hint=false \
-            debug.sf.oplus_display_trace.enable=0 \
-            ro.surface_flinger.uclamp.min=384; do
+        # Hosts whose One UI already ships 120 Hz-sized durations (<= 9 ms, e.g. Fold8U 8.33 ms / 8.33 ms) keep
+        # their native durations: shrinking late.sf to 6 ms and stretching early to 14.5/8 ms starves RenderEngine
+        # and adds a 3-frame input pipeline on 2256x2504 panels. Only 60 Hz-sized hosts (> 9 ms) get the 120 Hz set.
+        _host_lsf=$(getprop debug.sf.late.sf.duration)
+        _keep_host_dur=0
+        case "$_host_lsf" in
+            ''|*[!0-9]*) ;;
+            *) [ "$_host_lsf" -gt 0 ] && [ "$_host_lsf" -le 9000000 ] && _keep_host_dur=1 ;;
+        esac
+        if [ "$_keep_host_dur" = 1 ]; then
+            _sf_kvs="debug.sf.hwc.min.duration=0 debug.sf.enable_adpf_cpu_hint=false debug.sf.oplus_display_trace.enable=0 ro.surface_flinger.uclamp.min=384"
+        else
+            _sf_kvs="debug.sf.use_phase_offsets_as_durations=1 debug.sf.late.app.duration=10500000 debug.sf.late.sf.duration=6000000 debug.sf.early.app.duration=14500000 debug.sf.early.sf.duration=8000000 debug.sf.earlyGl.app.duration=13500000 debug.sf.earlyGl.sf.duration=11000000 debug.sf.hwc.min.duration=0 debug.sf.enable_adpf_cpu_hint=false debug.sf.oplus_display_trace.enable=0 ro.surface_flinger.uclamp.min=384"
+        fi
+        for kv in $_sf_kvs; do
             key=${kv%%=*}; val=${kv#*=}
             [ "$key" != debug.sf.oplus_display_trace.enable ] || [ -e "$ROOTFS/system/framework/oplus-services.jar" ] ||
                 [ -L "$ROOTFS/system/framework/oplus-services.jar" ] || continue
@@ -2474,7 +2573,11 @@ ro.miui.backdrop_sampling_enabled=true"
             fi
             "$RP" -n "$key" "$val" 2>/dev/null
         done
-        echo "guest_props: SurfaceFlinger 120Hz durations (10.5/6.0ms late, 14.5/8.0ms early, 13.5/11.0ms earlyGl), hwc.min=0, adpf=false, display_trace=0, and uclamp.min=384 enabled"
+        if [ "$_keep_host_dur" = 1 ]; then
+            echo "guest_props: SurfaceFlinger kept native 120Hz durations (late.sf=${_host_lsf}ns); hwc.min=0, adpf=false, display_trace=0, and uclamp.min=384 enabled"
+        else
+            echo "guest_props: SurfaceFlinger 120Hz durations (10.5/6.0ms late, 14.5/8.0ms early, 13.5/11.0ms earlyGl), hwc.min=0, adpf=false, display_trace=0, and uclamp.min=384 enabled"
+        fi
     fi
     # 0.5.77 OriginOS: its image tunes SurfaceFlinger for a MediaTek flagship. One UI holds the frame durations
     # (13.7/10.5 ms on the A36), so those stay One UI's, but One UI has no debug.sf.hwc.min.duration and the image's

@@ -1991,12 +1991,14 @@ else
     echo "SettingsGoogle.apk: not in the image, face enrolment left as it is"
 fi
 
-# Motorola's face enrolment with Samsung's face HAL (patches/moto_face_hal_camera.py): SettingsMoto keeps AOSP's older
-# FaceEnrollPreviewFragment, which opens the front camera for its own preview, and cameraserver then refused Samsung's
-# face HAL as conflicting (onCameraCallback -5001): every enrolment stopped at once (owner's A36, Hello UI 17, 12-20).
-# SettingsMoto has no config_face_enroll_hal_owns_camera for the UI activator's overlay. With the patch the HAL owns the
-# camera (no preview: this HAL build takes no preview surface) and enrolment completed live. guest_prepare.sh binds
-# SettingsMoto_patched.apk over the image's only when that is the APK it was made from (.src_sha256).
+# Motorola's biometric enrolment with Samsung's HALs (patches/moto_settings.py = moto_face_hal_camera.py +
+# moto_sfps_find_sensor.py): SettingsMoto keeps AOSP's older FaceEnrollPreviewFragment, which opened the front camera
+# for its own preview and caused cameraserver to refuse Samsung's face HAL (-5001), and left the circle black with raw
+# debug "Steps/Remaining" text when skipped; now the TextureView Surface is passed to FaceUpdater.enroll() with a 4:3
+# aspect transform and localized 3-stage pose prompts. On side fingerprint sensors (Fold8U), FingerprintEnrollFindSensor
+# hung after the first touch because showSuccessAnimation() silently returned when mAnimationView was not a
+# LottieAnimationView; now it proceeds directly to enrolling. guest_prepare.sh binds SettingsMoto_patched.apk over the
+# image's only when that is the APK it was made from (.src_sha256).
 SM_APK=""
 for p in /system/system_ext/priv-app/SettingsMoto/SettingsMoto.apk /system_ext/priv-app/SettingsMoto/SettingsMoto.apk; do
     in_image "$p" && { SM_APK=$p; break; }
@@ -2004,18 +2006,20 @@ done
 rm -f "$OUT/SettingsMoto_patched.apk" "$OUT/SettingsMoto_patched.apk.src_sha256"
 if [ -n "$SM_APK" ]; then
     "$DEBUGFS" -R "dump $SM_APK $WORK/SettingsMoto.apk" "$IMG" 2>/dev/null
-    patch_apk_dex "$WORK/SettingsMoto.apk" "$OUT/SettingsMoto_patched.apk" moto_face_hal_camera.py \
-        'Lcom/android/settings/biometrics/face/FaceEnrollPreviewFragment;' "face enrolment with the face HAL's camera"
+    patch_apk_dex "$WORK/SettingsMoto.apk" "$OUT/SettingsMoto_patched.apk" moto_settings.py \
+        'Lcom/android/settings/biometrics/face/FaceEnrollPreviewFragment;' "face enrolment preview/prompts + SFPS FindSensor"
     [ ! -f "$OUT/SettingsMoto_patched.apk" ] ||
         sha256sum "$WORK/SettingsMoto.apk" | cut -d' ' -f1 > "$OUT/SettingsMoto_patched.apk.src_sha256"
     rm -f "$WORK/SettingsMoto.apk"
 fi
 
-# Motorola's SystemUI on a Galaxy (patches/moto_systemui.py = moto_kum_stale_cancel.py + moto_msdl_prebaked.py; owner's
-# A36, Hello UI 17, 12-20). Lock screen: KeyguardUpdateMonitor took a replaced fingerprint operation's late CANCELED
-# for its own and stopped listening, so after the first wake the circle and bright spot never came back and a press
-# opened the lock screen's customise menu. Haptics: with no vibrator primitives SystemUI played 10 ms steps the
-# Galaxy motor hardly felt; now the HAL's baked effects (unlock = HEAVY_CLICK). Both tested live before this build.
+# Motorola's SystemUI on a Galaxy (patches/moto_systemui.py = moto_kum_stale_cancel.py + moto_msdl_prebaked.py +
+# moto_live_content_height.py; owner's A36 / Fold8U, Hello UI 17). Lock screen: KeyguardUpdateMonitor took a replaced
+# fingerprint operation's late CANCELED for its own and stopped listening, so after the first wake the circle and bright
+# spot never came back and a press opened the lock screen's customise menu. Haptics: with no vibrator primitives SystemUI
+# played 10 ms steps the Galaxy motor hardly felt; now the HAL's baked effects (unlock = HEAVY_CLICK). Live Content pill:
+# LiveContentHeadlineViewModel passed a null cutout to SystemBarUtils.getStatusBarHeight, collapsing the status bar
+# screen-recording capsule to ~6 dp on sw600dp foldables; now passes Context so the display cutout is included.
 # guest_prepare.sh binds SystemUIMoto_patched.apk only over the APK it was made from (.src_sha256).
 MS_APK=""
 if [ -n "$SM_APK" ]; then

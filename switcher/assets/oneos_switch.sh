@@ -953,6 +953,64 @@ else
     echo "Host render intent: ${HRI:-not read} (not a vendor intent; the guest keeps its own)"
 fi
 echo "preflight: render intent done $(date +%T)"
+# Physical camera megapixel list for guest About phone (e.g. Moto Hello UI's HardwareCameraPreferenceController,
+# which only checks Moto/QTI QCFA vendor tags and sees only logical IDs 0/1 from non-Samsung packages, falling back
+# to binned 12 MP). Parse One UI's cameraserver dump while it is running: deduplicate physical sensors by Samsung's
+# driverSensorId, skip cropped virtual front views (pixelArraySize < fullActiveArraySize), and take the full remosaic
+# JPEG size from samsung.android.scaler.availablePictureStreamConfigurations when it is >= 2x the binned sensor size.
+rm -f "$STAGE/host_cameras"
+HCAM=$(timeout 4 dumpsys media.camera 2>/dev/null | awk '
+function flush() {
+    if (id == "" || drv == "" || fac == "") return
+    if (fac == "FRONT") {
+        if (fw > 0 && fh > 0 && (pw * ph) < (fw * fh)) return
+        bp = (fw * fh > pw * ph) ? (fw * fh) : (pw * ph)
+        px = (samp >= 2 * bp) ? samp : bp
+        mp = int(px / 1000000 + 0.5)
+        if (mp > 0 && !(drv in seen_f)) { seen_f[drv] = mp; nf++; fmp[nf] = mp }
+    } else if (fac == "BACK") {
+        bp = (fw * fh > pw * ph) ? (fw * fh) : (pw * ph)
+        px = (samp >= 2 * bp) ? samp : bp
+        mp = int(px / 1000000 + 0.5)
+        if (mp > 0 && !(drv in seen_b)) { seen_b[drv] = mp; nb++; bmp[nb] = mp }
+    }
+}
+/^== Camera HAL device device@.*\/internal\// {
+    flush()
+    id = $5; sub(/^.*internal\//, "", id)
+    fac = ""; drv = ""; pw = 0; ph = 0; fw = 0; fh = 0; samp = 0; sec = ""
+    next
+}
+/android\.lens\.facing / { sec = "f"; next }
+/samsung\.android\.sensor\.info\.driverSensorId / { sec = "d"; next }
+/android\.sensor\.info\.pixelArraySize \(/ { sec = "p"; next }
+/samsung\.android\.sensor\.info\.fullActiveArraySize / { sec = "fa"; next }
+/samsung\.android\.scaler\.availablePictureStreamConfigurations / { sec = "s"; next }
+/^      [a-z]/ { sec = "" }
+sec == "f" && fac == "" { if ($0 ~ /FRONT/) fac = "FRONT"; else if ($0 ~ /BACK/) fac = "BACK"; sec = "" }
+sec == "d" && drv == "" { gsub(/[^0-9]/, "", $0); drv = $0; sec = "" }
+sec == "p" && pw == 0 { gsub(/[\[\]]/, "", $0); split($0, a); pw = a[1] + 0; ph = a[2] + 0; sec = "" }
+sec == "fa" && fw == 0 { gsub(/[\[\]]/, "", $0); split($0, a); fw = a[3] + 0; fh = a[4] + 0; sec = "" }
+sec == "s" {
+    if ($0 ~ /\[33 /) {
+        s = $0; gsub(/[\[\]]/, "", s); split(s, a)
+        if (a[1] + 0 == 33) { p = (a[2] + 0) * (a[3] + 0); if (p > samp) samp = p }
+    }
+}
+END {
+    flush()
+    for (i = 1; i <= nf; i++) for (j = i + 1; j <= nf; j++) if (fmp[j] > fmp[i]) { t = fmp[i]; fmp[i] = fmp[j]; fmp[j] = t }
+    for (i = 1; i <= nb; i++) for (j = i + 1; j <= nb; j++) if (bmp[j] > bmp[i]) { t = bmp[i]; bmp[i] = bmp[j]; bmp[j] = t }
+    fs = ""; for (i = 1; i <= nf; i++) fs = (fs == "" ? fmp[i] : fs "," fmp[i])
+    bs = ""; for (i = 1; i <= nb; i++) bs = (bs == "" ? bmp[i] : bs "," bmp[i])
+    if (fs != "") print "front=" fs
+    if (bs != "") print "rear=" bs
+}
+')
+if [ -n "$HCAM" ]; then
+    printf '%s\n' "$HCAM" > "$STAGE/host_cameras"
+    echo "Host cameras: $(echo "$HCAM" | tr '\n' ' ')"
+fi
 # One UI's color mode (F8U: SRGB, 7, on both panels, whatever is on screen). A
 # Pixel guest's SurfaceFlinger moved the panels between SRGB and DISPLAY_P3
 # every second or so while the camera or a photo was on screen (session
@@ -4506,6 +4564,23 @@ while true; do
                 # Samsung IMS off: the device setting overlay of an earlier session goes.
                 timeout 10 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/cmd overlay disable --user 0 com.android.shell:OneOSImsMmtel >/dev/null 2>&1
             fi
+            # Dual-SIM slot 1 self-heal: if an earlier boot saw a single-slot host ro.telephony.default_network (e.g. 26
+            # without a comma), telephony.db persisted GSM_ONLY (GPRS|EDGE|GSM = 32771) on slot 1, leaving SIM 2 with no
+            # service on 4G/5G carriers. Only upgrade slots still stuck on strictly 2G-only. ONEOS_GUEST_DUAL_SIM_NET=0 skips.
+            if [ \"${ONEOS_GUEST_DUAL_SIM_NET:-1}\" = 1 ] && [ \"\$(getprop ro.multisim.simslotcount 2>/dev/null)\" -ge 2 ] 2>/dev/null; then
+                _DS_G=\"timeout 10 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh\"
+                _ds_i=0; while [ \$_ds_i -lt 15 ] && ! \$_DS_G /system/bin/service check phone 2>/dev/null | grep -q ': found'; do sleep 2; _ds_i=\$((_ds_i + 1)); done
+                if [ $HOST_5G = 1 ]; then _DS_MASK=11001101001110000111; else _DS_MASK=1001101001110000111; fi
+                for _ds_s in 0 1; do
+                    _ds_cur=\$(\$_DS_G /system/bin/cmd phone get-allowed-network-types-for-users -s \$_ds_s 2>/dev/null | tr -d '\\r' | tail -n 1)
+                    case \"\$_ds_cur\" in
+                        'GPRS|EDGE|GSM'|'GSM|GPRS|EDGE'|'GSM')
+                            \$_DS_G /system/bin/cmd phone set-allowed-network-types-for-users -s \$_ds_s \$_DS_MASK >/dev/null 2>&1 &&
+                                echo \"[UI Activator] dual-SIM: slot \$_ds_s upgraded from 2G-only (\$_ds_cur) -> \$( \$_DS_G /system/bin/cmd phone get-allowed-network-types-for-users -s \$_ds_s 2>/dev/null | tr -d '\\r' | tail -n 1 )\"
+                            ;;
+                    esac
+                done
+            fi
             if [ $WIFI_VERBOSE = 1 ]; then WV=enabled; else WV=disabled; fi
             timeout 10 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/cmd wifi set-verbose-logging \$WV >/dev/null 2>&1
             echo \"[UI Activator] wifi: verbose logging \$WV -> \$(timeout 10 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/cmd wifi is-verbose-logging 2>&1 | head -1)\"
@@ -4806,11 +4881,15 @@ while true; do
                 $BB timeout 15 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/pm disable --user 0 com.oplus.subsys/.nhs.modemaci.ModemAciMessengerHostService >/dev/null 2>&1 &&
                     echo '[UI Activator] oplus subsys: disabled QCOM RPMh ModemAciAlarmHostReceiver and ModemAciMessengerHostService'
             fi
-            # QCOM-only workloadclassifier wakes on every APP_LAUNCH on non-Qualcomm hosts; ONEOS_GUEST_DISABLE_QTI_WLC=0 keeps it.
-            if [ \"\$(getprop ro.soc.manufacturer)\" != QTI ] && [ \"${ONEOS_GUEST_DISABLE_QTI_WLC:-1}\" = 1 ] &&
+            # QCOM-only workloadclassifier wakes on every APP_LAUNCH on non-Qualcomm hosts, and on Hello UI 17
+            # crashes with UnsatisfiedLinkError (native_perf_get_prop) on Samsung Qualcomm hosts too; ONEOS_GUEST_DISABLE_QTI_WLC=0 keeps it.
+            if { [ \"\$(getprop ro.soc.manufacturer)\" != QTI ] || [ -e $STAGE/rootfs/system_ext/priv-app/SettingsMoto/SettingsMoto.apk ]; } &&
+               [ \"${ONEOS_GUEST_DISABLE_QTI_WLC:-1}\" = 1 ] &&
                printf '%s\n' \"\$uia_pkgs\" | grep -qx 'package:com.qualcomm.qti.workloadclassifier'; then
-                $BB timeout 15 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/pm disable-user --user 0 com.qualcomm.qti.workloadclassifier >/dev/null 2>&1 &&
-                    echo '[UI Activator] workloadclassifier: disabled com.qualcomm.qti.workloadclassifier (non-QTI host)'
+                $BB timeout 15 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/pm disable-user --user 0 com.qualcomm.qti.workloadclassifier >/dev/null 2>&1 && {
+                    $BB timeout 10 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/am force-stop com.qualcomm.qti.workloadclassifier >/dev/null 2>&1 || true
+                    echo '[UI Activator] workloadclassifier: disabled com.qualcomm.qti.workloadclassifier'
+                }
             fi
             # Crash loops in every session of these guests (12-17 report sweep): OPPO's updater com.oplus.ota looks for
             # update_engine, which a guest has none of (IllegalStateException: Failed to find update_engine, 21-23 times
@@ -6147,6 +6226,42 @@ while true; do
                     gxo fabricate --target com.android.settings --name OneOSSmoothDisplay com.android.settings:bool/config_show_smooth_display 0x12 0xffffffff &&
                         gxo enable --user 0 com.android.shell:OneOSSmoothDisplay &&
                         echo \"[UI Activator] Settings: Smooth display (refresh rate) shown (config_show_smooth_display was false)\"
+                fi
+                # Hello UI 17 CoreSettingsExt v3 reads android:integer/config_defaultPeakRefreshRate for its
+                # Smart & Balanced / Hyper Smooth labels; when framework-res leaves it 0, Settings shows up to 0 Hz.
+                if [ \"${ONEOS_GUEST_DM_REFRESH:-1}\" = 1 ]; then
+                    DPR=\$(timeout 20 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/cmd overlay lookup android android:integer/config_defaultPeakRefreshRate 2>/dev/null | tr -d '\r' | head -n 1)
+                    _PR=${GUEST_REFRESH%%.*}
+                    if [ \"\$DPR\" = 0 ] && [ \"\$_PR\" -ge 60 ] 2>/dev/null; then
+                        gxo fabricate --target android --name OneOSPeakRefresh android:integer/config_defaultPeakRefreshRate 0x10 \$(printf '0x%x' \$_PR) &&
+                            gxo enable --user 0 com.android.shell:OneOSPeakRefresh &&
+                            echo \"[UI Activator] Settings: config_defaultPeakRefreshRate set to \${_PR} Hz (was 0)\"
+                    fi
+                fi
+                # Hello UI 17 on a foldable (Galaxy Z Fold8 Ultra): OneOSFoldCutout sets 54dp for 320 dpi (162 px at
+                # 480 dpi) while Moto keeps its 135 px main cutout approximation and 30 px status_bar_padding_top,
+                # pushing the cover status bar and Live Content pill ~40 px below the camera hole. Derive exact cutout
+                # path, status bar height, and top padding from the host cover camera hole ($STAGE/host_holes).
+                if [ $GUEST_FOLD_FORM = 1 ] && [ \"${ONEOS_GUEST_MOTO_FOLD_SB:-1}\" = 1 ] &&
+                   [ -e $STAGE/rootfs/system_ext/priv-app/SettingsMoto/SettingsMoto.apk ] &&
+                   [ -f $STAGE/host_holes ] && [ -f $STAGE/data/oneos_overlay_dimen.dex ]; then
+                    _MHC=\$(grep '^cover ' $STAGE/host_holes 2>/dev/null | head -n 1)
+                    if [ -n \"\$_MHC\" ]; then
+                        _MRS=\$(printf '%s\n' \"\$_MHC\" | cut -d'|' -f2)
+                        _MB=\$(printf '%s\n' \"\$_MHC\" | awk '{ split(\$4, a, \":\"); split(a[2], b, \",\"); if (b[2] + 0 > 0) print b[2] }')
+                        _MHT=\$(printf '%s\n' \"\$_MHC\" | awk '{ split(\$5, a, \":\"); split(a[1], b, \",\"); if (b[2] + 0 > 0) print b[2] }')
+                        if [ -n \"\$_MRS\" ] && [ -n \"\$_MB\" ] && [ -n \"\$_MHT\" ]; then
+                            _MPAD=\$(( _MHT > 9 ? _MHT - 9 : 0 ))
+                            _MSBH=\$(( _MB + _MPAD ))
+                            gxo fabricate --target android --name OneOSMotoCutout android:string/config_mainBuiltInDisplayCutout 0x03 \"\$_MRS\" &&
+                                gxo enable --user 0 com.android.shell:OneOSMotoCutout
+                            _MR1=\$(gdim OneOSStatusBarHeight android android:dimen/status_bar_height=\$_MSBH android:dimen/status_bar_height_default=\$_MSBH android:dimen/status_bar_height_portrait=\$_MSBH)
+                            case \"\$_MR1\" in registered*) gxo enable --user 0 com.android.shell:OneOSStatusBarHeight ;; esac
+                            _MR2=\$(gdim OneOSMotoSBPad com.android.systemui com.android.systemui:dimen/status_bar_padding_top=\$_MPAD com.android.systemui:dimen/status_bar_padding_top_portrait=\$_MPAD)
+                            case \"\$_MR2\" in registered*) gxo enable --user 0 com.android.shell:OneOSMotoSBPad ;; esac
+                            echo \"[UI Activator] Moto fold status bar: height \${_MSBH}px, paddingTop \${_MPAD}px, cutout '\$_MRS'\"
+                        fi
+                    fi
                 fi
             fi
             # 0.5.76 (Galaxy A15 SM-A155F, LineageOS 24 built for the OnePlus 15, rust10l R3365): wired 3.5 mm headphones
