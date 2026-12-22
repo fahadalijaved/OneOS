@@ -2231,6 +2231,11 @@ macos_prepare_progress() {
     while IFS= read -r pm_line; do
         case "$pm_line" in
             "iKernel: "*|"macos prepare: "*) printf '@@STEP %s\n' "$(clean_text "$pm_line")" >&3 ;;
+            # The tool's own steps (download, fwprep install, job, registry, check-root): shown as they run, and kept
+            # in the report for the reason of a refusal.
+            "@@STEP "*)
+                printf '@@STEP %s\n' "$(clean_text "${pm_line#@@STEP }")" >&3
+                printf '%s\n' "$pm_line" ;;
             MACOS_PREPARE_EXIT=*) printf '%s\n' "$pm_line" ;;
             *) printf '%s\n' "$pm_line" ;;
         esac

@@ -329,15 +329,21 @@ class OneiosActivity : EdgeToEdgeActivity() {
                 chevron = !OneiosJob.automaticProfile,
                 enabled = engineCanChange,
             ) { OneiosActions.askEngine(this) }
-            if (activeEngine == OneiosEngine.IKERNEL && st.ikernelReady) {
-                val guestCanChange = idle && !toolBusy && !st.sessionOpen && !st.sessionReturning && !OneiosConfJob.state.busy
+            // macOS has its own page (OneMacOS). Here: the way back to iOS 27 when the next switch starts macOS, else the
+            // way to macOS 27's page on the phones that offer it.
+            val guestCanChange = idle && !toolBusy && !st.sessionOpen && !st.sessionReturning && !OneiosConfJob.state.busy
+            if (st.guestOs == OneiosStatus.GUEST_OS_MACOS) {
                 PrebootCards.row(
                     state,
-                    getString(R.string.oneios_guest_os_title),
-                    OneiosActions.guestOsSummary(this, st),
+                    getString(R.string.onemacos_ios_selected),
+                    getString(R.string.onemacos_ios_selected_line),
                     chevron = true,
                     enabled = guestCanChange,
-                ) { OneiosActions.askGuestOs(this, st) }
+                ) { OneiosConfJob.setGuestOs(this, macos = false) }
+            } else if (OnemacosSystem.supportedHere()) {
+                PrebootCards.row(state, getString(R.string.onemacos_open), getString(R.string.onemacos_open_line), chevron = true) {
+                    startActivity(OnemacosActivity.intent(this))
+                }
             }
             if (activeEngine == OneiosEngine.GUNYAH && st.gunyahPrepareAvailable && !st.gunyahReady) {
                 PrebootCards.row(
@@ -571,12 +577,11 @@ class OneiosActivity : EdgeToEdgeActivity() {
             flowNext == OneiosFlow.Next.NOT_THIS_PHONE -> set(b, getString(R.string.catalog_not_available), enabled = false)
             // The switch is a button, no step (the owner, 2026-11-25): root's last check passed. It asks first and shows
             // the way back before One UI closes (OneiosSwitchConfirm), as before.
+            // The next switch starts macOS: this page sets iOS 27 back first. macOS is switched to on its own page.
+            flowNext == OneiosFlow.Next.SWITCH && s.status?.guestOs == OneiosStatus.GUEST_OS_MACOS ->
+                set(b, getString(R.string.onemacos_use_ios), enabled = OneiosConfJob.canWrite()) { OneiosConfJob.setGuestOs(this, macos = false) }
             flowNext == OneiosFlow.Next.SWITCH -> {
-                val label = when {
-                    s.status?.macosGuestActive == true -> getString(R.string.oneios_switch_macos)
-                    s.status?.nativeUpdated == true -> getString(R.string.oneios_switch_updated)
-                    else -> switchLabel(s.status?.bootVersion)
-                }
+                val label = if (s.status?.nativeUpdated == true) getString(R.string.oneios_switch_updated) else switchLabel(s.status?.bootVersion)
                 set(b, label) { OneiosSwitchConfirm.show(this) }
             }
             else -> {

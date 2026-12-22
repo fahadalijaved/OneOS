@@ -75,8 +75,8 @@ class OsArtworkView @JvmOverloads constructor(context: Context, attrs: Attribute
     }
     private fun frame() {
         if (artwork == 0) return
-        // iOS 27's artwork has no header crop of its own: it is shown whole (centre crop) on its pages too.
-        val header = artwork != R.drawable.os_oneios &&
+        // iOS 27's and macOS 27's artworks have no header crop of their own: they are shown whole (centre crop) on their pages too.
+        val header = artwork != R.drawable.os_oneios && artwork != R.drawable.os_onemacos &&
             tag?.toString()?.startsWith("heading") == true && height > 0 && width.toFloat() / height > .8f
         val resource = if (!header) artwork else if (hyperOsGlobal) R.drawable.os_hyperos_global_header else if (evox) R.drawable.os_evox_header else if (android18) (if (artwork == R.drawable.os_pixel18) R.drawable.os_pixel18_header else R.drawable.os_android18_header) else when (family) {
             SystemFamily.HYPEROS -> R.drawable.os_hyperos_header

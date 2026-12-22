@@ -674,6 +674,9 @@ class SystemsFragment : Fragment() {
             // The trial offer is specific to iOS. It never unlocks another system's images.
             CatalogEntry(OneiosSystem.NAME, null, R.drawable.os_oneios, true, own = true)
                 .takeIf { offer != OneiosSystem.Offer.UNAVAILABLE },
+            // macOS 27 (OneMacOS): its own page with the iOS 27 page's look, set up on this phone. The S24 Ultra only.
+            CatalogEntry(com.fahadali.oneos.core.root.OnemacosSteps.NAME, null, R.drawable.os_onemacos, true, own = true, macos = true)
+                .takeIf { offer != OneiosSystem.Offer.UNAVAILABLE && OnemacosSystem.supportedHere() },
         )
 
 
@@ -765,7 +768,7 @@ class SystemsFragment : Fragment() {
     }
 
     /** [own]: a system that is not an image of the table and has its own screen. */
-    private data class CatalogEntry(val name: String, val image: ImageRef?, val art: Int, val supported: Boolean, val own: Boolean = false)
+    private data class CatalogEntry(val name: String, val image: ImageRef?, val art: Int, val supported: Boolean, val own: Boolean = false, val macos: Boolean = false)
 
     private class CarouselHolder(val box: android.widget.FrameLayout) : androidx.recyclerview.widget.RecyclerView.ViewHolder(box)
 
@@ -805,15 +808,21 @@ class SystemsFragment : Fragment() {
         if (entry.own) {
             badge.setText(R.string.catalog_experimental)
             val ios = com.fahadali.oneos.session.OneiosJob.state
-            val notSetUp = ios.status?.let { it.runtime == null || it.image == null } == true
+            // macOS 27 (OneMacOS) shares the runtime and the jobs with iOS 27, and has its own page and setup.
+            val notSetUp = if (entry.macos) {
+                ios.status?.let { it.runtime == null || !it.macosRootReady } != false
+            } else {
+                ios.status?.let { it.runtime == null || it.image == null } == true
+            }
+            val running = ios.copying || (entry.macos && ios.job == com.fahadali.oneos.core.root.OneiosFlow.Job.PREPARE_MACOS)
             val label = when {
-                ios.copying -> R.string.systems_show_progress
+                running -> R.string.systems_show_progress
                 notSetUp -> R.string.catalog_set_up
                 else -> R.string.oneios_open
             }
             val open = View.OnClickListener {
-                // Set up, Show progress and Open all land on iOS 27's page since the redesign of 2026-11-25: its checklist is the setup.
-                startActivity(OneiosActivity.intent(ctx))
+                // Set up, Show progress and Open all land on the system's page since the redesign of 2026-11-25: its checklist is the setup.
+                startActivity(if (entry.macos) OnemacosActivity.intent(ctx) else OneiosActivity.intent(ctx))
             }
             v.findViewById<Button>(R.id.systems_primary).apply {
                 setText(label)

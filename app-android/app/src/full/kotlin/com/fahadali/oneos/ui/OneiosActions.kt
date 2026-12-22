@@ -397,7 +397,7 @@ internal object OneiosActions {
                 } else {
                     dialog.dismiss()
                     OneiosJob.prepareMacos(a, raw.ifEmpty { null })
-                    if (a !is OneiosActivity) a.startActivity(OneiosActivity.intent(a))
+                    if (a !is OneiosActivity && a !is OnemacosActivity) a.startActivity(OnemacosActivity.intent(a))
                 }
             }
         }

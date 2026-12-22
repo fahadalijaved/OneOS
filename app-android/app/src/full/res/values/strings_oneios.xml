@@ -494,12 +494,34 @@
     <string name="oneios_guest_os_switch_note">Guest OS: macOS (experimental · iKernel)</string>
     <string name="oneios_switch_macos">Switch to macOS (experimental)</string>
     <string name="oneios_macos_prepare">Prepare macOS root</string>
-    <string name="oneios_macos_prepare_confirm">Prepares a separate experimental macOS root under /data/local/tmp/oneios/ikernel-macos-root using the staged runtime\'s oneios-tool. Your iOS 27 installation (ikernel-root and image/) is never modified.\n\nLeave the field blank for the default macOS IPSW, or enter an HTTPS IPSW URL or local .ipsw path on this phone. You can also prepare from a PC with: oneios-tool phone ikernel prepare-macos.</string>
+    <string name="oneios_macos_prepare_confirm">This phone downloads macOS 27.2.1 (26B131) from Apple and builds a separate experimental macOS root under /data/local/tmp/oneios/ikernel-macos-root with the staged runtime\'s oneios-tool. It needs 65 GB free and can take a long time. Your iOS 27 installation (ikernel-root and image/) is never modified.\n\nLeave the field blank for the default macOS IPSW, or enter an HTTPS IPSW URL or local .ipsw path on this phone. You can also prepare from a PC with: oneios-tool phone ikernel prepare-macos.</string>
     <string name="oneios_macos_prepare_ipsw_hint">Optional: HTTPS IPSW URL or /path/to/file.ipsw</string>
     <string name="oneios_macos_prepare_start">Prepare macOS root</string>
     <string name="oneios_macos_prepare_check">Checking the staged runtime for macOS…</string>
     <string name="oneios_macos_prepare_running">Preparing macOS root (experimental)…</string>
     <string name="oneios_macos_prepare_done">Experimental macOS root is ready.</string>
+
+    <!-- macOS 27 (OneMacOS): its own page with the iOS 27 page's look and macOS steps (docs/oneios.md, "OneMacOS"). -->
+    <string name="onemacos_title">macOS 27 (OneMacOS)</string>
+    <string name="onemacos_short">macOS 27</string>
+    <string name="onemacos_not_this_phone">OneMacOS runs only on the Galaxy S24 Ultra for now.</string>
+    <string name="onemacos_conf_failed">xnuhost.conf was not changed</string>
+    <string name="onemacos_not_ready">Not ready to switch</string>
+    <string name="onemacos_ready_line">Every step is done. The next switch starts macOS in Android takeover. Volume Up + Volume Down for 3 seconds brings One UI back.</string>
+    <string name="onemacos_root_title">macOS</string>
+    <string name="onemacos_root_ready">macOS 27.2.1 (26B131) is set up on this phone</string>
+    <string name="onemacos_root_missing">Not set up yet</string>
+    <string name="onemacos_next_switch">Next switch</string>
+    <string name="onemacos_next_switch_macos">macOS (iKernel, Android takeover)</string>
+    <string name="onemacos_next_switch_ios">iOS 27. Use macOS for the next switch to start macOS.</string>
+    <string name="onemacos_storage_summary">What macOS and iOS use on this phone. You can delete the macOS root here.</string>
+    <string name="onemacos_logs_line">The logs of the last session, iOS or macOS.</string>
+    <string name="onemacos_menu_ios">iOS 27 page</string>
+    <string name="onemacos_ios_selected">The next switch starts macOS</string>
+    <string name="onemacos_ios_selected_line">Tap to start iOS 27 on the next switch. The macOS root stays on this phone.</string>
+    <string name="onemacos_use_ios">Use iOS 27 for the next switch</string>
+    <string name="onemacos_open">macOS 27 (OneMacOS)</string>
+    <string name="onemacos_open_line">Set up and start macOS on this phone.</string>
 
     <!-- iKernel (Alpha — Recommended) one-time runtime discovery prompt for new and existing users. -->
     <string name="oneios_ikernel_prompt_title">Try iKernel (Alpha — Recommended)</string>

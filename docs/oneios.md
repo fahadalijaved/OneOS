@@ -287,8 +287,19 @@ Alongside the default **Hosted XNU** engine (`engine=xnu`), OneOS supports switc
   non-symlink directory containing `System/Library/CoreServices/SystemVersion.plist` with `<string>macOS</string>`
   (`@@RESULT macos-root ready|missing`) and reads `$STAGE/config/xnuhost.conf` (`ikernel-os=macos` or an
   `ikernel-root=` pointing to a valid macOS root) to emit `@@RESULT guest-os macos|ios`.
-  - **Guest OS switcher:** The **Guest OS** row in **Switches** (`OneiosSwitchesActivity`) and on the iOS page
-    (`OneiosActivity`) displays **iOS (default)** or **macOS (experimental · iKernel)** alongside macOS root readiness.
+  - **OneMacOS (macOS 27's own page, `OnemacosActivity`):** The home carousel shows a **macOS 27 (OneMacOS)** card
+    beside iOS 27 on the Galaxy S24 Ultra (SM-S928*) only. Its page is the iOS 27 page's screen (the same cards,
+    checklist rows and one primary button) with the macOS steps of `OnemacosSteps`: **Get the runtime** (the one
+    runtime both systems use), **Use iKernel** (`conf engine ikernel`, or a newer runtime when the staged one has no
+    iKernel), **Set up macOS** (root's `prepare-macos` on this phone: the IPSW members come from Apple with
+    `remotezip`, fwprep builds `$STAGE/ikernel-macos-root`, 65 GB free on `/data` is needed, and each `@@STEP` line of
+    the tool shows on the step while it runs) and **Use macOS for the next switch** (`ikernel-os=macos` and the macOS
+    root and scratch in `config/xnuhost.conf`). When every step is done, the button is **Switch to macOS
+    (experimental)**, the same confirm as iOS 27 with the way back to One UI. No computer is needed. The iOS 27 page
+    links to this page, and while the next switch starts macOS its button is **Use iOS 27 for the next switch**
+    (it unsets the three keys) in place of the switch. Needs OneiOS with `oneios-tool fwprep` (a release runtime has
+    no `bin/fwprep`).
+  - **Guest OS switcher:** The **Guest OS** row in **Switches** (`OneiosSwitchesActivity`) displays **iOS (default)** or **macOS (experimental · iKernel)** alongside macOS root readiness.
     Choosing **iOS (default)** unsets `ikernel-os`, `ikernel-root`, and `ikernel-scratch` in `config/xnuhost.conf` so
     iOS 27 boots normally. Choosing **macOS (experimental, iKernel)** sets `ikernel-os=macos`,
     `ikernel-root=/data/local/tmp/oneios/ikernel-macos-root`, and

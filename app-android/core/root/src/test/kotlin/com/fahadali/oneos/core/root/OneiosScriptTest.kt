@@ -3319,6 +3319,7 @@ class OneiosScriptTest {
                     esac
                 done
                 echo "macos prepare: args=${'$'}st:${'$'}ipsw"
+                echo "@@STEP download macOS 27.2.1 (26B131) IPSW members"
                 printf '%s\n' "${'$'}ipsw" > "${'$'}st/prepare-macos.last"
                 mkdir -p "${'$'}st/ikernel-macos-root/System/Library/CoreServices" "${'$'}st/ikernel-macos-scratch"
                 printf '<plist><dict><key>ProductName</key><string>macOS</string></dict></plist>\n' > "${'$'}st/ikernel-macos-root/System/Library/CoreServices/SystemVersion.plist"
@@ -3362,6 +3363,8 @@ class OneiosScriptTest {
         // Prepare macOS root with no argument.
         val prep = f.verb(OneiosRoot.Verb.PREPARE_MACOS)
         assertOk(prep)
+        // The tool's own @@STEP lines reach the app while it runs (the OneMacOS page shows them).
+        assertTrue(prep.text, "download macOS 27.2.1 (26B131) IPSW members" in prep.reply.steps)
         assertTrue(prep.text, "macos-root ready" in prep.reply.results)
         assertEquals("", File(f.stage, "prepare-macos.last").readText().trim())
         assertEquals("ios-27-data\n", iosSentinel.readText())
