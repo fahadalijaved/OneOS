@@ -257,7 +257,7 @@ def main(root, table):
         name, code, sig = line.split()
         host[name] = (int(code), sig)
     guest_codes = {m.group(1): int(m.group(2), 16) for m in re.finditer(
-        r"^\.field static final TRANSACTION_(\w+):I = 0x([0-9a-f]+)", open(find(root, STUB)).read(), re.M)}
+        r"^\.field (?:public )?static final TRANSACTION_(\w+):I = 0x([0-9a-f]+)", open(find(root, STUB)).read(), re.M)}
 
     path = find(root, PROXY)
     lines = open(path).read().split("\n")

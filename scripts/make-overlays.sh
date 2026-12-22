@@ -355,6 +355,7 @@ BUILDS = [
         "service.incremental.so": "1339d102b7b94e15c0b0c55b2da5cdafc9535bffada6f6add31ff292c54bae9a",
         "crashrecovery-google.capex": "3e1b708504c3e9ab5e4716ea9467f04938ce34162c3e985d3caa488d7e8343c6",
     }, [("vold", 0xe15d, NAME), ("vold", 0x6a054, TRY_START), ("service.incremental.so", 0x9b0a, NAME)]),
+
 ]
 def read(name):
     p = os.path.join(work, name)
@@ -424,6 +425,7 @@ IMAGE_SDK=$("$DEBUGFS" -R "cat /system/build.prop" "$IMG" 2>/dev/null | sed -n '
 case "$IMAGE_SDK" in
     37) HOST_INSTALLD="$ROOT/switcher/patches/host_installd.txt" ;;
     36) HOST_INSTALLD="$ROOT/switcher/patches/host_installd_a16.txt" ;;
+    35) HOST_INSTALLD="$ROOT/switcher/patches/host_installd_a15.txt" ;;
     *) echo "image SDK ${IMAGE_SDK:-unknown}: no host installd table for it" >&2; exit 1 ;;
 esac
 echo "installd: the image is SDK $IMAGE_SDK, host table $(basename "$HOST_INSTALLD")"
@@ -484,7 +486,7 @@ fi
 KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/guest_fp_own.py" "$WORK/services")"
 if [ "${ONEOS_GUEST_FP_CHAIN:-0}" = 1 ]; then
     # (guest_seh_touch_refresh not: guest_seh_touch already brings its helper.)
-    for g in guest_face_own guest_fp_own_cleanup guest_prox_hover; do
+    for g in guest_fp_own_hidl guest_face_own guest_fp_own_cleanup guest_prox_hover; do
         NEW=$(python3 -I "$ROOT/switcher/patches/$g.py" "$WORK/services")
         KEY_DIRS="$KEY_DIRS $NEW"
     done
@@ -1417,7 +1419,7 @@ if [ "${ONEOS_GUEST_FP_CHAIN:-0}" = 1 ]; then
     # guest_prepare.sh carries the biometrics (the in-display sensor place OneOSUdfps reads, One UI's enrolment files)
     # only when this line is there, as in the Pixel-family sets annotated by hand.
     echo "# biometric-remove guard: services_patched.jar never removes One UI's fingerprint or face templates (patches/guest_no_biometric_remove.py)"
-    echo "# ONEOS_GUEST_FP_CHAIN: services_patched.jar + patches/guest_no_biometric_remove.py, patches/guest_udfps_location.py, patches/guest_seh_touch.py, patches/guest_seh_arm.py, patches/guest_fp_own.py (helper OneOSGuestFp), patches/guest_face_own.py, patches/guest_fp_own_cleanup.py, patches/guest_prox_hover.py" 
+    echo "# ONEOS_GUEST_FP_CHAIN: services_patched.jar + patches/guest_no_biometric_remove.py, patches/guest_udfps_location.py, patches/guest_udfps_hidl_location.py, patches/guest_seh_touch.py, patches/guest_seh_arm.py, patches/guest_fp_own.py (helper OneOSGuestFp), patches/guest_fp_own_hidl.py, patches/guest_face_own.py, patches/guest_fp_own_cleanup.py, patches/guest_prox_hover.py"
 fi
     echo "# installd and IOemNetd codes read on the phone at runtime (OneOSInstalldCodes, OneOSOemNetdCodes): One UI 9.0 and 9.5 phones"
     echo "# charger power from Samsung's charging_type in BatteryService (OneOSChargePower)"
@@ -2230,7 +2232,7 @@ if ! in_image /system/framework/framework-telecom.jar; then
 fi
 for name in art i18n runtime sdkext nfcservices tethering crashrecovery cellbroadcast \
             extservices permission wifi appsearch mediaprovider adservices rkpd \
-            healthfitness ondevicepersonalization configinfrastructure bt $EXTRA; do
+            healthfitness ondevicepersonalization configinfrastructure bt btservices $EXTRA; do
     rm -f "$WORK/m.apex" "$WORK/m.capex"
     # com.google.android.<name>.capex: Google's own GSI (the Android 18 preview).
     for f in com.android.$name.apex com.android.$name.capex com.google.android.$name.apex com.google.android.$name.capex \

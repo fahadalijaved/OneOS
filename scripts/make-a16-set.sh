@@ -45,9 +45,13 @@ EXTRACT_EROFS=${EXTRACT_EROFS:-$ROOT/mysticgsi/tools/bin/Linux/x86_64/extract.er
 SDK="${ANDROID_HOME:-/opt/android-sdk}"
 BT=$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)
 P="$ROOT/switcher/patches"
-SERVICES_CHAIN="$P/a16_connectivity_compat.py $P/a16_call_listener_stub.py $P/a16_bootphase_connectivity.py $P/guest_prox_hover.py $P/guest_seh_touch_refresh.py $P/guest_face_own.py $P/coloros_sc_brightness_auto.py $P/guest_udfps_hidl_location.py"
+SERVICES_CHAIN="$P/a16_connectivity_compat.py $P/a16_call_listener_stub.py $P/a16_bootphase_connectivity.py $P/guest_prox_hover.py $P/guest_seh_touch_refresh.py $P/guest_fp_own.py $P/guest_face_own.py $P/coloros_sc_brightness_auto.py $P/guest_fp_own_hidl.py $P/guest_udfps_hidl_location.py $P/guest_samsung_extended_brightness.py"
 TELEPHONY_CHAIN="$P/a16_connectivity_compat.py $P/guest_signal_gate.py"
 FRAMEWORK_CHAIN="$P/a16_connectivity_compat.py"
+# For One UI 7 (AP3A) hosts, determine below whether libbinder.so needs native libo.so translation
+# (prebuilt/OEM GSIs) or already uses AP3A slots from source (in which case a15_servicemanager.py
+# handles Java ServiceManager). Never enable both together (would double-translate Java calls).
+A15_LIBBINDER_PATCHED=0
 # PackageSets.A16_EXTRA_PAYLOADS.
 EXTRA_PAYLOADS="conscrypt profiling os.statsd media media.swcodec resolv ipsec uwb devicelock scheduling neuralnetworks tzdata uprobestats"
 for j in services_patched.jar framework_patched.jar telephony-common_patched.jar guards.txt; do
@@ -88,13 +92,15 @@ case "$IMG_IN" in
 esac
 [ -d "$IMG_IN" ] && IMG=${IMG_IN%/}
 if [ -d "$IMG" ]; then
-    IMG_SDK=$(sed -n 's/^ro.build.version.sdk=//p' "$IMG/system/build.prop" 2>/dev/null | tail -n 1)
-    [ "$IMG_SDK" = 37 ] || { echo "$IMG_IN: SDK '$IMG_SDK', a One UI 8 set is for an Android 17 (SDK 37) image" >&2; exit 1; }
+    IMG_SDK=$(sed -n 's/^ro\.\(system\.\)\{0,1\}build\.version\.sdk=//p' "$IMG/system/build.prop" 2>/dev/null | tail -n 1)
+    [ "$IMG_SDK" = 37 ] || { [ "${ONEOS_HOST_ONEUI7:-0}" = 1 ] && [ "$IMG_SDK" = 36 ]; } ||
+        { echo "$IMG_IN: SDK '$IMG_SDK', a One UI 8 set is for an Android 17 (SDK 37) image" >&2; exit 1; }
     echo "image: files pulled into $IMG (SDK $IMG_SDK)"
 else
 [ "$(od -An -tx2 -j1080 -N2 "$IMG" | tr -d ' ')" = ef53 ] || { echo "$IMG_IN: not an ext4 system image" >&2; exit 1; }
-IMG_SDK=$("$DEBUGFS" -R "cat /system/build.prop" "$IMG" 2>/dev/null | sed -n 's/^ro.build.version.sdk=//p' | tail -n 1)
-[ "$IMG_SDK" = 37 ] || { echo "$IMG_IN: SDK '$IMG_SDK', a One UI 8 set is for an Android 17 (SDK 37) image" >&2; exit 1; }
+IMG_SDK=$("$DEBUGFS" -R "cat /system/build.prop" "$IMG" 2>/dev/null | sed -n 's/^ro\.\(system\.\)\{0,1\}build\.version\.sdk=//p' | tail -n 1)
+[ "$IMG_SDK" = 37 ] || { [ "${ONEOS_HOST_ONEUI7:-0}" = 1 ] && [ "$IMG_SDK" = 36 ]; } ||
+    { echo "$IMG_IN: SDK '$IMG_SDK', a One UI 8 set is for an Android 17 (SDK 37) image" >&2; exit 1; }
 echo "image: $(sha256sum "$IMG" | cut -c1-64) ($(stat -c %s "$IMG") bytes, SDK $IMG_SDK)"
 fi
 
@@ -119,6 +125,30 @@ for f in framework_patched_oneui95.jar libcamera_client_patched_oneui95.so; do
     if [ -e "$OUT/$f" ]; then rm -f "$OUT/$f"; echo "removed $f (One UI 9.5 phones only)"; fi
 done
 
+if [ "${ONEOS_HOST_ONEUI7:-0}" = 1 ]; then
+    img_dump /system/lib64/libbinder.so "$WORK/libbinder64.so"
+    if [ -s "$WORK/libbinder64.so" ]; then
+        st64=$(python3 -I "$P/patch_libbinder_ap3a.py" "$WORK/libbinder64.so" "$WORK/libbinder64_ap3a.so")
+        if [ "$st64" = PATCHED ] && [ -s "$WORK/libbinder64_ap3a.so" ]; then
+            A15_LIBBINDER_PATCHED=1
+            put libbinder64_ap3a.so "$WORK/libbinder64_ap3a.so"
+            cp "$ROOT/switcher/assets/libo_arm64.so" "$WORK/libo_arm64.so" && put libo_arm64.so "$WORK/libo_arm64.so"
+            img_dump /system/lib/libbinder.so "$WORK/libbinder32.so"
+            if [ -s "$WORK/libbinder32.so" ]; then
+                st32=$(python3 -I "$P/patch_libbinder_ap3a.py" "$WORK/libbinder32.so" "$WORK/libbinder32_ap3a.so")
+                if [ "$st32" = PATCHED ] && [ -s "$WORK/libbinder32_ap3a.so" ]; then
+                    put libbinder32_ap3a.so "$WORK/libbinder32_ap3a.so"
+                    cp "$ROOT/switcher/assets/libo_arm32.so" "$WORK/libo_arm32.so" && put libo_arm32.so "$WORK/libo_arm32.so"
+                fi
+            fi
+            echo "One UI 7 (AP3A): staged libbinder64_ap3a.so + libo_arm64.so (native+Java ISM bridge; skipping a15_servicemanager.py)"
+        else
+            FRAMEWORK_CHAIN="$FRAMEWORK_CHAIN $P/a15_servicemanager.py"
+            echo "One UI 7 (AP3A): guest libbinder.so already AP3A-slot; enabling a15_servicemanager.py for Java"
+        fi
+    fi
+fi
+
 # <jar> <patchers>: the source set's jar through the chain.
 patch_jar() {
     j=$1; shift
@@ -126,8 +156,21 @@ patch_jar() {
     A16_CHAIN="$*" ONEOS_A16CC_ABSENT_OK=1 sh "$ROOT/scripts/patch-built-jar.sh" "$SRC/$j" "$ROOT/scripts/a16-patch-chain.py" "$WORK/$j"
     put "$j" "$WORK/$j"
 }
+# Spill biometric adapters to the roomiest DEX when classes.dex nears the 65,536 method-ID limit.
+rm -rf "$WORK/sdx" && mkdir -p "$WORK/sdx" && unzip -q -o "$SRC/services_patched.jar" 'classes*.dex' -d "$WORK/sdx"
+smids() { "$BT/dexdump" -f "$WORK/sdx/$1" 2>/dev/null | sed -n 's/^method_ids_size *: *//p'; }
+SVC_MOVE=""
+if [ "$(smids classes.dex)" -gt 65450 ]; then
+    SVC_ROOMY=$(for d in "$WORK"/sdx/classes*.dex; do echo "$(smids "$(basename "$d")") $(basename "$d" .dex)"; done | sort -n | head -1 | cut -d' ' -f2)
+    SVC_ROOMY_DIR=$(echo "$SVC_ROOMY" | sed 's/^classes$/smali/; s/^classes/smali_classes/')
+    if [ "$SVC_ROOMY_DIR" != smali ]; then
+        SVC_MOVE="com/android/server/biometrics/sensors/fingerprint/hidl/HidlToAidlSessionAdapter.smali:$SVC_ROOMY_DIR com/android/server/biometrics/sensors/fingerprint/aidl/FingerprintStartUserClient.smali:$SVC_ROOMY_DIR"
+        SERVICES_CHAIN="$SERVICES_CHAIN $ROOT/scripts/a16-dex-move.py"
+        echo "services: classes.dex has $(smids classes.dex) method ids; spilling HIDL/AIDL fingerprint clients to $SVC_ROOMY.dex ($(smids "$SVC_ROOMY.dex"))"
+    fi
+fi
 # shellcheck disable=SC2086
-patch_jar services_patched.jar $SERVICES_CHAIN
+A16_MOVE="$SVC_MOVE" patch_jar services_patched.jar $SERVICES_CHAIN
 # shellcheck disable=SC2086
 patch_jar telephony-common_patched.jar $TELEPHONY_CHAIN
 # shellcheck disable=SC2086
@@ -154,13 +197,36 @@ if [ "$(mids "$PROXY_DEX")" -gt 65500 ]; then
     echo "framework: $PROXY_DEX has $(mids "$PROXY_DEX") method ids; the camera Proxy goes to $ROOMY.dex ($(mids "$ROOMY.dex")) after a16_camera.py"
 fi
 export A16_MOVE
-for host in oneui8 oneui85; do
-    echo "== framework_patched_$host.jar: a16_camera.py ($host's camera codes) on the new framework_patched.jar"
+if [ "$IMG_SDK" = 37 ]; then
+    for host in oneui8 oneui85; do
+        echo "== framework_patched_$host.jar: a16_camera.py ($host's camera codes) on the new framework_patched.jar"
+        # shellcheck disable=SC2086
+        A16_CHAIN="$CAMERA_CHAIN" ONEOS_CAMERA_ORIG_DECODED="$WORK/fw_img" ONEOS_A16_CAMERA_HOST=$host \
+            sh "$ROOT/scripts/patch-built-jar.sh" "$OUT/framework_patched.jar" "$ROOT/scripts/a16-patch-chain.py" "$WORK/framework_patched_$host.jar"
+        put "framework_patched_$host.jar" "$WORK/framework_patched_$host.jar"
+    done
+fi
+if [ "${ONEOS_HOST_ONEUI7:-0}" = 1 ]; then
+    ONEUI7_CHAIN="$P/a15_camera.py $P/guest_secims_members.py $P/guest_secims_a15_compat.py"
+    ONEUI7_MOVE="$A16_MOVE"
+    ROOMY_U7=$(for d in "$WORK"/dx/classes*.dex; do echo "$(mids "$(basename "$d")") $(basename "$d" .dex)"; done | sort -n | head -1 | cut -d' ' -f2)
+    ROOMY_U7_SMALI=$(echo "$ROOMY_U7" | sed 's/^classes$/smali/; s/^classes/smali_classes/')
+    for rel in android/media/ToneGenerator.smali android/telephony/ims/stub/ImsSmsImplBase.smali; do
+        rdir=$(cd "$WORK/fw_img" && ls -d smali*/"$rel" 2>/dev/null | head -1 | cut -d/ -f1)
+        [ -n "$rdir" ] || continue
+        rdex="$(echo "$rdir" | sed 's/^smali_//; s/^smali$/classes/').dex"
+        if [ "$rdir" != "$ROOMY_U7_SMALI" ] && [ "$(mids "$rdex")" -gt 65500 ]; then
+            ONEUI7_MOVE="${ONEUI7_MOVE:+$ONEUI7_MOVE }$rel:$ROOMY_U7_SMALI"
+            echo "framework (oneui7): $rdex has $(mids "$rdex") method ids; $rel goes to $ROOMY_U7.dex"
+        fi
+    done
+    [ -n "$ONEUI7_MOVE" ] && ONEUI7_CHAIN="$ONEUI7_CHAIN $ROOT/scripts/a16-dex-move.py"
+    echo "== framework_patched_oneui7.jar: a15_camera.py + guest_secims_a15_compat.py (One UI 7 AP3A camera & IMS bridge) on the new framework_patched.jar"
     # shellcheck disable=SC2086
-    A16_CHAIN="$CAMERA_CHAIN" ONEOS_CAMERA_ORIG_DECODED="$WORK/fw_img" ONEOS_A16_CAMERA_HOST=$host \
-        sh "$ROOT/scripts/patch-built-jar.sh" "$OUT/framework_patched.jar" "$ROOT/scripts/a16-patch-chain.py" "$WORK/framework_patched_$host.jar"
-    put "framework_patched_$host.jar" "$WORK/framework_patched_$host.jar"
-done
+    A16_CHAIN="$ONEUI7_CHAIN" A16_MOVE="$ONEUI7_MOVE" \
+        sh "$ROOT/scripts/patch-built-jar.sh" "$OUT/framework_patched.jar" "$ROOT/scripts/a16-patch-chain.py" "$WORK/framework_patched_oneui7.jar"
+    put "framework_patched_oneui7.jar" "$WORK/framework_patched_oneui7.jar"
+fi
 
 # <name> <out file>: the image's com.android.<name> payload (make-overlays.sh's layouts); 1 when the image has none.
 apex_payload() {
@@ -207,19 +273,22 @@ for m in $PAYLOADS; do
 done
 
 # The image's connectivity_native, from its tethering module (the module itself stays One UI's: its BPF maps).
-LIB=lib64/libcom.android.tethering.connectivity_native.so
-apex_payload tethering "$WORK/t.img" >/dev/null || { echo "the image has no tethering module" >&2; exit 1; }
-if [ "$(od -An -tx4 -j1024 -N4 "$WORK/t.img" | tr -d ' ')" = e0f5e1e2 ]; then
-    "$EXTRACT_EROFS" -i "$WORK/t.img" -X "/$LIB" -o "$WORK/t" -s >/dev/null 2>&1 || true
-    CN=$(find "$WORK/t" -name "$(basename "$LIB")" -type f 2>/dev/null | head -1)
-else
-    "$DEBUGFS" -R "dump /$LIB $WORK/cn.so" "$WORK/t.img" 2>/dev/null
-    CN="$WORK/cn.so"
+# Android 17 (SDK 37) only; Android 16 (SDK 36) guests do not call AConnectivityNative_getNetworkBlockedReason.
+if [ "$IMG_SDK" = 37 ]; then
+    LIB=lib64/libcom.android.tethering.connectivity_native.so
+    apex_payload tethering "$WORK/t.img" >/dev/null || { echo "the image has no tethering module" >&2; exit 1; }
+    if [ "$(od -An -tx4 -j1024 -N4 "$WORK/t.img" | tr -d ' ')" = e0f5e1e2 ]; then
+        "$EXTRACT_EROFS" -i "$WORK/t.img" -X "/$LIB" -o "$WORK/t" -s >/dev/null 2>&1 || true
+        CN=$(find "$WORK/t" -name "$(basename "$LIB")" -type f 2>/dev/null | head -1)
+    else
+        "$DEBUGFS" -R "dump /$LIB $WORK/cn.so" "$WORK/t.img" 2>/dev/null
+        CN="$WORK/cn.so"
+    fi
+    [ -n "$CN" ] && [ -s "$CN" ] && grep -q AConnectivityNative_getNetworkBlockedReason "$CN" ||
+        { echo "no $LIB with AConnectivityNative_getNetworkBlockedReason in the image's tethering module" >&2; exit 1; }
+    put tethering_connectivity_native_a17.so "$CN"
+    echo "tethering_connectivity_native_a17.so: $(file -b "$OUT/tethering_connectivity_native_a17.so" | cut -d, -f1-2)"
 fi
-[ -n "$CN" ] && [ -s "$CN" ] && grep -q AConnectivityNative_getNetworkBlockedReason "$CN" ||
-    { echo "no $LIB with AConnectivityNative_getNetworkBlockedReason in the image's tethering module" >&2; exit 1; }
-put tethering_connectivity_native_a17.so "$CN"
-echo "tethering_connectivity_native_a17.so: $(file -b "$OUT/tethering_connectivity_native_a17.so" | cut -d, -f1-2)"
 
 # oneos-apex-requires.txt over every payload now in the set (make-overlays.sh's table).
 if [ -f "$SRC/oneos-apex-requires.txt" ]; then
@@ -270,10 +339,22 @@ PYEOF
 fi
 
 # guards.txt.
-NEW_GUARDS="services_patched.jar framework_patched.jar telephony-common_patched.jar framework_patched_oneui8.jar framework_patched_oneui85.jar"
+NEW_GUARDS="services_patched.jar framework_patched.jar telephony-common_patched.jar"
+[ "$IMG_SDK" = 37 ] && NEW_GUARDS="$NEW_GUARDS framework_patched_oneui8.jar framework_patched_oneui85.jar"
+if [ "${ONEOS_HOST_ONEUI7:-0}" = 1 ]; then
+    NEW_GUARDS="$NEW_GUARDS framework_patched_oneui7.jar"
+    [ "$A15_LIBBINDER_PATCHED" = 1 ] && NEW_GUARDS="$NEW_GUARDS libbinder64_ap3a.so libo_arm64.so"
+    [ "$A15_LIBBINDER_PATCHED" = 1 ] && [ -f "$OUT/libbinder32_ap3a.so" ] && NEW_GUARDS="$NEW_GUARDS libbinder32_ap3a.so libo_arm32.so"
+fi
 {
     awk -v drop=" $NEW_GUARDS framework_patched_oneui95.jar libcamera_client_patched_oneui95.so " \
         '/^#/ || NF < 2 || index(drop, " " $2 " ") == 0' "$SRC/guards.txt"
+    case " $SERVICES_CHAIN " in
+        *" $P/guest_fp_own_hidl.py "*)
+            if ! grep -q 'patches/guest_fp_own.py' "$SRC/guards.txt" || ! grep -q 'patches/guest_fp_own_hidl.py' "$SRC/guards.txt"; then
+                echo "# ONEOS_GUEST_FP_CHAIN: patches/guest_fp_own.py patches/guest_fp_own_hidl.py patches/guest_udfps_hidl_location.py"
+            fi ;;
+    esac
     echo "# $A16_NOTE"
     for f in $NEW_GUARDS; do (cd "$OUT" && sha256sum "$f"); done
 } > "$WORK/guards.txt"

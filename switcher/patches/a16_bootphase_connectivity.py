@@ -90,7 +90,40 @@ def patch_aosp(text):
         raise ValueError('startBootPhase not found')
     end = text.find('\n.end method\n', i)
     body = text[i:end]
-    if '\n    .locals 9\n' not in body[:len(AOSP_HEAD) + 20]:
+    hdr = body[:len(AOSP_HEAD) + 20]
+    if '\n    .locals 8\n' in hdr:
+        for must in ('    invoke-virtual {v3, v6}, Lcom/android/server/SystemService;->onBootPhase(I)V\n',
+                     '    .catch Ljava/lang/Exception; {:try_start_1 .. :try_end_1} :catch_0\n',
+                     '    invoke-virtual {p1}, Landroid/util/TimingsTraceLog;->traceEnd()V\n\n    add-int/lit8 v2, v2, 0x1\n\n    goto :goto_0\n',
+                     'Failed to boot service '):
+            if must not in body:
+                raise ValueError('startBootPhase not in the expected A16 form: ' + must.strip())
+        if body.count(AOSP_CATCH) != 1:
+            raise ValueError('startBootPhase catch not as expected (A16 form)')
+        guard = '\n'.join([
+            f'    # {MARK}: One UI Nearby vs an Android 16 guest (patches/a16_bootphase_connectivity.py, A16 form)',
+            '    invoke-virtual {v3}, Ljava/lang/Object;->getClass()Ljava/lang/Class;',
+            '    move-result-object v4',
+            '    invoke-virtual {v4}, Ljava/lang/Class;->getName()Ljava/lang/String;',
+            '    move-result-object v4',
+            '    const-string v5, "com.android.server.ConnectivityServiceInitializer"',
+            '    invoke-virtual {v5, v4}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z',
+            '    move-result v5',
+            '    if-eqz v5, :oneos_bootphase_rethrow',
+            '    const-string v4, "SystemServiceManager"',
+            f'    const-string v5, "{MARK} failed, continuing (One UI Nearby vs an Android 16 guest)"',
+            '    invoke-static {v4, v5, p2}, Landroid/util/Slog;->w(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I',
+            '    invoke-virtual {p1}, Landroid/util/TimingsTraceLog;->traceEnd()V',
+            '    iget p2, p0, Lcom/android/server/SystemServiceManager;->mCurrentPhase:I',
+            '    add-int/lit8 v2, v2, 0x1',
+            '    goto :goto_0',
+            '',
+            '    :oneos_bootphase_rethrow',
+            '',
+        ])
+        body = body.replace(AOSP_CATCH, AOSP_CATCH + guard, 1)
+        return text[:i] + body + text[end:]
+    if '\n    .locals 9\n' not in hdr:
         raise ValueError('unexpected .locals in startBootPhase')
     for must in ('    invoke-virtual {v4, v7}, Lcom/android/server/SystemService;->onBootPhase(I)V\n',
                  '    .catch Ljava/lang/Exception; {:try_start_1 .. :try_end_1} :catch_0\n',

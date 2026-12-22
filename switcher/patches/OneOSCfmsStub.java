@@ -31,6 +31,8 @@ public final class OneOSCfmsStub {
  public static final String DESC_COTA = "android.cotaservice.ICotaService";
  public static final String NAME_OPLUSNETD = "oplusnetd";
  public static final String DESC_OPLUSNETD = "android.net.IOplusNetd";
+ public static final String NAME_CODECSOL = "vendor.samsung.frameworks.codecsolution.ISehCodecSolution/default";
+ public static final String DESC_CODECSOL = "vendor.samsung.frameworks.codecsolution.ISehCodecSolution";
 
  private static final int TX_GET_INTERFACE_HASH = Binder.FIRST_CALL_TRANSACTION + 16777213;
  private static final int TX_GET_INTERFACE_VERSION = Binder.FIRST_CALL_TRANSACTION + 16777214;
@@ -103,7 +105,7 @@ public final class OneOSCfmsStub {
     if (code == TX_GET_INTERFACE_VERSION) {
      if (reply != null) {
       reply.writeNoException();
-      reply.writeInt(INTERFACE_VERSION);
+      reply.writeInt(DESC_CODECSOL.equals(descriptor) ? 2 : INTERFACE_VERSION);
      }
      return true;
     }
@@ -123,6 +125,12 @@ public final class OneOSCfmsStub {
     if (DESC_OPLUSNETD.equals(descriptor)) {
      return handleOplusNetd(code, reply);
     }
+    if (DESC_CODECSOL.equals(descriptor)) {
+     if ((flags & IBinder.FLAG_ONEWAY) == 0 && reply != null) {
+      reply.writeException(new UnsupportedOperationException());
+     }
+     return true;
+    }
     if (reply != null) {
      reply.writeNoException();
      reply.writeInt(0);
@@ -131,6 +139,9 @@ public final class OneOSCfmsStub {
    }
   };
   b.attachInterface(null, descriptor);
+  if (DESC_CODECSOL.equals(descriptor)) {
+   markVintfStability(b);
+  }
   return b;
  }
 

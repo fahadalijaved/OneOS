@@ -304,12 +304,13 @@ def check_system_user_path(defs, edges, callers, files, funnel):
         if "createUserInternalUncheckedNoTracing" not in adders:
             sys.exit("UserManagerService: createUserInternalUncheckedNoTracing does not call addUserDataLU, unexpected build")
     else:
-        # One UI 9.5 (S948BXXU6ZZKN): no addUserDataLU(); R8 put its body into these four methods.
+        # No addUserDataLU(): R8/AOSP 15 QPR0 writes mUsers directly in the 3 core methods (+ optional updateUserInfo).
         found = musers_writers_r8(defs, files, funnel)
         names = sorted(label(k) for k in found)
-        want = sorted(f"UserManagerService.{n}" for n in ("createUserInternalUncheckedNoTracing", "putUserInfo", "readUserListLP", "updateUserInfo"))
-        if names != want:
-            sys.exit(f"methods writing UserManagerService.mUsers are {names}, expected {want}")
+        want_base = sorted(f"UserManagerService.{n}" for n in ("createUserInternalUncheckedNoTracing", "putUserInfo", "readUserListLP"))
+        want_with_update = sorted(want_base + ["UserManagerService.updateUserInfo"])
+        if names not in (want_base, want_with_update):
+            sys.exit(f"methods writing UserManagerService.mUsers are {names}, expected {want_base} or {want_with_update}")
         for k in found:
             if name_of(k) == "updateUserInfo":
                 check_updated_user_is_existing(*defs[k][:1], defs[k][1], defs[k][2], files[defs[k][0]])

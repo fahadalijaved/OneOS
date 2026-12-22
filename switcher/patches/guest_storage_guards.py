@@ -69,6 +69,7 @@ KEYSTORE_CALL = re.compile(
     r"^\s*invoke-static(?:/range)? \{[^}]*\}, Landroid/security/AndroidKeyStoreMaintenance;->(\w+)\([^)]*\)([IV])\s*$")
 
 PREPARER = os.path.join("com", "android", "server", "pm", "UserDataPreparer.smali")
+RESCUE_PARTY_PREFIX = os.path.join("com", "android", "server", "RescueParty")
 SMS = os.path.join("com", "android", "server", "StorageManagerService.smali")
 SSS = os.path.join("com", "android", "server", "usage", "StorageStatsService.smali")
 # "public final": One UI 9.5 (S948BXXU6ZZKN)
@@ -174,6 +175,21 @@ def guard_ce_unlocked(lines):
     print("StorageManagerService.isCeStorageUnlocked: always true", file=sys.stderr)
 
 
+def guard_rescue_party_wipe(lines, rel):
+    wipes = 0
+    for i, line in enumerate(lines):
+        m = WIPE.match(line)
+        if not m:
+            continue
+        ind, ctx, msg = m.groups()
+        lines[i] = (f'{ind}const-string {ctx}, "OneOS"\n\n'
+                    f"{ind}invoke-static {{{ctx}, {msg}}}, Landroid/util/Slog;->w(Ljava/lang/String;Ljava/lang/String;)I")
+        wipes += 1
+    if wipes:
+        print(f"{rel}: RescueParty rebootPromptAndWipeUserData disabled ({wipes})", file=sys.stderr)
+    return wipes > 0
+
+
 def guard_no_quota(lines):
     idx = [i for i, l in enumerate(lines) if l in QUOTA]
     if len(idx) != 1:
@@ -207,6 +223,8 @@ def main(root):
             if rel.endswith(PREPARER):
                 guard_preparer(lines)
                 preparer_done = dirty = True
+            if RESCUE_PARTY_PREFIX in rel and guard_rescue_party_wipe(lines, rel):
+                dirty = True
             if rel.endswith(os.sep + SMS) or rel == SMS:
                 guard_ce_unlocked(lines)
                 dirty = True

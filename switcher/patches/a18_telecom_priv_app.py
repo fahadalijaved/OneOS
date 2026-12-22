@@ -17,6 +17,7 @@ Fail-closed: each method must have exactly the shape below.
 Usage: a18_telecom_priv_app.py <decoded service-telecom.jar dir>   -> prints the smali dirs it changed
 """
 import os
+import re
 import sys
 
 MARK = "# OneOS: a18_telecom_priv_app"
@@ -138,9 +139,11 @@ def main(root):
             t = fh.read()
         if MARK in t:
             sys.exit(f"a18_telecom_priv_app: {p} already patched")
-        if t.count(old) != 1:
-            sys.exit(f"a18_telecom_priv_app: {rel}: the method is not in the expected shape ({t.count(old)} matches)")
-        out[p] = t.replace(old, new)
+        pat = re.sub(r"\\\.line\\ \d+", r"\\.line \\d+", re.escape(old))
+        nt, cnt = re.subn(pat, lambda _m: new, t)
+        if cnt != 1:
+            sys.exit(f"a18_telecom_priv_app: {rel}: the method is not in the expected shape ({cnt} matches)")
+        out[p] = nt
         dirs.add(os.path.relpath(p, root).split(os.sep)[0])
     for p, t in out.items():
         with open(p, "w") as fh:

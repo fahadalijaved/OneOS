@@ -167,6 +167,8 @@ public final class OneOSEdmStub {
   if (wantCamera) {
    addMultiService(watched, add, check, guest, "media.camera.worker",
      OneOSCameraWorker.createBinder(), false);
+   addMultiService(watched, add, check, guest, OneOSCfmsStub.NAME_CODECSOL,
+     OneOSCfmsStub.createBinder(OneOSCfmsStub.DESC_CODECSOL), true);
   }
   final Handler h = new Handler(Looper.myLooper());
   if (wantCamera) {
