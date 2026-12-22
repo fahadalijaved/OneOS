@@ -228,6 +228,10 @@ val sessionScripts: Map<String, File> = linkedMapOf(
     // HyperOS guests: automatic brightness while dozing (switcher/overlays/hyperos_doze, scripts/build-hyperos-doze-rro.sh);
     // guest_prepare.sh puts it in the guest's /oem/overlay only for a HyperOS image.
     "OneOSHyperDoze.apk" to File(repoRoot, "switcher/assets/OneOSHyperDoze.apk"),
+    // HyperOS guests: disable Xiaomi's CameraBlackCoveredManager black circle overlay
+    // (switcher/overlays/hyperos_no_cam_circle, scripts/build-hyperos-no-cam-circle-rro.sh);
+    // guest_prepare.sh mounts it into a free /product/overlay slot so Zygote's libmiui_runtime.so loads it.
+    "OneOSHyperNoCamCircle.apk" to File(repoRoot, "switcher/assets/OneOSHyperNoCamCircle.apk"),
     // HyperOS guests: the control centre tile for Samsung's call mic modes (switcher/apps/mic_tile, scripts/build-mic-tile.sh);
     // the UI activator installs it in the guest when the mic mode helper runs.
     "OneOSMicTile.apk" to File(repoRoot, "switcher/assets/OneOSMicTile.apk"),

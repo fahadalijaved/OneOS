@@ -1952,11 +1952,23 @@ if [ -f /data/guest_audio.flag ]; then
             /system/bin/sh /data/oneos_genv.sh /system/bin/pm disable-user --user 0 com.samsung.android.bixby.wakeup >/dev/null 2>&1
             /system/bin/sh /data/oneos_genv.sh /system/bin/am force-stop $g >/dev/null 2>&1
         }
+        # When guest_props.sh sets debug.soundtrigger_middleware.use_mock_hal=99, AOSP
+        # DefaultHalFactory skips the hardware SoundTrigger HAL before binding ISoundTriggerHw
+        # (only FakeHalFactory / AOSP fake STHAL stays for Now Playing). Wait until
+        # soundtrigger_middleware publishes and verify no non-android hardware module attached;
+        # if none did, voice_interaction_service and the ASSISTANT role stay intact so long-press
+        # power -> Gemini and Circle to Search keep working. If a hardware module still attached,
+        # fall back to hotword_off immediately.
+        STHAL_WAIT=0
+        if [ "${ONEOS_GUEST_HOTWORD_KEEP:-0}" != 1 ] &&
+           [ "$(getprop debug.soundtrigger_middleware.use_mock_hal 2>/dev/null)" = 99 ]; then
+            STHAL_WAIT=1
+        fi
         # 0.5.51 (S22 Ultra Exynos 3c03380f, 0.5.50): at every start, not only while /data/oneos_hotword_off.log is
         # missing. That file was left in the guest data by a 0.5.49 session (its rule was the app op alone), so the
         # 0.5.50 guard never ran there: the assistant role and Bixby wake-up stayed, a model was loaded 90 s in, the
         # VTS DSP died in vts_load_sound_model and took system_server with it. Each step is idempotent.
-        if [ "${ONEOS_GUEST_HOTWORD_KEEP:-0}" != 1 ] &&
+        if [ "${ONEOS_GUEST_HOTWORD_KEEP:-0}" != 1 ] && [ "${STHAL_WAIT:-0}" != 1 ] &&
            { getprop ro.soc.model; getprop ro.hardware; getprop ro.board.platform; } 2>/dev/null | grep -qi "s5e9925"; then
             hotword_off
             KALAMA_HW=1
@@ -1968,7 +1980,7 @@ if [ -f /data/guest_audio.flag ]; then
         # "Connection reset by peer"), the screen stayed black, and this kernel panics on it ("Kernel panic - not
         # syncing: PDR: Indication notifier msm/adsp/audio_pd"). The guard below reacts after the crash, too late
         # for a panic: on kalama it runs at the start.
-        if [ "${ONEOS_GUEST_HOTWORD_KEEP:-0}" != 1 ] &&
+        if [ "${ONEOS_GUEST_HOTWORD_KEEP:-0}" != 1 ] && [ "${STHAL_WAIT:-0}" != 1 ] &&
            { getprop ro.soc.model; getprop ro.hardware; getprop ro.board.platform; } 2>/dev/null | grep -qiE "kalama|SM8550"; then
             hotword_off
             KALAMA_HW=1
@@ -1985,7 +1997,7 @@ if [ -f /data/guest_audio.flag ]; then
         # So once a model load has killed the HAL on this phone (the off file says so), voice wake-up goes off at every
         # start and the 30 s re-check runs as on kalama. Only that line arms it: Qualcomm phones that never had the
         # MediaTek / Exynos VTS death (A36) are unchanged.
-        if [ "${ONEOS_GUEST_HOTWORD_KEEP:-0}" != 1 ] && [ "${KALAMA_HW:-0}" != 1 ] &&
+        if [ "${ONEOS_GUEST_HOTWORD_KEEP:-0}" != 1 ] && [ "${STHAL_WAIT:-0}" != 1 ] && [ "${KALAMA_HW:-0}" != 1 ] &&
            grep -q "audio HAL died loading a voice wake-up model" /data/oneos_hotword_off.log 2>/dev/null; then
             hotword_off
             KALAMA_HW=1
@@ -1995,7 +2007,7 @@ if [ -f /data/guest_audio.flag ]; then
         # (R2480) and Pixel 18 (R2523), where a Hey Google recognition start took the audio DSP down ~70 times and left the
         # sound card offline for the rest of the session, a path none of the checks above catch in time, voice wake-up
         # goes off at the start in every guest, re-checked every 30 s. ONEOS_GUEST_HOTWORD_KEEP=1 keeps it.
-        if [ "${ONEOS_GUEST_HOTWORD_KEEP:-0}" != 1 ] && [ "${KALAMA_HW:-0}" != 1 ]; then
+        if [ "${ONEOS_GUEST_HOTWORD_KEEP:-0}" != 1 ] && [ "${STHAL_WAIT:-0}" != 1 ] && [ "${KALAMA_HW:-0}" != 1 ]; then
             hotword_off
             KALAMA_HW=1
             echo "$(date +%T) voice wake-up off by default in the guest (Hey Google DSP hotword, assistant role, Bixby wake-up), re-checked every 30 s" | tee -a /data/oneos_hotword_off.log
@@ -2003,6 +2015,21 @@ if [ -f /data/guest_audio.flag ]; then
         miss=0; r=0; last=0; qc=0
         while [ -f /data/guest_audio.flag ]; do
             sleep 3
+            if [ "${STHAL_WAIT:-0}" = 1 ] &&
+               /system/bin/sh /data/oneos_genv.sh /system/bin/service check soundtrigger_middleware 2>/dev/null | grep -q ": found"; then
+                st_dump=$(/system/bin/sh /data/oneos_genv.sh /system/bin/dumpsys soundtrigger_middleware 2>/dev/null)
+                if echo "$st_dump" | grep -q "Service Events"; then
+                    STHAL_WAIT=0
+                    if echo "$st_dump" | grep -qE "implementor: [^,]+," &&
+                       echo "$st_dump" | grep -E "implementor: [^,]+," | grep -qv "implementor: android,"; then
+                        hotword_off
+                        KALAMA_HW=1
+                        echo "$(date +%T) hardware SoundTrigger HAL still attached despite use_mock_hal=99: voice wake-up off (fallback), re-checked every 30 s" | tee -a /data/oneos_hotword_off.log
+                    else
+                        echo "$(date +%T) hardware SoundTrigger HAL skipped (use_mock_hal=99): DSP hotword blocked while keeping voice_interaction_service and assistant role"
+                    fi
+                fi
+            fi
             # 0.5.51 (S24 Ultra Snapdragon, PixelOS, 9bc0eb07, 0.5.48: no sound): on Qualcomm the Hey Google model
             # goes to the ADSP, and starting recognition crashed its audio domain (COSR ar_osal_pd_notifier_cb
             # state(0) service(avs/audio) right after PAL SoundTriggerEngineGsl StartRecognition). audioserver stayed
@@ -3775,14 +3802,16 @@ if [ "$DT2W" = 1 ] && command -v getevent >/dev/null 2>&1 && { [ -w /sys/class/s
         # 7 s after every sleep, or always) and does not read the taps there (owner,
         # 11-10, build 106): on an Oplus image every guest sleep counts as AOD too.
         AODR=${ONEOS_GUEST_DT2W_AOD:-1}
-        # Lid switch (Oplus guest on a fold). The fold state above follows the lit
+        # Lid switch (fold). The fold state above follows the lit
         # panel, which says nothing once the phone is folded or opened while it
-        # sleeps: the IC of the panel now in use was never armed. One blocked
-        # getevent on the "flip" switch keeps /data/oneos_dt2w_lid at 1 (folded),
-        # 0 (open) or u (not known: before the first event, after the reader
-        # ends); a lit panel still wins. No flip switch: lit panels only, as before.
+        # sleeps: the IC of the panel now in use was never armed (and an IC
+        # powered off before the fold ignores 1,0 until brought up under the
+        # new fold state by arm_fresh). One blocked getevent on the "flip"
+        # switch keeps /data/oneos_dt2w_lid at 1 (folded), 0 (open) or u (not
+        # known: before the first event, after the reader ends); a lit panel
+        # still wins. No flip switch: lit panels only, as before.
         LIDF=0; LF=/data/oneos_dt2w_lid; LV=u; OLV=u
-        if [ $FOLD = 1 ] && [ $OPLUS_IMG = 1 ]; then
+        if [ $FOLD = 1 ]; then
             FL=""
             for e in /sys/class/input/event*; do
                 [ "$(cat $e/device/name 2>/dev/null)" = flip ] && { FL=/dev/input/${e##*/}; break; }
@@ -3801,13 +3830,25 @@ if [ "$DT2W" = 1 ] && command -v getevent >/dev/null 2>&1 && { [ -w /sys/class/s
                 log "lid: no flip switch to read: fold state from the lit panel only"
             fi
         fi
+        # Unset doze_always_on (null) still means AOD is on when the image defaults
+        # config_dozeAlwaysOnEnabled to true (Pixel 11 Fold yogi, 12-17): ask SystemUI
+        # DozeParameters only when the setting is unset so 0/1 stay fast.
+        aod_enabled() {
+            if [ -e /system/framework/vivo-services.jar ] || [ $OPLUS_IMG = 1 ]; then return 0; fi
+            aod_v=$(timeout 3 settings get secure doze_always_on 2>/dev/null)
+            case "$aod_v" in
+                1) return 0 ;;
+                0) return 1 ;;
+            esac
+            timeout 3 dumpsys activity service com.android.systemui DozeParameters 2>/dev/null | grep -q "getAlwaysOn(): true"
+        }
         if [ "$AODR" = 1 ]; then
             ( n=0
               while [ $n -lt 20 ]; do
                   logcat -b events -v raw -s power_screen_state boot_progress_system_run -T "$(date +%s).000" 2>/dev/null |
                       while read -r l; do
                           case "$l" in
-                              "[0,"*) if [ $OPLUS_IMG = 1 ] && [ -f /data/system/oneos_fp_touch ] && [ -f /data/oneos_edm_stub.dex ] && [ "${ONEOS_GUEST_SCREEN_WATCH:-1}" = 1 ]; then :; elif [ -e /system/framework/vivo-services.jar ] || [ $OPLUS_IMG = 1 ] || [ "$(timeout 3 settings get secure doze_always_on 2>/dev/null)" = 1 ]; then [ "$(cat $AF 2>/dev/null)" = 2 ] || setaod 1; fi ;;
+                              "[0,"*) if [ $OPLUS_IMG = 1 ] && [ -f /data/system/oneos_fp_touch ] && [ -f /data/oneos_edm_stub.dex ] && [ "${ONEOS_GUEST_SCREEN_WATCH:-1}" = 1 ]; then :; elif aod_enabled; then [ "$(cat $AF 2>/dev/null)" = 2 ] || setaod 1; fi ;;
                               "[1,"*|[0-9]*) setaod 0 ;;
                           esac
                       done

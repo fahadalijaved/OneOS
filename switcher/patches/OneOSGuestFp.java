@@ -127,6 +127,7 @@ public final class OneOSGuestFp {
             if (remaining <= 0) {
                 sFaceStages = 0;
                 sFaceProgress = 0;
+                sFaceLowerHintSent = false;
                 return false;
             }
             int progress = 100 - remaining;
@@ -136,6 +137,7 @@ public final class OneOSGuestFp {
             // 15 s, and counting from one again there put all five bars at 60 percent.
             if (progress < sFaceProgress || now - sFaceFrameAt > FACE_IDLE_MS) {
                 sFaceStages = 0;
+                sFaceLowerHintSent = false;
             }
             sFaceProgress = progress;
             sFaceFrameAt = now;
@@ -166,6 +168,7 @@ public final class OneOSGuestFp {
     private static final int HAL_ACQUIRED_VENDOR = 23;
     private static long sFaceFrameAt;
     private static long sFaceHintAt;
+    private static boolean sFaceLowerHintSent;
 
     /**
      * An enrolment frame from the phone's face HAL (AidlResponseHandler.onEnrollmentFrame), for the same
@@ -177,9 +180,11 @@ public final class OneOSGuestFp {
      *
      * Head-up phase (30 to 70 percent): no HAL frame is passed on (true), the screen gets "raise your head"
      * once a second. The two straight phases: a Samsung vendor frame is not passed on either, and becomes
-     * "keep your face in the frame" before 30 percent and "lower your head" from 70 (the head is still up
-     * from the phase before); every other frame goes through (false), the standard codes among them are
-     * ones the screen translates itself. No frame and no step for FACE_IDLE_MS: the next is a new enrolment.
+     * "keep your face in the frame" before 30 percent; from 70 percent (head still raised from the phase
+     * before), it sends "lower your head" once to bring the head back to level, then "keep your face in the
+     * frame" so obeying "lower your head" does not trap the owner looking down past CENTER; every other frame
+     * goes through (false), the standard codes among them are ones the screen translates itself. No frame and
+     * no step for FACE_IDLE_MS: the next is a new enrolment.
      */
     public static synchronized boolean faceFrame(Object handler, Object frame) {
         try {
@@ -191,6 +196,7 @@ public final class OneOSGuestFp {
                 sFaceProgress = 0;
                 sFaceStages = 0;
                 sFaceHintAt = 0;
+                sFaceLowerHintSent = false;
             }
             sFaceFrameAt = now;
             int hint;
@@ -198,11 +204,16 @@ public final class OneOSGuestFp {
                 hint = MI_FACE_HEAD_DOWN;
             } else if (!samsungVendorFrame(frame)) {
                 return false;
+            } else if (sFaceProgress >= 70 && !sFaceLowerHintSent) {
+                hint = MI_FACE_HEAD_UP;
             } else {
-                hint = sFaceProgress >= 70 ? MI_FACE_HEAD_UP : MI_FACE_KEEP_IN_FRAME;
+                hint = MI_FACE_KEEP_IN_FRAME;
             }
             if (now - sFaceHintAt >= 1000 && handler != null) {
                 sFaceHintAt = now;
+                if (hint == MI_FACE_HEAD_UP) {
+                    sFaceLowerHintSent = true;
+                }
                 handler.getClass().getMethod("onAcquired", int.class, int.class)
                         .invoke(handler, FACE_ACQUIRED_VENDOR, hint);
             }

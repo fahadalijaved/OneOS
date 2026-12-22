@@ -1283,6 +1283,18 @@ add)
             echo "$MDT=2" >> "$NEW"
             echo "guest_props: $MDT=2 for the session (HyperOS fold: cover screen wallpapers)"
         fi
+        # HyperOS SystemUI (MiuiConfigs.HAS_CAMERA_IN_LARGESCREEN) reads
+        # persist.sys.frontcamera_type == 2 to allow face unlock on the unfolded
+        # inner screen (isNotInFoldLargeScreenOrHasCamera); without the vendor
+        # prop it defaults to 0 and disables face unlock whenever unfolded.
+        FCT=persist.sys.frontcamera_type
+        if grep -qxF "$FCT" "$HOST"; then
+            echo "guest_props: $FCT is One UI's ($(getprop "$FCT")), left alone"
+        else
+            sed -i '/^persist\.sys\.frontcamera_type=/d' "$NEW"
+            echo "$FCT=2" >> "$NEW"
+            echo "guest_props: $FCT=2 for the session (HyperOS fold: inner screen front camera for face unlock)"
+        fi
     fi
     # (from vdcoolok's feat/guest-local-pin, ported 11-19)
     # HyperOS hides the whole fingerprint UI unless a vendor is named:
@@ -1325,21 +1337,41 @@ add)
     # flag's only other reader, FodFingerprintServiceStubImpl.fodCallBack, then
     # leaves "show touches" alone during a sensor touch.
     if [ -e "$ROOTFS/system/system_ext/framework/miui-services.jar" ] || [ -e "$ROOTFS/system_ext/framework/miui-services.jar" ]; then
-        FOD_MM=$(awk -F, 'NR == 1 { printf "%.2f", $1 + $4 / 2 }' /sys/class/fingerprint/fingerprint/position 2>/dev/null)
-        FOD_PX=$(awk -v mm="${FOD_MM:-0}" '
-            match($0, /resolution=[0-9]+x[0-9]+/) {
-                split(substr($0, RSTART + 11, RLENGTH - 11), a, "x")
-                if (a[1] + 0 <= w) next
-                w = a[1] + 0; h = a[2] + 0
-                if (match($0, /dpi=[0-9.]+/)) d = substr($0, RSTART + 4, RLENGTH - 4) + 0
-            }
-            END {
-                if (w == 0 || h == 0 || d == 0 || mm == 0) exit
-                s = int(13.5 * d / 25.4 + 0.5)
-                x = int((w - s) / 2 + 0.5)
-                y = int(h - mm * d / 25.4 - s / 2 + 0.5)
-                printf "%d,%d %d,%d %dx%d", x, y, s, s, w, h
-            }' "$STAGE/display_modes_host.log" 2>/dev/null)
+        # Samsung in-display (UDFPS) sensors write >= 6 comma-separated fields to
+        # /sys/class/fingerprint/fingerprint/position (margin, x_offset, area_w, area_h, ...),
+        # matching guest_prepare.sh (OneOSUdfps). Side-mounted capacitive power-key sensors
+        # (Z Fold, Z Flip: capacitive_powerkey_phone) write only 3 fields (e.g. 65.09,13.38,65.16):
+        # without the NF >= 6 check HyperOS got ro.hardware.fp.fod=1 with a mid-screen FOD circle
+        # and screen-protector enroll prompt instead of its native side-fingerprint UI
+        # (ro.hardware.fp.sideCap=true -> MiuiConfigs.BROAD_SIDE_FP / FingerprintUtils.FINGERPRINT_SIDE_CAP).
+        FP_POS=$(head -n 1 /sys/class/fingerprint/fingerprint/position 2>/dev/null)
+        FP_FEAT=$(sed -n 's/.*<SEC_FLOATING_FEATURE_BIOAUTH_CONFIG_FINGERPRINT_FEATURES>\([^<]*\)<.*/\1/p' /system/etc/floating_feature.xml 2>/dev/null | head -n 1)
+        FP_SIDE=0
+        case "$FP_FEAT" in *side*|*powerkey*) FP_SIDE=1 ;; esac
+        FOD_MM=""
+        if [ "$FP_SIDE" = 0 ] && [ -n "$FP_POS" ]; then
+            FOD_MM=$(echo "$FP_POS" | awk -F, 'NF >= 6 && $1 + 0 > 0 { printf "%.2f", $1 + $4 / 2 }')
+            if [ -z "$FOD_MM" ] && case "$FP_FEAT" in *rear*) false ;; *) true ;; esac; then
+                FP_SIDE=1
+            fi
+        fi
+        FOD_PX=""
+        if [ -n "$FOD_MM" ]; then
+            FOD_PX=$(awk -v mm="${FOD_MM:-0}" '
+                match($0, /resolution=[0-9]+x[0-9]+/) {
+                    split(substr($0, RSTART + 11, RLENGTH - 11), a, "x")
+                    if (a[1] + 0 <= w) next
+                    w = a[1] + 0; h = a[2] + 0
+                    if (match($0, /dpi=[0-9.]+/)) d = substr($0, RSTART + 4, RLENGTH - 4) + 0
+                }
+                END {
+                    if (w == 0 || h == 0 || d == 0 || mm == 0) exit
+                    s = int(13.5 * d / 25.4 + 0.5)
+                    x = int((w - s) / 2 + 0.5)
+                    y = int(h - mm * d / 25.4 - s / 2 + 0.5)
+                    printf "%d,%d %d,%d %dx%d", x, y, s, s, w, h
+                }' "$STAGE/display_modes_host.log" 2>/dev/null)
+        fi
         # 0.5.32: MiuiGxzwUtils takes the panel's physical size from persist.sys.miui_default_resolution, and
         # without it from the running mode: a QHD Galaxy at One UI's FHD+ (the guest runs at One UI's width, S24+
         # 2c69348f: 1080x2340) then read these 1440 px values as 1080 px ones, the glyph far right and low of the
@@ -1358,6 +1390,15 @@ add)
                 echo "$kv" >> "$NEW"
             done
             echo "guest_props: ro.hardware.fp.fod=1, ro.vendor.localhbm.enable=true, glyph ${FOD_PX% *} size ${FOD_PX#* } in physical pixels (sensor ${FOD_MM:-?} mm from the bottom) for the session (HyperOS draws the fingerprint icon)"
+        elif [ "$FP_SIDE" = 1 ]; then
+            k=ro.hardware.fp.sideCap
+            if grep -qxF "$k" "$HOST"; then
+                echo "guest_props: $k is One UI's ($(getprop "$k")), left alone"
+            else
+                sed -i '/^ro\.hardware\.fp\.sideCap=/d' "$NEW"
+                echo "$k=true" >> "$NEW"
+                echo "guest_props: $k=true for the session (HyperOS side-mounted fingerprint UI; features '${FP_FEAT}', position '${FP_POS}')"
+            fi
         else
             echo "guest_props: FOD glyph props left unset (no sensor position or panel mode in the stage); HyperOS draws no fingerprint icon"
         fi
@@ -1497,6 +1538,7 @@ add)
         VIS="$VIS
 persist.sys.background_blur_supported=true
 persist.sys.background_blur_status_default=true
+persist.sys.mi_shadow_supported=true
 persist.sys.advanced_visual_release=3
 ro.miui.backdrop_sampling_enabled=true"
         added=""
@@ -2003,8 +2045,9 @@ ro.miui.backdrop_sampling_enabled=true"
     # ONEOS_GUEST_FP_BRIGHT=0 leaves it.
     FB_F=$(sed -n 's/.*<SEC_FLOATING_FEATURE_BIOAUTH_CONFIG_FINGERPRINT_FEATURES>\([^<]*\)<.*/\1/p' /system/etc/floating_feature.xml 2>/dev/null | head -n 1)
     drop_new persist.oneos.fp_bright
-    if [ "${ONEOS_GUEST_FP_BRIGHT:-1}" = 1 ] && [ -n "$(head -n 1 /sys/class/fingerprint/fingerprint/position 2>/dev/null)" ] &&
-       case "$FB_F" in *ultrasonic*|*side*) false ;; *) true ;; esac &&
+    if [ "${ONEOS_GUEST_FP_BRIGHT:-1}" = 1 ] &&
+       awk -F, 'NR == 1 && NF >= 6 && $1 + 0 > 0 { ok = 1 } END { exit !ok }' /sys/class/fingerprint/fingerprint/position 2>/dev/null &&
+       case "$FB_F" in *ultrasonic*|*side*|*powerkey*|*capacitive*) false ;; *) true ;; esac &&
        ! grep -q '<SEC_FLOATING_FEATURE_LCD_CONFIG_LOCAL_HBM>1</SEC_FLOATING_FEATURE_LCD_CONFIG_LOCAL_HBM>' /system/etc/floating_feature.xml 2>/dev/null; then
         echo "persist.oneos.fp_bright=1" >> "$NEW"
         echo "guest_props: persist.oneos.fp_bright=1 (in-display sensor without local HBM: full brightness while the finger is down)"
@@ -2114,6 +2157,28 @@ ro.miui.backdrop_sampling_enabled=true"
             echo "guest_props: $key=0 for the session (suppress ARM gralloc Mapper error 7 on MT8781)"
         fi
     ;; esac
+    # Disable hardware SoundTrigger HAL in SoundTriggerMiddlewareService so no guest app
+    # (Google App Hey Google / Bixby wake-up) can load a DSP voice wake-up model into Samsung's
+    # Exynos VTS, MediaTek VOW, or Qualcomm ADSP (which crashed the audio HAL or panicked the
+    # kernel on 0.5.45-0.5.65). AOSP DefaultHalFactory treats values outside 0/2/3 as an unknown
+    # mock version and throws before binding ISoundTriggerHw; SoundTriggerMiddlewareImpl catches
+    # it and still registers FakeHalFactory (arch "injection"), so Pixel Now Playing keeps working
+    # while guest_start.sh can preserve voice_interaction_service and the ASSISTANT role
+    # (long-press power -> Gemini, Circle to Search). ONEOS_GUEST_HOTWORD_KEEP=1 keeps hardware STHAL.
+    if [ "${ONEOS_GUEST_HOTWORD_KEEP:-0}" != 1 ]; then
+        key=debug.soundtrigger_middleware.use_mock_hal
+        if grep -qxF "$key" "$HOST"; then
+            hv=$(getprop "$key")
+            if [ "$hv" != 99 ] && "$RP" -n "$key" 99 2>/dev/null; then
+                echo "$key=$hv" >> "$OVR"
+                echo "guest_props: $key=$hv overridden to 99 for the session (skip hardware SoundTrigger HAL, keep assistant role/Gemini)"
+            fi
+        else
+            drop_new "$key" || true
+            echo "$key=99" >> "$NEW"
+            echo "guest_props: $key=99 for the session (skip hardware SoundTrigger HAL, keep assistant role/Gemini)"
+        fi
+    fi
     # Disable ColorOS UniRender compose-uni before SurfaceFlinger boots on non-Qualcomm phones
     # (guest_prepare.sh disables sys_global_uni_render_list.xml, which only flips persist after SF
     # already booted with sys.unirender.composeuni.boot=1 and attached UniRenderSurface to Display 1
