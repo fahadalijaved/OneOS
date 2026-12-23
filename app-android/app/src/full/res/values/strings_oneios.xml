@@ -591,6 +591,13 @@
     <string name="oneios_switches_edit_raw">Edit raw value</string>
     <string name="oneios_switches_ikernel_all_on">All 10 features on (default)</string>
     <string name="oneios_switches_ikernel_raw_hint">-port-limit,-frame-hint</string>
+    <string name="oneios_ikernel_gpu_engine_title">iKernel GPU engine</string>
+    <string name="oneios_ikernel_gpu_engine_reims_title">Metal2Vulkan + Reims (default)</string>
+    <string name="oneios_ikernel_gpu_engine_reims_summary">Default GPU host runtime on all supported GPUs.</string>
+    <string name="oneios_ikernel_gpu_engine_nativemetal_title">UniXNU NativeMetal</string>
+    <string name="oneios_ikernel_gpu_engine_nativemetal_summary">Direct AIR-to-IR3 and PM4 on KGSL for Adreno 740/750 (SM8550/SM8650). Unsupported GPUs fall back to Reims.</string>
+    <string name="oneios_ikernel_gpu_engine_reims_value">Metal2Vulkan + Reims (default)</string>
+    <string name="oneios_ikernel_gpu_engine_nativemetal_value">UniXNU NativeMetal (Adreno 740/750)</string>
     <string name="oneios_conf_save">Save</string>
     <string name="oneios_conf_save_anyway">Save anyway</string>
     <string name="oneios_conf_save_anyway_confirm">xnuhost refuses a file with errors: the next switch will not start iOS until they are fixed. Save it anyway?</string>
