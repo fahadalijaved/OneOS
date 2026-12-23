@@ -126,14 +126,21 @@ class RenderEngineProps(unittest.TestCase):
         self.assertEqual(('REV=', [f'{RR}=0']), (rev, new))
         self.assertEqual([f'guest_props: {RR}=0 for the session (no Adreno: SkiaGL would wait for kgsl forever)'], lines)
 
-    def test_coloros_xclipse_and_adreno_keep_default_renderengine(self):
+    def test_coloros_xclipse_uses_vulkan_and_adreno_mediatek_keep_default(self):
         lines, rev, new, _, _ = self.run_case(S23FE, mali=False, image='coloros17-findx9u-in-1105')
-        self.assertEqual(('REV=', [f'{RR}=0']), (rev, new))
+        self.assertEqual(('REV=skiavkthreaded', [f'{RR}=0']), (rev, new))
         self.assertEqual([
             f'guest_props: {RR}=0 for the session (no Adreno: SkiaGL would wait for kgsl forever)',
         ], lines)
         lines, rev, new, _, _ = self.run_case(S22U, mali=False, kgsl=True, image='coloros17-findx9u-in-1105')
         self.assertEqual(([], 'REV=', [f'{RR}=1']), (lines, rev, new))
+        for mali in (False, True):
+            with self.subTest(mediatek_mali=mali):
+                lines, rev, new, _, _ = self.run_case(A34, mali=mali, image='coloros17-findx9u-in-1105')
+                self.assertEqual(('REV=', [f'{RR}=0']), (rev, new))
+                self.assertEqual([
+                    f'guest_props: {RR}=0 for the session (no Adreno: SkiaGL would wait for kgsl forever)',
+                ], lines)
 
 
 class PhoneGrep(unittest.TestCase):

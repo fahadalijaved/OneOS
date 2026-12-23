@@ -406,9 +406,9 @@ class GatesTest {
         assertEquals(Level.OK, eval(GatePhase.PREPARE, input(Bundles.F8U).copy(freeBytes = n6Need)).level(SwitchGates.ID_SPACE))
         // An adopted stage's old system.raw that root removes first counts.
         assertEquals(Level.OK, eval(GatePhase.PREPARE, i.copy(freeBytes = need - 100, reclaimBytes = 100)).level(SwitchGates.ID_SPACE))
-        // At launch the image is staged: 11 GiB.
-        assertEquals(Level.OK, eval(GatePhase.SWITCH, i.copy(freeBytes = 11L * SpaceRule.GIB)).level(SwitchGates.ID_SPACE))
-        assertEquals(Level.BLOCK, eval(GatePhase.SWITCH, i.copy(freeBytes = 11L * SpaceRule.GIB - 1)).level(SwitchGates.ID_SPACE))
+        // At launch the image is staged: 6 GiB.
+        assertEquals(Level.OK, eval(GatePhase.SWITCH, i.copy(freeBytes = 6L * SpaceRule.GIB)).level(SwitchGates.ID_SPACE))
+        assertEquals(Level.BLOCK, eval(GatePhase.SWITCH, i.copy(freeBytes = 6L * SpaceRule.GIB - 1)).level(SwitchGates.ID_SPACE))
         assertEquals(Level.BLOCK, eval(GatePhase.SWITCH, i.copy(freeBytes = null)).level(SwitchGates.ID_SPACE))
     }
 
@@ -418,18 +418,18 @@ class GatesTest {
         val staged = i.copy(stage = i.stage!!.copy(dataStaged = true))
         val need = SpaceRule.LAUNCH_STAGED_BYTES
         assertEquals(2L * SpaceRule.GIB, need)
-        // Issue 265: 8 GiB free is enough for a system that already has its data.
-        assertEquals(Level.OK, eval(GatePhase.SWITCH, staged.copy(freeBytes = 8L * SpaceRule.GIB)).level(SwitchGates.ID_SPACE))
+        // Issue 265: 4 GiB free is enough for a system that already has its data.
+        assertEquals(Level.OK, eval(GatePhase.SWITCH, staged.copy(freeBytes = 4L * SpaceRule.GIB)).level(SwitchGates.ID_SPACE))
         assertEquals(Level.OK, eval(GatePhase.SWITCH, staged.copy(freeBytes = need)).level(SwitchGates.ID_SPACE))
         val short = eval(GatePhase.SWITCH, staged.copy(freeBytes = need - 1))
         assertEquals(Level.BLOCK, short.level(SwitchGates.ID_SPACE))
         assertEquals(need, short.launchBytes)
         assertTrue(short.find(SwitchGates.ID_SPACE)!!.finding.detail.contains("short"))
-        // Without its data in the stage the full 11 GiB stays.
-        assertEquals(Level.BLOCK, eval(GatePhase.SWITCH, i.copy(freeBytes = 8L * SpaceRule.GIB)).level(SwitchGates.ID_SPACE))
+        // Without its data in the stage the full 6 GiB stays.
+        assertEquals(Level.BLOCK, eval(GatePhase.SWITCH, i.copy(freeBytes = 4L * SpaceRule.GIB)).level(SwitchGates.ID_SPACE))
         assertEquals(SpaceRule.LAUNCH_BYTES, eval(GatePhase.SWITCH, i).launchBytes)
         // Setting up (PREPARE) is unchanged.
-        assertEquals(Level.BLOCK, eval(GatePhase.PREPARE, staged.copy(freeBytes = 8L * SpaceRule.GIB)).level(SwitchGates.ID_SPACE))
+        assertEquals(Level.BLOCK, eval(GatePhase.PREPARE, staged.copy(freeBytes = 4L * SpaceRule.GIB)).level(SwitchGates.ID_SPACE))
     }
 
     @Test

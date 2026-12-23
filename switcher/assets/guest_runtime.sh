@@ -53,25 +53,46 @@ control)
                 authorhex=$(sed -n 's/^author=//p' "$m/module.prop" | head -n 1 | head -c 256 | tr -d '\r\n' | od -An -v -tx1 | tr -d ' \n')
                 codehex=$(sed -n 's/^versionCode=//p' "$m/module.prop" | head -n 1 | head -c 32 | tr -d '\r\n' | od -An -v -tx1 | tr -d ' \n')
                 updatehex=$(sed -n 's/^updateJson=//p' "$m/module.prop" | head -n 1 | head -c 1024 | tr -d '\r\n' | od -An -v -tx1 | tr -d ' \n')
-                caps=-
+                caps=''
                 [ ! -f "$m/action.sh" ] || caps=action
-                [ ! -f "$m/webroot/index.html" ] || caps="$caps,webui"
+                [ ! -f "$m/webroot/index.html" ] || caps="${caps:+$caps,}webui"
+                caps=${caps:--}
                 removed=0; [ ! -f "$m/remove" ] || removed=1
                 echo "@@RESULT module-info ${m##*/} $enabled $base $kind ${verhex:--} ${namehex:--} ${deschex:--} ${authorhex:--} ${codehex:--} ${updatehex:--} $caps $removed"
+                if [ -f "$m/.oneos-disabled-reason" ] && [ ! -L "$m/.oneos-disabled-reason" ]; then
+                    reasonhex=$(head -c 180 "$m/.oneos-disabled-reason" | tr -d '\r\n' | od -An -v -tx1 | tr -d ' \n')
+                    [ -z "$reasonhex" ] || echo "@@RESULT module-reason ${m##*/} $base $reasonhex"
+                fi
             done
         done
         ;;
     asset)
         valid_id "$id" || exit 1
         rel=${4:-}
-        case "$rel" in ''|/*|*..*|*\\*) exit 1 ;; esac
-        root="$A/modules/$id/webroot"
-        [ -d "$root" ] && [ ! -L "$root" ] || exit 1
-        root=$(realpath "$root") || exit 1
+        case "$rel" in ''|/*|*\\*) exit 1 ;; esac
+        case "/$rel/" in */../*|*/./*) exit 1 ;; esac
+        modbase=$(realpath "$A/modules") || exit 1
+        root=$(realpath "$A/modules/$id/webroot") || exit 1
+        case "$root" in "$modbase"/*/*) ;; *) exit 1 ;; esac
+        [ -d "$root" ] || exit 1
         file=$(realpath "$root/$rel") || exit 1
         case "$file" in "$root"/*) ;; *) exit 1 ;; esac
         [ -f "$file" ] && [ "$(stat -c %s "$file")" -le 16777216 ] || exit 1
         exec cat "$file"
+        ;;
+    logs)
+        log="$A/oneos/run/session.log"
+        if [ -f "$log" ] && [ ! -L "$log" ]; then
+            /data/oneos_bin/busybox tail -c 65536 "$log"
+        fi
+        for m in "$A/modules"/*; do
+            if [ -d "$m" ] && [ ! -L "$m" ] && [ -f "$m/.oneos-disabled-reason" ] && [ -f "$m/.oneos-install.log" ] && [ ! -L "$m/.oneos-install.log" ]; then
+                if [ ! -f "$log" ] || ! grep -Fq "=== Installing ${m##*/} ===" "$log" 2>/dev/null; then
+                    printf '\n--- Failed install: %s ---\n' "${m##*/}"
+                    /data/oneos_bin/busybox tail -c 16384 "$m/.oneos-install.log"
+                fi
+            fi
+        done
         ;;
     restart)
         # Only the host watcher restarts namespaces; never ask shared init to reboot.
@@ -94,7 +115,7 @@ control)
         m="$A/modules/$id"
         [ -d "$m" ] && [ ! -L "$m" ] && [ ! -f "$m/remove" ] && [ -f "$m/action.sh" ] && [ ! -L "$m/action.sh" ] || exit 1
         cd "$m"
-        export MODPATH="$m" ASH_STANDALONE=1 PATH=/system/bin:/system/xbin:/data/adb/ksu/bin
+        export MODPATH="$m" MODDIR="$m" NVBASE="$A" KSU=true KSU_VER=v1.0.0-oneos KSU_VER_CODE=99999 KSU_KERNEL_VER_CODE=99999 ASH_STANDALONE=1 PATH=/system/bin:/system/xbin:/data/adb/ksu/bin
         exec /data/oneos_bin/busybox timeout 120 /data/oneos_bin/busybox sh "$m/action.sh"
         ;;
     toggle)
@@ -107,7 +128,13 @@ control)
             if [ -f "$m/.oneos-framework" ] && [ "$4" = on ]; then
                 [ "$id" = "$(cat "$A/oneos/framework")" ] || { echo 'Select this framework on the pre-boot page first' >&2; exit 1; }
             fi
-            if [ "$4" = on ]; then rm -f "$m/disable"; else : > "$m/disable"; fi
+            if [ "$4" = on ]; then
+                [ ! -L "$m/.oneos-disabled-reason" ] || exit 1
+                [ ! -L "$m/.oneos-install.log" ] || exit 1
+                rm -f "$m/disable" "$m/.oneos-disabled-reason" "$m/.oneos-install.log"
+            else
+                : > "$m/disable"
+            fi
             found=1
         done
         [ "$found" = 1 ] || exit 1
@@ -119,13 +146,23 @@ control)
         case "$file" in /data/user/0/com.fahadali.oneos.guest/cache/guest-module-*.bundle) ;; *) exit 1 ;; esac
         [ -f "$file" ] && [ ! -L "$file" ] || exit 1
         target="$A/modules_update/$id"
-        [ ! -e "$target" ] && [ ! -L "$target" ] || { echo 'An update for this module is already staged' >&2; exit 1; }
+        [ ! -L "$target" ] || exit 1
         temp="$A/modules_update/.oneos-import-$$"
+        rm -rf "$temp"
         mkdir "$temp"
         trap 'rm -rf "$temp"' EXIT
         "$A/oneos/bin/su" --unpack "$temp" < "$file" || exit 1
-        [ "$(sed -n 's/^id=//p' "$temp/module.prop" | tr -d '\r')" = "$id" ] || exit 1
-        mv "$temp" "$target"
+        [ "$(sed -n 's/^id=//p' "$temp/module.prop" | head -n 1 | tr -d '\r')" = "$id" ] || exit 1
+        if [ -e "$target" ]; then
+            old="$A/modules_update/.oneos-old-$$"
+            rm -rf "$old"
+            mv "$target" "$old" && mv "$temp" "$target" && rm -rf "$old" || { [ ! -e "$target" ] && [ -e "$old" ] && mv "$old" "$target" || true; exit 1; }
+        else
+            mv "$temp" "$target"
+        fi
+        if [ -f "$A/modules/$id/remove" ] && [ ! -L "$A/modules/$id/remove" ]; then
+            rm -f "$A/modules/$id/remove"
+        fi
         trap - EXIT
         ;;
     *) exit 2 ;;
@@ -230,6 +267,7 @@ prepare)
     chmod 755 "$A/oneos/run" "$A/oneos/run/zygisk"
     : > "$A/oneos/run/session.log"
     rm -f "$A/oneos/run/injection.pid" "$A/oneos/run/su.sock" "$A/oneos/run/zygisk/cp64.sock" "$A/oneos/run/module-props"
+    rm -rf "$A/modules/.oneos-zygisk"
     if [ ! -d "$A/modules/zygisk_vector" ] && [ ! -d "$A/modules_update/zygisk_vector" ]; then
         mkdir "$A/modules_update/zygisk_vector"
         "$S/guest_root" --unpack "$A/modules_update/zygisk_vector" < "$S/guest_vector.bundle" || exit 1
@@ -325,31 +363,52 @@ install)
     /data/adb/oneos/bin/su --daemon >> "$A/oneos/run/session.log" 2>&1 &
     bootstrap=$!
     # SIGKILL, as in the uninstall stage above: a SIGTERM can be lost in the forked shell.
-    trap 'kill -KILL "$bootstrap" 2>/dev/null || true; wait "$bootstrap" 2>/dev/null || true' EXIT
+    trap 'rm -rf "$A/modules/.oneos-zygisk" 2>/dev/null || true; kill -KILL "$bootstrap" 2>/dev/null || true; wait "$bootstrap" 2>/dev/null || true' EXIT
     A=/data/adb
     export PATH=/system/bin:/system/xbin:/data/adb/ksu/bin
     export ASH_STANDALONE=1
     B=/data/oneos_bin/busybox
+    has_pending=0
+    for m in "$A/modules"/*; do
+        if [ -d "$m" ] && [ ! -f "$m/disable" ] && [ ! -f "$m/remove" ] && [ -f "$m/.oneos-pending" ]; then
+            has_pending=1
+            break
+        fi
+    done
+    # Expose OneOS's built-in NeoZygisk library under a hidden directory for the duration
+    # of install only, so Zygisk modules whose customize.sh probes /data/adb/modules for
+    # libzygisk.so (instead of checking ZYGISK_ENABLED=1) detect this runtime cleanly.
+    if [ "$has_pending" = 1 ] && [ -f "$A/oneos/run/zygisk/lib64/libzygisk.so" ] && [ ! -L "$A/modules/.oneos-zygisk" ]; then
+        mkdir -p "$A/modules/.oneos-zygisk"
+        cp "$A/oneos/run/zygisk/lib64/libzygisk.so" "$A/modules/.oneos-zygisk/libzygisk.so" 2>/dev/null || true
+    fi
     for m in "$A/modules"/*; do
         [ -d "$m" ] && [ ! -f "$m/disable" ] && [ ! -f "$m/remove" ] || continue
         # Installation occurs inside the guest, never as a host-side installer.
         # ZYGISK_ENABLED=1 as Magisk sets it for installers: this runtime's Zygisk always runs
         # with it (HMA-OSS and other Zygisk modules refuse to install without a Zygisk framework).
         if [ -f "$m/.oneos-pending" ]; then
-            MODPATH=$m ZIPFILE=$m/.oneos-install.zip BOOTMODE=true KSU=true KSU_VER_CODE=99999 MAGISK_VER_CODE=0 ZYGISK_ENABLED=1 ARCH=arm64 IS64BIT=true API=$(getprop ro.build.version.sdk) \
-                "$B" sh /data/oneos_runtime.sh customize "$m" >> "$A/oneos/run/session.log" 2>&1 || {
+            ilog="$m/.oneos-install.log"
+            rm -f "$ilog"
+            echo "=== Installing ${m##*/} ===" > "$ilog"
+            MODID=${m##*/} MODPATH=$m MODDIR=$m ZIPFILE=$m/.oneos-install.zip BOOTMODE=true KSU=true KSU_VER=v1.0.0-oneos KSU_VER_CODE=99999 KSU_KERNEL_VER_CODE=99999 MAGISK_VER_CODE=0 ZYGISK_ENABLED=1 NVBASE=$A ARCH=arm64 ABI=arm64-v8a ABI32=armeabi-v7a ARCH32=arm IS64BIT=true API=$(getprop ro.build.version.sdk) \
+                "$B" sh /data/oneos_runtime.sh customize "$m" >> "$ilog" 2>&1 || {
                     # As a module that asks for shared SELinux changes (pre, below): disabled with
                     # the reason for the modules screen, and the system starts without it. It used
                     # to end the whole switch (S26 Ultra 00655d58, 0.4.74: one module's installer
                     # failed, "Guest module installation failed (exit 1); returning to One UI").
                     # .oneos-pending stays, so turning the module on again runs its installer again.
                     rc=$?
+                    echo "Guest runtime: installation failed for ${m##*/} (exit $rc); disabled, the system starts without it" >> "$ilog"
+                    cat "$ilog" >> "$A/oneos/run/session.log" 2>/dev/null || true
                     touch "$m/disable"
                     echo "Its installer failed (exit $rc); turn it on again to retry, or remove it" > "$m/.oneos-disabled-reason"
                     echo "Guest runtime: installation failed for ${m##*/} (exit $rc); disabled, the system starts without it"
                     continue
                 }
-            rm -f "$m/.oneos-pending"
+            cat "$ilog" >> "$A/oneos/run/session.log" 2>/dev/null || true
+            rm -f "$m/.oneos-pending" "$m/.oneos-install.zip" "$m/.oneos-disabled-reason" "$ilog"
+            rm -rf "$m/.oneos-tmp"
             # The host helper reapplies generated mount payloads before zygote.
         fi
     done
@@ -357,6 +416,7 @@ install)
 pre)
     A=/data/adb
     rm -f "$A/oneos/run/injection.pid" "$A/oneos/run/zygisk/cp64.sock"
+    rm -rf "$A/modules/.oneos-zygisk"
     "$A/oneos/bin/su" --daemon >> "$A/oneos/run/session.log" 2>&1 &
     n=0
     while [ ! -S "$A/oneos/run/su.sock" ]; do n=$((n+1)); [ "$n" -lt 50 ] || exit 1; sleep 0.1; done
@@ -374,26 +434,50 @@ pre)
             echo "Needs SELinux policy changes, which would also change One UI's policy (one kernel)" > "$m/.oneos-disabled-reason"
             continue
         fi
-        if [ -f "$m/system.prop" ]; then
+        if [ -f "$m/system.prop" ] && [ ! -L "$m/system.prop" ]; then
             # OneOS snapshots/restores persistent properties on either return path.
-            while IFS= read -r line; do
-                case "$line" in ''|'#'*) continue ;; *=*)
-                    key=${line%%=*}
-                    case "$key" in ''|*[!A-Za-z0-9._-]*) exit 1 ;; esac
-                    [ -x "$A/ksu/bin/resetprop" ] || { echo 'Module properties require reversible resetprop support'; exit 1; }
+            while IFS= read -r line || [ -n "$line" ]; do
+                line=$(printf '%s' "$line" | tr -d '\r')
+                trimmed=$(printf '%s' "$line" | sed 's/^[[:space:]]*//')
+                case "$trimmed" in ''|'#'*) continue ;; *=*)
+                    key=${trimmed%%=*}
+                    key=$(printf '%s' "$key" | sed 's/[[:space:]]*$//')
+                    case "$key" in ''|*[!A-Za-z0-9._-]*)
+                        echo "Guest runtime: ${m##*/}/system.prop: skipping invalid key '$key'" >> "$A/oneos/run/session.log"
+                        continue ;;
+                    esac
+                    if [ ! -x "$A/ksu/bin/resetprop" ]; then
+                        echo "Guest runtime: ${m##*/}/system.prop: resetprop missing; skipping properties" >> "$A/oneos/run/session.log"
+                        break
+                    fi
                     snapshot="$A/oneos/run/module-props"
                     if ! cut -d '|' -f 1 "$snapshot" 2>/dev/null | grep -Fxq "$key"; then
                         present=0; getprop | grep -Fq "[$key]:" && present=1
                         printf '%s|%s|%s\n' "$key" "$present" "$(getprop "$key")" >> "$snapshot"
                     fi
-                    "$A/ksu/bin/resetprop" -n "$key" "${line#*=}"
-                    ;; *) exit 1 ;; esac
+                    "$A/ksu/bin/resetprop" -n "$key" "${trimmed#*=}" ||
+                        echo "Guest runtime: ${m##*/}/system.prop: failed setting '$key'" >> "$A/oneos/run/session.log"
+                    ;; *)
+                    echo "Guest runtime: ${m##*/}/system.prop: skipping malformed line" >> "$A/oneos/run/session.log"
+                    continue ;;
+                esac
             done < "$m/system.prop"
         fi
         [ ! -f "$m/.oneos-framework" ] || continue
         for hook in post-fs-data.sh post-mount.sh; do
-            [ ! -f "$m/$hook" ] || timeout 30 "$B" sh "$m/$hook" >> "$A/oneos/run/session.log" 2>&1
+            if [ -f "$m/$hook" ] && [ ! -L "$m/$hook" ]; then
+                echo "Guest runtime: running ${m##*/}/$hook" >> "$A/oneos/run/session.log"
+                ( cd "$m"; export MODPATH="$m" MODDIR="$m" NVBASE="$A" KSU=true KSU_VER=v1.0.0-oneos KSU_VER_CODE=99999 KSU_KERNEL_VER_CODE=99999 ASH_STANDALONE=1; "$B" timeout 30 "$B" sh "$m/$hook" ) >> "$A/oneos/run/session.log" 2>&1 ||
+                    echo "Guest runtime: ${m##*/}/$hook exited $?" >> "$A/oneos/run/session.log"
+            fi
         done
+    done
+    for script in "$A/post-fs-data.d/"*.sh; do
+        if [ -f "$script" ] && [ ! -L "$script" ]; then
+            echo "Guest runtime: running post-fs-data.d/${script##*/}" >> "$A/oneos/run/session.log"
+            ( export NVBASE="$A" KSU=true KSU_VER=v1.0.0-oneos KSU_VER_CODE=99999 KSU_KERNEL_VER_CODE=99999 ASH_STANDALONE=1; "$B" timeout 30 "$B" sh "$script" ) >> "$A/oneos/run/session.log" 2>&1 ||
+                echo "Guest runtime: post-fs-data.d/${script##*/} exited $?" >> "$A/oneos/run/session.log"
+        fi
     done
     selected=$(cat "$A/oneos/framework")
     framework="$A/modules/$selected"
@@ -410,21 +494,26 @@ pre)
     ;;
 customize)
     m=$2
+    export MODID="${MODID:-${m##*/}}" MODPATH="${MODPATH:-$m}" MODDIR="$m" NVBASE="${NVBASE:-/data/adb}" PERSISTDIR="${PERSISTDIR:-/data/adb/oneos}" KSU="${KSU:-true}" KSU_VER="${KSU_VER:-v1.0.0-oneos}" KSU_VER_CODE="${KSU_VER_CODE:-99999}" KSU_KERNEL_VER_CODE="${KSU_KERNEL_VER_CODE:-99999}" ARCH="${ARCH:-arm64}" ABI="${ABI:-arm64-v8a}" ABI32="${ABI32:-armeabi-v7a}" ARCH32="${ARCH32:-arm}" IS64BIT="${IS64BIT:-true}"
+    cd "$m"
     TMPDIR="$m/.oneos-tmp"; export TMPDIR; mkdir -p "$TMPDIR"; cp "$m/module.prop" "$TMPDIR/module.prop"
-    grep_prop() { sed -n "s/^$1=//p" "${2:-/system/build.prop}" | head -n 1; }
+    grep_prop() { sed -n "s/^$1=//p" "${2:-/system/build.prop}" | head -n 1 | tr -d '\r'; }
+    grep_get_prop() { v=$(grep_prop "$1" "${2:-/system/build.prop}"); [ -n "$v" ] && printf '%s\n' "$v" || getprop "$1" 2>/dev/null || true; }
     ui_print() { echo "$*"; }
     abort() { echo "$*" >&2; exit 1; }
+    mktouch() { mkdir -p "$(dirname "$1")" && touch "$1"; }
+    if [ -x /data/oneos_bin/busybox ]; then unzip() { /data/oneos_bin/busybox unzip "$@"; }; fi
     # Standard Magisk/KernelSU order: target, uid, gid, mode(s), optional context.
     set_perm() {
         chown "$2:$3" "$1" || return 1
         chmod "$4" "$1" || return 1
-        chcon "${5:-u:object_r:system_file:s0}" "$1" || return 1
+        chcon "${5:-u:object_r:system_file:s0}" "$1" 2>/dev/null || true
     }
     set_perm_recursive() {
         chown -hR "$2:$3" "$1" || return 1
         find "$1" -type d -exec chmod "$4" '{}' \; || return 1
         find "$1" -type f -exec chmod "$5" '{}' \; || return 1
-        chcon -hR "${6:-u:object_r:system_file:s0}" "$1" || return 1
+        chcon -hR "${6:-u:object_r:system_file:s0}" "$1" 2>/dev/null || true
     }
     # The guest package service is absent before zygote. Fail promptly so a
     # module can use its own boot-time retry instead of waiting for minutes.
@@ -434,9 +523,27 @@ customize)
     }
     extract() { unzip -o "$1" "$2" -d "$3"; }
     # Root-manager customization scripts do not inherit this lifecycle shell's
-    # errexit/nounset flags. Explicit abort and a failing final command still fail.
+    # errexit/nounset flags. Match Magisk/KernelSU install_module semantics:
+    # explicit abort/exit (or a shell syntax error) fails installation, while a
+    # trailing conditional test like `[ -f ... ] && rm -f ...` at EOF does not.
     set +eu
-    [ ! -f "$m/customize.sh" ] || . "$m/customize.sh"
+    if [ -f "$m/customize.sh" ]; then
+        . "$m/customize.sh"
+    fi
+    set +eu
+    [ "${SKIPMOUNT:-false}" = true ] && : > "$m/skip_mount"
+    if [ -n "${REPLACE:-}" ]; then
+        for rp in $REPLACE; do
+            case "$rp" in
+                /system/*) rel=${rp#/} ;;
+                /vendor/*|/product/*|/system_ext/*|/odm/*) rel="system$rp" ;;
+                *) continue ;;
+            esac
+            case "$rel" in *..*|*\\*) continue ;; esac
+            mkdir -p "$m/$rel" && : > "$m/$rel/.replace"
+        done
+    fi
+    exit 0
     ;;
 late)
     A=/data/adb
@@ -470,14 +577,23 @@ late)
         if [ -f "$m/.oneos-framework" ]; then
             # Prevent its dex2oat helper's /proc/1/ns/mnt setns from reaching One UI.
             : # framework started before guest zygote
-        elif [ -f "$m/service.sh" ]; then
+        elif [ -f "$m/service.sh" ] && [ ! -L "$m/service.sh" ]; then
             started "${m##*/}/service.sh"
-            /data/oneos_bin/busybox sh "$m/service.sh" >> "$A/oneos/run/session.log" 2>&1 &
+            echo "Guest runtime: starting ${m##*/}/service.sh" >> "$A/oneos/run/session.log"
+            ( cd "$m"; export MODPATH="$m" MODDIR="$m" NVBASE="$A" KSU=true KSU_VER=v1.0.0-oneos KSU_VER_CODE=99999 KSU_KERNEL_VER_CODE=99999 ASH_STANDALONE=1; /data/oneos_bin/busybox sh "$m/service.sh" ) >> "$A/oneos/run/session.log" 2>&1 &
         fi
-        [ ! -f "$m/boot-completed.sh" ] || { started "${m##*/}/boot-completed.sh"; /data/oneos_bin/busybox sh "$m/boot-completed.sh" >> "$A/oneos/run/session.log" 2>&1 & }
+        if [ ! -f "$m/.oneos-framework" ] && [ -f "$m/boot-completed.sh" ] && [ ! -L "$m/boot-completed.sh" ]; then
+            started "${m##*/}/boot-completed.sh"
+            echo "Guest runtime: starting ${m##*/}/boot-completed.sh" >> "$A/oneos/run/session.log"
+            ( cd "$m"; export MODPATH="$m" MODDIR="$m" NVBASE="$A" KSU=true KSU_VER=v1.0.0-oneos KSU_VER_CODE=99999 KSU_KERNEL_VER_CODE=99999 ASH_STANDALONE=1; /data/oneos_bin/busybox sh "$m/boot-completed.sh" ) >> "$A/oneos/run/session.log" 2>&1 &
+        fi
     done
     for script in "$A/service.d/"*.sh; do
-        [ ! -f "$script" ] || { started "service.d/${script##*/}"; /data/oneos_bin/busybox sh "$script" >> "$A/oneos/run/session.log" 2>&1 & }
+        if [ -f "$script" ] && [ ! -L "$script" ]; then
+            started "service.d/${script##*/}"
+            echo "Guest runtime: starting service.d/${script##*/}" >> "$A/oneos/run/session.log"
+            ( export NVBASE="$A" KSU=true KSU_VER=v1.0.0-oneos KSU_VER_CODE=99999 KSU_KERNEL_VER_CODE=99999 ASH_STANDALONE=1; /data/oneos_bin/busybox sh "$script" ) >> "$A/oneos/run/session.log" 2>&1 &
+        fi
     done
     ;;
 *) echo 'guest_runtime.sh: prepare | pre | customize | late' >&2; exit 2 ;;

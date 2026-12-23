@@ -195,5 +195,46 @@ class ColorosVrrAutoConfigTests(unittest.TestCase):
         r = self.run_block(dump)
         self.assertIsNotNone(r[0])
 
+    def test_vrr_debug_overlay_disabled_multiline_singleline_and_opt_out(self):
+        sh_exe = shutil.which("dash") or shutil.which("sh")
+        if not sh_exe:
+            self.skipTest("no POSIX sh")
+        prep = PREPARE_SH.read_text(encoding="utf-8")
+        s0 = prep.index('if [ -f "$VRRCFG" ] && { [ "$VRR_OTI_OFF" = 1 ]')
+        s1 = prep.index('unexpected oplus_vrr_config.json)"\n    fi\nfi', s0) + len('unexpected oplus_vrr_config.json)"\n    fi\nfi')
+        vrr_blk = prep[s0:s1]
+        cases = [
+            (
+                "multiline",
+                '[\n  {"version": 1},\n  {\n    "debug_overlay": [\n      "1",\n      "1",\n      "170",\n      "-1"\n    ]\n  }\n]\n',
+                None,
+                ["0", "0", "170", "-1"],
+            ),
+            (
+                "singleline",
+                '[{"version": 1}, {"debug_overlay": ["1", "1", "170"]}]\n',
+                None,
+                ["0", "0", "170"],
+            ),
+            (
+                "opt_out",
+                '[{"version": 1}, {"debug_overlay": ["1", "1", "170"]}]\n',
+                "0",
+                ["1", "1", "170"],
+            ),
+        ]
+        with tempfile.TemporaryDirectory() as td:
+            tp = Path(td)
+            for name, payload, opt, expected in cases:
+                with self.subTest(case=name):
+                    vi = tp / f"{name}_in.json"
+                    vo = tp / f"{name}_out.json"
+                    vi.write_text(payload, encoding="utf-8")
+                    env_line = "" if opt is None else f"ONEOS_GUEST_VRR_REAL_FPS={opt}\n"
+                    scr = f"{env_line}VRRCFG={vi}\nVRRDATA={vo}\nVRR_OTI_OFF=0\nVRR_OTI_AUTO=1\nVRR_SR_CAP=0\nBB=\n{vrr_blk}\n"
+                    subprocess.run([sh_exe, "-e"], input=scr, check=True, capture_output=True, text=True)
+                    parsed = json.loads(vo.read_text(encoding="utf-8"))
+                    self.assertEqual(expected, parsed[1]["debug_overlay"])
+
 if __name__ == "__main__":
     unittest.main()

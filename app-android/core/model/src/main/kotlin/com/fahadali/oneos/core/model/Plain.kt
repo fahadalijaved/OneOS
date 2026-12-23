@@ -432,7 +432,10 @@ object Plain {
                 "You need them to come back. Restart your phone and try again.",
                 FixAction.NONE, null,
             )
-            "free on /data" in p -> gate(SwitchGates.ID_SPACE, SwitchGates.R_SPACE_SWITCH)
+            "free on /data" in p -> {
+                val need = if ("less than 2 gib" in p) SpaceRule.LAUNCH_STAGED_BYTES else SpaceRule.LAUNCH_BYTES
+                of(Finding(SwitchGates.ID_SPACE, Level.BLOCK, "", "", SwitchGates.R_SPACE_SWITCH), image, phone, PlainFacts(needBytes = need))
+            }
             "battery too warm" in p -> gate(SwitchGates.ID_BATTERY, SwitchGates.R_BATTERY_HOT)
             "battery" in p && "not readable" in p -> gate(SwitchGates.ID_BATTERY, SwitchGates.R_BATTERY_NOT_READ)
             "battery" in p -> gate(SwitchGates.ID_BATTERY, SwitchGates.R_BATTERY_LOW)

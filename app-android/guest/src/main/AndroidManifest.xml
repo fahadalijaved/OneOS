@@ -29,7 +29,7 @@
         </activity>
 
         <activity android:name=".ModuleWebActivity" android:exported="false" />
-        <activity android:name=".GuestModulesActivity" android:exported="false" />
+        <activity android:name=".GuestModulesActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <!-- Bring apps from One UI: lists the catalog the OneOS app left, asks the host session for one app. -->
         <activity android:name=".BringAppsActivity" android:exported="false" android:label="@string/bring_title" />
         <activity android:name=".GuestRootActivity" android:exported="false" android:windowSoftInputMode="adjustResize">

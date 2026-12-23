@@ -298,6 +298,9 @@ class ColorOSSystemUiFodMovePatchTest(unittest.TestCase):
         # x9u-in-1105-sultra r24: the fingerprint wave with oneosWakeShow on the optical UI thread
         self.assertIn("b710adc4ac16c285ef9b36ffc5ee9e36ad8e8a19c2f8de8e827dada02af53db0", sh)
         self.assertIn("e40db8e7b5deeb78ccd85837054455cfdb629dcc3df5863186ad0c321b43c8b7", sh)
+        # x9u-in-1105-sultra r31 (0.5.77/0.5.78): PR #535 fingerprint wave fix (no final mDuration write)
+        self.assertIn("f5d9f23bdb7c92fd04d6ff20158b69159124936c0e861e77ef3c4d2c74cbd7db", sh)
+        self.assertIn("c39706eace0e9ccb66bcbdb1ef295719289f816d5d34163567f8e66adf2bb0e3", sh)
         self.assertIn("ColorOS wallpaper AOD: on (Bound ColorPanoramicSystemUI.apk -> $PAPK)", sh)
 
 

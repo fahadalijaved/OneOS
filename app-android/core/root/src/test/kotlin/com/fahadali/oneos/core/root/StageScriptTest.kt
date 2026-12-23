@@ -156,6 +156,31 @@ class StageScriptTest {
     }
 
     @Test
+    fun launchSpaceThresholdFollowsStagedData() = eachShell { fr ->
+        val s = Stager(fr)
+        s.prepare()
+        val gib = 1024L * 1024L * 1024L
+        fr.freeBytes(6L * gib - 4096L)
+        refused(s.launch(), "less than 6 GiB free on /data")
+        fr.freeBytes(6L * gib)
+        refused(s.launch(), "test root: every launch check passed")
+
+        val sysDir = File(fr.stage, "data/system").apply { mkdirs() }
+        val pkgFile = File(sysDir, "packages.xml")
+        val realPkg = File(fr.root, "real_packages.xml").apply { writeText("<packages/>\n") }
+        java.nio.file.Files.createSymbolicLink(pkgFile.toPath(), realPkg.toPath())
+        fr.freeBytes(2L * gib)
+        refused(s.launch(), "less than 6 GiB free on /data")
+        java.nio.file.Files.delete(pkgFile.toPath())
+
+        pkgFile.writeText("<packages/>\n")
+        fr.freeBytes(2L * gib - 4096L)
+        refused(s.launch(), "less than 2 GiB free on /data")
+        fr.freeBytes(2L * gib)
+        refused(s.launch(), "test root: every launch check passed")
+    }
+
+    @Test
     fun foldProfileGetsItsGridAndFoldSettings() = eachShell { fr ->
         fr.props["ro.product.model"] = "SM-F976B"
         fr.props["ro.product.device"] = "q8q"
@@ -2559,6 +2584,49 @@ class StageScriptTest {
             val s = Stager(fr, s22uEvox, Images.ID_EVOX_GARNET)
             for (r in stage(fr, s, installd)) s.ok(r)
             refused(s.launch(), "test root: every launch check passed")
+        }
+    }
+
+    @Test
+    fun runtimePatchedCachesPassLaunchAndAreDeletedInsteadOfAttic() = eachShell { fr ->
+        val s = Stager(fr)
+        s.prepare()
+        val caches = listOf(
+            "oneos_Settings_patched.apk",
+            "oneos_services_patched.jar",
+            "surfaceflinger_unirender",
+            ".surfaceflinger_unirender.src",
+            "rf_patch_sys64_libstagefright_framecapture_utils.so",
+            "rf_patch_sys64_libstagefright_framecapture_utils.so.src",
+            "liboplus-uah-client_patched.so",
+        )
+        for (name in caches) {
+            File(fr.stage, name).writeText("cache-$name\n")
+        }
+        refused(s.launch(), "test root: every launch check passed")
+
+        // Foreign leftovers must still be refused on launch.
+        for (foreign in listOf("oneos-telephony.jar", "miui-services_patched.jar")) {
+            val ff = File(fr.stage, foreign)
+            ff.writeText("old\n")
+            refused(s.launch(), foreign)
+            ff.delete()
+        }
+
+        // On keep+finish, runtime-patched caches are deleted directly rather than archived to attic/,
+        // while unknown leftovers still move to attic/.
+        val foreign = File(fr.stage, "miui-services_patched.jar").apply { writeText("old\n") }
+        s.prepare(mode = "keep")
+        assertFalse(foreign.exists())
+        for (name in caches) {
+            assertFalse("$name should be deleted on finish", File(fr.stage, name).exists())
+        }
+        val atticEntries = File(fr.stage, "attic").listFiles()?.flatMap { d ->
+            d.listFiles()?.map { it.name }.orEmpty()
+        }.orEmpty()
+        assertTrue("foreign leftover should be archived to attic", atticEntries.contains("miui-services_patched.jar"))
+        for (name in caches) {
+            assertFalse("$name must not be archived to attic", atticEntries.contains(name))
         }
     }
 }

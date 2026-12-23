@@ -88,7 +88,9 @@ public final class OneOSSoundFx {
 
  private static final String PRIMARY_CONFIG_PATH = "/data/user/0/com.fahadali.oneos.guest/files/oneos_sound.conf";
  private static final String LEGACY_CONFIG_PATH = "/data/oneos_dolby.conf";
+ private static final String HOST_DOLBY_PATH = "/data/oneos_host_dolby";
  private static final String STATE_PATH = "/data/oneos_bootui/sound_state";
+ private static boolean sHostDolbySeedLogged = false;
 
  private static Method sSetParamBytes;
  private static Method sSetParamByteParam;
@@ -256,14 +258,20 @@ public final class OneOSSoundFx {
   boolean verifiedOnPlayback = false;
   int moves = 0;
   int recoveryTicks = 0;
+  boolean lastPrimaryHealthy = true;
+  boolean lastExtrasHealthy = true;
+  int silentTicks = 0;
+  long nextSleepMs = 400L;
   int atDevice = musicDevice();
   boolean wasOffSpeaker = atDevice != 0 && (atDevice & DEVICE_OUT_SPEAKER) == 0 && atDevice != DEVICE_OUT_EARPIECE;
   while (alive(guest)) {
-   Thread.sleep(400);
+   Thread.sleep(nextSleepMs);
    if (!alive(guest)) break;
 
+   boolean configChanged = false;
    String stamp = configStamp();
    if (!stamp.equals(lastStamp)) {
+    configChanged = true;
     lastStamp = stamp;
     SoundConfig next = readConfig();
     if (!next.sameAs(cfg)) {
@@ -291,8 +299,17 @@ public final class OneOSSoundFx {
     if (!nowMusic && !returnedToSpeaker) atDevice = curDevice;
    }
    boolean liveMove = nowMusic && wasMusic && deviceChanged && curDevice != DEVICE_OUT_EARPIECE;
-   boolean primaryHealthy = chainHealthy(primary, singleType, expectDolby, expectSb, expectSa);
-   boolean extrasHealthy = allExtrasHealthy(extraChains, singleType, expectDolby, expectSb, expectSa);
+   boolean activePre = nowMusic || wasMusic || returnedToSpeaker || deviceChanged
+       || configChanged || recoveryTicks > 0 || !lastPrimaryHealthy || !lastExtrasHealthy;
+   boolean checkHealth = shouldProbeHealth(activePre, silentTicks);
+   boolean primaryHealthy = checkHealth
+       ? chainHealthy(primary, singleType, expectDolby, expectSb, expectSa)
+       : lastPrimaryHealthy;
+   boolean extrasHealthy = checkHealth
+       ? allExtrasHealthy(extraChains, singleType, expectDolby, expectSb, expectSa)
+       : lastExtrasHealthy;
+   lastPrimaryHealthy = primaryHealthy;
+   lastExtrasHealthy = extrasHealthy;
    if (returnedToSpeaker) {
     // Bluetooth / headset disconnected -> STREAM_MUSIC returned to speaker (often while paused after
     // ACTION_AUDIO_BECOMING_NOISY). Wait for A2DP offload teardown & route settle, then rebuild all
@@ -424,6 +441,9 @@ public final class OneOSSoundFx {
    } else {
     recoveryTicks = 0;
    }
+   boolean active = activePre || !primaryHealthy || !extrasHealthy || recoveryTicks > 0;
+   silentTicks = active ? 0 : (silentTicks + 1);
+   nextSleepMs = computeIdleSleepMs(active, silentTicks, OneOSScreenWatch.isScreenAwake());
    wasMusic = nowMusic;
   }
 
@@ -431,6 +451,15 @@ public final class OneOSSoundFx {
   primary.releaseAll();
   writeState(false, false, false);
   log("guest system_server " + guest + " gone; released (" + moves + " re-attachments)");
+ }
+
+ static long computeIdleSleepMs(boolean active, int silentTicks, boolean screenAwake) {
+  if (active || silentTicks < 5) return 400L;
+  return screenAwake ? 800L : 2500L;
+ }
+
+ static boolean shouldProbeHealth(boolean active, int silentTicks) {
+  return active || silentTicks < 5 || (silentTicks % 6) == 0;
  }
 
  private static void populateChain(Constructor<?> ctor, UUID singleType, UUID implNull,
@@ -784,7 +813,10 @@ public final class OneOSSoundFx {
  private static SoundConfig readConfig() {
   SoundConfig cfg = new SoundConfig();
   File f = activeConfigFile();
-  if (f == null) return cfg;
+  if (f == null) {
+   seedFromHostDolby(cfg);
+   return cfg;
+  }
   try (BufferedReader br = new BufferedReader(new FileReader(f))) {
    String line;
    while ((line = br.readLine()) != null) {
@@ -816,6 +848,50 @@ public final class OneOSSoundFx {
    }
   } catch (Throwable ignored) { }
   return cfg;
+ }
+
+ private static void seedFromHostDolby(SoundConfig cfg) {
+  File hf = new File(HOST_DOLBY_PATH);
+  if (!hf.isFile()) return;
+  boolean sawEnable = false;
+  int hostEnable = 1;
+  int hostProfile = 0;
+  try (BufferedReader br = new BufferedReader(new FileReader(hf))) {
+   String line;
+   while ((line = br.readLine()) != null) {
+    for (String tok : line.trim().split("\\s+")) {
+     int eq = tok.indexOf('=');
+     if (eq <= 0) continue;
+     String k = tok.substring(0, eq).trim();
+     String v = tok.substring(eq + 1).trim();
+     if ("dolby_enable".equals(k)) {
+      if ("0".equals(v)) {
+       hostEnable = 0;
+       sawEnable = true;
+      } else if ("1".equals(v)) {
+       hostEnable = 1;
+       sawEnable = true;
+      }
+     } else if ("dolby_profile".equals(k)) {
+      try {
+       int p = Integer.parseInt(v);
+       if (p >= 0 && p <= 5) hostProfile = p;
+      } catch (NumberFormatException ignored) { }
+     }
+    }
+   }
+  } catch (Throwable ignored) { }
+  if (!sawEnable) return;
+  if (hostEnable == 0) {
+   cfg.enable = 0;
+  } else {
+   cfg.enable = 1;
+   cfg.profile = (hostProfile >= 1 && hostProfile <= 3) ? hostProfile : 2;
+  }
+  if (!sHostDolbySeedLogged) {
+   sHostDolbySeedLogged = true;
+   log("seeded initial Dolby from " + HOST_DOLBY_PATH + ": enable=" + cfg.enable + " profile=" + cfg.profile);
+  }
  }
 
  private static String sLastState = "";

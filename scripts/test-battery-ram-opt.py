@@ -264,7 +264,7 @@ class ShellOptimizationsTest(unittest.TestCase):
 
         # S24 FE & A56: adaptive_panel=1 + dynamic_fps_switch + optical -> OTI stays ON, inserts
         # darkmode_enable=true, sets hw_nit_limit/pwm=-1, histogram_enable=false, clears
-        # hw_nit_lower_limit* arrays (both multi-line and compact single-line), screenrec=2.
+        # hw_nit_lower_limit* arrays (both multi-line and compact single-line), screenrec=3 (uncapped by default).
         for allow_model, allow_soc in [('SM-S721B', 'S.LSI'), ('SM-A566B', 'Samsung')]:
             for label, payload in [
                 ('stock_no_dm', stock_vrr),
@@ -286,7 +286,7 @@ class ShellOptimizationsTest(unittest.TestCase):
                         self.assertEqual([], st_ok[1]['hw_nit_lower_limit_light'])
                     if 'hw_nit_lower_limit' in st_ok[1]:
                         self.assertEqual([], st_ok[1]['hw_nit_lower_limit'])
-                    self.assertEqual(2, st_ok[2]['record_reduce_rate_config']['virtual:com.oplus.screenrecorder'])
+                    self.assertEqual(3, st_ok[2]['record_reduce_rate_config']['virtual:com.oplus.screenrecorder'])
                     self.assertIn('touch idle (OTI) on (discrete <=120 Hz panel', out_ok)
 
         # 240 Hz LTPO/VRR panel (adaptive_panel=0): OTI forced OFF.
@@ -546,6 +546,51 @@ public class TestChargerAbi {
         }
         String upd = OneOSUrccBridge.handleChargerGetChgConfig(30, "Update", 1, 3290, 4700);
         System.out.println(upd);
+
+        // Verify 15W AFC, 25W PDIC_APDO VOOC, 45W PDIC_APDO SuperVOOC, latch, unplug reset, and opt-out.
+        OneOSUrccBridge.SamsungChargeInfo slow = OneOSUrccBridge.detectSamsungCharge(
+                true, true, "Charging", "USB", "Standard", 0, 0, 0, 5000, -500, null);
+        if (slow.uiIconType != 0 || slow.uiPower != 0 || slow.fastCharge != 0)
+            throw new AssertionError("expected slow=0");
+
+        OneOSUrccBridge.SamsungChargeInfo c15 = OneOSUrccBridge.detectSamsungCharge(
+                true, true, "Charging", "AFC", "Fast", 0, 1, 15000, 9000, -1500, null);
+        if (c15.uiIconType != 1 || c15.uiPower != 15 || c15.fastCharge != 1 || c15.isSupportSpeedCharge != 0)
+            throw new AssertionError("expected 15W AFC fast");
+
+        OneOSUrccBridge.SamsungChargeInfo c25 = OneOSUrccBridge.detectSamsungCharge(
+                true, true, "Charging", "PDIC_APDO", "Fast", 1, 1, 25000000, 3976, 3640, null);
+        if (c25.uiIconType != 2 || c25.uiPower != 25 || c25.ppsCharging != 1 || c25.isSupportSpeedCharge != 1)
+            throw new AssertionError("expected 25W VOOC");
+
+        OneOSUrccBridge.SamsungChargeInfo c45 = OneOSUrccBridge.detectSamsungCharge(
+                true, true, "Charging", "PDIC_APDO", "Fast", 1, 1, 45000, 4100, 7500, null);
+        if (c45.uiIconType != 3 || c45.uiPower != 45 || c45.ppsCharging != 1 || c45.isSupportSpeedCharge != 1)
+            throw new AssertionError("expected 45W SuperVOOC");
+
+        OneOSUrccBridge.SamsungChargeInfo latched = OneOSUrccBridge.detectSamsungCharge(
+                true, true, "Charging", "PDIC_APDO", "Fast", 0, 0, 0, 4200, 1200, c45);
+        if (latched.uiIconType != 3 || latched.uiPower != 45)
+            throw new AssertionError("expected session latch to preserve 45W tier on taper");
+
+        OneOSUrccBridge.SamsungChargeInfo unplugged = OneOSUrccBridge.detectSamsungCharge(
+                true, false, "Discharging", "NONE", "", 0, 0, 45000, 4200, 0, latched);
+        if (unplugged.uiIconType != 0 || unplugged.uiPower != 0)
+            throw new AssertionError("expected unplug to clear latch");
+
+        OneOSUrccBridge.SamsungChargeInfo disabled = OneOSUrccBridge.detectSamsungCharge(
+                false, true, "Charging", "PDIC_APDO", "Fast", 1, 1, 45000, 4100, 7500, null);
+        if (disabled.uiIconType != 0 || disabled.uiPower != 0)
+            throw new AssertionError("expected disabled=0");
+
+        if (!"2".equals(OneOSUrccBridge.handleChargerGetChgConfig(0, "", 1, 3290, 4700, c25)))
+            throw new AssertionError("old interface type 0 must return uiIconType=2");
+        if (!"25".equals(OneOSUrccBridge.handleChargerGetChgConfig(1, "", 1, 3290, 4700, c25)))
+            throw new AssertionError("old interface type 1 must return uiPower=25");
+        String u25 = OneOSUrccBridge.handleChargerGetChgConfig(30, "Update", 1, 3290, 4700, c25);
+        String u45 = OneOSUrccBridge.handleChargerGetChgConfig(30, "Update", 1, 3290, 4700, c45);
+        System.out.println("FAST25=" + u25);
+        System.out.println("FAST45=" + u45);
     }
 }
 '''
@@ -561,7 +606,8 @@ public class TestChargerAbi {
                 ['java', '-classpath', f'{td}{os.pathsep}{aj}', 'TestChargerAbi'],
                 check=True, capture_output=True, text=True,
             )
-            payload = json.loads(res.stdout.strip())
+            lines = [ln.strip() for ln in res.stdout.strip().splitlines() if ln.strip()]
+            payload = json.loads(lines[0])
             u = payload['Update']
             self.assertEqual(0, u['notifyCode'])
             self.assertEqual(1, u['shortCHwStatus'])
@@ -569,6 +615,16 @@ public class TestChargerAbi {
             self.assertEqual(3290, u['batteryRm'])
             self.assertEqual(4700, u['batteryFcc'])
             self.assertEqual('disable', u['enableTx'])
+            u25 = json.loads(lines[1].split('FAST25=', 1)[1])['Update']
+            self.assertEqual((2, 25, 25, 1, 1, 25, 1), (
+                u25['uiIconType'], u25['uiPower'], u25['cpaPower'],
+                u25['fastCharge'], u25['ppsCharging'], u25['ppsChargePower'], u25['isSupportSpeedCharge'],
+            ))
+            u45 = json.loads(lines[2].split('FAST45=', 1)[1])['Update']
+            self.assertEqual((3, 45, 45, 1, 1, 45, 1), (
+                u45['uiIconType'], u45['uiPower'], u45['cpaPower'],
+                u45['fastCharge'], u45['ppsCharging'], u45['ppsChargePower'], u45['isSupportSpeedCharge'],
+            ))
 
     def test_soundfx_aidl_dax3s_and_restore_dual_speaker(self):
         src = (PATCHES / 'OneOSSoundFx.java').read_text(encoding='utf-8')
@@ -1857,6 +1913,12 @@ public class TestM1StubAbi {
                 str(ROOT / 'switcher/patches/OneOSAppFeatureSeed.java'),
                 str(d / 'TestM1StubAbi.java'),
             ]
+            if (ROOT / 'switcher/patches/OneOSWifiQrWatch.java').is_file():
+                srcs.append(str(ROOT / 'switcher/patches/OneOSWifiQrWatch.java'))
+            if (ROOT / 'switcher/patches/OneOSAppDataWatch.java').is_file():
+                srcs.append(str(ROOT / 'switcher/patches/OneOSAppDataWatch.java'))
+            if (ROOT / 'switcher/patches/OneOSTspOpt.java').is_file():
+                srcs.append(str(ROOT / 'switcher/patches/OneOSTspOpt.java'))
             subprocess.run(['javac', '-nowarn', '--release', '17', '-cp', aj, '-d', td] + srcs, check=True)
             subprocess.run(['java', '-cp', td, 'TestM1StubAbi'], check=True)
 

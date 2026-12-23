@@ -1,14 +1,18 @@
 import android.os.*;
 import java.io.BufferedReader;
 import java.io.File;
+import java.io.FileOutputStream;
 import java.io.FileReader;
+import java.io.InputStreamReader;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 
 /**
  * OneOS (ColorOS): Bridges OPPO's vendor.oplus.hardware.urcc.IUrcc/default (UAH/URCC)
@@ -82,8 +86,13 @@ public final class OneOSUrccBridge {
     private static final int RES_BUS_MIN = 0x30001001;
     private static final int RES_LPM_DISABLE = 0x10003000; // Kept only for probe logging; never acquired
     private static final int RES_TA_BOOST = 0x41001003;
+    private static final int RES_UCLAMP_MIN_BOOST = 0x12004001;
+    private static final int RES_TID_LOW_LATENCY = 0x12004003;
+    private static final int RES_EMSTUNE_LEVEL = 0x60003001;
+    private static final int RES_KERNEL_APP_START_NOTIFY_ZRAM = 0x60030000;
     private static final int RES_TIMEOUT = -0x1000000;
     private static final int RES_UID = -0xf00000;
+    private static final int RES_TID = -0xe00000;
     private static final int HINT_NONE = -999;
     private static final int HINT_GESTURE_HRR = 23;
 
@@ -92,6 +101,15 @@ public final class OneOSUrccBridge {
     private static final int UAH_RES_CPU_MIN_GOLD = 0x1010020;
     private static final int UAH_RES_CPU_MIN_PRIME = 0x1010030;
     private static final int UAH_RES_GPU_MIN_MHZ = 0x10200c0;
+    static final int UAH_RES_GPU_BUSY_PERCENTAGE = 0x01020220;
+    static final int UAH_RES_GPU_MEASURE_LOADING = 0x01020240;
+    static final int URCC_PARCEL_TYPE_GET_PM_STATUS = 13;       // 0x0d: liboplus-uah-client UahGetPMStatus(mode)
+    static final int URCC_PARCEL_TYPE_GET_FEATURE_STATUS = 17;  // 0x11: liboplus-uah-client UahGetFeatureStatus(featureId)
+    private static final String[] GPU_BUSY_PATHS = {
+        "/sys/kernel/gpu/gpu_busy",
+        "/sys/class/kgsl/kgsl-3d0/gpu_busy_percentage",
+        "/sys/class/misc/mali0/device/utilization"
+    };
 
     // OPPO RULE_CTRL sources (from UAHPerfConstants / UAHAdaptHelper)
     private static final int RULE_SCREEN_STATUS = 1;
@@ -105,9 +123,10 @@ public final class OneOSUrccBridge {
     private static final int TIER_SCROLL = 3;
     private static final int TIER_DIRECT = 4;
 
-    private static final int TOKEN_BASE = 7100; // Tokens 7101..7104 for tiers 1..4, 7105 for HRR hint, 7106 for screenrec
+    private static final int TOKEN_BASE = 7100; // Tokens 7101..7104 for tiers 1..4, 7105 for HRR hint, 7106 for screenrec, 7107 for TID boost
     private static final int TOKEN_HRR = 7105;
     private static final int TOKEN_SCREENREC = 7106;
+    private static final int TOKEN_TID_BOOST = 7107;
     private static final int MAX_ACTIVE_HANDLES = 512;
 
     // 0.5.62 (owner, A36 ColorOS: unlock and app open/close janky with blur on): the GPU shares below were
@@ -115,23 +134,47 @@ public final class OneOSUrccBridge {
     // ColorOS's blurred keyguard/launch frames took 15-17 ms of GPU time (SystemUI gfxinfo 12-07), twice the
     // 8.3 ms a 120 Hz frame has. Qualcomm hosts ask for the upper steps instead, only while a boost lasts.
     private static final boolean ADRENO = new File("/sys/class/kgsl/kgsl-3d0").exists();
-    private static final int TEMP_CPU_CUTOFF_DECIC = 395;   // Drop sustained CPU min-freq boost >= 39.5 C battery
-    private static final int TEMP_PAUSE_CUTOFF_DECIC = 430; // Pause all HyPer boosts >= 43.0 C battery
-    private static final int TEMP_SCREENREC_CPU_CUTOFF_DECIC = 405; // Keep light CPU floor during recording < 40.5 C
+    private static final int TEMP_CPU_CUTOFF_DECIC = 445;   // Drop sustained CPU min-freq boost >= 44.5 C battery
+    private static final int TEMP_PAUSE_CUTOFF_DECIC = 465; // Pause all HyPer boosts >= 46.5 C battery
+    private static final int TEMP_ANIM_THROTTLE_DECIC = 435; // Step down anim CPU/GPU/bus headroom >= 43.5 C battery
+    private static final int TEMP_SCREENREC_CPU_CUTOFF_DECIC = 440; // Keep light CPU floor during recording < 44.0 C
+    private static final int SKIN_THROTTLE_DECIC = 430;     // 43.0 C skin
+    private static final int SKIN_CPU_CUTOFF_DECIC = 450;   // 45.0 C skin
+    private static final int SKIN_PAUSE_DECIC = 470;        // 47.0 C skin (Samsung SKIN CRITICAL threshold)
+    private static final int SOC_THROTTLE_DECIC = 680;      // 68.0 C BIG/G3D die
+    private static final int SOC_CPU_CUTOFF_DECIC = 750;    // 75.0 C BIG/G3D die
+    private static final int SOC_PAUSE_DECIC = 850;         // 85.0 C BIG/G3D die
+    static final String THERMAL_OPT_SETTING_KEY = "oplus_customize_thermal_control_optimization_number";
+    static final long THERMAL_OPT_COOLDOWN_MS = 300_000L;
     private static final int DISPLAY_TYPE_VIRTUAL = 5;
     private static final String LHBM_SYSFS_PATH = "/sys/class/lcd/panel/local_hbm";
+    private static final String EMS_FG_UCLAMP_PATH = "/sys/kernel/ems/taskgroup/foreground/uclamp_min";
+    private static final String CPUCTL_FG_LATENCY_PATH = "/dev/cpuctl/foreground/cpu.uclamp.latency_sensitive";
 
     private final int myPid = android.os.Process.myPid();
     // Nanosecond lock guarding only in-memory bookkeeping; never held across Binder IPC or file I/O.
     private final Object handleLock = new Object();
     // Dedicated lock guarding cached Samsung battery sysfs snapshot for ICharger/default.
     private final Object chargerLock = new Object();
+    // Dedicated lock guarding cached GPU busy sysfs sampling for TX_RES_STATE_REQUEST.
+    private final Object gpuStateLock = new Object();
+    // Dedicated lock guarding throttled settings update for Intelligent temperature optimizations.
+    private final Object thermalOptLock = new Object();
+    private long lastThermalOptMs = 0L;
+    private boolean thermalOptInFlight = false;
+    private boolean touchMode = false;
+    private boolean gpuBusyProbed = false;
+    private String gpuBusyPath = null;
+    private long lastGpuBusyReadMs = 0L;
+    private int cachedGpuBusyPct = -1;
 
     // Dispatcher & lock-free runtime flags
     private volatile Handler workerHandler;
     private volatile Runnable housekeepingTask;
     private volatile boolean screenOn = true;
     private volatile boolean powerSave = false;
+    private volatile boolean sysPowerSave = false;
+    private volatile int currentPowerMode = 0;
     private volatile boolean thermalDisabled = false;
     private volatile boolean backlightOff = false;
     private volatile int seenEventsSize = 0;
@@ -158,6 +201,7 @@ public final class OneOSUrccBridge {
     private int cachedUsbOnline = 0;
     private int cachedWlsOnline = 0;
     private String cachedBattStatus = "Discharging";
+    private SamsungChargeInfo cachedChargeInfo = SamsungChargeInfo.NONE;
     private long chargerCallCount = 0L;
 
     // Worker-only state (accessed strictly before addService and on workerHandler)
@@ -167,14 +211,47 @@ public final class OneOSUrccBridge {
     private int[] busTable;
     private boolean hasLpm;
     private boolean hasTaBoost;
+    private int taBoostScale = 1;
+    private boolean hasEmsLevel = false;
+    private boolean hasFgUclamp = false;
+    private String fgUclampBaseline = "0";
+    private int activeFgUclampVal = 0;
+    private long fgUclampDeadlineMs = 0L;
+    private Runnable fgUclampResetTask = null;
+    private boolean hasFgLatencySensitive = false;
+    private String fgLatencyBaseline = "0";
+    private boolean activeFgLatencySensitive = false;
+    private volatile boolean hasZramAppLaunch = false;
+    private volatile boolean hasTidLowLatency = false;
+    private volatile boolean hasTidUclampMin = false;
+    private int boostedLauncherPid = -1;
+    private int[] cachedLauncherTids = null;
+    private int launcherTaskRescanCount = 0;
+    private long lastLauncherScanMs = 0L;
+    private int cachedSystemUiPid = -1;
+    private int[] cachedSystemUiTids = null;
+    private int systemUiTaskRescanCount = 0;
+    private long lastSystemUiScanMs = 0L;
+    private int cachedSfPid = -1;
+    private int[] cachedSfUniRenderTids = null;
+    private int sfTaskRescanCount = 0;
+    private long lastSfScanMs = 0L;
     private boolean hasHintHrr;
-    private final long[] tierDeadlines = new long[6]; // indexed 1..5
+    private final long[] tierDeadlines = new long[7]; // indexed 1..6 (5=HRR, 6=TID boost)
     private long directCpuMinKhz = 0L;
     private long directGpuMinKhz = 0L;
     private long lastScreenReadMs = 0L;
     private boolean cachedBacklightOn = true;
     private long lastTempReadMs = 0L;
     private int cachedTempDeciC = 300;
+    private boolean thermalZonesProbed = false;
+    private File[] skinTempFiles = null;
+    private File[] socTempFiles = null;
+    private int cachedRawBattTempDeciC = 300;
+    private int cachedSkinTempDeciC = -1;
+    private int cachedSocTempDeciC = -1;
+    private long lastPowerSaveReadMs = 0L;
+    private File powerSaveFlagFile;
     private int acquireErrCount = 0;
     private FileObserver lhbmObserver;
     private volatile boolean lhbmCheckPending = false;
@@ -190,6 +267,8 @@ public final class OneOSUrccBridge {
     private Method mGetDisplayIdsNoArg;
     private Method mGetDisplayInfo;
     private Field fDisplayInfoType;
+    private Field fDisplayInfoName;
+    private Field fDisplayInfoOwnerPkg;
 
     private static final class HandleEntry {
         final int tier;
@@ -201,7 +280,29 @@ public final class OneOSUrccBridge {
         }
     }
 
-    private static final class ParsedRequest {
+    static final class SamsungChargeInfo {
+        static final SamsungChargeInfo NONE = new SamsungChargeInfo(0, 0, 0, 0, 0, 0, 0);
+        final int uiIconType;
+        final int uiPower;
+        final int cpaPower;
+        final int fastCharge;
+        final int ppsCharging;
+        final int ppsChargePower;
+        final int isSupportSpeedCharge;
+
+        SamsungChargeInfo(int uiIconType, int uiPower, int cpaPower, int fastCharge,
+                int ppsCharging, int ppsChargePower, int isSupportSpeedCharge) {
+            this.uiIconType = uiIconType;
+            this.uiPower = uiPower;
+            this.cpaPower = cpaPower;
+            this.fastCharge = fastCharge;
+            this.ppsCharging = ppsCharging;
+            this.ppsChargePower = ppsChargePower;
+            this.isSupportSpeedCharge = isSupportSpeedCharge;
+        }
+    }
+
+    static final class ParsedRequest {
         int tier = TIER_NONE;
         int eventId = -1;
         int directResId = 0;
@@ -240,6 +341,12 @@ public final class OneOSUrccBridge {
         }
         final String stopFlag = args.length > 0 ? args[0] : "";
         final OneOSUrccBridge bridge = new OneOSUrccBridge();
+        if (!stopFlag.isEmpty()) {
+            File parent = new File(stopFlag).getParentFile();
+            if (parent != null) {
+                bridge.powerSaveFlagFile = new File(parent, "oneos_power_save");
+            }
+        }
         bridge.probeHyper();
         bridge.refreshHostFlagsOnWorker(SystemClock.uptimeMillis());
 
@@ -263,7 +370,12 @@ public final class OneOSUrccBridge {
         log("READY " + SERVICE_NAME + " uid=" + android.os.Process.myUid() + " pid=" + bridge.myPid
                 + " cpuMax=" + maxOf(bridge.cpuTable) + " gpuMax=" + maxOf(bridge.gpuTable)
                 + " busMax=" + maxOf(bridge.busTable) + " lpm=" + bridge.hasLpm
-                + " ta=" + bridge.hasTaBoost + " hrr=" + bridge.hasHintHrr
+                + " ta=" + bridge.hasTaBoost + " taScale=" + bridge.taBoostScale
+                + " emsLvl=" + bridge.hasEmsLevel + " fgUclamp=" + bridge.hasFgUclamp
+                + " hrr=" + bridge.hasHintHrr
+                + " zramAppLaunch=" + bridge.hasZramAppLaunch
+                + " tidLat=" + bridge.hasTidLowLatency
+                + " tidUclamp=" + bridge.hasTidUclampMin
                 + " battTemp=" + bridge.cachedTempDeciC);
 
         // Co-host vendor.oplus.hardware.charger.ICharger/default inside the same daemon (zero extra JVM)
@@ -356,6 +468,13 @@ public final class OneOSUrccBridge {
     // tier (the fling or the closing animation). The thermal, power-save and screen-off rules of applyBoostOnWorker hold.
     private static void touchMain(final String stopFlag) throws Exception {
         final OneOSUrccBridge bridge = new OneOSUrccBridge();
+        bridge.touchMode = true;
+        if (!stopFlag.isEmpty()) {
+            File parent = new File(stopFlag).getParentFile();
+            if (parent != null) {
+                bridge.powerSaveFlagFile = new File(parent, "oneos_power_save");
+            }
+        }
         bridge.probeHyper();
         bridge.refreshHostFlagsOnWorker(SystemClock.uptimeMillis());
         Looper.prepareMainLooper();
@@ -464,8 +583,12 @@ public final class OneOSUrccBridge {
         }
     }
 
+    private boolean isPowerSaveActive() {
+        return powerSave || sysPowerSave;
+    }
+
     private void postTouchBoost(int tier, int durationMs) {
-        if (powerSave || thermalDisabled || !screenOn || backlightOff) {
+        if (isPowerSaveActive() || thermalDisabled || !screenOn || backlightOff) {
             incSkipped();
             return;
         }
@@ -519,14 +642,15 @@ public final class OneOSUrccBridge {
                         }
                         return true;
                     }
-                    case TX_RES_STATE_REQUEST:
+                    case TX_RES_STATE_REQUEST: {
                         data.enforceInterface(DESCRIPTOR);
-                        skipTypedObject(data);
+                        StateRequest sreq = readStateRequest(data);
                         if (reply != null) {
                             reply.writeNoException();
-                            reply.writeInt(0); // empty UrccRequestData[]
+                            writeResStateReply(reply, sreq);
                         }
                         return true;
+                    }
                     case TX_RES_LISTENING_REGISTER:
                         data.enforceInterface(DESCRIPTOR);
                         skipTypedObject(data);
@@ -682,15 +806,17 @@ public final class OneOSUrccBridge {
                     int caller = data.readInt();
                     int rm = 2350;
                     int fcc = 4700;
+                    SamsungChargeInfo ci = SamsungChargeInfo.NONE;
                     synchronized (chargerLock) {
                         chargerCallCount++;
-                        if (type == 30) {
+                        if (type == 30 || type == 0 || type == 1 || type == 2 || type == 4 || type == 6) {
                             refreshChargerSnapshotLocked(now);
                             fcc = cachedBattFccMah > 0 ? cachedBattFccMah : 4700;
                             rm = (fcc * cachedBattLevel) / 100;
+                            ci = cachedChargeInfo;
                         }
                     }
-                    String res = handleChargerGetChgConfig(type, sub, caller, rm, fcc);
+                    String res = handleChargerGetChgConfig(type, sub, caller, rm, fcc, ci);
                     if (reply != null) {
                         reply.writeNoException();
                         reply.writeString(res);
@@ -765,6 +891,12 @@ public final class OneOSUrccBridge {
     }
 
     static String handleChargerGetChgConfig(int type, String sub, int caller, int battRmMah, int battFccMah) {
+        return handleChargerGetChgConfig(type, sub, caller, battRmMah, battFccMah, SamsungChargeInfo.NONE);
+    }
+
+    static String handleChargerGetChgConfig(int type, String sub, int caller, int battRmMah, int battFccMah,
+            SamsungChargeInfo chargeInfo) {
+        SamsungChargeInfo ci = chargeInfo != null ? chargeInfo : SamsungChargeInfo.NONE;
         switch (type) {
             case 31:
                 // OplusBatteryService.<init>: "0" enables single-IPC JSON updates (getDataFromHalByUpdate).
@@ -774,24 +906,125 @@ public final class OneOSUrccBridge {
                 return "{\"Update\":{\"notifyCode\":0,\"batteryRm\":" + battRmMah
                         + ",\"shortCHwStatus\":1,\"shortIcOtpStatus\":0,\"otgOnline\":0,\"usbStatus\":0"
                         + ",\"batteryFcc\":" + battFccMah
-                        + ",\"ppsCharging\":0,\"ppsChargePower\":0,\"fastCharge\":0"
+                        + ",\"ppsCharging\":" + ci.ppsCharging
+                        + ",\"ppsChargePower\":" + ci.ppsChargePower
+                        + ",\"fastCharge\":" + ci.fastCharge
                         + ",\"enableTx\":\"disable\",\"wlsAdapterPower\":0,\"bmsStatus\":0"
-                        + ",\"uiIconType\":0,\"uiPower\":0,\"cpaPower\":0"
-                        + ",\"isSupportSpeedCharge\":0,\"bypassChgStatus\":0"
+                        + ",\"uiIconType\":" + ci.uiIconType
+                        + ",\"uiPower\":" + ci.uiPower
+                        + ",\"cpaPower\":" + ci.cpaPower
+                        + ",\"isSupportSpeedCharge\":" + ci.isSupportSpeedCharge
+                        + ",\"bypassChgStatus\":0"
                         + ",\"powerbankStatus\":0,\"wlsPowerbankStatus\":0}}";
             case 21:
                 // ChargeHelper.isSiliconBattery(): "0" = standard graphite battery.
                 return "0";
             case 0:
+                return Integer.toString(ci.uiIconType);
             case 1:
+                return Integer.toString(ci.uiPower);
+            case 2:
+                // ChargeUtil.getPsyChargeTechWattage(): parsed via Integer.valueOf() (checked >= 80 for SuperVOOC).
+                return Integer.toString(ci.uiPower);
             case 4:
+                return Integer.toString(ci.cpaPower);
             case 6:
+                return Integer.toString(ci.isSupportSpeedCharge);
             case 24:
                 // OplusBatteryService.getDataFromHalByOldInterface(): parsed via Integer.parseInt().
                 return "0";
             default:
                 return "";
         }
+    }
+
+    static SamsungChargeInfo detectSamsungCharge(
+            boolean enabled, boolean plugged, String status,
+            String chargingType, String chargeType,
+            int directStatus, int hvStatus, int pdMaxPowerMw,
+            int voltMv, int currMa, SamsungChargeInfo latched) {
+        if (!enabled || !plugged) {
+            return SamsungChargeInfo.NONE;
+        }
+        if (status != null) {
+            String st = status.trim();
+            if ("Discharging".equalsIgnoreCase(st) || "Not charging".equalsIgnoreCase(st)) {
+                return SamsungChargeInfo.NONE;
+            }
+        }
+        int pMw = pdMaxPowerMw;
+        if (pMw > 100000) {
+            pMw /= 1000;
+        } else if (pMw > 0 && pMw <= 200) {
+            pMw *= 1000;
+        }
+        int pdW = pMw / 1000;
+        int absMa = currMa < 0 ? -currMa : currMa;
+        int measW = (voltMv > 0 && absMa > 0) ? (int) (((long) voltMv * (long) absMa) / 1000000L) : 0;
+        String ct = chargingType == null ? "" : chargingType.trim().toUpperCase(java.util.Locale.ROOT);
+        String ctp = chargeType == null ? "" : chargeType.trim();
+
+        final SamsungChargeInfo cur;
+        boolean isDirect = directStatus > 0
+                || ct.contains("APDO") || ct.contains("DIRECT") || ct.contains("SFC")
+                || pdW >= 20 || measW >= 18;
+        if (isDirect) {
+            if (pdW >= 35 || measW >= 30) {
+                cur = new SamsungChargeInfo(3, 45, 45, 1, 1, 45, 1);
+            } else {
+                cur = new SamsungChargeInfo(2, 25, 25, 1, 1, 25, 1);
+            }
+        } else if (hvStatus > 0 || "Fast".equalsIgnoreCase(ctp)
+                || ct.contains("AFC") || ct.contains("QC") || ct.contains("HV") || ct.contains("PDIC")) {
+            cur = new SamsungChargeInfo(1, 15, 15, 1, 0, 0, 0);
+        } else {
+            cur = SamsungChargeInfo.NONE;
+        }
+
+        if (latched != null && (latched.uiIconType > cur.uiIconType
+                || (latched.uiIconType == cur.uiIconType && latched.uiPower > cur.uiPower))) {
+            return latched;
+        }
+        return cur;
+    }
+
+    private static boolean isChargerVoocEnabled() {
+        String env = System.getenv("ONEOS_GUEST_CHARGER_VOOC");
+        if (env != null && !env.isEmpty()) {
+            return !"0".equals(env) && !"false".equalsIgnoreCase(env);
+        }
+        try {
+            Class<?> sp = Class.forName("android.os.SystemProperties");
+            Method get = sp.getMethod("get", String.class, String.class);
+            for (String key : new String[] { "persist.oneos.charger_vooc", "ro.oneos.charger_vooc" }) {
+                String v = (String) get.invoke(null, key, "");
+                if (v != null && !v.isEmpty()) {
+                    return !"0".equals(v) && !"false".equalsIgnoreCase(v);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return true;
+    }
+
+    private static int readFirstIntFile(String[] paths, int defVal) {
+        for (String p : paths) {
+            int v = readIntFile(new File(p), Integer.MIN_VALUE);
+            if (v != Integer.MIN_VALUE) {
+                return v;
+            }
+        }
+        return defVal;
+    }
+
+    private static String readFirstStringFile(String[] paths, String defVal) {
+        for (String p : paths) {
+            String v = readStringFile(new File(p), null);
+            if (v != null && !v.isEmpty()) {
+                return v;
+            }
+        }
+        return defVal;
     }
 
     private void incChargerCalls() {
@@ -874,6 +1107,29 @@ public final class OneOSUrccBridge {
         cachedAcOnline = readIntFile(new File("/sys/class/power_supply/ac/online"), 0) > 0 ? 1 : 0;
         cachedUsbOnline = readIntFile(new File("/sys/class/power_supply/usb/online"), 0) > 0 ? 1 : 0;
         cachedWlsOnline = readIntFile(new File("/sys/class/power_supply/wireless/online"), 0) > 0 ? 1 : 0;
+        boolean plugged = (cachedAcOnline | cachedUsbOnline | cachedWlsOnline) > 0;
+        String chgType = readFirstStringFile(new String[] {
+            "/sys/class/power_supply/battery/charging_type"
+        }, "");
+        String chargeType = readFirstStringFile(new String[] {
+            "/sys/class/power_supply/battery/charge_type"
+        }, "");
+        int directStatus = readFirstIntFile(new String[] {
+            "/sys/class/power_supply/battery/direct_charging_status",
+            "/sys/class/power_supply/sec-direct-charger/online"
+        }, 0);
+        int hvStatus = readFirstIntFile(new String[] {
+            "/sys/class/power_supply/battery/hv_charger_status"
+        }, 0);
+        int pdMaxPower = readFirstIntFile(new String[] {
+            "/sys/class/power_supply/battery/pd_max_charge_power",
+            "/sys/class/power_supply/battery/max_charger_power",
+            "/sys/class/power_supply/sec-direct-charger/power_max"
+        }, 0);
+        cachedChargeInfo = detectSamsungCharge(
+                isChargerVoocEnabled(), plugged, cachedBattStatus,
+                chgType, chargeType, directStatus, hvStatus, pdMaxPower,
+                cachedBattVoltMv, cachedBattCurrMa, cachedChargeInfo);
     }
 
     private static int readSamsungSoh() {
@@ -946,6 +1202,7 @@ public final class OneOSUrccBridge {
                 clearHandlesAndPostReleaseAll();
             }
         } else if (src == RULE_POWERSAVE_MODE || src == RULE_SUPERPOWERSAVE_MODE) {
+            currentPowerMode = type > 0 ? (src == RULE_SUPERPOWERSAVE_MODE ? 4 : 1) : 0;
             powerSave = type > 0;
             if (powerSave) {
                 clearHandlesAndPostReleaseAll();
@@ -957,6 +1214,7 @@ public final class OneOSUrccBridge {
                 screenOn = false;
                 clearHandlesAndPostReleaseAll();
             } else {
+                currentPowerMode = type;
                 if (type == 0 || type == 2 || type == 3 || type == 6) {
                     boolean wasOn = screenOn;
                     screenOn = true;
@@ -978,7 +1236,7 @@ public final class OneOSUrccBridge {
     }
 
     private void triggerSyntheticWakeBoost(final boolean fodBoost, final int durationMs) {
-        if (powerSave || thermalDisabled) return;
+        if (isPowerSaveActive() || thermalDisabled) return;
         final Handler wh = workerHandler;
         if (wh == null) return;
         final ParsedRequest req = new ParsedRequest();
@@ -1021,7 +1279,7 @@ public final class OneOSUrccBridge {
                             lastLhbmVal = v;
                             if (v > 0 && prev <= 0) {
                                 long now = SystemClock.uptimeMillis();
-                                if (now - lastLhbmBoostMs >= 140L && !powerSave && !thermalDisabled) {
+                                if (now - lastLhbmBoostMs >= 140L && !isPowerSaveActive() && !thermalDisabled) {
                                     lastLhbmBoostMs = now;
                                     ParsedRequest req = new ParsedRequest();
                                     req.tier = TIER_LAUNCH;
@@ -1265,8 +1523,10 @@ public final class OneOSUrccBridge {
             // Tier 2: Launcher / SystemUI / WM Animations & Live Blur (no generic in-app 6/7 swipe)
             case 4:   // UAH_EVENT_ACTIVITY_FINISH
             case 5:   // UAH_EVENT_WINDOW_ROTATION
+            case 31:  // 0x1f ColorOS 17: OsenseCpuFrequencySetter short UI burst
             case 42:  // UAH_EVENT_ANIMATION
             case 50:  // ColorOS 17: ScreenshotSenseManager / screenshot transition
+            case 64:  // 0x40 ColorOS 17: OSENSE_ACTION_VFX_BOOST (blur/wave/island VFX; clamped to 850ms)
             case 71:  // UAH_EVENT_LAUNCHER_GPU_BOOST (OplusUiccManagerImpl filtered via shouldIgnoreRequest)
             case 75:  // ColorOS 17: OplusLauncher transition animation
             case 80:  // UAH_EVENT_SWIPE_RECENT
@@ -1279,15 +1539,18 @@ public final class OneOSUrccBridge {
             case 196: // UAH_EVENT_GAME_ASSISTANT_SLIDE
             case 220: // 0xdc ColorOS 17: PhoneWindowManagerExtImpl.setSceneAction
             case 221: // 0xdd ColorOS 17: SystemUI OneHandedAnimationUtil
+            case 403: // 0x193 ColorOS 17: animation transition (seen on A56)
+            case 407: // 0x197 ColorOS 17: animation transition (seen on S24 FE & A56)
             case 408: // 0x198 ColorOS 17: OplusLauncher workspace/all-apps animation & requestEventInInfiniti
             case 409: // 0x199 ColorOS 17: FlexibleWindowUtils.cpuBoostForFlexibleWindow
             case 411: // 0x19b ColorOS 17: OplusWorkspace.onScrollStateChanged (released on idle)
             case 446: // 0x1be ColorOS 17: OplusScreenRecorder floatwindow/stopRecord boost
             case 448: // 0x1c0 ColorOS 17: SystemUI requestQsScrollBoost
+            case 477: // 0x1dd ColorOS 17: Gallery/transition animation (seen on S24 FE)
             case 491: // 0x1eb ColorOS 17: SystemUI requestQsDialogAnimBoost
                 return TIER_ANIM;
 
-            // Tier 3: Lightweight GPU pre-warm only (no TA_BOOST / HRR hint on key taps or edge-swipe probes)
+            // Tier 3: IME, icon edit, and lightweight launcher/edge pre-warm (no generic 6/7/37/68 touch spam)
             case 39:  // UAH_EVENT_INPUT_METHOD_BOOST
             case 137: // UAH_EVENT_LAUNCHER_ICON_EDIT
             case 426: // 0x1aa ColorOS 17: OplusLauncher onMotionEvent 200ms pre-warm
@@ -1295,7 +1558,8 @@ public final class OneOSUrccBridge {
                 return TIER_SCROLL;
 
             // Deliberately unboosted (TIER_NONE) to avoid thermal throttling and power waste:
-            // 6/7/37/65/68/69/74/81/105/111/112/113/150/194/303 (in-app touch/scroll),
+            // 6/7/37/68 (OplusUAwareInputHelper touch/drag/scroll/fling),
+            // 65/69/74/81/105/111/112/113/150/194/303 (scroll end / misc),
             // 413 (3600000ms panel penetrate rate limit).
             default:
                 return TIER_NONE;
@@ -1329,13 +1593,13 @@ public final class OneOSUrccBridge {
             backlightOff = false;
         }
 
-        if (powerSave || thermalDisabled
+        if (isPowerSaveActive() || thermalDisabled
                 || (!req.screenoffSupport && !req.isWakeEvent && (!screenOn || backlightOff))) {
             incSkipped();
             return oneway ? req.clientHandle : allocHandle(TIER_NONE, 0L, 0);
         }
 
-        final int timeoutMs = clampTimeout(req.tier, req.durationMs);
+        final int timeoutMs = clampTimeoutForRequest(req.tier, req.eventId, req.durationMs);
         final long now = SystemClock.uptimeMillis();
         final long expiresAtMs = now + timeoutMs;
         final int handle = allocHandle(req.tier, expiresAtMs, oneway ? req.clientHandle : 0);
@@ -1352,21 +1616,26 @@ public final class OneOSUrccBridge {
         return handle;
     }
 
-    private static int clampTimeout(int tier, long reqDurationMs) {
+    static int clampTimeout(int tier, long reqDurationMs) {
+        return clampTimeoutForRequest(tier, -1, reqDurationMs);
+    }
+
+    static int clampTimeoutForRequest(int tier, int eventId, long reqDurationMs) {
         int d = reqDurationMs > 0L ? (int) Math.min(reqDurationMs, 10000L) : 0;
         switch (tier) {
             case TIER_LAUNCH:
-                if (d == 0) d = 380;
-                return Math.max(200, Math.min(d, 550));
+                if (d == 0) d = 420;
+                int maxMs = (eventId == 1 || eventId == 85) ? 950 : 750;
+                return Math.max(220, Math.min(d, maxMs));
             case TIER_ANIM:
-                if (d == 0) d = 350;
-                return Math.max(150, Math.min(d, 500));
+                if (d == 0) d = 420;
+                return Math.max(180, Math.min(d, 850));
             case TIER_SCROLL:
-                if (d == 0) d = 180;
-                return Math.max(120, Math.min(d, 280));
+                if (d == 0) d = 200;
+                return Math.max(120, Math.min(d, 320));
             case TIER_DIRECT:
-                if (d == 0) d = 260;
-                return Math.max(120, Math.min(d, 480));
+                if (d == 0) d = 300;
+                return Math.max(120, Math.min(d, 600));
             default:
                 return 200;
         }
@@ -1380,7 +1649,7 @@ public final class OneOSUrccBridge {
             screenOn = true;
             lastScreenReadMs = 0L;
         }
-        if (powerSave) return;
+        if (isPowerSaveActive()) return;
         if (!req.screenoffSupport && !req.isWakeEvent) {
             boolean blOn = isBacklightOn(now);
             backlightOff = !blOn;
@@ -1390,8 +1659,15 @@ public final class OneOSUrccBridge {
         int temp = readBatteryTempDeciC(now);
         thermalDisabled = (temp >= TEMP_PAUSE_CUTOFF_DECIC);
         if (temp >= TEMP_PAUSE_CUTOFF_DECIC) {
+            resetFgUclampOnWorker();
             incSkipped();
+            maybeRecordThermalOptimization(now, req.tier, temp);
             return;
+        }
+
+        if (req.tier == TIER_LAUNCH || req.tier == TIER_ANIM) {
+            maybeBoostLauncherThreadsOnWorker(now);
+            maybeBoostSystemUiThreadsOnWorker(now);
         }
 
         int remMs = (int) Math.min(timeoutMs, Math.max(80L, expiresAtMs - now));
@@ -1403,7 +1679,7 @@ public final class OneOSUrccBridge {
         boolean higherDirectFloor = isDirect && (req.cpuMinKhz > directCpuMinKhz || req.gpuMinKhz > directGpuMinKhz);
         if (higherDirectFloor || expiresAtMs > tierDeadlines[req.tier] + 40L) {
             long targetDeadline = Math.max(expiresAtMs, tierDeadlines[req.tier]);
-            int effRemMs = isDirect ? (int) Math.min(480L, Math.max(80L, targetDeadline - now)) : remMs;
+            int effRemMs = isDirect ? (int) Math.min(600L, Math.max(80L, targetDeadline - now)) : remMs;
             ParsedRequest effReq = req;
             if (isDirect && (req.cpuMinKhz < directCpuMinKhz || req.gpuMinKhz < directGpuMinKhz)) {
                 ParsedRequest merged = new ParsedRequest();
@@ -1414,12 +1690,51 @@ public final class OneOSUrccBridge {
                 merged.isFodBoost = req.isFodBoost;
                 effReq = merged;
             }
-            int[] list = buildHyPerListFor(req.tier, effRemMs, effReq, temp, cpuTable, gpuTable, busTable, hasTaBoost);
+            int[] list = buildHyPerListFor(req.tier, effRemMs, effReq, temp, cpuTable, gpuTable, busTable, hasTaBoost,
+                    taBoostScale, hasEmsLevel, hasZramAppLaunch);
+            if (isThermalMitigationActive(req.tier, temp)) {
+                maybeRecordThermalOptimization(now, req.tier, temp);
+            }
             if (list != null && acquireHyPer(TOKEN_BASE + req.tier, HINT_NONE, list)) {
                 tierDeadlines[req.tier] = targetDeadline;
                 if (isDirect) {
                     directCpuMinKhz = Math.max(directCpuMinKhz, effReq.cpuMinKhz);
                     directGpuMinKhz = Math.max(directGpuMinKhz, effReq.gpuMinKhz);
+                }
+                boolean coolFg = (req.tier == TIER_LAUNCH)
+                        ? (temp < TEMP_CPU_CUTOFF_DECIC
+                                || ((req.isWakeEvent || req.isFodBoost) && temp < TEMP_PAUSE_CUTOFF_DECIC))
+                        : (temp < TEMP_ANIM_THROTTLE_DECIC);
+                int fgVal = fgUclampForTier(req.tier, coolFg, taBoostScale);
+                if (fgVal > 0) {
+                    applyFgUclampOnWorker(fgVal, targetDeadline, now);
+                }
+            }
+        }
+        if ((req.tier == TIER_LAUNCH || req.tier == TIER_ANIM) && (hasTidLowLatency || hasTidUclampMin)) {
+            maybeFindSfUniRenderTidsOnWorker(now);
+            boolean coolTid = (req.tier == TIER_LAUNCH)
+                    ? (temp < TEMP_CPU_CUTOFF_DECIC)
+                    : (temp < TEMP_ANIM_THROTTLE_DECIC);
+            if (coolTid && expiresAtMs > tierDeadlines[6] + 40L) {
+                int[] sfTids = cachedSfUniRenderTids;
+                int sLen = (sfTids != null) ? sfTids.length : 0;
+                int[] lTids = cachedLauncherTids;
+                int lLen = (lTids != null) ? lTids.length : 0;
+                int[] uiTids = cachedSystemUiTids;
+                int uLen = (uiTids != null) ? uiTids.length : 0;
+                int total = sLen + lLen + uLen;
+                if (total > 0) {
+                    int[] combined = new int[total];
+                    int pos = 0;
+                    if (sLen > 0) { System.arraycopy(sfTids, 0, combined, pos, sLen); pos += sLen; }
+                    if (lLen > 0) { System.arraycopy(lTids, 0, combined, pos, lLen); pos += lLen; }
+                    if (uLen > 0) { System.arraycopy(uiTids, 0, combined, pos, uLen); }
+                    int[] tidList = buildTidBoostList(combined, remMs, hasTidLowLatency, hasTidUclampMin,
+                            req.tier == TIER_LAUNCH ? 250 : 200);
+                    if (tidList != null && acquireHyPer(TOKEN_TID_BOOST, HINT_NONE, tidList)) {
+                        tierDeadlines[6] = expiresAtMs;
+                    }
                 }
             }
         }
@@ -1442,11 +1757,54 @@ public final class OneOSUrccBridge {
                 active = activeHandles.size();
             }
             log("stats: boosted=" + curBoosted + " released=" + rel + " skipped=" + skip
-                    + " activeHandles=" + active + " battTemp=" + temp);
+                    + " activeHandles=" + active + " battTemp=" + cachedRawBattTempDeciC
+                    + " effTemp=" + temp + " socTemp=" + cachedSocTempDeciC);
         }
     }
 
-    private static int[] buildHyPerListFor(
+    static int detectTaBoostScale(String emsUclampMax) {
+        if (emsUclampMax == null) return 1;
+        String s = emsUclampMax.trim();
+        if ("100".equals(s) || "max".equals(s)) return 100;
+        if ("1024".equals(s)) return 1024;
+        return 1;
+    }
+
+    static int taValueForTier(int tier, boolean cool, int taBoostScale) {
+        if (taBoostScale <= 1) {
+            return (tier == TIER_LAUNCH || tier == TIER_ANIM) ? 1 : 0;
+        }
+        final int pct;
+        if (tier == TIER_LAUNCH) {
+            pct = cool ? 45 : 35;
+        } else if (tier == TIER_ANIM) {
+            pct = cool ? 25 : 15;
+        } else if (tier == TIER_SCROLL) {
+            pct = 0;
+        } else {
+            pct = 0;
+        }
+        return pct > 0 ? Math.max(1, (pct * taBoostScale + 50) / 100) : 0;
+    }
+
+    static int fgUclampForTier(int tier, boolean cool, int taBoostScale) {
+        if (taBoostScale <= 1) {
+            return 0;
+        }
+        final int pct;
+        if (tier == TIER_LAUNCH) {
+            pct = 45;
+        } else if (tier == TIER_ANIM) {
+            pct = cool ? 35 : 18;
+        } else if (tier == TIER_SCROLL) {
+            pct = 0;
+        } else {
+            pct = 0;
+        }
+        return pct > 0 ? Math.max(1, (pct * taBoostScale + 50) / 100) : 0;
+    }
+
+    static int[] buildHyPerListFor(
             int tier,
             int timeoutMs,
             ParsedRequest req,
@@ -1455,47 +1813,139 @@ public final class OneOSUrccBridge {
             int[] gpuTable,
             int[] busTable,
             boolean hasTaBoost) {
-        int[] buf = new int[12];
+        return buildHyPerListFor(tier, timeoutMs, req, tempDeciC, cpuTable, gpuTable, busTable, hasTaBoost, 1, false);
+    }
+
+    static int[] buildHyPerListFor(
+            int tier,
+            int timeoutMs,
+            ParsedRequest req,
+            int tempDeciC,
+            int[] cpuTable,
+            int[] gpuTable,
+            int[] busTable,
+            boolean hasTaBoost,
+            int taBoostScale,
+            boolean hasEmsLevel) {
+        return buildHyPerListFor(tier, timeoutMs, req, tempDeciC, cpuTable, gpuTable, busTable, hasTaBoost,
+                taBoostScale, hasEmsLevel, false);
+    }
+
+    static int[] buildHyPerListFor(
+            int tier,
+            int timeoutMs,
+            ParsedRequest req,
+            int tempDeciC,
+            int[] cpuTable,
+            int[] gpuTable,
+            int[] busTable,
+            boolean hasTaBoost,
+            int taBoostScale,
+            boolean hasEmsLevel,
+            boolean hasZramAppLaunch) {
+        int[] buf = new int[16];
         int n = 0;
 
         int cpuFreq = 0;
         int gpuFreq = 0;
         int busFreq = 0;
-        boolean wantTa = false;
+        int taVal = 0;
+        int emsLvl = 0;
+        boolean zramAppLaunch = false;
         boolean isWakeOrFod = (req != null && (req.isWakeEvent || req.isFodBoost));
         boolean coolForCpu = (tempDeciC < TEMP_CPU_CUTOFF_DECIC) || (isWakeOrFod && tempDeciC < TEMP_PAUSE_CUTOFF_DECIC);
 
         if (tier == TIER_LAUNCH) {
             boolean fod = (req != null && req.isFodBoost);
-            gpuFreq = pickFreqPct(gpuTable, ADRENO ? (coolForCpu ? 85 : 75) : (coolForCpu ? 58 : 52));
+            boolean coldOrOpen = (req != null && (req.eventId == 1 || req.eventId == 85));
+            gpuFreq = pickFreqPct(gpuTable, ADRENO ? (coolForCpu ? 85 : 75) : (coolForCpu ? 72 : 60));
             if (coolForCpu) {
-                cpuFreq = pickFreqPct(cpuTable, fod ? 68 : 62);
-                busFreq = pickFreqPct(busTable, fod ? 58 : 55);
+                cpuFreq = pickFreqPct(cpuTable, fod ? (ADRENO ? 72 : 78) : (ADRENO ? 66 : (coldOrOpen ? 76 : 72)));
+                busFreq = pickFreqPct(busTable, fod ? 65 : (ADRENO ? 58 : 60));
             }
-            wantTa = true;
+            taVal = taValueForTier(TIER_LAUNCH, coolForCpu, taBoostScale);
+            emsLvl = (!ADRENO && hasEmsLevel) ? (coolForCpu ? 2 : 1) : 0;
+            zramAppLaunch = (hasZramAppLaunch && coolForCpu && !fod);
         } else if (tier == TIER_ANIM) {
-            gpuFreq = pickFreqPct(gpuTable, ADRENO ? (tempDeciC < 385 ? 80 : 70) : (tempDeciC < 385 ? 54 : 50));
-            if (tempDeciC < 385) {
-                busFreq = pickFreqPct(busTable, 50);
+            boolean coolAnim = (tempDeciC < TEMP_ANIM_THROTTLE_DECIC);
+            gpuFreq = pickFreqPct(gpuTable, ADRENO ? (coolAnim ? 80 : 70) : (coolAnim ? 68 : 55));
+            if (coolAnim) {
+                cpuFreq = pickFreqPct(cpuTable, ADRENO ? 55 : 64);
+                busFreq = pickFreqPct(busTable, ADRENO ? 55 : 58);
             }
-            wantTa = true;
+            taVal = taValueForTier(TIER_ANIM, coolAnim, taBoostScale);
+            emsLvl = (!ADRENO && hasEmsLevel) ? (coolAnim ? 2 : (coolForCpu ? 1 : 0)) : 0;
         } else if (tier == TIER_SCROLL) {
-            gpuFreq = pickFreqPct(gpuTable, ADRENO ? 60 : 41);
+            gpuFreq = pickFreqPct(gpuTable, ADRENO ? 60 : 48);
+            taVal = 0;
+            emsLvl = 0;
         } else if (tier == TIER_DIRECT) {
             if (coolForCpu && req.cpuMinKhz > 0) cpuFreq = snapFreqCap(cpuTable, req.cpuMinKhz, 72);
-            if (req.gpuMinKhz > 0) gpuFreq = snapFreqCap(gpuTable, req.gpuMinKhz, ADRENO ? 85 : 62);
+            if (req.gpuMinKhz > 0) gpuFreq = snapFreqCap(gpuTable, req.gpuMinKhz, ADRENO ? 85 : 82);
             if (cpuFreq == 0 && gpuFreq == 0) return null;
         }
 
         if (cpuFreq > 0) { buf[n++] = RES_CPU_MIN; buf[n++] = cpuFreq; }
         if (gpuFreq > 0) { buf[n++] = RES_GPU_MIN; buf[n++] = gpuFreq; }
         if (busFreq > 0) { buf[n++] = RES_BUS_MIN; buf[n++] = busFreq; }
-        if (wantTa && hasTaBoost) { buf[n++] = RES_TA_BOOST; buf[n++] = 1; }
+        if (hasTaBoost && taVal > 0) { buf[n++] = RES_TA_BOOST; buf[n++] = taVal; }
+        if (emsLvl > 0) { buf[n++] = RES_EMSTUNE_LEVEL; buf[n++] = emsLvl; }
+        if (zramAppLaunch) { buf[n++] = RES_KERNEL_APP_START_NOTIFY_ZRAM; buf[n++] = 1; }
         if (n == 0) return null;
 
         buf[n++] = RES_TIMEOUT; buf[n++] = timeoutMs;
         buf[n++] = RES_UID; buf[n++] = 1000;
 
+        int[] out = new int[n];
+        System.arraycopy(buf, 0, out, 0, n);
+        return out;
+    }
+
+    static int[] buildTidBoostList(
+            int[] tids,
+            int timeoutMs,
+            boolean hasTidLowLatency,
+            boolean hasTidUclampMin,
+            int uclampMinVal) {
+        if (tids == null || tids.length == 0 || timeoutMs <= 0
+                || (!hasTidLowLatency && (!hasTidUclampMin || uclampMinVal <= 0))) {
+            return null;
+        }
+        int[] unique = new int[12];
+        int count = 0;
+        for (int i = 0; i < tids.length && count < unique.length; i++) {
+            int tid = tids[i];
+            if (tid <= 0) continue;
+            boolean dup = false;
+            for (int j = 0; j < count; j++) {
+                if (unique[j] == tid) {
+                    dup = true;
+                    break;
+                }
+            }
+            if (!dup) {
+                unique[count++] = tid;
+            }
+        }
+        if (count == 0) return null;
+        int[] buf = new int[4 + (count * 2) + 4];
+        int n = 0;
+        if (hasTidLowLatency) {
+            buf[n++] = RES_TID_LOW_LATENCY;
+            buf[n++] = 1;
+        }
+        if (hasTidUclampMin && uclampMinVal > 0) {
+            buf[n++] = RES_UCLAMP_MIN_BOOST;
+            buf[n++] = uclampMinVal;
+        }
+        for (int i = 0; i < count; i++) {
+            buf[n++] = RES_TID;
+            buf[n++] = unique[i];
+        }
+        buf[n++] = RES_TIMEOUT;
+        buf[n++] = timeoutMs;
+        buf[n++] = RES_UID;
+        buf[n++] = 1000;
         int[] out = new int[n];
         System.arraycopy(buf, 0, out, 0, n);
         return out;
@@ -1579,6 +2029,7 @@ public final class OneOSUrccBridge {
         long now = SystemClock.uptimeMillis();
         boolean sameTierLeft = false;
         boolean hrrTierLeft = false;
+        boolean anyBoostTierLeft = false;
         synchronized (handleLock) {
             Iterator<HandleEntry> it = activeHandles.values().iterator();
             while (it.hasNext()) {
@@ -1589,6 +2040,7 @@ public final class OneOSUrccBridge {
                 }
                 if (e.tier == tier) sameTierLeft = true;
                 if (e.tier == TIER_LAUNCH || e.tier == TIER_ANIM) hrrTierLeft = true;
+                if (e.tier == TIER_LAUNCH || e.tier == TIER_ANIM || e.tier == TIER_SCROLL) anyBoostTierLeft = true;
             }
         }
         if (!sameTierLeft && tierDeadlines[tier] > now) {
@@ -1602,6 +2054,13 @@ public final class OneOSUrccBridge {
         if ((tier == TIER_LAUNCH || tier == TIER_ANIM) && !hrrTierLeft && tierDeadlines[5] > now) {
             tierDeadlines[5] = 0L;
             releaseHyPer(TOKEN_HRR);
+        }
+        if ((tier == TIER_LAUNCH || tier == TIER_ANIM) && !hrrTierLeft && tierDeadlines[6] > now) {
+            tierDeadlines[6] = 0L;
+            releaseHyPer(TOKEN_TID_BOOST);
+        }
+        if (!anyBoostTierLeft) {
+            resetFgUclampOnWorker();
         }
     }
 
@@ -1622,11 +2081,12 @@ public final class OneOSUrccBridge {
         synchronized (handleLock) {
             activeHandles.clear();
         }
+        resetFgUclampOnWorker();
         screenRecActive = false;
         directCpuMinKhz = 0L;
         directGpuMinKhz = 0L;
         for (int i = 1; i < tierDeadlines.length; i++) tierDeadlines[i] = 0L;
-        for (int t = TOKEN_BASE + 1; t <= TOKEN_SCREENREC; t++) {
+        for (int t = TOKEN_BASE + 1; t <= TOKEN_TID_BOOST; t++) {
             releaseHyPer(t);
         }
     }
@@ -1639,13 +2099,510 @@ public final class OneOSUrccBridge {
             }
             lhbmObserver = null;
         }
+        resetFgUclampOnWorker();
         releaseAllHyPerOnWorker();
+    }
+
+    private void applyFgUclampOnWorker(int val, long deadlineMs, long now) {
+        if ((!hasFgUclamp && !hasFgLatencySensitive) || val <= 0 || deadlineMs <= now) return;
+        if (val > activeFgUclampVal || deadlineMs > fgUclampDeadlineMs + 40L) {
+            if (hasFgUclamp && (val > activeFgUclampVal || activeFgUclampVal == 0)) {
+                if (!writeSysfsString(EMS_FG_UCLAMP_PATH, Integer.toString(val))) {
+                    hasFgUclamp = false;
+                    activeFgUclampVal = 0;
+                    fgUclampDeadlineMs = 0L;
+                } else {
+                    activeFgUclampVal = Math.max(activeFgUclampVal, val);
+                }
+            }
+            if (hasFgLatencySensitive && !activeFgLatencySensitive
+                    && val >= Math.max(1, (25 * taBoostScale + 50) / 100)) {
+                if (writeSysfsString(CPUCTL_FG_LATENCY_PATH, "1")) {
+                    activeFgLatencySensitive = true;
+                } else {
+                    hasFgLatencySensitive = false;
+                }
+            }
+            if (activeFgUclampVal > 0 || activeFgLatencySensitive) {
+                if (deadlineMs > fgUclampDeadlineMs) {
+                    fgUclampDeadlineMs = deadlineMs;
+                }
+                Handler wh = workerHandler;
+                if (wh != null) {
+                    if (fgUclampResetTask == null) {
+                        fgUclampResetTask = new Runnable() {
+                            @Override
+                            public void run() {
+                                maybeExpireFgUclampOnWorker();
+                            }
+                        };
+                    }
+                    wh.removeCallbacks(fgUclampResetTask);
+                    wh.postDelayed(fgUclampResetTask, Math.max(50L, fgUclampDeadlineMs - now + 20L));
+                }
+            }
+        }
+    }
+
+    private void maybeExpireFgUclampOnWorker() {
+        if (!hasFgUclamp && !hasFgLatencySensitive) return;
+        if (activeFgUclampVal <= 0 && !activeFgLatencySensitive) return;
+        long now = SystemClock.uptimeMillis();
+        if (now >= fgUclampDeadlineMs) {
+            resetFgUclampOnWorker();
+        } else {
+            Handler wh = workerHandler;
+            Runnable task = fgUclampResetTask;
+            if (wh != null && task != null) {
+                wh.removeCallbacks(task);
+                wh.postDelayed(task, Math.max(20L, fgUclampDeadlineMs - now + 10L));
+            }
+        }
+    }
+
+    private void resetFgUclampOnWorker() {
+        Handler wh = workerHandler;
+        if (wh != null && fgUclampResetTask != null) {
+            wh.removeCallbacks(fgUclampResetTask);
+        }
+        if (hasFgUclamp && activeFgUclampVal > 0) {
+            writeSysfsString(EMS_FG_UCLAMP_PATH, fgUclampBaseline);
+        }
+        if (hasFgLatencySensitive && activeFgLatencySensitive) {
+            writeSysfsString(CPUCTL_FG_LATENCY_PATH, fgLatencyBaseline);
+        }
+        activeFgUclampVal = 0;
+        activeFgLatencySensitive = false;
+        fgUclampDeadlineMs = 0L;
+    }
+
+    private static void refreshTidsNiceOnWorker(int[] tids) {
+        if (tids == null) return;
+        for (int i = 0; i < tids.length; i++) {
+            int tid = tids[i];
+            if (tid <= 0) continue;
+            try {
+                if (android.os.Process.getThreadPriority(tid) > -10) {
+                    android.os.Process.setThreadPriority(tid, -10);
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    private static boolean areTidsAlive(int pid, int[] tids) {
+        if (tids == null || tids.length == 0) return false;
+        for (int i = 0; i < tids.length; i++) {
+            if (!new File("/proc/" + pid + "/task/" + tids[i]).exists()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean sameTidSet(int[] a, int[] b) {
+        if (a == b) return true;
+        if (a == null || b == null || a.length != b.length) return false;
+        for (int i = 0; i < a.length; i++) {
+            if (a[i] != b[i]) return false;
+        }
+        return true;
+    }
+
+    private static int[] scanLauncherTidsAndBoost(int pid) {
+        int[] tidsBuf = new int[6];
+        int tidCount = 0;
+        File taskDir = new File("/proc/" + pid + "/task");
+        File[] tasks = taskDir.listFiles();
+        if (tasks != null) {
+            for (int i = 0; i < tasks.length; i++) {
+                int tid;
+                try {
+                    tid = Integer.parseInt(tasks[i].getName());
+                } catch (NumberFormatException ignored) {
+                    continue;
+                }
+                boolean target = (tid == pid);
+                if (!target) {
+                    String comm = readStringFile(new File(tasks[i], "comm"), "");
+                    target = "RenderThread".equals(comm)
+                            || "hwuiTask0".equals(comm)
+                            || "hwuiTask1".equals(comm);
+                }
+                if (!target) continue;
+                if (tidCount < tidsBuf.length) {
+                    tidsBuf[tidCount++] = tid;
+                }
+                try {
+                    android.os.Process.setThreadPriority(tid, -10);
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        if (tidCount == 0) return null;
+        int[] saved = new int[tidCount];
+        System.arraycopy(tidsBuf, 0, saved, 0, tidCount);
+        return saved;
+    }
+
+    private void maybeBoostLauncherThreadsOnWorker(long now) {
+        if (boostedLauncherPid > 0) {
+            if (new File("/proc/" + boostedLauncherPid).exists()) {
+                int[] cur = cachedLauncherTids;
+                boolean allAlive = areTidsAlive(boostedLauncherPid, cur);
+                if (allAlive) {
+                    refreshTidsNiceOnWorker(cur);
+                }
+                if (allAlive && (cur.length >= 4 || launcherTaskRescanCount >= 4 || (now - lastLauncherScanMs) < 15000L)) {
+                    return;
+                }
+                if (lastLauncherScanMs > 0L && (now - lastLauncherScanMs) < 15000L) {
+                    if (!allAlive) cachedLauncherTids = null;
+                    return;
+                }
+                lastLauncherScanMs = now;
+                launcherTaskRescanCount++;
+                int[] found = scanLauncherTidsAndBoost(boostedLauncherPid);
+                if (found != null) {
+                    boolean changed = !sameTidSet(cur, found);
+                    cachedLauncherTids = found;
+                    if (changed) {
+                        log("launcher VIP priority applied pid=" + boostedLauncherPid + " tids=" + found.length + " (nice=-10)");
+                    }
+                } else if (!allAlive) {
+                    cachedLauncherTids = null;
+                }
+                return;
+            }
+            boostedLauncherPid = -1;
+            cachedLauncherTids = null;
+            launcherTaskRescanCount = 0;
+        }
+        if (lastLauncherScanMs > 0L && (now - lastLauncherScanMs) < 15000L) {
+            return;
+        }
+        lastLauncherScanMs = now;
+        File procDir = new File("/proc");
+        File[] entries = procDir.listFiles();
+        if (entries == null) return;
+        int foundPid = -1;
+        for (int i = 0; i < entries.length; i++) {
+            String name = entries[i].getName();
+            if (name.isEmpty()) continue;
+            boolean allDigits = true;
+            for (int j = 0; j < name.length(); j++) {
+                char ch = name.charAt(j);
+                if (ch < '0' || ch > '9') {
+                    allDigits = false;
+                    break;
+                }
+            }
+            if (!allDigits) continue;
+            String cmd = readProcCmdlineName(new File(entries[i], "cmdline"));
+            if ("com.android.launcher".equals(cmd)) {
+                try {
+                    foundPid = Integer.parseInt(name);
+                } catch (NumberFormatException ignored) {
+                    continue;
+                }
+                break;
+            }
+        }
+        if (foundPid <= 0) return;
+        int[] saved = scanLauncherTidsAndBoost(foundPid);
+        cachedLauncherTids = saved;
+        boostedLauncherPid = foundPid;
+        launcherTaskRescanCount = 0;
+        log("launcher VIP priority applied pid=" + foundPid + " tids=" + (saved != null ? saved.length : 0) + " (nice=-10)");
+    }
+
+    static boolean isSystemUiAnimThread(String comm) {
+        return "wmshell.main".equals(comm)
+                || "wmshell.anim".equals(comm)
+                || "RenderThread".equals(comm);
+    }
+
+    private static int[] scanSystemUiTidsAndBoost(int pid) {
+        int[] tidsBuf = new int[5];
+        int tidCount = 0;
+        File taskDir = new File("/proc/" + pid + "/task");
+        File[] tasks = taskDir.listFiles();
+        if (tasks != null) {
+            for (int i = 0; i < tasks.length; i++) {
+                String comm = readStringFile(new File(tasks[i], "comm"), "");
+                if (!isSystemUiAnimThread(comm)) continue;
+                int tid;
+                try {
+                    tid = Integer.parseInt(tasks[i].getName());
+                } catch (NumberFormatException ignored) {
+                    continue;
+                }
+                if (tid <= 0) continue;
+                if (tidCount < tidsBuf.length) {
+                    tidsBuf[tidCount++] = tid;
+                }
+                try {
+                    android.os.Process.setThreadPriority(tid, -10);
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        if (tidCount == 0) return null;
+        int[] saved = new int[tidCount];
+        System.arraycopy(tidsBuf, 0, saved, 0, tidCount);
+        return saved;
+    }
+
+    private void maybeBoostSystemUiThreadsOnWorker(long now) {
+        if (cachedSystemUiPid > 0) {
+            if (new File("/proc/" + cachedSystemUiPid).exists()) {
+                int[] cur = cachedSystemUiTids;
+                boolean allAlive = areTidsAlive(cachedSystemUiPid, cur);
+                if (allAlive) {
+                    refreshTidsNiceOnWorker(cur);
+                }
+                if (allAlive && (cur.length >= 4 || systemUiTaskRescanCount >= 5 || (now - lastSystemUiScanMs) < 15000L)) {
+                    return;
+                }
+                if (lastSystemUiScanMs > 0L && (now - lastSystemUiScanMs) < 15000L) {
+                    if (!allAlive) cachedSystemUiTids = null;
+                    return;
+                }
+                lastSystemUiScanMs = now;
+                systemUiTaskRescanCount++;
+                int[] found = scanSystemUiTidsAndBoost(cachedSystemUiPid);
+                if (found != null) {
+                    boolean changed = !sameTidSet(cur, found);
+                    cachedSystemUiTids = found;
+                    if (changed) {
+                        log("systemui anim VIP priority applied pid=" + cachedSystemUiPid + " tids=" + found.length + " (nice=-10)");
+                    }
+                } else if (!allAlive) {
+                    cachedSystemUiTids = null;
+                }
+                return;
+            }
+            cachedSystemUiPid = -1;
+            cachedSystemUiTids = null;
+            systemUiTaskRescanCount = 0;
+        }
+        if (lastSystemUiScanMs > 0L && (now - lastSystemUiScanMs) < 15000L) {
+            return;
+        }
+        lastSystemUiScanMs = now;
+        File procDir = new File("/proc");
+        File[] entries = procDir.listFiles();
+        if (entries == null) return;
+        int foundPid = -1;
+        for (int i = 0; i < entries.length; i++) {
+            String name = entries[i].getName();
+            if (name.isEmpty()) continue;
+            boolean allDigits = true;
+            for (int j = 0; j < name.length(); j++) {
+                char ch = name.charAt(j);
+                if (ch < '0' || ch > '9') {
+                    allDigits = false;
+                    break;
+                }
+            }
+            if (!allDigits) continue;
+            String cmd = readProcCmdlineName(new File(entries[i], "cmdline"));
+            if (!"com.android.systemui".equals(cmd)) continue;
+            // Strictly guest SystemUI (never host One UI SystemUI).
+            if (!new File("/proc/" + name + "/root/data/oneos_genv.sh").exists()) continue;
+            try {
+                foundPid = Integer.parseInt(name);
+            } catch (NumberFormatException ignored) {
+                continue;
+            }
+            break;
+        }
+        if (foundPid <= 0) return;
+        int[] saved = scanSystemUiTidsAndBoost(foundPid);
+        cachedSystemUiTids = saved;
+        cachedSystemUiPid = foundPid;
+        systemUiTaskRescanCount = 0;
+        log("systemui anim VIP priority applied pid=" + foundPid + " tids=" + (saved != null ? saved.length : 0) + " (nice=-10)");
+    }
+
+    static boolean isSurfaceFlingerCmdline(String cmd) {
+        if (cmd == null || cmd.isEmpty()) return false;
+        return "surfaceflinger".equals(cmd) || cmd.endsWith("/surfaceflinger");
+    }
+
+    static boolean isSfUniRenderThread(String comm) {
+        return "UniRenderEngine".equals(comm) || "UniRenderThread".equals(comm);
+    }
+
+    private void maybeFindSfUniRenderTidsOnWorker(long now) {
+        if (cachedSfPid > 0) {
+            if (!new File("/proc/" + cachedSfPid).exists()) {
+                cachedSfPid = -1;
+                cachedSfUniRenderTids = null;
+                sfTaskRescanCount = 0;
+            } else {
+                int[] cur = cachedSfUniRenderTids;
+                boolean allAlive = areTidsAlive(cachedSfPid, cur);
+                if (allAlive) {
+                    refreshTidsNiceOnWorker(cur);
+                }
+                long rescanInterval = allAlive ? 30000L : 15000L;
+                if (allAlive && (cur.length >= 2 || sfTaskRescanCount >= 6 || (now - lastSfScanMs) < rescanInterval)) {
+                    return;
+                }
+                if (!allAlive && cur == null && (sfTaskRescanCount >= 6 || (now - lastSfScanMs) < rescanInterval)) {
+                    return;
+                }
+                if (lastSfScanMs > 0L && (now - lastSfScanMs) < rescanInterval) {
+                    if (!allAlive) cachedSfUniRenderTids = null;
+                    return;
+                }
+                lastSfScanMs = now;
+                sfTaskRescanCount++;
+                int[] found = scanSfUniRenderTids(cachedSfPid);
+                if (found != null) {
+                    boolean changed = !sameTidSet(cur, found);
+                    cachedSfUniRenderTids = found;
+                    refreshTidsNiceOnWorker(found);
+                    if (changed) {
+                        log("SF UniRender cached pid=" + cachedSfPid + " tids=" + formatTidList(found));
+                    }
+                } else if (!allAlive) {
+                    cachedSfUniRenderTids = null;
+                }
+                return;
+            }
+        }
+        if (lastSfScanMs > 0L && (now - lastSfScanMs) < 15000L) {
+            return;
+        }
+        lastSfScanMs = now;
+        File procDir = new File("/proc");
+        File[] entries = procDir.listFiles();
+        if (entries == null) return;
+        for (int i = 0; i < entries.length; i++) {
+            String name = entries[i].getName();
+            if (name.isEmpty()) continue;
+            boolean allDigits = true;
+            for (int j = 0; j < name.length(); j++) {
+                char ch = name.charAt(j);
+                if (ch < '0' || ch > '9') {
+                    allDigits = false;
+                    break;
+                }
+            }
+            if (!allDigits) continue;
+            String cmd = readProcCmdlineName(new File(entries[i], "cmdline"));
+            if (!isSurfaceFlingerCmdline(cmd)) continue;
+            // Strictly guest SurfaceFlinger (never host One UI SF).
+            if (!new File("/proc/" + name + "/root/data/oneos_genv.sh").exists()) continue;
+            int sfPid;
+            try {
+                sfPid = Integer.parseInt(name);
+            } catch (NumberFormatException ignored) {
+                continue;
+            }
+            cachedSfPid = sfPid;
+            sfTaskRescanCount = 0;
+            int[] found = scanSfUniRenderTids(sfPid);
+            cachedSfUniRenderTids = found;
+            if (found != null) {
+                refreshTidsNiceOnWorker(found);
+                log("SF UniRender cached pid=" + sfPid + " tids=" + formatTidList(found));
+            }
+            return;
+        }
+    }
+
+    private static int[] scanSfUniRenderTids(int sfPid) {
+        File taskDir = new File("/proc/" + sfPid + "/task");
+        File[] tasks = taskDir.listFiles();
+        if (tasks == null) return null;
+        int[] buf = new int[4];
+        int count = 0;
+        for (int k = 0; k < tasks.length && count < buf.length; k++) {
+            String comm = readStringFile(new File(tasks[k], "comm"), "");
+            if (!isSfUniRenderThread(comm)) continue;
+            try {
+                int tid = Integer.parseInt(tasks[k].getName());
+                if (tid > 0) buf[count++] = tid;
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        if (count == 0) return null;
+        int[] out = new int[count];
+        System.arraycopy(buf, 0, out, 0, count);
+        return out;
+    }
+
+    private static String formatTidList(int[] tids) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < tids.length; i++) {
+            if (i > 0) sb.append(',');
+            sb.append(tids[i]);
+        }
+        return sb.toString();
+    }
+
+    private static String readProcCmdlineName(File f) {
+        if (f == null || !f.isFile()) return "";
+        try (java.io.FileInputStream fis = new java.io.FileInputStream(f)) {
+            byte[] buf = new byte[128];
+            int n = fis.read(buf);
+            if (n <= 0) return "";
+            int end = n;
+            for (int i = 0; i < n; i++) {
+                if (buf[i] == 0) {
+                    end = i;
+                    break;
+                }
+            }
+            return new String(buf, 0, end, StandardCharsets.UTF_8).trim();
+        } catch (Throwable ignored) {
+            return "";
+        }
+    }
+
+    private static boolean writeSysfsString(String path, String val) {
+        try (FileOutputStream fos = new FileOutputStream(path)) {
+            fos.write(val.getBytes(StandardCharsets.UTF_8));
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 
     private void refreshHostFlagsOnWorker(long now) {
         int temp = readBatteryTempDeciC(now);
         thermalDisabled = (temp >= TEMP_PAUSE_CUTOFF_DECIC);
         backlightOff = !isBacklightOn(now);
+        if (lastPowerSaveReadMs == 0L || (now - lastPowerSaveReadMs >= 5000L)) {
+            lastPowerSaveReadMs = now;
+            boolean prev = sysPowerSave;
+            boolean cur = readPowerSaveFlagFile(powerSaveFlagFile);
+            sysPowerSave = cur;
+            if (!prev && cur) {
+                releaseAllHyPerOnWorker();
+                log("system powerSave enabled: released HyPer boosts");
+            }
+        }
+    }
+
+    static boolean readPowerSaveFlagFile(File f) {
+        return f != null && f.isFile() && readIntFile(f, 0) != 0;
+    }
+
+    static boolean isScreenRecordingVirtualDisplay(int type, String name, String ownerPkg) {
+        if (type != DISPLAY_TYPE_VIRTUAL) return false;
+        if (name != null) {
+            String nl = name.toLowerCase(java.util.Locale.US);
+            if (nl.startsWith("scrcpy")) return false;
+        }
+        if (ownerPkg != null && ("com.android.shell".equals(ownerPkg)
+                || "com.genymobile.scrcpy".equals(ownerPkg))) {
+            return false;
+        }
+        return true;
     }
 
     /**
@@ -1656,7 +2613,7 @@ public final class OneOSUrccBridge {
      * Display.TYPE_VIRTUAL display exists and release it immediately when recording stops.
      */
     private void pollScreenRecordingOnWorker(long now) {
-        if (!screenOn || backlightOff || powerSave || thermalDisabled) {
+        if (!screenOn || backlightOff || isPowerSaveActive() || thermalDisabled) {
             if (screenRecActive) {
                 screenRecActive = false;
                 releaseHyPer(TOKEN_SCREENREC);
@@ -1680,7 +2637,10 @@ public final class OneOSUrccBridge {
             if (cpuFreq > 0) { buf[n++] = RES_CPU_MIN; buf[n++] = cpuFreq; }
             if (gpuFreq > 0) { buf[n++] = RES_GPU_MIN; buf[n++] = gpuFreq; }
             if (busFreq > 0) { buf[n++] = RES_BUS_MIN; buf[n++] = busFreq; }
-            if (hasTaBoost) { buf[n++] = RES_TA_BOOST; buf[n++] = 1; }
+            if (hasTaBoost) {
+                buf[n++] = RES_TA_BOOST;
+                buf[n++] = taBoostScale > 1 ? Math.max(1, (15 * taBoostScale + 50) / 100) : 1;
+            }
             if (n > 0) {
                 buf[n++] = RES_TIMEOUT; buf[n++] = 3200;
                 buf[n++] = RES_UID; buf[n++] = 1000;
@@ -1727,12 +2687,18 @@ public final class OneOSUrccBridge {
                 Method getInfo = dm.getClass().getMethod("getDisplayInfo", int.class);
                 Class<?> diClass = Class.forName("android.view.DisplayInfo");
                 Field fType = diClass.getField("type");
+                Field fName = null;
+                try { fName = diClass.getField("name"); } catch (Throwable ignored) {}
+                Field fOwner = null;
+                try { fOwner = diClass.getField("ownerPackageName"); } catch (Throwable ignored) {}
                 cachedDisplayBinder = b;
                 cachedDisplayMgr = dm;
                 mGetDisplayIdsBool = getIdsBool;
                 mGetDisplayIdsNoArg = getIdsNoArg;
                 mGetDisplayInfo = getInfo;
                 fDisplayInfoType = fType;
+                fDisplayInfoName = fName;
+                fDisplayInfoOwnerPkg = fOwner;
             }
             int[] ids = (mGetDisplayIdsBool != null)
                     ? (int[]) mGetDisplayIdsBool.invoke(dm, Boolean.FALSE)
@@ -1743,7 +2709,19 @@ public final class OneOSUrccBridge {
             for (int id : ids) {
                 if (id == 0) continue;
                 Object info = mGetDisplayInfo.invoke(dm, Integer.valueOf(id));
-                if (info != null && fDisplayInfoType.getInt(info) == DISPLAY_TYPE_VIRTUAL) {
+                if (info == null) continue;
+                int dtype = fDisplayInfoType.getInt(info);
+                String name = null;
+                String owner = null;
+                if (fDisplayInfoName != null) {
+                    Object no = fDisplayInfoName.get(info);
+                    if (no instanceof String) name = (String) no;
+                }
+                if (fDisplayInfoOwnerPkg != null) {
+                    Object oo = fDisplayInfoOwnerPkg.get(info);
+                    if (oo instanceof String) owner = (String) oo;
+                }
+                if (isScreenRecordingVirtualDisplay(dtype, name, owner)) {
                     return true;
                 }
             }
@@ -1774,13 +2752,54 @@ public final class OneOSUrccBridge {
             int[] bus = querySuppFreq(b, RES_BUS_MIN);
             boolean lpm = queryBool(b, HYPER_TX_CHECK_RES, RES_LPM_DISABLE);
             boolean ta = queryBool(b, HYPER_TX_CHECK_RES, RES_TA_BOOST);
+            boolean emsLvl = queryBool(b, HYPER_TX_CHECK_RES, RES_EMSTUNE_LEVEL);
+            boolean zramLaunch = queryBool(b, HYPER_TX_CHECK_RES, RES_KERNEL_APP_START_NOTIFY_ZRAM);
+            boolean tidLat = queryBool(b, HYPER_TX_CHECK_RES, RES_TID_LOW_LATENCY);
+            boolean tidUclamp = queryBool(b, HYPER_TX_CHECK_RES, RES_UCLAMP_MIN_BOOST);
             boolean hrr = queryBool(b, HYPER_TX_CHECK_HINT, HINT_GESTURE_HRR);
+            int scale = new File("/sys/kernel/ems/taskgroup/top-app/uclamp_min").exists()
+                    ? detectTaBoostScale(readStringFile(new File("/sys/kernel/ems/taskgroup/top-app/uclamp_max"), ""))
+                    : 1;
+            File fgFile = new File(EMS_FG_UCLAMP_PATH);
+            boolean fgOk = !ADRENO && scale > 1 && fgFile.isFile() && fgFile.canWrite();
+            String fgBase = "0";
+            if (fgOk) {
+                String rawBase = readStringFile(fgFile, "0");
+                if (rawBase == null || rawBase.isEmpty() || "0.00".equals(rawBase)) {
+                    fgBase = "0";
+                } else {
+                    try {
+                        double d = Double.parseDouble(rawBase);
+                        fgBase = d <= 0.0 ? "0" : Integer.toString((int) Math.round(d));
+                    } catch (NumberFormatException ignored) {
+                        fgBase = "0";
+                    }
+                }
+            }
+            // Samsung Exynos EMS routes processes via /sys/kernel/ems/taskgroup (leaving /dev/cpuctl/foreground empty).
+            File fgLatFile = new File(CPUCTL_FG_LATENCY_PATH);
+            boolean hasEmsTaskgroup = new File("/sys/kernel/ems/taskgroup").isDirectory();
+            boolean fgLatOk = !ADRENO && scale > 1 && !hasEmsTaskgroup && fgLatFile.isFile() && fgLatFile.canWrite();
+            String fgLatBase = "0";
+            if (fgLatOk) {
+                String rawLat = readStringFile(fgLatFile, "0");
+                fgLatBase = "1".equals(rawLat) ? "1" : "0";
+            }
             hyper = b;
             cpuTable = cpu;
             gpuTable = gpu;
             busTable = bus;
             hasLpm = lpm;
             hasTaBoost = ta;
+            taBoostScale = scale;
+            hasEmsLevel = emsLvl;
+            hasZramAppLaunch = zramLaunch;
+            hasTidLowLatency = tidLat;
+            hasTidUclampMin = tidUclamp;
+            hasFgUclamp = fgOk;
+            fgUclampBaseline = fgBase;
+            hasFgLatencySensitive = fgLatOk;
+            fgLatencyBaseline = fgLatBase;
             hasHintHrr = hrr;
         } catch (Throwable t) {
             log("probeHyper failed: " + t);
@@ -1945,13 +2964,99 @@ public final class OneOSUrccBridge {
         return on;
     }
 
+    static int parseThermalZoneDeciC(int raw) {
+        if (raw <= 0 || raw > 120000) return -1;
+        if (raw >= 1000) return raw / 100;
+        if (raw >= 100) return raw;
+        return raw * 10;
+    }
+
+    static int classifyThermalZoneType(String type) {
+        if (type == null) return 0;
+        String t = type.trim().toLowerCase(java.util.Locale.ROOT);
+        if (t.isEmpty() || t.contains("battery") || t.contains("usb") || t.contains("chg")
+                || t.contains("subbat") || t.contains("midl") || t.contains("little")) {
+            return 0;
+        }
+        if (t.contains("skin") || t.contains("quiet") || t.contains("ap_therm") || t.contains("xo_therm")) {
+            return 1;
+        }
+        if ("big".equals(t) || "midh".equals(t) || "mid".equals(t)
+                || "g3d".equals(t) || "gpu".equals(t) || "ap".equals(t)
+                || t.startsWith("cpu-0-0") || t.startsWith("gpuss-0") || t.startsWith("gpu-")) {
+            return 2;
+        }
+        return 0;
+    }
+
+    static int effectiveThermalDeciC(int battDeciC, int skinDeciC, int socDeciC) {
+        int eff = battDeciC;
+        if (skinDeciC >= SKIN_PAUSE_DECIC || socDeciC >= SOC_PAUSE_DECIC) {
+            eff = Math.max(eff, TEMP_PAUSE_CUTOFF_DECIC);
+        } else if (skinDeciC >= SKIN_CPU_CUTOFF_DECIC || socDeciC >= SOC_CPU_CUTOFF_DECIC) {
+            eff = Math.max(eff, TEMP_CPU_CUTOFF_DECIC);
+        } else if (skinDeciC >= SKIN_THROTTLE_DECIC || socDeciC >= SOC_THROTTLE_DECIC) {
+            eff = Math.max(eff, TEMP_ANIM_THROTTLE_DECIC);
+        }
+        return eff;
+    }
+
+    private void probeThermalZonesOnce() {
+        if (thermalZonesProbed) return;
+        thermalZonesProbed = true;
+        File dir = new File("/sys/class/thermal");
+        File[] entries = dir.listFiles();
+        if (entries == null) return;
+        File[] skinBuf = new File[4];
+        File[] socBuf = new File[6];
+        int skinCount = 0;
+        int socCount = 0;
+        for (int i = 0; i < entries.length; i++) {
+            File z = entries[i];
+            if (!z.getName().startsWith("thermal_zone")) continue;
+            File tf = new File(z, "temp");
+            if (!tf.canRead()) continue;
+            int cls = classifyThermalZoneType(readStringFile(new File(z, "type"), ""));
+            if (cls == 1 && skinCount < skinBuf.length) {
+                skinBuf[skinCount++] = tf;
+            } else if (cls == 2 && socCount < socBuf.length) {
+                socBuf[socCount++] = tf;
+            }
+        }
+        if (skinCount > 0) {
+            skinTempFiles = new File[skinCount];
+            System.arraycopy(skinBuf, 0, skinTempFiles, 0, skinCount);
+        }
+        if (socCount > 0) {
+            socTempFiles = new File[socCount];
+            System.arraycopy(socBuf, 0, socTempFiles, 0, socCount);
+        }
+    }
+
+    private static int readMaxThermalZoneDeciC(File[] files) {
+        if (files == null) return -1;
+        int max = -1;
+        for (int i = 0; i < files.length; i++) {
+            int val = parseThermalZoneDeciC(readIntFile(files[i], -1));
+            if (val > max) max = val;
+        }
+        return max;
+    }
+
     private int readBatteryTempDeciC(long now) {
         if (now - lastTempReadMs < 5000L) return cachedTempDeciC;
         lastTempReadMs = now;
-        int t = readIntFile(new File("/sys/class/power_supply/battery/temp"), 300);
-        if (t < -200 || t > 900) t = 300;
-        cachedTempDeciC = t;
-        return t;
+        int batt = readIntFile(new File("/sys/class/power_supply/battery/temp"), 300);
+        if (batt < -200 || batt > 900) batt = 300;
+        probeThermalZonesOnce();
+        int maxSkin = readMaxThermalZoneDeciC(skinTempFiles);
+        int maxSoc = readMaxThermalZoneDeciC(socTempFiles);
+        cachedRawBattTempDeciC = batt;
+        cachedSkinTempDeciC = maxSkin;
+        cachedSocTempDeciC = maxSoc;
+        int eff = effectiveThermalDeciC(batt, maxSkin, maxSoc);
+        cachedTempDeciC = eff;
+        return eff;
     }
 
     private static int readIntFile(File f, int defVal) {
@@ -2016,6 +3121,277 @@ public final class OneOSUrccBridge {
             m.invoke(b);
         } catch (Throwable t) {
             log("markVintfStability skipped: " + t);
+        }
+    }
+
+    static int parseGpuBusyText(String raw) {
+        if (raw == null) return -1;
+        int n = raw.length();
+        int i = 0;
+        while (i < n) {
+            char c = raw.charAt(i);
+            if (c >= '0' && c <= '9') break;
+            i++;
+        }
+        if (i >= n) return -1;
+        int start = i;
+        while (i < n) {
+            char c = raw.charAt(i);
+            if (c < '0' || c > '9') break;
+            i++;
+        }
+        try {
+            long val = Long.parseLong(raw.substring(start, i));
+            if (val < 0L) return 0;
+            if (val > 100L) return 100;
+            return (int) val;
+        } catch (NumberFormatException e) {
+            return -1;
+        }
+    }
+
+    private int readGpuBusyPercent() {
+        synchronized (gpuStateLock) {
+            long now = SystemClock.uptimeMillis();
+            if (cachedGpuBusyPct >= 0 && (now - lastGpuBusyReadMs) < 200L) {
+                return cachedGpuBusyPct;
+            }
+            if (!gpuBusyProbed) {
+                gpuBusyProbed = true;
+                for (int i = 0; i < GPU_BUSY_PATHS.length; i++) {
+                    String p = GPU_BUSY_PATHS[i];
+                    if (new File(p).canRead()) {
+                        gpuBusyPath = p;
+                        break;
+                    }
+                }
+            }
+            if (gpuBusyPath == null) return -1;
+            int parsed = -1;
+            try (BufferedReader r = new BufferedReader(new FileReader(gpuBusyPath))) {
+                parsed = parseGpuBusyText(r.readLine());
+            } catch (Throwable ignored) {
+            }
+            if (parsed >= 0) {
+                cachedGpuBusyPct = parsed;
+                lastGpuBusyReadMs = now;
+                return parsed;
+            }
+            return cachedGpuBusyPct;
+        }
+    }
+
+    static final class StateRequest {
+        final int parcelType;
+        final int[] reqIds;
+
+        StateRequest(int parcelType, int[] reqIds) {
+            this.parcelType = parcelType;
+            this.reqIds = reqIds;
+        }
+    }
+
+    static int[] readStateRequestIds(Parcel data) {
+        return readStateRequest(data).reqIds;
+    }
+
+    static StateRequest readStateRequest(Parcel data) {
+        int[] empty = new int[0];
+        StateRequest emptyReq = new StateRequest(0, empty);
+        if (data == null || data.dataAvail() < 4 || data.readInt() == 0) {
+            return emptyReq;
+        }
+        if (data.dataAvail() < 4) {
+            data.setDataPosition(data.dataSize());
+            return emptyReq;
+        }
+        int start = data.dataPosition();
+        int size = data.readInt();
+        if (size < 4) {
+            return emptyReq;
+        }
+        int dataSize = data.dataSize();
+        long endL = (long) start + (long) size;
+        int end = (endL >= (long) dataSize) ? dataSize : (int) endL;
+        if (end < start) end = dataSize;
+        try {
+            if (data.dataPosition() + 8 > end) return emptyReq;
+            int parcelType = data.readInt();
+            int count = data.readInt();
+            if (count <= 0) return new StateRequest(parcelType, empty);
+            if (count > 64) count = 64;
+            int[] ids = new int[count];
+            int n = 0;
+            for (int i = 0; i < count; i++) {
+                if (data.dataPosition() + 4 > end) break;
+                if (data.readInt() == 0) continue;
+                if (data.dataPosition() + 4 > end) break;
+                int dStart = data.dataPosition();
+                int dSize = data.readInt();
+                if (dSize < 4) break;
+                long dEndL = (long) dStart + (long) dSize;
+                int dEnd = (dEndL >= (long) end) ? end : (int) dEndL;
+                if (dEnd < dStart) dEnd = end;
+                try {
+                    if (data.dataPosition() + 4 <= dEnd) {
+                        ids[n++] = data.readInt();
+                    }
+                } finally {
+                    data.setDataPosition(dEnd);
+                }
+            }
+            if (n == count) return new StateRequest(parcelType, ids);
+            int[] trimmed = new int[n];
+            System.arraycopy(ids, 0, trimmed, 0, n);
+            return new StateRequest(parcelType, trimmed);
+        } catch (Throwable ignored) {
+            return emptyReq;
+        } finally {
+            data.setDataPosition(end);
+        }
+    }
+
+    static String resolveStateReplyValue(int parcelType, int resId, int curPowerMode, int gpuBusyPct) {
+        if (parcelType == URCC_PARCEL_TYPE_GET_PM_STATUS) {
+            return (resId == curPowerMode) ? "1" : "0";
+        }
+        if (parcelType == URCC_PARCEL_TYPE_GET_FEATURE_STATUS) {
+            return "0";
+        }
+        if ((resId == UAH_RES_GPU_BUSY_PERCENTAGE || resId == UAH_RES_GPU_MEASURE_LOADING) && gpuBusyPct >= 0) {
+            return String.valueOf(gpuBusyPct);
+        }
+        return null;
+    }
+
+    private void writeResStateReply(Parcel reply, StateRequest sreq) {
+        if (sreq == null || sreq.reqIds.length == 0) {
+            reply.writeInt(0);
+            return;
+        }
+        int parcelType = sreq.parcelType;
+        int[] reqIds = sreq.reqIds;
+        int gpuPct = -1;
+        if (parcelType != URCC_PARCEL_TYPE_GET_PM_STATUS && parcelType != URCC_PARCEL_TYPE_GET_FEATURE_STATUS) {
+            for (int i = 0; i < reqIds.length; i++) {
+                int id = reqIds[i];
+                if (id == UAH_RES_GPU_BUSY_PERCENTAGE || id == UAH_RES_GPU_MEASURE_LOADING) {
+                    gpuPct = readGpuBusyPercent();
+                    break;
+                }
+            }
+        }
+        int curMode = currentPowerMode;
+        String[] vals = new String[reqIds.length];
+        int matchedCount = 0;
+        for (int i = 0; i < reqIds.length; i++) {
+            String val = resolveStateReplyValue(parcelType, reqIds[i], curMode, gpuPct);
+            if (val != null) {
+                vals[i] = val;
+                matchedCount++;
+            }
+        }
+        if (matchedCount == 0) {
+            reply.writeInt(0);
+            return;
+        }
+        reply.writeInt(matchedCount);
+        for (int i = 0; i < reqIds.length; i++) {
+            String valStr = vals[i];
+            if (valStr == null) {
+                continue;
+            }
+            reply.writeInt(1);
+            int start = reply.dataPosition();
+            reply.writeInt(0);
+            reply.writeInt(reqIds[i]);
+            reply.writeInt(0);
+            reply.writeString(valStr);
+            reply.writeString("");
+            reply.writeString("");
+            int end = reply.dataPosition();
+            reply.setDataPosition(start);
+            reply.writeInt(end - start);
+            reply.setDataPosition(end);
+        }
+    }
+
+    static boolean isThermalMitigationActive(int tier, int tempDeciC) {
+        if (tempDeciC >= TEMP_PAUSE_CUTOFF_DECIC) {
+            return true;
+        }
+        if ((tier == TIER_LAUNCH || tier == TIER_DIRECT) && tempDeciC >= TEMP_CPU_CUTOFF_DECIC) {
+            return true;
+        }
+        return tier == TIER_ANIM && tempDeciC >= TEMP_ANIM_THROTTLE_DECIC;
+    }
+
+    static boolean shouldIncrementThermalCounter(long nowMs, long lastMs, long cooldownMs) {
+        return lastMs == 0L || (nowMs - lastMs) >= cooldownMs;
+    }
+
+    static int parseThermalCounter(String raw) {
+        if (raw == null) return 0;
+        String s = raw.trim();
+        if (s.isEmpty() || "null".equals(s)) return 0;
+        try {
+            int val = Integer.parseInt(s);
+            return Math.max(val, 0);
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    private void maybeRecordThermalOptimization(final long nowMs, final int tier, final int tempDeciC) {
+        if (touchMode || !isThermalMitigationActive(tier, tempDeciC)) return;
+        synchronized (thermalOptLock) {
+            if (thermalOptInFlight || !shouldIncrementThermalCounter(nowMs, lastThermalOptMs, THERMAL_OPT_COOLDOWN_MS)) {
+                return;
+            }
+            lastThermalOptMs = nowMs;
+            thermalOptInFlight = true;
+        }
+        Thread t = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    String curRaw = runSettingsCmd("get", THERMAL_OPT_SETTING_KEY, null);
+                    int next = parseThermalCounter(curRaw) + 1;
+                    if (runSettingsCmd("put", THERMAL_OPT_SETTING_KEY, Integer.toString(next)) != null) {
+                        log("thermal opt counter -> " + next + " (tier=" + tier + " battTemp=" + tempDeciC + ")");
+                    }
+                } catch (Throwable ignored) {
+                } finally {
+                    synchronized (thermalOptLock) {
+                        thermalOptInFlight = false;
+                    }
+                }
+            }
+        }, "oneos-thermal-opt");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private static String runSettingsCmd(String op, String key, String val) {
+        java.lang.Process p = null;
+        try {
+            String[] cmd = val == null
+                    ? new String[] { "/system/bin/settings", op, "system", key }
+                    : new String[] { "/system/bin/settings", op, "system", key, val };
+            p = new ProcessBuilder(cmd).redirectErrorStream(true).start();
+            String firstLine = "";
+            try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
+                String ln = r.readLine();
+                if (ln != null) firstLine = ln;
+            }
+            if (!p.waitFor(5L, TimeUnit.SECONDS)) {
+                p.destroyForcibly();
+                return null;
+            }
+            return p.exitValue() == 0 ? firstLine : null;
+        } catch (Throwable t) {
+            if (p != null) p.destroyForcibly();
+            return null;
         }
     }
 

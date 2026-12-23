@@ -368,6 +368,39 @@ add)
             echo "guest_props: ro.surface_flinger.uclamp.min=$UCL for the session (SurfaceFlinger's main thread while the panel is on)"
         fi
     fi
+    # ColorOS on adaptive/OTI panels (S24 FE, A56): Samsung's ro.surface_flinger.set_idle_timer_ms=250
+    # and set_touch_timer_ms=300 drop renderRate 120->60 Hz mid-way through 500-800 ms ColorOS spring,
+    # sidebar, and Fluid Cloud animations (the AOSP block above skips ColorOS). Raise timers below 1000 ms
+    # to 1000 ms for the session so animations finish at 120 Hz while idle still drops to 60 Hz after 1 s.
+    if { [ -e "$ROOTFS/system/framework/oplus-services.jar" ] || [ -L "$ROOTFS/system/framework/oplus-services.jar" ]; } &&
+       { [ -f "$STAGE/data/oneos_adaptive" ] || [ -f "$STAGE/data/oneos_oti_enabled" ]; }; then
+        for kv in "ro.surface_flinger.set_idle_timer_ms:${ONEOS_GUEST_COLOROS_IDLE_TIMER_MIN:-1000}" \
+                  "ro.surface_flinger.set_touch_timer_ms:${ONEOS_GUEST_COLOROS_TOUCH_TIMER_MIN:-1000}"; do
+            kt=${kv%%:*}; km=${kv#*:}
+            hv=$(getprop "$kt")
+            case "$hv$km" in *[!0-9]*) hv="" ;; esac
+            if [ -n "$hv" ] && [ -n "$km" ] && [ "$km" -gt 0 ] && [ "$hv" -gt 0 ] && [ "$hv" -lt "$km" ]; then
+                if "$RP" -n "$kt" "$km" 2>/dev/null; then
+                    echo "$kt=$hv" >> "$OVR"
+                    echo "guest_props: $kt=$km for the session (was '$hv': ColorOS animations dropped to 60 Hz after $hv ms)"
+                else
+                    echo "guest_props: $kt could not be set"
+                fi
+            fi
+        done
+        if [ "${ONEOS_GUEST_COLOROS_CONTENT_DETECT:-0}" = 0 ]; then
+            CD=ro.surface_flinger.use_content_detection_for_refresh_rate
+            chv=$(getprop "$CD")
+            if [ "$chv" = true ] || [ "$chv" = 1 ]; then
+                if "$RP" -n "$CD" false 2>/dev/null; then
+                    echo "$CD=$chv" >> "$OVR"
+                    echo "guest_props: $CD=false for the session (was '$chv': ColorOS OTI/idleTimer handles idle 60 Hz without demoting UI animations)"
+                else
+                    echo "guest_props: $CD could not be set"
+                fi
+            fi
+        fi
+    fi
     # ColorOS's animation level. OPPO's launcher turns its material blur on
     # only when persist.sys.oplus.anim_level is a valid level
     # (PlatformLevelUtils ii.l.h(): 1-4): the app drawer needs level 1
@@ -601,6 +634,20 @@ add)
                     esac
                 fi ;;
         esac
+    elif grep -q '"image": "coloros' "$STAGE/.oneos_stage" 2>/dev/null; then
+        # Xclipse Exynos (S22/S23 FE/S24 FE/A56): Samsung's GLES driver is ANGLE-on-Vulkan
+        # (libGLESv2_samsung.so), which disables its shader blob cache without Samsung's private
+        # eglSetBlobCachePathSEC in guest libEGL.so (causing first-use shader compile stalls and
+        # heavy GPU/HWC missed frames on blurred ColorOS animations). Native Vulkan RenderEngine
+        # (GaneshVkRenderEngine) bypasses ANGLE and caches Vulkan pipelines in skia_shaders;
+        # Mali Exynos keeps SkiaGL (SkiaVk aborts on Samsung Mali) and Adreno/MediaTek keep default.
+        case "$(getprop ro.board.platform)/$(getprop ro.hardware)/$(getprop ro.soc.manufacturer)" in
+            *mt[0-9]*|*[Mm]edia[Tt]ek*) ;;
+            *s5e[0-9]*|*erd[0-9]*|*exynos*|*universal[0-9]*|*[Ss]amsung*)
+                if [ ! -e /vendor/lib64/egl/libGLES_mali.so ] && [ ! -e /sys/class/kgsl/kgsl-3d0/gpu_model ]; then
+                    REV=skiavkthreaded
+                fi ;;
+        esac
     fi
     REV=${ONEOS_GUEST_RE_BACKEND-$REV}
     if [ -n "$REV" ]; then
@@ -753,6 +800,9 @@ add)
         done
         if [ -n "$(getprop sys.oplus.bootupgrade)" ] && "$RP" -n sys.oplus.bootupgrade "" 2>/dev/null; then
             out="$out sys.oplus.bootupgrade"
+        fi
+        if [ ! -e /dev/hans ] && [ "$(getprop sys.hans.enable)" = true ] && "$RP" -n sys.hans.enable "" 2>/dev/null; then
+            out="$out sys.hans.enable"
         fi
         [ -z "$out" ] || echo "guest_props: ColorOS's last-boot records from an earlier session blanked for the session:$out"
     fi
@@ -1600,6 +1650,24 @@ ro.miui.backdrop_sampling_enabled=true"
         done
         echo "guest_props: ActivityManager, Zygote, AppZygoteInit, ActiveServices and the camera service's tags at I, Chrome's child process tags at V for the session"
     fi
+    # ColorOS logd spam suppression: quiet noisy non-diagnostic tags (not watched by any OneOS
+    # logcat listener) so logd and background readers stop burning CPU on millions of chatter lines.
+    if { [ -f "$ROOTFS/system/framework/oplus-services.jar" ] || [ -L "$ROOTFS/system/framework/oplus-services.jar" ]; } &&
+       [ "${ONEOS_GUEST_COLOROS_QUIET_LOGS:-1}" = 1 ]; then
+        _cq=""
+        for tl in OplusWifiHalService:S MSP-LOG-SDK-:S MSP-LOG-SDK-RateLimitManager:S \
+                  display:W OplusWifiSarManager:W OplusWifiPowerMcsTrxInfor:W OplusWifiService:W \
+                  Tile.OplusWifiTile:W UniRenderCanvasContext:W SurfaceExtensionQD:W \
+                  OplusBenchHelper:W OplusPrivacyDotViewController:W incidentd:W \
+                  SystemUi--Keyguard:W SystemUi--QuickSettings:W SystemUi--Notification:W SystemUi--Aod:W; do
+            k=log.tag.${tl%:*}
+            grep -qxF "$k" "$HOST" && continue
+            sed -i "/^$(echo "$k" | sed 's/\./\\./g')=/d" "$NEW"
+            echo "$k=${tl##*:}" >> "$NEW"
+            _cq="$_cq $tl"
+        done
+        [ -n "$_cq" ] && echo "guest_props: ColorOS quiet logs for the session:$_cq"
+    fi
     # HyperOS's libhwui encodes JPEG and HEIF through Xiaomi's XRING VPU
     # (JpegXEncoder) and waits for vendor.xring.hardware.graphics.vpu.jpeg.
     # IJpegXCodecStore/default, which Samsung's vendor never registers: every
@@ -1981,6 +2049,19 @@ ro.miui.backdrop_sampling_enabled=true"
                 drop_new ro.oneos.fp_lhbm
                 echo "ro.oneos.fp_lhbm=1" >> "$NEW"
                 echo "guest_props: ro.oneos.fp_lhbm=1 (the panel lights the fingerprint spot itself)"
+                # Hardware local HBM already draws its own small bright spot at native sensor size; suppress
+                # OneOSSehTouch's 1.1x white fallback overlay (248 px on the A56) so it never covers the panel spot.
+                if grep -qxF persist.oneos.fp_circle "$HOST"; then
+                    hv=$(getprop persist.oneos.fp_circle)
+                    if [ "$hv" != 0 ] && "$RP" -n persist.oneos.fp_circle 0 2>/dev/null; then
+                        echo "persist.oneos.fp_circle=$hv" >> "$OVR"
+                        echo "guest_props: persist.oneos.fp_circle=$hv overridden to 0 for the session (panel local HBM lights the spot)"
+                    fi
+                else
+                    drop_new persist.oneos.fp_circle
+                    echo "persist.oneos.fp_circle=0" >> "$NEW"
+                    echo "guest_props: persist.oneos.fp_circle=0 (panel local HBM lights the fingerprint spot)"
+                fi
             elif [ "$fpt" = optical ] && [ "${ONEOS_GUEST_FP_NODIM:-1}" = 1 ]; then
                 # 0.5.79 test 10: an optical sensor without local HBM (Galaxy A34, S23 FE). ColorOS darkened the whole
                 # screen for the scan (its dim layer, for an OPPO panel that raises its backlight), which no Galaxy
@@ -2114,11 +2195,32 @@ ro.miui.backdrop_sampling_enabled=true"
             echo "guest_props: $key=0 for the session (suppress ARM gralloc Mapper error 7 on MT8781)"
         fi
     ;; esac
-    # Disable ColorOS UniRender compose-uni before SurfaceFlinger boots on non-Qualcomm phones
-    # (guest_prepare.sh disables sys_global_uni_render_list.xml, which only flips persist after SF
-    # already booted with sys.unirender.composeuni.boot=1 and attached UniRenderSurface to Display 1
-    # and ScreenRecording's VirtualDisplay). ONEOS_GUEST_UNIRENDER=1 keeps it.
-    if [ "${ONEOS_GUEST_UNIRENDER:-0}" != 1 ] && [ "$(getprop ro.soc.manufacturer)" != QTI ] && [ -d "$ROOTFS/my_product" ]; then
+    # ColorOS UniRender compose-uni: opt-in only (ONEOS_GUEST_UNIRENDER=1). When
+    # guest_prepare.sh prepared and bound surfaceflinger_unirender (stripping QTI
+    # UBWC bit 28 -> 0x0b00 for S.LSI_GRALLOC), keep UniRender enabled and override
+    # any stale false/0 left in $HOST from earlier disabled sessions (libgui
+    # UniSystemProperties checks persist.sys.unirender -> persist.sys.altair ->
+    # ro.oplus.sys.unirender). Otherwise keep it disabled on non-Qualcomm phones
+    # (default on Samsung Xclipse due to double-Vulkan pass + SCHED_OTHER overhead,
+    # Mali Exynos, MediaTek, and unpatched SF fallback).
+    if [ -f "$STAGE/.unirender_sf_ready" ] && [ "${ONEOS_GUEST_UNIRENDER:-0}" = 1 ] && [ -d "$ROOTFS/my_product" ]; then
+        for key in ro.oplus.sys.unirender.composeuni.enable persist.sys.unirender.composeuni.enable persist.sys.altair.composeuni.enable; do
+            want=true
+            [ "$key" = ro.oplus.sys.unirender.composeuni.enable ] && want=1
+            if grep -qxF "$key" "$HOST"; then
+                hv=$(getprop "$key")
+                if { [ "$hv" = false ] || [ "$hv" = 0 ]; } && "$RP" -n "$key" "$want" 2>/dev/null; then
+                    echo "$key=$hv" >> "$OVR"
+                    echo "guest_props: $key=$hv overridden to $want for the session (UniRender compose-uni on)"
+                fi
+            elif [ "$key" != ro.oplus.sys.unirender.composeuni.enable ]; then
+                if grep -qxF "$key=false" "$NEW" || grep -qxF "$key=0" "$NEW"; then
+                    drop_new "$key" || true
+                fi
+            fi
+        done
+        echo "guest_props: ColorOS UniRender compose-uni enabled (surfaceflinger_unirender ready)"
+    elif [ "${ONEOS_GUEST_UNIRENDER:-0}" != 1 ] && [ "$(getprop ro.soc.manufacturer)" != QTI ] && [ -d "$ROOTFS/my_product" ]; then
         for key in ro.oplus.sys.unirender.composeuni.enable persist.sys.unirender.composeuni.enable; do
             if grep -qxF "$key" "$HOST"; then
                 hv=$(getprop "$key")
@@ -2180,17 +2282,46 @@ ro.miui.backdrop_sampling_enabled=true"
             sm8450|sm8475|sm8550|sm8650|sm8750|sm8350|sm7475|sm7550|sm7635) ocpu=$(printf '%s' "$soc" | tr 'a-z' 'A-Z') ;;
         esac
         if [ -n "$ocpu" ]; then
-            key=ro.product.oplus.cpuinfo
+            for key in ro.product.oplus.cpuinfo ro.product.cpuinfo ro.vendor.soc.model.part_name; do
+                if grep -qxF "$key" "$HOST"; then
+                    hv=$(getprop "$key")
+                    if [ "$hv" != "$ocpu" ] && "$RP" -n "$key" "$ocpu" 2>/dev/null; then
+                        echo "$key=$hv" >> "$OVR"
+                        echo "guest_props: $key=$hv overridden to $ocpu for the session (ColorOS About device processor name & core count)"
+                    fi
+                else
+                    drop_new "$key" || true
+                    echo "$key=$ocpu" >> "$NEW"
+                    echo "guest_props: $key=$ocpu for the session (ColorOS About device processor name & core count)"
+                fi
+            done
+            if ! grep -qxF ro.product.cputype "$HOST"; then
+                drop_new ro.product.cputype || true
+            fi
+        fi
+        bcap=""
+        for bf in /sys/class/power_supply/battery/charge_full_design /sys/class/power_supply/battery/charge_full; do
+            bv=$(head -n 1 "$bf" 2>/dev/null | tr -dc '0-9')
+            if [ -n "$bv" ]; then
+                [ "$bv" -gt 100000 ] && bv=$((bv / 1000))
+                if [ "$bv" -ge 1000 ] && [ "$bv" -le 15000 ]; then
+                    bcap="$bv"
+                    break
+                fi
+            fi
+        done
+        if [ -n "$bcap" ]; then
+            key=ro.product.batterycapacity
             if grep -qxF "$key" "$HOST"; then
                 hv=$(getprop "$key")
-                if [ "$hv" != "$ocpu" ] && "$RP" -n "$key" "$ocpu" 2>/dev/null; then
+                if [ "$hv" != "$bcap" ] && "$RP" -n "$key" "$bcap" 2>/dev/null; then
                     echo "$key=$hv" >> "$OVR"
-                    echo "guest_props: $key=$hv overridden to $ocpu for the session (ColorOS About device processor name & core count)"
+                    echo "guest_props: $key=$hv overridden to $bcap for the session"
                 fi
             else
                 drop_new "$key" || true
-                echo "$key=$ocpu" >> "$NEW"
-                echo "guest_props: $key=$ocpu for the session (ColorOS About device processor name & core count)"
+                echo "$key=$bcap" >> "$NEW"
+                echo "guest_props: $key=$bcap for the session"
             fi
         fi
     fi
@@ -2429,9 +2560,9 @@ ro.miui.backdrop_sampling_enabled=true"
         grep -qxF ro.audio.relative_volume "$ADDED" 2>/dev/null || echo ro.audio.relative_volume >> "$ADDED"
         echo "guest_props: ro.audio.relative_volume=true for the session (Moto's multi-volume)"
     fi
-    # 120 Hz headroom-matched SurfaceFlinger work durations tuned from live Exynos 2400e framestats:
-    # 10.5/6.0 ms late (2-frame 16.5 ms), 14.5/8.0 ms early and 13.5/11.0 ms earlyGl (3-frame 22.5-24.5 ms
-    # with zero wasted idle phase vs 7.0/5.5 ms previously, giving Launcher 13.5-14.5 ms and SkiaGL/ANGLE 11 ms),
+    # 120 Hz headroom-matched SurfaceFlinger work durations for single-pass Vulkan RE + HWUI Vulkan:
+    # 9.5/7.0 ms late (true 2-frame 16.5 ms), 12.5/10.5 ms early (23.0 ms in 3 VSyncs)
+    # and 11.5/12.5 ms earlyGl (24.0 ms in 3 VSyncs for blurred frames),
     # hwc.min=0 and adpf=false matching One UI vendor config (avoids HintManagerService UI stalls),
     # OPPO display_trace off, and native SF dynamic uclamp.min=384 (0 when idle).
     # Phones with a 120 Hz mode only (60/90 Hz panels skipped).
@@ -2452,12 +2583,12 @@ ro.miui.backdrop_sampling_enabled=true"
          { grep -q '^  "image": "helloui17-' "$STAGE/.oneos_stage" 2>/dev/null && [ "${ONEOS_GUEST_MOTO_SF_LOW_LATENCY:-1}" = 1 ]; }; }; then
         for kv in \
             debug.sf.use_phase_offsets_as_durations=1 \
-            debug.sf.late.app.duration=10500000 \
-            debug.sf.late.sf.duration=6000000 \
-            debug.sf.early.app.duration=14500000 \
-            debug.sf.early.sf.duration=8000000 \
-            debug.sf.earlyGl.app.duration=13500000 \
-            debug.sf.earlyGl.sf.duration=11000000 \
+            debug.sf.late.app.duration=9500000 \
+            debug.sf.late.sf.duration=7000000 \
+            debug.sf.early.app.duration=12500000 \
+            debug.sf.early.sf.duration=10500000 \
+            debug.sf.earlyGl.app.duration=11500000 \
+            debug.sf.earlyGl.sf.duration=12500000 \
             debug.sf.hwc.min.duration=0 \
             debug.sf.enable_adpf_cpu_hint=false \
             debug.sf.oplus_display_trace.enable=0 \
@@ -2474,7 +2605,31 @@ ro.miui.backdrop_sampling_enabled=true"
             fi
             "$RP" -n "$key" "$val" 2>/dev/null
         done
-        echo "guest_props: SurfaceFlinger 120Hz durations (10.5/6.0ms late, 14.5/8.0ms early, 13.5/11.0ms earlyGl), hwc.min=0, adpf=false, display_trace=0, and uclamp.min=384 enabled"
+        echo "guest_props: SurfaceFlinger 120Hz durations (9.5/7.0ms late, 12.5/10.5ms early, 11.5/12.5ms earlyGl), hwc.min=0, adpf=false, display_trace=0, and uclamp.min=384 enabled"
+    fi
+    if [ "${ONEOS_GUEST_SF_LATCH_UNSIGNALED:-1}" = 1 ] &&
+       { [ -e "$ROOTFS/system/framework/oplus-services.jar" ] || [ -L "$ROOTFS/system/framework/oplus-services.jar" ]; }; then
+        key=oplus.debug.sf.latch_unsignaled; val=1
+        h=$(getprop "$key")
+        if [ "$h" != "$val" ]; then
+            if [ -n "$h" ] && ! grep -qxF "$key" "$ADDED" 2>/dev/null; then
+                echo "$key=$h" >> "$OVR"
+            elif [ -z "$h" ] && ! grep -qxF "$key" "$ADDED" 2>/dev/null; then
+                echo "$key" >> "$ADDED"
+            fi
+            "$RP" -n "$key" "$val" 2>/dev/null
+        fi
+        # Kawase2 blur buffer preallocation breaks ColorOS 17 KawaseDualFilterV2 (4x mirror
+        # kaleidoscope artifacts and GPU frame drops); stock One UI 9 and ColorOS 17 keep it false.
+        pk=persist.renderengine.window_blur_kawase2_preallocate_buffers
+        ph=$(getprop "$pk")
+        if [ "$ph" = true ] || [ "$ph" = 1 ]; then
+            if ! grep -qxF "$pk" "$ADDED" 2>/dev/null; then
+                echo "$pk=$ph" >> "$OVR"
+            fi
+            "$RP" -n "$pk" false 2>/dev/null
+        fi
+        echo "guest_props: ColorOS SF oplus.debug.sf.latch_unsignaled=1 enabled (Kawase2 blur preallocation kept false)"
     fi
     # 0.5.77 OriginOS: its image tunes SurfaceFlinger for a MediaTek flagship. One UI holds the frame durations
     # (13.7/10.5 ms on the A36), so those stay One UI's, but One UI has no debug.sf.hwc.min.duration and the image's
@@ -2889,6 +3044,69 @@ ro.miui.backdrop_sampling_enabled=true"
         echo "$key=1" >> "$OVR" && "$RP" -n "$key" 0 2>/dev/null &&
             echo "guest_props: $key 0 for the session (MediaTek AOL geofence needs libaol_jni.oplus.so, not in this image)"
     fi
+    # Disable ColorOS Wi-Fi debug fulldump logging props for the session (battery/IO hygiene).
+    # Placed after all existing prop slices so test anchors remain untouched.
+    if [ "$GUEST_OPLUS" = 1 ] && [ "${ONEOS_GUEST_WIFI_FULLDUMP:-0}" != 1 ]; then
+        _wf_changed=""
+        for key in persist.sys.oplus.wifi.fulldump.enable sys.oplus.wifi.dump.enable sys.oplus.wifi.dump.needupload; do
+            h=$(getprop "$key")
+            if [ "$h" != 0 ]; then
+                if [ -n "$h" ] && ! grep -qxF "$key" "$ADDED" 2>/dev/null; then
+                    grep -q "^$key=" "$OVR" 2>/dev/null || echo "$key=$h" >> "$OVR"
+                elif [ -z "$h" ] && ! grep -qxF "$key" "$ADDED" 2>/dev/null; then
+                    echo "$key" >> "$ADDED"
+                fi
+                "$RP" -n "$key" 0 2>/dev/null && _wf_changed="$_wf_changed $key=0"
+            fi
+        done
+        [ -z "$_wf_changed" ] || echo "guest_props: ColorOS Wi-Fi fulldump off for the session:$_wf_changed"
+    fi
+    # Auto-disable Wireless ADB TLS listener for the session by default (restored via OVR for One UI Shizuku).
+    if [ "${ONEOS_GUEST_KEEP_ADB_WIFI:-0}" != 1 ]; then
+        key=persist.adb.tls_server.enable
+        h=$(getprop "$key")
+        if [ "$h" = 1 ]; then
+            grep -q "^$key=" "$OVR" 2>/dev/null || echo "$key=$h" >> "$OVR"
+            "$RP" -n "$key" 0 2>/dev/null &&
+                echo "guest_props: $key=0 for the session (One UI: $h; USB ADB preserved; ONEOS_GUEST_KEEP_ADB_WIFI=1 keeps it)"
+        fi
+    fi
+    # Enable Zygote USAP pre-forked process pool for ColorOS sessions so cold launches skip synchronous zygote64 fork().
+    # ColorOS 17 ZygoteProcess.fetchUsapPoolEnabledProp() reads sys.usap.enable instead of AOSP's ZygoteConfig.
+    if [ "$GUEST_OPLUS" = 1 ] && [ "${ONEOS_GUEST_USAP_POOL:-1}" = 1 ]; then
+        _usap_changed=""
+        for key in dalvik.vm.usap_pool_enabled sys.usap.enable; do
+            h=$(getprop "$key")
+            if [ "$h" != true ]; then
+                if [ -n "$h" ] && ! grep -qxF "$key" "$ADDED" 2>/dev/null; then
+                    grep -q "^$key=" "$OVR" 2>/dev/null || echo "$key=$h" >> "$OVR"
+                elif [ -z "$h" ] && ! grep -qxF "$key" "$ADDED" 2>/dev/null; then
+                    echo "$key" >> "$ADDED"
+                fi
+                "$RP" -n "$key" true 2>/dev/null && _usap_changed="$_usap_changed $key=true"
+            fi
+        done
+        _usap_mem_kb=$(awk '/^MemTotal:/ {print $2; exit}' /proc/meminfo 2>/dev/null)
+        if [ "${_usap_mem_kb:-0}" -ge 5500000 ]; then
+            for kv in \
+                dalvik.vm.usap_pool_size_max=6 \
+                dalvik.vm.usap_pool_size_min=2 \
+                dalvik.vm.usap_refill_threshold=2 \
+                dalvik.vm.usap_pool_refill_delay_ms=500; do
+                key=${kv%%=*}; val=${kv#*=}
+                h=$(getprop "$key")
+                if [ "$h" != "$val" ]; then
+                    if [ -n "$h" ] && ! grep -qxF "$key" "$ADDED" 2>/dev/null; then
+                        grep -q "^$key=" "$OVR" 2>/dev/null || echo "$key=$h" >> "$OVR"
+                    elif [ -z "$h" ] && ! grep -qxF "$key" "$ADDED" 2>/dev/null; then
+                        echo "$key" >> "$ADDED"
+                    fi
+                    "$RP" -n "$key" "$val" 2>/dev/null && _usap_changed="$_usap_changed $key=$val"
+                fi
+            done
+        fi
+        [ -z "$_usap_changed" ] || echo "guest_props: USAP pool enabled for the session:$_usap_changed (eliminates cold-launch fork stall)"
+    fi
     ;;
 remove)
     # Host values add overrode for the session (blur, sound names, audio HAL
@@ -3110,6 +3328,7 @@ restore-persist)
                    index(k, "persist.vendor.vivo.") == 1 ||
                    index(k, "persist.sys.audio.vapc.") == 1 ||
                    k == "persist.sys.horae.enable" ||
+                   k == "persist.renderengine.window_blur_kawase2_preallocate_buffers" ||
                    k == "persist.vendor.softdog" ||
                    k == "persist.vendor.dpm.feature"
         }

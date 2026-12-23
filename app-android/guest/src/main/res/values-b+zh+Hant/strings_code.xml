@@ -48,4 +48,10 @@
     <string name="gm_rp_read_failed2">無法讀取 Root 權限</string>
     <string name="gm_rp_app_changed">此應用程式已變更或已移除。請重新整理後再試一次。</string>
     <string name="gm_rp_save_failed">無法儲存 Root 存取權限</string>
+    <string name="gm_session_log">執行環境記錄</string>
+    <string name="gm_session_log_empty">本次工作階段記錄目前為空。</string>
+    <string name="gm_pending_banner_title">需要重新啟動客體系統</string>
+    <string name="gm_pending_banner_msg">待處理的模組變更將在重新啟動客體系統後套用。</string>
+    <string name="gm_webui_reload">重新載入頁面</string>
+    <string name="gm_view_log">點擊檢視記錄</string>
 </resources>

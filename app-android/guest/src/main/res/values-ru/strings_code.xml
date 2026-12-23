@@ -48,4 +48,10 @@
     <string name="gm_rp_read_failed2">Не удалось получить список разрешений root-доступа</string>
     <string name="gm_rp_app_changed">Приложение изменилось или было удалено. Обновите список и повторите попытку.</string>
     <string name="gm_rp_save_failed">Не удалось сохранить настройки root-доступа</string>
+    <string name="gm_session_log">Журнал модулей</string>
+    <string name="gm_session_log_empty">Журнал сеанса пока пуст.</string>
+    <string name="gm_pending_banner_title">Требуется перезапуск гостевой системы</string>
+    <string name="gm_pending_banner_msg">Отложенные изменения модулей вступят в силу после перезапуска гостевой системы.</string>
+    <string name="gm_webui_reload">Перезагрузить страницу</string>
+    <string name="gm_view_log">Нажмите, чтобы открыть журнал</string>
 </resources>

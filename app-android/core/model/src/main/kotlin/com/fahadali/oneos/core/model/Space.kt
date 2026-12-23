@@ -2,8 +2,8 @@ package com.fahadali.oneos.core.model
 
 /**
  * Free space a session needs (gate G9, docs/app/DESIGN.md section 4.3, AA17).
- * Staging: the image's unpacked size + its files + 8 GiB staged data + 1 GiB
- * logs + 2 GiB margin (the downloaded .gz is already on disk). At launch the
+ * Staging: the image's unpacked size + its files + 4 GiB staged data + 1 GiB
+ * logs + 1 GiB margin (the downloaded .gz is already on disk). At launch the
  * image is staged, so only data + logs + margin ([LAUNCH_BYTES]) must be free.
  */
 object SpaceRule {
@@ -11,11 +11,11 @@ object SpaceRule {
 
     /** The Find N6 image: the device report's size when no profile matches. */
     const val TYPICAL_IMAGE_BYTES: Long = 10_276_003_840L
-    const val STAGED_DATA_BYTES: Long = 8 * GIB
+    const val STAGED_DATA_BYTES: Long = 4 * GIB
     const val LOGS_BYTES: Long = 1 * GIB
-    const val MARGIN_BYTES: Long = 2 * GIB
+    const val MARGIN_BYTES: Long = 1 * GIB
 
-    /** Free at launch: data + logs + margin, 11 GiB. */
+    /** Free at launch: data + logs + margin, 6 GiB. */
     const val LAUNCH_BYTES: Long = STAGED_DATA_BYTES + LOGS_BYTES + MARGIN_BYTES
 
     /** Margin when the guest data is already staged: nothing new is written but the session's logs. */

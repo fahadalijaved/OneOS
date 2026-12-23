@@ -139,13 +139,19 @@ echo "[Pivoted Root] Setting up /data/media and emulated storage..."
 mkdir -p /data/media/0/Android /data/media/0/Pictures/Screenshots /data/media/0/Download /data/media/0/DCIM /data/media/0/Documents
 chown -R 1023:1023 /data/media 2>/dev/null || true
 chmod -R 777 /data/media 2>/dev/null || true
-$BB mount -t tmpfs tmpfs /storage 2>/dev/null || true
-mkdir -p /storage/emulated/0
-$BB mount --bind /data/media/0 /storage/emulated/0 2>/dev/null || true
-mkdir -p /mnt/user/0
-$BB mount -t tmpfs tmpfs /mnt/user/0 2>/dev/null || true
-mkdir -p /mnt/user/0/emulated
-$BB mount --bind /data/media/0 /mnt/user/0/emulated 2>/dev/null || true
+# Match init.rc (bind /mnt/user/0 to /storage as rslave): /mnt is shared, so
+# guest vold's FUSE mount at /mnt/user/0/emulated and /mnt/user/0/self/primary
+# propagate into /storage for the guest root namespace (su --daemon, module
+# scripts, and WebUIs) instead of leaving an empty private tmpfs at /storage.
+mkdir -p /mnt/user/0/self /mnt/user/0/emulated/0
+if $BB mount --rbind /mnt/user/0 /storage 2>/dev/null; then
+    $BB mount --make-rslave /storage 2>/dev/null || true
+else
+    $BB mount -t tmpfs tmpfs /storage 2>/dev/null || true
+    mkdir -p /storage/emulated/0
+    $BB mount --bind /data/media/0 /storage/emulated/0 2>/dev/null || true
+fi
+$BB mount --bind /data/media/0 /mnt/user/0/emulated/0 2>/dev/null || true
 
 echo "[Pivoted Root] Rootfs successfully activated as /"
 # oneos_switch.sh's TMPDIR ($STAGE/tmp) is not a path of the pivoted
@@ -426,6 +432,8 @@ CD=/data/oneos_composer_before_sf.log
 # each session: a stutter the first time each blur, animation or window shape
 # is drawn. This is the guest's own /data (the stage).
 mkdir -p /data/misc/surfaceflinger && chown 1000:1000 /data/misc/surfaceflinger && chmod 0700 /data/misc/surfaceflinger
+[ "$(getprop service.sf.cache_dir_available)" = 1 ] || setprop service.sf.cache_dir_available 1 2>/dev/null || true
+mkdir -p /data/misc/surfaceflinger/unirender_cache && chown 1000:1000 /data/misc/surfaceflinger/unirender_cache && chmod 0700 /data/misc/surfaceflinger/unirender_cache
 echo "[Pivoted Root] Starting guest SurfaceFlinger..."
 # sf.log used to grow without bound: the guest's RenderEngine dumps LLVM IR for
 # every shader it compiles ("Global Value @fullLiteral...") and got to 300+ MB in
@@ -1756,7 +1764,7 @@ if [ -f /data/guest_audio.flag ]; then
          [ "$_a2dp_sam" = 1 ]; }; then
         echo "=== $(date '+%F %T') session: Bluetooth stream watch (sam=$_a2dp_sam aidl=$_a2dp_aidl sw=$_a2dp_sw; A2dpSuspended=false / Exynos offload --exynos-module + --reroute)" >> /data/oneos_a2dp.log
         # 0.5.59 (A56 ColorOS 003a2832): One UI global log.tag=E hides HAL messages; enable session log tags (restored on return).
-        for tl in audio_hw_playback:W audio_hw_HalOdmAdapter:I audio_hw_a2dp_proxy:I audio_hw_proxy2:I AHAL_StreamBluetooth:D AHAL_BluetoothAudioPort:I; do
+        for tl in audio_hw_playback:W audio_hw_HalOdmAdapter:I audio_hw_a2dp_proxy:I audio_hw_proxy2:I AHAL_StreamBluetooth:D AHAL_BluetoothAudioPort:I AHAL_ModuleBluetooth:W; do
             setprop "log.tag.${tl%%:*}" "${tl#*:}" 2>/dev/null
         done
         $BB sh -c 'bb=$1; sam=$2; aidl=$3; sw=${4:-0}; mtk_aidl=${5:-0}; last=0; fails=0; sent=0; a2dp_armed=0; skips=0
@@ -1767,57 +1775,97 @@ if [ -f /data/guest_audio.flag ]; then
             exynos_mod_param() {
                 /system/bin/sh /data/oneos_genv.sh /system/bin/env CLASSPATH=/data/oneos_edm_stub.dex /system/bin/app_process /system/bin OneOSAudioParam --exynos-module "$@"
             }
-            logcat -v brief -T 1 -s AHAL_StreamBluetooth:D AHAL_BluetoothAudioPort:I audio_hw_playback:W audio_hw_a2dp_proxy:I audio_hw_proxy2:I audio_hw_HalOdmAdapter:V 2>/dev/null | while IFS= read -r l; do
-                proactive=0
-                act=key
-                case "$l" in
-                    *"disconnected BT A2DP Out Device"*)
-                        a2dp_armed=0; sent=0; fails=0; skips=0
-                        continue ;;
-                    *"connected BT A2DP Out Device"*)
-                        # Proactive arm: Samsung AIDL (sam=1, sw=0) or MTK AIDL (mtk_aidl=1, sw=1 is fine).
-                        { { [ "$sam" = 1 ] && [ "$sw" = 0 ]; } || [ "$mtk_aidl" = 1 ]; } && [ "$aidl" = 1 ] && [ "$a2dp_armed" = 0 ] || continue
-                        a2dp_armed=1
-                        proactive=1 ;;
-                    *"stream state is disabled"*|*"A2dp routing was requested even though not ready"*) ;;
-                    *"checkPreConditionForWrite: skip"*)
-                        skips=$((skips + 1))
-                        [ $((skips % 50)) = 1 ] || continue
-                        act=reroute ;;
-                    *"standby"*"done"*|*"start"*"STARTED"*|*"proxy_a2dp_open"*)
-                        case "$l" in *"proxy_a2dp_open"*) a2dp_armed=1 ;; esac
-                        skips=0
-                        [ "$sent" = 1 ] && { echo "$(date +%T) Bluetooth stream back: ${l#*: }" | cut -c1-200; sent=0; fails=0; }
-                        continue ;;
-                    *) continue ;;
-                esac
-                now=$($bb date +%s)
-                [ "$proactive" = 1 ] || [ $((now - last)) -ge 3 ] || continue
-                last=$now
-                cs=$(dumpsys telephony.registry 2>/dev/null | $bb grep -m1 -o "mCallState=[0-9]*" | $bb grep -o "[0-9]*$")
-                [ "${cs:-0}" = 0 ] || continue
-                if [ "$proactive" = 0 ] && [ "$sent" = 1 ]; then
-                    fails=$((fails + 1))
-                    [ $fails -lt 5 ] || { echo "$(date +%T) Bluetooth stream still disabled after 5 tries: watch off for the session"; exit 0; }
-                fi
-                r_conn=""
-                if [ "$sam" = 1 ] && [ "$aidl" = 1 ] && [ "$sw" = 0 ]; then
-                    if [ "$proactive" = 1 ]; then
-                        $bb usleep 300000 2>/dev/null || sleep 1
+            ahal_pid() {
+                if [ "${aidl:-0}" = 1 ]; then
+                    bp=$(dumpsys --pid android.hardware.audio.core.IModule/bluetooth 2>/dev/null | head -n 1 | tr -dc 0-9)
+                    dp=$(dumpsys --pid android.hardware.audio.core.IModule/default 2>/dev/null | head -n 1 | tr -dc 0-9)
+                    if [ -n "$bp" ]; then
+                        if [ -z "$dp" ] || [ "$bp" = "$dp" ]; then
+                            echo "$bp"
+                        fi
+                        return 0
                     fi
-                    a2dp_armed=1
-                    r_conn=$(exynos_mod_param "l_a2dp_format=2097152" "connect=128;format=2097152" 2>&1 | tr -s " \n" " " | head -c 240)
-                elif [ "$mtk_aidl" = 1 ] && [ "$proactive" = 1 ]; then
-                    # MTK AIDL: port needs ~300 ms after connect before A2dpSuspended=false takes.
-                    $bb usleep 300000 2>/dev/null || sleep 1
-                    a2dp_armed=1
                 fi
-                r=$(af_param "A2dpSuspended=false" 2>&1 | tr -s " \n" " " | head -c 80)
-                if [ "$act" = reroute ]; then
-                    r="$r; $(af_param --reroute 2>&1 | tr -s " \n" " " | head -c 80)"
+                pids=$(ps -A -o PID,ARGS 2>/dev/null | $bb awk "\$2 ~ /android\\.hardware\\.audio\\.service|vendor\\.samsung\\.hardware\\.audio|vendor\\.qti\\.hardware\\.audio/ && \$2 !~ /effect/ { print \$1 }" || true)
+                set -- $pids
+                if [ $# -eq 1 ]; then echo "$1"; fi
+            }
+            run_watch() {
+                parg=""
+                [ -n "$1" ] && parg="--pid=$1"
+                logcat -v brief -T 1 $parg -s AHAL_StreamBluetooth:D AHAL_BluetoothAudioPort:I AHAL_ModuleBluetooth:W audio_hw_playback:W audio_hw_a2dp_proxy:I audio_hw_proxy2:I audio_hw_HalOdmAdapter:V 2>/dev/null | while IFS= read -r l; do
+                    proactive=0
+                    act=key
+                    case "$l" in
+                        *"disconnected BT A2DP Out Device"*|*"unregisterPort:"*"A2DP_SOFTWARE_ENCODING_DATAPATH"*|*"stop:"*"A2DP_SOFTWARE_ENCODING_DATAPATH"*"DISABLED done"*|*"onExternalDeviceConnectionChanged: erase"*)
+                            a2dp_armed=0; sent=0; fails=0; skips=0
+                            continue ;;
+                        *"connected BT A2DP Out Device"*)
+                            # Proactive arm: Exynos AIDL offload (sw=0) or MTK AIDL.
+                            { { [ "$sam" = 1 ] && [ "$sw" = 0 ]; } || [ "$mtk_aidl" = 1 ]; } && [ "$aidl" = 1 ] && [ "$a2dp_armed" = 0 ] || continue
+                            a2dp_armed=1
+                            proactive=1 ;;
+                        *"registerPort:"*"A2DP_SOFTWARE_ENCODING_DATAPATH"*|*"session_changed_cb:"*"A2DP_SOFTWARE_ENCODING_DATAPATH"*"previous_state=DISABLED"*|*"checkAudioPatchEndpointsMatch:"*"A2DP_SOFTWARE_ENCODING_DATAPATH"*)
+                            # Exynos AIDL software A2DP (A56): primary A2DP is stripped so audio_hw_HalOdmAdapter
+                            # never logs "connected BT A2DP Out Device"; arm on IModule/bluetooth port/patch events.
+                            [ "$sam" = 1 ] && [ "$aidl" = 1 ] && [ "$sw" = 1 ] && [ "$a2dp_armed" = 0 ] || continue
+                            a2dp_armed=1
+                            proactive=1 ;;
+                        *"stream state is disabled"*|*"A2dp routing was requested even though not ready"*|*"start:"*"A2DP_SOFTWARE_ENCODING_DATAPATH"*"state=DISABLED"*) ;;
+                        *"checkPreConditionForWrite: skip"*)
+                            skips=$((skips + 1))
+                            [ $((skips % 50)) = 1 ] || continue
+                            act=reroute ;;
+                        *"standby"*"done"*|*"start"*"STARTED"*|*"proxy_a2dp_open"*)
+                            case "$l" in *"proxy_a2dp_open"*) a2dp_armed=1 ;; esac
+                            skips=0
+                            [ "$sent" = 1 ] && { echo "$(date +%T) Bluetooth stream back: ${l#*: }" | cut -c1-200; sent=0; fails=0; }
+                            continue ;;
+                        *) continue ;;
+                    esac
+                    now=$($bb date +%s)
+                    [ "$proactive" = 1 ] || [ $((now - last)) -ge 3 ] || continue
+                    [ "$proactive" = 1 ] || last=$now
+                    cs=$(dumpsys telephony.registry 2>/dev/null | $bb grep -m1 -o "mCallState=[0-9]*" | $bb grep -o "[0-9]*$")
+                    [ "${cs:-0}" = 0 ] || continue
+                    if [ "$proactive" = 0 ] && [ "$sent" = 1 ]; then
+                        fails=$((fails + 1))
+                        [ $fails -lt 5 ] || { echo "$(date +%T) Bluetooth stream still disabled after 5 tries: watch off for the session"; exit 0; }
+                    fi
+                    r_conn=""
+                    if [ "$sam" = 1 ] && [ "$aidl" = 1 ] && [ "$sw" = 0 ]; then
+                        if [ "$proactive" = 1 ]; then
+                            $bb usleep 300000 2>/dev/null || sleep 1
+                        fi
+                        a2dp_armed=1
+                        r_conn=$(exynos_mod_param "l_a2dp_format=2097152" "connect=128;format=2097152" 2>&1 | tr -s " \n" " " | head -c 240)
+                    elif { [ "$mtk_aidl" = 1 ] || { [ "$sam" = 1 ] && [ "$aidl" = 1 ] && [ "$sw" = 1 ]; }; } && [ "$proactive" = 1 ]; then
+                        # AIDL software A2DP port needs ~300 ms after connect before A2dpSuspended=false takes.
+                        $bb usleep 300000 2>/dev/null || sleep 1
+                        a2dp_armed=1
+                    fi
+                    r=$(af_param "A2dpSuspended=false" 2>&1 | tr -s " \n" " " | head -c 80)
+                    if [ "$act" = reroute ]; then
+                        r="$r; $(af_param --reroute 2>&1 | tr -s " \n" " " | head -c 80)"
+                    fi
+                    [ "$proactive" = 1 ] || sent=1
+                    echo "$(date +%T) A2DP recovery (${l#*: }): ${r_conn:+l_a2dp_format+connect -> $r_conn; }A2dpSuspended=false$([ "$act" = reroute ] && echo ", media route again") -> $r" | cut -c1-440
+                done
+            }
+            while :; do
+                hp=$(ahal_pid)
+                if [ -n "$hp" ]; then
+                    ( while kill -0 "$hp" 2>/dev/null; do sleep 15; done; pkill -f "logcat -v brief -T 1 --pid=$hp -s AHAL_StreamBluetooth" 2>/dev/null || true ) </dev/null >/dev/null 2>&1 &
+                    wp=$!
+                    run_watch "$hp"
+                    kill "$wp" 2>/dev/null || true
+                    wait "$wp" 2>/dev/null || true
+                    kill -0 "$hp" 2>/dev/null && break
+                    sleep 2
+                else
+                    run_watch ""
+                    break
                 fi
-                [ "$proactive" = 1 ] || sent=1
-                echo "$(date +%T) A2DP recovery (${l#*: }): ${r_conn:+l_a2dp_format+connect -> $r_conn; }A2dpSuspended=false$([ "$act" = reroute ] && echo ", media route again") -> $r" | cut -c1-440
             done' oneos_a2dp_watch "$BB" "$_a2dp_sam" "$_a2dp_aidl" "$_a2dp_sw" "$_a2dp_mtk_aidl" >> /data/oneos_a2dp.log 2>&1 &
         echo "[Pivoted Root] A2DP: Bluetooth stream watch on (sam=$_a2dp_sam aidl=$_a2dp_aidl sw=$_a2dp_sw mtk_aidl=$_a2dp_mtk_aidl; /data/oneos_a2dp.log)"
     fi
@@ -3151,21 +3199,45 @@ if [ "${ONEOS_GUEST_DUAL_SPK:-1}" = 1 ] && [ -f /data/oneos_edm_stub.dex ]; then
         # speaker output each time sound starts (true) and stops (false) (S24 FE report 8d036182, One UI at
         # 16:52:10 and 16:52:21); sent once at the start, stereo came and went with the state the HAL kept
         # (tester: "sometimes stereo works"). The HAL logs the speaker route as the stream starts.
-        logcat -v brief -T 1 -s audio_hw_primary:D audio_hw_playback:D audio_hw_route:I sec_audio_hw:V AHAL:D audio_hw_a2dp_proxy:I AHAL_PrimaryBluetooth:D 2>/dev/null | while IFS= read -r l; do
-            pause=1
-            case "$l" in
-                *"unroutes to device"*) continue ;;
-                *"$K=false"*) why="amplifier turned off" ;;
-                *open_output_stream*"devices(0x2)"*) why="speaker output opened" ;;
-                *"routes to device(speaker"*) why="playback on the speaker"; pause=0 ;;
-                *A2dpSuspended=true*|*"param_type : 6"*|*a2dp*stop*|*disconnect*0x80*) why="bluetooth a2dp stopped" ;;
-                *) continue ;;
-            esac
-            now=$($BB date +%s)
-            [ $((now - last)) -ge 2 ] || continue
-            last=$now
-            [ $pause = 0 ] || sleep 1
-            if [ "$why" = "playback on the speaker" ]; then send "$why" >/dev/null; n=$((n + 1)); [ $((n % 50)) = 1 ] && log "playback on the speaker: sent $n times so far"; else send "$why"; fi
+        ahal_pid() {
+            pids=$(ps -A -o PID,ARGS 2>/dev/null | $BB awk "\$2 ~ /android\\.hardware\\.audio\\.service|vendor\\.samsung\\.hardware\\.audio|vendor\\.qti\\.hardware\\.audio/ && \$2 !~ /effect/ { print \$1 }" || true)
+            set -- $pids
+            if [ $# -eq 1 ]; then echo "$1"; fi
+        }
+        run_stereo_watch() {
+            parg=""
+            [ -n "$1" ] && parg="--pid=$1"
+            logcat -v brief -T 1 $parg -s audio_hw_primary:D audio_hw_playback:D audio_hw_route:I sec_audio_hw:V AHAL:D audio_hw_a2dp_proxy:I AHAL_PrimaryBluetooth:D 2>/dev/null | while IFS= read -r l; do
+                pause=1
+                case "$l" in
+                    *"unroutes to device"*) continue ;;
+                    *"$K=false"*) why="amplifier turned off" ;;
+                    *open_output_stream*"devices(0x2)"*) why="speaker output opened" ;;
+                    *"routes to device(speaker"*) why="playback on the speaker"; pause=0 ;;
+                    *A2dpSuspended=true*|*"param_type : 6"*|*a2dp*stop*|*disconnect*0x80*) why="bluetooth a2dp stopped" ;;
+                    *) continue ;;
+                esac
+                now=$($BB date +%s)
+                [ $((now - last)) -ge 2 ] || continue
+                last=$now
+                [ $pause = 0 ] || sleep 1
+                if [ "$why" = "playback on the speaker" ]; then send "$why" >/dev/null; n=$((n + 1)); [ $((n % 50)) = 1 ] && log "playback on the speaker: sent $n times so far"; else send "$why"; fi
+            done
+        }
+        while :; do
+            hp=$(ahal_pid)
+            if [ -n "$hp" ]; then
+                ( while kill -0 "$hp" 2>/dev/null; do sleep 15; done; pkill -f "logcat -v brief -T 1 --pid=$hp -s audio_hw_primary" 2>/dev/null || true ) </dev/null >/dev/null 2>&1 &
+                wp=$!
+                run_stereo_watch "$hp"
+                kill "$wp" 2>/dev/null || true
+                wait "$wp" 2>/dev/null || true
+                kill -0 "$hp" 2>/dev/null && break
+                sleep 2
+            else
+                run_stereo_watch ""
+                break
+            fi
         done
     ' </dev/null >/dev/null 2>&1 &
 fi
@@ -3180,12 +3252,44 @@ fi
 #   * low_power_charging_state + slient_mode_type_state (0=Bedtime,1=Always,2=Custom) + Setting_SetTime* -> batt_hv_wireless_pad_ctrl (1=quiet,2=fast)
 # ONEOS_GUEST_REVERSE_WIRELESS=0 disables reverse wireless; ONEOS_GUEST_CHARGING_BRIDGE=0 disables bypass/quiet.
 # Log: /data/oneos_reverse_wireless.log.
+WLS_HW=0
+if [ -r /data/oneos_host_wireless ]; then
+    [ "$(cat /data/oneos_host_wireless 2>/dev/null)" = 1 ] && WLS_HW=1
+else
+    for _ps in mfc-charger mfc_charger wpc otg-wpc wireless_charger; do
+        [ -d "/sys/class/power_supply/$_ps" ] && { WLS_HW=1; break; }
+    done
+    if [ "$WLS_HW" = 0 ]; then
+        for _dt in /proc/device-tree/battery/battery,wireless_charger_name \
+                   /proc/device-tree/*/battery,wireless_charger_name \
+                   /proc/device-tree/*/*/battery,wireless_charger_name; do
+            [ -r "$_dt" ] || continue
+            _wn=$(tr -d '\0\r\n' < "$_dt" 2>/dev/null)
+            [ -n "$_wn" ] && [ -d "/sys/class/power_supply/$_wn" ] && { WLS_HW=1; break; }
+        done
+    fi
+    if [ "$WLS_HW" = 0 ]; then
+        for _id in /sys/class/power_supply/battery/wc_ic_chip_id /sys/class/power_supply/battery/mfc_fw_ver; do
+            [ -r "$_id" ] || continue
+            _v=$(tr -d ' \t\r\n' < "$_id" 2>/dev/null)
+            _v=${_v#0x}; _v=${_v#0X}
+            case "$_v" in ''|*[!0-9A-Fa-f]*) continue ;; esac
+            case "$_v" in *[!0]*) WLS_HW=1; break ;; esac
+        done
+    fi
+    if [ "$WLS_HW" = 0 ]; then
+        grep -Eq '<SEC_FLOATING_FEATURE_BATTERY_SUPPORT_WIRELESS(_TX|_HV|_WPC|_NIGHT_MODE)?>[Tt][Rr][Uu][Ee]</' \
+            /system/etc/floating_feature.xml /vendor/etc/floating_feature.xml 2>/dev/null && WLS_HW=1
+    fi
+fi
 if { [ "${ONEOS_GUEST_REVERSE_WIRELESS:-1}" = 1 ] || [ "${ONEOS_GUEST_CHARGING_BRIDGE:-1}" = 1 ]; } &&
-   { [ -w /sys/class/power_supply/battery/wc_tx_en ] || [ -w /sys/class/power_supply/battery/pass_through ] || [ -w /sys/class/power_supply/battery/batt_hv_wireless_pad_ctrl ]; } &&
+   { [ "$WLS_HW" = 1 ] || [ -w /sys/class/power_supply/battery/pass_through ] || [ -w /sys/class/power_supply/battery/wc_tx_en ] || [ -w /sys/class/power_supply/battery/batt_hv_wireless_pad_ctrl ] || [ -f /data/oneos_battery_soh ]; } &&
    { [ -e /system/framework/oplus-services.jar ] || [ -L /system/framework/oplus-services.jar ]; }; then
     # One UI's own values first, for return_to_oneui.sh to put back exactly (only once per session).
     if [ ! -f /data/oneos_charge_orig ]; then
-        for n in wc_tx_en wc_tx_stop_capacity pass_through batt_hv_wireless_pad_ctrl; do
+        _snap_nodes="pass_through"
+        [ "$WLS_HW" = 1 ] && _snap_nodes="wc_tx_en wc_tx_stop_capacity pass_through batt_hv_wireless_pad_ctrl"
+        for n in $_snap_nodes; do
             v=$(cat /sys/class/power_supply/battery/$n 2>/dev/null)
             case "$v" in ''|*[!0-9]*) ;; *) echo "/sys/class/power_supply/battery/$n $v" ;; esac
         done > /data/oneos_charge_orig
@@ -3196,6 +3300,7 @@ BB=$ONEOS_BB
 [ -n "$BB" ] || BB=$(which busybox 2>/dev/null)
 RW_EN=${ONEOS_RW_EN:-1}
 CB_EN=${ONEOS_CB_EN:-1}
+WLS_HW=${ONEOS_WLS_HW:-0}
 
 TX=/sys/class/power_supply/battery/wc_tx_en
 STOP=/sys/class/power_supply/battery/wc_tx_stop_capacity
@@ -3228,7 +3333,7 @@ kill_pidfile() {
 }
 
 apply_thresh() {
-    [ "$RW_EN" = 1 ] && [ -w "$STOP" ] || return 0
+    [ "$RW_EN" = 1 ] && [ "$WLS_HW" = 1 ] && [ -w "$STOP" ] || return 0
     th=$(timeout 5 settings get system wireless_reverse_battery_level_threshold 2>/dev/null)
     case "$th" in ""|*[!0-9]*) return 0 ;; esac
     [ "$th" -lt 30 ] && th=30
@@ -3337,7 +3442,7 @@ sync_bypass() {
 }
 
 apply_quiet_once() {
-    [ "$CB_EN" = 1 ] && [ -w "$WCTRL" ] || return 0
+    [ "$CB_EN" = 1 ] && [ "$WLS_HW" = 1 ] && [ -w "$WCTRL" ] || return 0
     qs=$(timeout 5 settings get system low_power_charging_state 2>/dev/null)
     qm=0
     want=2
@@ -3377,7 +3482,7 @@ apply_quiet_once() {
 }
 
 sync_quiet() {
-    [ "$CB_EN" = 1 ] && [ -w "$WCTRL" ] || return 0
+    [ "$CB_EN" = 1 ] && [ "$WLS_HW" = 1 ] && [ -w "$WCTRL" ] || return 0
     apply_quiet_once
     need_sched=$?
     if [ "$need_sched" = 1 ]; then
@@ -3423,6 +3528,16 @@ ensure_af() {
     log "app_feature failed $fname=$fparam"
 }
 
+remove_af() {
+    fname=$1
+    q=$(timeout 5 content query --uri "$AF_URI" --where "featurename=\"$fname\"" 2>/dev/null)
+    printf '%s\n' "$q" | grep -Fq "featurename=$fname" || return 0
+    if timeout 5 content delete --uri "$AF_URI" --where "featurename=\"$fname\"" >/dev/null 2>&1; then
+        af_changed=1
+        log "app_feature removed $fname (no host wireless hw)"
+    fi
+}
+
 i=0
 while [ "$(getprop service.bootanim.exit)" != 1 ] && [ $i -lt 600 ]; do sleep 1; i=$((i + 1)); done
 sleep 5
@@ -3441,20 +3556,28 @@ af_changed=0
 if [ "$CB_EN" = 1 ] && [ -w "$PT" ]; then
     ensure_af "com.oplus.fullscene_plc_charge.support" "boolean:true"
 fi
-if [ "$RW_EN" = 1 ] || [ "$CB_EN" = 1 ]; then
-    if [ -w "$TX" ] || [ -w "$WCTRL" ] || [ -e "$WC_EN" ]; then
-        ensure_af "oplus.power.onwirelesscharger.support" "boolean:true"
-        ensure_af "oplus.power.wirelesschgwhenwired.support" "boolean:true"
-        ensure_af "os.charge.settings.wirelesscharge.support" "boolean:true"
-        ensure_af "os.charge.settings.wirelesschargingcoil.position" "float:0.5"
-    fi
+if [ "$WLS_HW" = 1 ] && { [ "$RW_EN" = 1 ] || [ "$CB_EN" = 1 ]; } &&
+   { [ -w "$TX" ] || [ -w "$WCTRL" ] || [ -e "$WC_EN" ]; }; then
+    ensure_af "oplus.power.onwirelesscharger.support" "boolean:true"
+    ensure_af "oplus.power.wirelesschgwhenwired.support" "boolean:true"
+    ensure_af "os.charge.settings.wirelesscharge.support" "boolean:true"
+    ensure_af "os.charge.settings.wirelesschargingcoil.position" "float:0.5"
+else
+    for _wf in \
+        oplus.power.onwirelesscharger.support \
+        oplus.power.wirelesschgwhenwired.support \
+        os.charge.settings.wirelesscharge.support \
+        os.charge.settings.wirelesscharging.power \
+        os.charge.settings.wirelesschargingcoil.position; do
+        remove_af "$_wf"
+    done
 fi
 if [ "$af_changed" = 1 ]; then
     timeout 5 am force-stop com.oplus.battery >/dev/null 2>&1 || true
     log "restarted com.oplus.battery to load charging AppFeatures"
 fi
 
-if [ "$RW_EN" = 1 ] && [ -w "$TX" ]; then
+if [ "$RW_EN" = 1 ] && [ "$WLS_HW" = 1 ] && [ -w "$TX" ]; then
     cur=$(cat "$TX" 2>/dev/null)
     if [ "$cur" != 1 ]; then
         st=$(timeout 5 settings get system wireless_reverse_charging_state 2>/dev/null)
@@ -3471,59 +3594,110 @@ if [ -f /data/oneos_battery_soh ] && [ ! -L /data/oneos_battery_soh ]; then
     timeout 5 settings put system battery_health_current_test_mode 1 >/dev/null 2>&1
     log "battery health seeded soh=${bsoh}%"
 fi
-log "bridge ready (wc_tx_en=$(cat "$TX" 2>/dev/null || echo ?), pass_through=$(cat "$PT" 2>/dev/null || echo ?), wctrl=$([ -w "$WCTRL" ] && echo rw || echo no))"
+log "bridge ready (wls_hw=$WLS_HW, wc_tx_en=$(cat "$TX" 2>/dev/null || echo ?), pass_through=$(cat "$PT" 2>/dev/null || echo ?), wctrl=$([ -w "$WCTRL" ] && echo rw || echo no))"
+if [ "$WLS_HW" != 1 ] && { [ "$CB_EN" != 1 ] || [ ! -w "$PT" ]; }; then
+    exit 0
+fi
+
+handle_line() {
+    case "$1" in
+        *wireless_reverse_battery_level_threshold*)
+            [ "$WLS_HW" = 1 ] && apply_thresh ;;
+        *wireless_reverse_charging_state*|*mReverseStateObserver*)
+            [ "$RW_EN" = 1 ] && [ "$WLS_HW" = 1 ] && [ -w "$TX" ] || return 0
+            st=$(timeout 5 settings get system wireless_reverse_charging_state 2>/dev/null)
+            if [ "$st" = 1 ]; then
+                now=$(date +%s 2>/dev/null); case "$now" in ""|*[!0-9]*) now=0 ;; esac
+                if [ "$now" -gt 0 ] && [ "$((now - last_on_ts))" -lt 3 ]; then
+                    [ -f "$MON_PID" ] || start_mon
+                    return 0
+                fi
+                if [ "$(cat "$TX" 2>/dev/null)" != 1 ]; then
+                    apply_thresh
+                    cap=$(cat "$CAP" 2>/dev/null); tmp=$(cat "$TEMP" 2>/dev/null)
+                    bs=$(cat "$STAT" 2>/dev/null); on=$(cat "$ONL" 2>/dev/null)
+                    sc=$(cat "$STOP" 2>/dev/null)
+                    if echo 1 > "$TX" 2>/dev/null; then
+                        last_on_ts=$now
+                        log "UI ON -> wc_tx_en=1 (cap=${cap:-?} temp=${tmp:-?} status=${bs:-?} online=${on:-?} stop=${sc:-?})"
+                    else
+                        log "UI ON -> wc_tx_en write failed (cap=${cap:-?} temp=${tmp:-?} status=${bs:-?} online=${on:-?}); reverting UI"
+                        timeout 5 settings put system wireless_reverse_charging_state 0 2>/dev/null
+                        return 0
+                    fi
+                else
+                    last_on_ts=$now
+                fi
+                [ -f "$MON_PID" ] || start_mon
+            elif [ "$st" = 0 ]; then
+                last_on_ts=0
+                stop_mon
+                if [ "$(cat "$TX" 2>/dev/null)" != 0 ]; then
+                    echo 0 > "$TX" 2>/dev/null && log "UI OFF -> wc_tx_en=0"
+                fi
+            fi ;;
+        *bypass_charge_state*|*bypass_charge_value*|*BypassChargeController*)
+            sync_bypass ;;
+        *low_power_charging_state*|*slient_mode_type_state*|*Setting_SetTime*)
+            sync_quiet ;;
+    esac
+}
+
+EV_FIFO=/data/oneos_charge_events.fifo
+CW_READY=/data/oneos_charge_watch.ready
+first_cw_wait=1
 
 while :; do
     last_on_ts=0
+    [ -p "$EV_FIFO" ] || { rm -f "$EV_FIFO"; mkfifo "$EV_FIFO" 2>/dev/null && chmod 666 "$EV_FIFO" 2>/dev/null; }
+    cwpid=""
+    if [ "$first_cw_wait" = 1 ]; then
+        first_cw_wait=0
+        cw_i=0
+        while [ $cw_i -lt 25 ]; do
+            if [ -s "$CW_READY" ] && [ ! -L "$CW_READY" ]; then
+                read -r cwpid < "$CW_READY" 2>/dev/null || cwpid=""
+                case "$cwpid" in ""|*[!0-9]*) cwpid="" ;; esac
+                [ -n "$cwpid" ] && kill -0 "$cwpid" 2>/dev/null && break
+                cwpid=""
+            fi
+            sleep 1
+            cw_i=$((cw_i + 1))
+        done
+    elif [ -s "$CW_READY" ] && [ ! -L "$CW_READY" ]; then
+        read -r cwpid < "$CW_READY" 2>/dev/null || cwpid=""
+        case "$cwpid" in ""|*[!0-9]*) cwpid="" ;; esac
+        [ -n "$cwpid" ] && kill -0 "$cwpid" 2>/dev/null || cwpid=""
+    fi
+    if [ -p "$EV_FIFO" ] && [ -n "$cwpid" ]; then
+        if exec 8<>"$EV_FIFO" 2>/dev/null; then
+            echo "_oneos_probe" >&8
+            evp=""
+            if read -t 1 -r evp <&8 2>/dev/null; then
+                log "using ContentObserver event channel (pid=$cwpid)"
+                [ -n "$evp" ] && [ "$evp" != "_oneos_probe" ] && handle_line "$evp"
+                while kill -0 "$cwpid" 2>/dev/null; do
+                    if read -t 30 -r l <&8 2>/dev/null; then
+                        [ -n "$l" ] && [ "$l" != "_oneos_probe" ] && handle_line "$l"
+                    fi
+                done
+                exec 8<&- 2>/dev/null
+                sleep 2
+                continue
+            fi
+            exec 8<&- 2>/dev/null
+        fi
+    fi
     logcat -v brief -T 1 -e 'wireless_reverse_|mReverseStateObserver|bypass_charge_|BypassChargeController|low_power_charging_state|slient_mode_type_state|Setting_SetTime' -s SettingsProvider:D WirelessChargingController:D BypassChargeController:D BatteryChargePresenter:D Battery:D 2>/dev/null | while IFS= read -r l; do
-        case "$l" in
-            *wireless_reverse_battery_level_threshold*)
-                apply_thresh ;;
-            *wireless_reverse_charging_state*|*mReverseStateObserver*)
-                [ "$RW_EN" = 1 ] && [ -w "$TX" ] || continue
-                st=$(timeout 5 settings get system wireless_reverse_charging_state 2>/dev/null)
-                if [ "$st" = 1 ]; then
-                    now=$(date +%s 2>/dev/null); case "$now" in ""|*[!0-9]*) now=0 ;; esac
-                    if [ "$now" -gt 0 ] && [ "$((now - last_on_ts))" -lt 3 ]; then
-                        [ -f "$MON_PID" ] || start_mon
-                        continue
-                    fi
-                    if [ "$(cat "$TX" 2>/dev/null)" != 1 ]; then
-                        apply_thresh
-                        cap=$(cat "$CAP" 2>/dev/null); tmp=$(cat "$TEMP" 2>/dev/null)
-                        bs=$(cat "$STAT" 2>/dev/null); on=$(cat "$ONL" 2>/dev/null)
-                        sc=$(cat "$STOP" 2>/dev/null)
-                        if echo 1 > "$TX" 2>/dev/null; then
-                            last_on_ts=$now
-                            log "UI ON -> wc_tx_en=1 (cap=${cap:-?} temp=${tmp:-?} status=${bs:-?} online=${on:-?} stop=${sc:-?})"
-                        else
-                            log "UI ON -> wc_tx_en write failed (cap=${cap:-?} temp=${tmp:-?} status=${bs:-?} online=${on:-?}); reverting UI"
-                            timeout 5 settings put system wireless_reverse_charging_state 0 2>/dev/null
-                            continue
-                        fi
-                    else
-                        last_on_ts=$now
-                    fi
-                    [ -f "$MON_PID" ] || start_mon
-                elif [ "$st" = 0 ]; then
-                    last_on_ts=0
-                    stop_mon
-                    if [ "$(cat "$TX" 2>/dev/null)" != 0 ]; then
-                        echo 0 > "$TX" 2>/dev/null && log "UI OFF -> wc_tx_en=0"
-                    fi
-                fi ;;
-            *bypass_charge_state*|*bypass_charge_value*|*BypassChargeController*)
-                sync_bypass ;;
-            *low_power_charging_state*|*slient_mode_type_state*|*Setting_SetTime*)
-                sync_quiet ;;
-        esac
+        handle_line "$l"
     done
     sleep 2
 done
 CHGBR
+    rm -f /data/oneos_charge_events.fifo /data/oneos_charge_watch.ready
     chmod 755 /data/oneos_charging_bridge.sh
     ONEOS_BB="$BB" ONEOS_RW_EN="${ONEOS_GUEST_REVERSE_WIRELESS:-1}" ONEOS_CB_EN="${ONEOS_GUEST_CHARGING_BRIDGE:-1}" \
-        $BB sh /data/oneos_charging_bridge.sh </dev/null >/dev/null 2>&1 &
+        ONEOS_WLS_HW="$WLS_HW" $BB sh /data/oneos_charging_bridge.sh </dev/null >/dev/null 2>&1 &
 fi
 # Guest-namespace TCP adbd on port 5555 for scrcpy / app_process tools:
 # Host adbd runs in init's mount namespace so its app_process loads Samsung One UI's framework.jar
@@ -3646,7 +3820,7 @@ if [ "${ONEOS_GUEST_DT2W:-}" != 1 ] && grep -q '^ro.build.version.oneui=' /syste
     echo "$(date +%T) not started: a One UI image wakes on double tap itself (its input service drives the touch IC)" >> /data/dt2w.log
 fi
 if [ "$DT2W" = 1 ] && command -v getevent >/dev/null 2>&1 && { [ -w /sys/class/sec/tsp/enabled ] || [ -w /sys/class/sec/tsp1/enabled ]; }; then
-    rm -f /data/oneos_dt2w_armed.* /data/oneos_dt2w_*.fifo /data/oneos_dt2w_aod* /data/oneos_dt2w_lid* /data/oneos_himax_aot.*
+    rm -f /data/oneos_dt2w_armed.* /data/oneos_dt2w_ed_paused.* /data/oneos_dt2w_*.fifo /data/oneos_dt2w_aod* /data/oneos_dt2w_lid* /data/oneos_himax_aot.*
     ONEOS_BB="$BB" $BB sh -c '
         BB=$ONEOS_BB
         log() { echo "$(date +%T) $*"; }
@@ -3869,6 +4043,14 @@ if [ "$DT2W" = 1 ] && command -v getevent >/dev/null 2>&1 && { [ -w /sys/class/s
                       lv=u; { read -r lv < $LF; } 2>/dev/null
                       case "$1$lv" in tsp11|tsp20) log "$1: double tap on the panel not in use (lid $lv): ignored"; continue ;; esac
                   fi
+                  _swp=""
+                  if [ -p /data/oneos_dt2w_trigger ] && [ -r /data/oneos_dt2w_trigger.pid ]; then
+                      read -r _swp < /data/oneos_dt2w_trigger.pid 2>/dev/null
+                  fi
+                  if [ -n "$_swp" ] && [ -d "/proc/$_swp" ] && echo 1 > /data/oneos_dt2w_trigger 2>/dev/null; then
+                      log "$1: double tap: fast wake via ScreenWatch"
+                      continue
+                  fi
                   if in_call; then log "$1: double tap during a call: ignored"; continue; fi
                   log "$1: double tap: waking the guest"
                   # Let the panel-on loop restore touch even while input waits for dispatch.
@@ -3893,6 +4075,9 @@ if [ "$DT2W" = 1 ] && command -v getevent >/dev/null 2>&1 && { [ -w /sys/class/s
             # The marker first: only a marked IC is ever put back on (here, by wake_tsp
             # and by the return).
             eval p=\$POWER_$1
+            if [ -f /data/oneos_prox_ed_mode ] && [ -w "$T/cmd" ] && [ -r "$T/cmd_list" ] && grep -qxF ear_detect_enable "$T/cmd_list" 2>/dev/null; then
+                printf "%s\n" "ear_detect_enable,0" > "$T/cmd" 2>/dev/null && : > /data/oneos_dt2w_ed_paused.$1
+            fi
             echo "$p" > /data/oneos_dt2w_armed.$1
             if power_tsp $1 1; then
                 tsp_read $1
@@ -3916,6 +4101,18 @@ if [ "$DT2W" = 1 ] && command -v getevent >/dev/null 2>&1 && { [ -w /sys/class/s
             eval GP_$1=
             rm -f /data/oneos_dt2w_$1.fifo
         }
+        restore_tsp_opt() {
+            [ -f /data/oneos_tsp_desired ] && [ ! -L /data/oneos_tsp_desired ] || return 0
+            [ -w "$1/cmd" ] && [ -r "$1/cmd_list" ] || return 0
+            while IFS= read -r _tc || [ -n "$_tc" ]; do
+                [ -n "$_tc" ] || continue
+                case "$_tc" in
+                    low_sensitivity_mode_enable,*|glove_mode,*|refresh_rate_mode,*|set_game_mode,*|set_fast_response,*)
+                        grep -qxF "${_tc%%,*}" "$1/cmd_list" 2>/dev/null && printf "%s\n" "$_tc" > "$1/cmd" 2>/dev/null || true ;;
+                esac
+            done < /data/oneos_tsp_desired
+            return 0
+        }
         wake_tsp() {
             T=/sys/class/sec/$1
             [ -f /data/oneos_dt2w_armed.$1 ] || { eval WR_$1=0; disarm $1; return; }
@@ -3935,6 +4132,18 @@ if [ "$DT2W" = 1 ] && command -v getevent >/dev/null 2>&1 && { [ -w /sys/class/s
                 fi
             fi
             disarm $1
+            if [ "$restored" = 1 ]; then
+                restore_tsp_opt "$T"
+                if [ -f /data/oneos_dt2w_ed_paused.$1 ]; then
+                    rm -f /data/oneos_dt2w_ed_paused.$1
+                    if [ -f /data/oneos_prox_ed_mode ] && [ -w "$T/cmd" ]; then
+                        _edm=$(cat /data/oneos_prox_ed_mode 2>/dev/null)
+                        case "$_edm" in
+                            1|3) printf "%s\n" "ear_detect_enable,$_edm" > "$T/cmd" 2>/dev/null || true ;;
+                        esac
+                    fi
+                fi
+            fi
             log "$1: $2: enabled=$e"
         }
         # Lid path only. A fold made in the dark changes which IC is in use while
@@ -4027,6 +4236,19 @@ if [ "$DT2W" = 1 ] && command -v getevent >/dev/null 2>&1 && { [ -w /sys/class/s
                         # itself says it sleeps: no fold in progress to wait out.
                         if [ $a = 1 ]; then eval PA_$t=8; [ $D = 1 ] && eval PA_$t=3; else eval PA_$t=0; fi
                     elif [ $a = 1 ]; then
+                        if [ $OPLUS_IMG = 1 ] && [ "${D:-0}" = 0 ] && [ $l = 0 ] && [ -f /data/system/oneos_fp_touch ] && [ -f /data/oneos_edm_stub.dex ] && [ "${ONEOS_GUEST_SCREEN_WATCH:-1}" = 1 ]; then
+                            _wi=0
+                            while [ $_wi -lt 7 ]; do
+                                sleep 0.1
+                                _d2=; read -r _d2 < $AF 2>/dev/null
+                                case "$_d2" in 1|2) D=$_d2; break ;; esac
+                                _wi=$((_wi + 1))
+                            done
+                            if [ "$D" = 2 ]; then
+                                eval ON_$t=1
+                                continue
+                            fi
+                        fi
                         arm $t "$w"
                     fi
                 fi
@@ -4062,14 +4284,19 @@ if [ "$DT2W" = 1 ] && command -v getevent >/dev/null 2>&1 && { [ -w /sys/class/s
             if [ $busy = 1 ]; then
                 slp=0.1; hc_inc=1
             elif [ $any_on = 1 ]; then
-                slp=0.5; hc_inc=1
+                slp=1; hc_inc=1
             elif [ $USE_WF = 1 ]; then
-                slp=2; hc_inc=8
+                if [ $VAOD -gt 0 ]; then
+                    slp=2; hc_inc=15
+                else
+                    slp=10; hc_inc=15
+                fi
             else
-                slp=0.5; hc_inc=4
+                slp=0.5; hc_inc=8
             fi
+            [ -n "$CH" ] && [ $any_on = 1 ] && [ ${HC:-0} -lt 13 ] && HC=13
             HC=$(( ${HC:-0} + ${hc_inc:-1} ))
-            if [ $HC -ge 8 ]; then
+            if [ $HC -ge 15 ]; then
                 HC=0
                 for t in $IDS; do
                     eval s=\$ON_$t
@@ -4101,7 +4328,7 @@ if [ "$DT2W" = 1 ] && command -v getevent >/dev/null 2>&1 && { [ -w /sys/class/s
                     echo $v > "$b" && log "$t: vivo AOD at backlight $l: set to $v ($VAOD% of $m)"
                 done
             fi
-            if [ $USE_WF = 1 ] && [ $busy = 0 ] && [ $any_on = 0 ]; then
+            if [ $USE_WF = 1 ] && [ $busy = 0 ]; then
                 read -t $slp _ <&9 2>/dev/null || true
             else
                 sleep $slp
@@ -4233,8 +4460,20 @@ if [ "$ONEOS_GUEST_ODREFRESH" = 1 ] && [ "$ONEOS_GUEST_JIT_ZYGOTE" != 1 ] && [ -
         BCPJ=$(printf '%s' "${BOOTCLASSPATH:-}" | tr ':' ' ')
         # The boot class path jars OneOS binds over the image's.
         BOUND=$(for j in $BCPJ; do awk -v j="$j" '$5 == j { print j; exit }' /proc/self/mountinfo; done)
+        # Deduplicate by basename (keep first in BOOTCLASSPATH, matching DEX2OATBOOTCLASSPATH):
+        # Android 17 / ColorOS 17 lists both /system/framework/framework-nfc.jar and
+        # /apex/com.android.nfcservices/javalib/framework-nfc.jar; duplicate basenames make
+        # profman --create-profile-from exit 255 with a 0-byte profile, leaving boot.oat
+        # without compiled framework.jar / oplus-framework.jar methods.
         PA=""
-        for j in $BCPJ; do [ -f "$j" ] && PA="$PA --apk=$j --dex-location=$j"; done
+        _bp_seen=":"
+        for j in $BCPJ; do
+            [ -f "$j" ] || continue
+            _bp_bn=${j##*/}
+            case "$_bp_seen" in *":$_bp_bn:"*) continue ;; esac
+            _bp_seen="$_bp_seen$_bp_bn:"
+            PA="$PA --apk=$j --dex-location=$j"
+        done
         if [ -n "$BOUND" ]; then
             rm -f /data/oneos_boot-image.txt
             # The image's own jars and profile, in a mount namespace of its own (gone with it).
@@ -4258,7 +4497,8 @@ if [ "$ONEOS_GUEST_ODREFRESH" = 1 ] && [ "$ONEOS_GUEST_JIT_ZYGOTE" != 1 ] && [ -
                 fi
                 bpr=$("$PM" --dump-classes-and-methods --profile-file=/data/oneos_boot-image.prof $PA 2>/dev/null | wc -l)
                 bpo=$("$PM" --dump-classes-and-methods --profile-file="$BPI" $PA 2>/dev/null | wc -l)
-                if [ "${bpr:-0}" -eq "$bpn" ] && chmod 644 /data/oneos_boot-image.prof &&
+                _bp_min=$((bpn * 95 / 100))
+                if { [ "${bpr:-0}" -eq "$bpn" ] || { [ "${bpr:-0}" -ge "$_bp_min" ] && [ "${bpr:-0}" -gt "${bpo:-0}" ]; }; } && chmod 644 /data/oneos_boot-image.prof &&
                    { chcon u:object_r:system_file:s0 /data/oneos_boot-image.prof 2>/dev/null; true; } &&
                    "$BB" mount --bind /data/oneos_boot-image.prof "$BPI"; then
                     BPKEY=$bpk

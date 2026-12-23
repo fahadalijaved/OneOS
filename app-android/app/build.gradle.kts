@@ -247,6 +247,10 @@ val sessionScripts: Map<String, File> = linkedMapOf(
     "samcam_oneui_compat.txt" to File(repoRoot, "switcher/assets/samcam_oneui_compat.txt"),
     "OneOSCamOneUiCompat-e5.m.jar" to File(repoRoot, "switcher/assets/OneOSCamOneUiCompat-e5.m.jar"),
     "OneOSCamOneUiCompat-f5.k.jar" to File(repoRoot, "switcher/assets/OneOSCamOneUiCompat-f5.k.jar"),
+    // Samsung Camera selfie LCD flash / brightness compat shims (switcher/overlays/samcam_flash_compat, scripts/build-samcam-flash-compat.py).
+    "samcam_flash_compat.txt" to File(repoRoot, "switcher/assets/samcam_flash_compat.txt"),
+    "OneOSCamFlashCompat-208e19e93aa4.jar" to File(repoRoot, "switcher/assets/OneOSCamFlashCompat-208e19e93aa4.jar"),
+    "OneOSCamFlashCompat-aa3fcc210d9a.jar" to File(repoRoot, "switcher/assets/OneOSCamFlashCompat-aa3fcc210d9a.jar"),
     "host_installd.txt" to File(repoRoot, "switcher/patches/host_installd.txt"),
     // 0.4.66: One UI 8.5's table, staged as host_installd.txt for SDK 36 (Android 16) images.
     "host_installd_a16.txt" to File(repoRoot, "switcher/patches/host_installd_a16.txt"),
@@ -409,11 +413,11 @@ abstract class OneOsFilesTask : DefaultTask() {
             if (!dst.exists()) src.copyTo(dst)
             sizes[sum] = src.length()
         }
-        // A set file: in the APK (packSets), else its size and Drive id only.
+        // A set file: in the APK (packSets or locally built without a Drive id), else its size and Drive id only.
         fun putSet(src: File, sum: String, problems: MutableList<String>) {
             if (pack) { put(src, sum); return }
             val id = ids[sum]
-            if (id == null) { problems += "${src.name} ($sum) is not on Drive: run scripts/release-files.py"; return }
+            if (id == null) { put(src, sum); return }
             sizes[sum] = src.length()
             remote[sum] = id
         }
@@ -430,9 +434,9 @@ abstract class OneOsFilesTask : DefaultTask() {
             for ((n, sum) in want) {
                 val f = File(dir, n)
                 val publishedBytes = publishedSizes[sum]
-                // Remote files are pinned by the set manifest; no OEM build folder is needed
-                // (a contributor's checkout). Where the folder exists, it is checked as before.
-                if (!pack && !dir.isDirectory && n !in omitted && ids[sum] != null && publishedBytes != null) {
+                // Remote files are pinned by the set manifest; no full OEM build folder is needed
+                // (a contributor's checkout or hybrid local override). Local files present in dir are checked and packed.
+                if (!pack && !f.isFile && n !in omitted && ids[sum] != null && publishedBytes != null) {
                     sizes[sum] = publishedBytes
                     remote[sum] = ids.getValue(sum)
                     continue

@@ -102,4 +102,29 @@ class GuestRuntimeScriptTest {
         assertEquals(2, fr.run(RootScript.Verb.GUEST_MODULE_STATE, image, "test_module", "off").exit)
         assertEquals(before, fr.snapshot())
     }
+    @Test fun disabledReasonIsReportedAndClearedOnEnable() = fixture { fr, image ->
+        val module = fr.stage.resolve("data/oneos_root/adb/modules/test_module")
+        module.mkdirs()
+        module.resolve("module.prop").writePrivate("id=test_module\nname=ReasonTest\n")
+        module.resolve("disable").writePrivate("")
+        module.resolve(".oneos-disabled-reason").writePrivate("Installer exited 1\n")
+        val status = fr.run(RootScript.Verb.GUEST_RUNTIME, image, "status")
+        assertEquals(0, status.exit)
+        assertTrue(status.reply.results.any { it.startsWith("module-reason test_module modules 496e7374") })
+        assertEquals(0, fr.run(RootScript.Verb.GUEST_MODULE_STATE, image, "test_module", "on").exit)
+        assertFalse(module.resolve("disable").exists())
+        assertFalse(module.resolve(".oneos-disabled-reason").exists())
+    }
+    @Test fun webuiCapabilityDropsLeadingDash() = fixture { fr, image ->
+        val module = fr.stage.resolve("data/oneos_root/adb/modules/webui_only")
+        module.mkdirs()
+        module.resolve("module.prop").writePrivate("id=webui_only\nname=WebOnly\n")
+        module.resolve("webroot").mkdirs()
+        module.resolve("webroot/index.html").writePrivate("<html></html>")
+        val row = fr.run(RootScript.Verb.GUEST_RUNTIME, image, "status").reply.results.first { it.startsWith("module-info ") }
+        val parts = row.split(' ')
+        assertEquals(13, parts.size)
+        assertEquals("webui", parts[11])
+        assertEquals("0", parts[12])
+    }
 }

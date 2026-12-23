@@ -202,7 +202,12 @@ class PlainTest {
         assertEquals("Your root app is missing a tool", r("no busybox at the root manager's paths").title)
         assertEquals("Your root app is missing a tool", r("no resetprop at the root manager's paths").title)
         assertEquals("OneOS can't read the volume keys", r("no Volume Up key found (getevent)").title)
-        assertEquals(FixAction.FREE_UP_SPACE, r("less than 11 GiB free on /data").action)
+        val freeShort = r("less than 6 GiB free on /data")
+        assertEquals(FixAction.FREE_UP_SPACE, freeShort.action)
+        assertTrue(freeShort.line, "6.4 GB" in freeShort.line)
+        val freeStagedShort = r("less than 2 GiB free on /data")
+        assertEquals(FixAction.FREE_UP_SPACE, freeStagedShort.action)
+        assertTrue(freeStagedShort.line, "2.1 GB" in freeStagedShort.line)
         assertEquals("Charge your phone", r("battery at 12% and not charging").title)
         assertEquals("Let your phone cool down", r("battery too warm").title)
         assertEquals(FixAction.OPEN_OLD_SWITCHER_INFO, r("the old switcher (com.wewaffles.onelineage) is installed: uninstall it").action)
@@ -242,7 +247,7 @@ class PlainTest {
         val other = r("pm does not answer")
         assertEquals("Couldn't switch", other.title)
         assertEquals(FixAction.SEND_REPORT, other.action)
-        for (p in listOf("no busybox", "no Volume Up key", "less than 11 GiB free on /data", "battery too warm", "x", "pm does not answer")) {
+        for (p in listOf("no busybox", "no Volume Up key", "less than 6 GiB free on /data", "less than 2 GiB free on /data", "battery too warm", "x", "pm does not answer")) {
             check(r(p), Images.FIND_N6, p)
         }
     }

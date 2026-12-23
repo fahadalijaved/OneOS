@@ -48,4 +48,10 @@
     <string name="gm_rp_read_failed2">Could not read root permissions</string>
     <string name="gm_rp_app_changed">This app changed or was removed. Refresh and try again.</string>
     <string name="gm_rp_save_failed">Could not save root access</string>
+    <string name="gm_session_log">Runtime log</string>
+    <string name="gm_session_log_empty">Session log is empty.</string>
+    <string name="gm_pending_banner_title">Guest restart required</string>
+    <string name="gm_pending_banner_msg">Pending module changes apply after restarting this guest.</string>
+    <string name="gm_webui_reload">Reload page</string>
+    <string name="gm_view_log">Tap to view log</string>
 </resources>

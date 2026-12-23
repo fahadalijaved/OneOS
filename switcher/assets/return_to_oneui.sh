@@ -676,7 +676,7 @@ for t in tsp tsp1 tsp2; do
         echo "Touchscreen $t: restored Himax TDDI aot_enable,1 for One UI"
     rm -f "$f"
 done
-rm -f /dev/oneos_dt2w_event* 2>/dev/null
+rm -f /dev/oneos_dt2w_event* "$S/data/oneos_prox_ed_mode" "$S"/data/oneos_dt2w_ed_paused.* "$S/data/oneos_dt2w_trigger" "$S/data/oneos_dt2w_trigger.pid" 2>/dev/null
 
 # One UI's protected state against the record the switch made (see
 # oneos_switch.sh): every guest process is gone by now. Logged only.
@@ -744,6 +744,20 @@ MODE=${ONEOS_RETURN_MODE:-reboot}
 v=$(cat $S/host_input_booster 2>/dev/null)
 case "$v" in 0|1) echo "$v" > /sys/class/input_booster/enable_event 2>/dev/null && echo "Touch booster: back to One UI's $v" ;; esac
 rm -f $S/host_input_booster
+if [ -f "$S/host_tsp_state" ] && [ ! -L "$S/host_tsp_state" ]; then
+    tgl=$(sed -n 's/^glove=//p' "$S/host_tsp_state" 2>/dev/null | head -n 1)
+    trr=$(sed -n 's/^refresh=//p' "$S/host_tsp_state" 2>/dev/null | head -n 1)
+    for t in /sys/class/sec/tsp*; do
+        [ -w "$t/cmd" ] && [ -r "$t/cmd_list" ] || continue
+        for c in set_game_mode,0 set_fast_response,0 low_sensitivity_mode_enable,0; do
+            grep -qxF "${c%%,*}" "$t/cmd_list" 2>/dev/null && printf '%s\n' "$c" > "$t/cmd" 2>/dev/null || true
+        done
+        case "$tgl" in 0|1) grep -qxF glove_mode "$t/cmd_list" 2>/dev/null && printf 'glove_mode,%s\n' "$tgl" > "$t/cmd" 2>/dev/null || true ;; esac
+        case "$trr" in 0|1) grep -qxF refresh_rate_mode "$t/cmd_list" 2>/dev/null && printf 'refresh_rate_mode,%s\n' "$trr" > "$t/cmd" 2>/dev/null || true ;; esac
+    done
+    echo "Touch IC opt: restored One UI state (refresh=${trr:-unchanged} glove=${tgl:-unchanged} game=0)"
+fi
+rm -f "$S/host_tsp_state" "$S/data/oneos_tsp_desired" "$S/data/oneos_tsp_host_state"
 if [ "$MODE" = inplace ]; then
     RP=""
     for c in /data/adb/ksu/bin/resetprop /data/adb/ap/bin/resetprop /debug_ramdisk/resetprop /sbin/resetprop; do
@@ -1298,7 +1312,7 @@ done
 for k in ro.control_privapp_permissions \
          audio.offload.disable audio.deep_buffer.media audio.offload.video vendor.audio.offload.track.enable \
          service.bootanim.exit oneos.guest.powerctl oneos.vivo.inner_display qemu.hw.mainkeys vold.has_adoptable \
-         sys.shutdown.requested; do
+         sys.shutdown.requested sys.hans.enable; do
     put_back "$k"
 done
 # 0.5.56: sys.shutdown.requested is what a guest's ShutdownThread sets before it asks to reboot (the
@@ -1654,6 +1668,7 @@ if [ -d "$LOGS" ] && [ ! -L "$LOGS" ]; then
     "$BB" sh -c "sleep 600; [ \"\$(cat $LOGS/logcat.stop 2>/dev/null)\" = $STOP_TOKEN ] || exit 0; rm -f $LOGS/logcat.stop; pkill -f '^logcat .*/data/local/tmp/oneos_logs/boot.log'" </dev/null >/dev/null 2>&1 &
 fi
 "$BB" rm -rf $NODES
+pkill -f 'oneos_wdog_feeder.sh' 2>/dev/null && echo "Watchdog feeder: stopped (One UI restored)" || true
 echo "$(cat /proc/sys/kernel/random/boot_id 2>/dev/null) $(date +%s)" > $S/return_inplace.done
 echo oneos_return > /sys/power/wake_unlock 2>/dev/null
 say "One UI restored in place ($(getenforce))."

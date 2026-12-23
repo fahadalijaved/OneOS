@@ -534,14 +534,14 @@ class PackageSetsTest {
 
     @Test
     fun spaceToStage() {
-        // AA17: about 27.1 GB for the S Ultra (0.4.51: the X9U IN image + its files + 11 GiB).
+        // AA17: about 21.9 GB for the S Ultra (the X9U IN image + its files + 6 GiB).
         val need = SpaceRule.toStage(Images.FIND_X9U_IN, xin)
-        assertEquals("27.2 GB", Units.bytes(need)) // 0.4.97: + the wallpaper AOD SystemUI
+        assertEquals("21.9 GB", Units.bytes(need)) // 0.4.97: + the wallpaper AOD SystemUI
         // The Pixel image is smaller: its own raw size and files.
         val pixelNeed = SpaceRule.toStage(Images.PIXEL_YOGI, pixel)
-        assertEquals(6_559_223_808L + 708_239_363L + 11L * SpaceRule.GIB, pixelNeed)
-        assertEquals("19.1 GB", Units.bytes(pixelNeed))
-        assertEquals(11L * SpaceRule.GIB, SpaceRule.LAUNCH_BYTES)
+        assertEquals(6_559_223_808L + 708_239_363L + 6L * SpaceRule.GIB, pixelNeed)
+        assertEquals("13.7 GB", Units.bytes(pixelNeed))
+        assertEquals(6L * SpaceRule.GIB, SpaceRule.LAUNCH_BYTES)
         assertEquals(Images.FIND_X9U_IN.rawBytes + SpaceRule.LAUNCH_BYTES, SpaceRule.toStage(Images.FIND_X9U_IN, null))
     }
 }

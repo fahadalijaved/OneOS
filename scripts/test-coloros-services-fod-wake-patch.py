@@ -300,6 +300,37 @@ class ColorOSServicesFodWakePatchTest(unittest.TestCase):
         self.assertIn("mkdir -p /data/vendor_de/90/facedata /data/vendor_de/90/fpdata", sh)
         self.assertIn("face_vendor_data_file", sh)
 
+    def test_guest_prepare_wires_r28_fod_wake_and_face_hashes(self):
+        sh = PREPARE_SH.read_text(encoding="utf-8")
+        # r28 (0ed2a45e): FOD wake/speed fix, freezer, both, and face enrollment hint hashes
+        for h in (
+            "0ed2a45edb2a1e314dc326f71b5dd81fca542faf8dcdd997b2287644b839e476",
+            "3f3280d932cdf4d480deff1cb865b4c27549f41b2f67ebca2ed451fb06ca0aa2",
+            "1394e5614fb287f42902e63c8511dbe6d12e7a9d10ff14619aa0beab7869fba5",
+            "f8fca5d60ec77abdda29e36e17cb9070a16b395b9463216efac24238153a504a",
+            "c69d0cb87c86d729a1ede1779d45bf0c6931d9fb9e6cb357c92327e16ce1b7f7",
+            "87559205ecdf362c81a977f2187ce606784803bcc7eba64aba28785271737160",
+            "e92ae0d5a3ae58a3a2cf3d0f1685ce19ddd3cf3747623ea0ccc55235c118a8c5",
+        ):
+            self.assertIn(h, sh)
+        self.assertNotIn('[ "$(getprop sys.hans.enable)" != true ] && [ ! -e /dev/hans ] && SRV_DO_FRZ=1', sh)
+        self.assertIn("[ ! -e /dev/hans ] && SRV_DO_FRZ=1", sh)
+
+    def test_guest_prepare_wires_r31_fod_wake_and_face_hashes(self):
+        sh = PREPARE_SH.read_text(encoding="utf-8")
+        # r31 (344ab9c7): FOD wake/speed fix, freezer, both, and face enrollment hint hashes
+        for h in (
+            "344ab9c7efa814adb7fcc8b88960de1ac90073b88a41699957ba8277a73387ad",
+            "3a23f2e73d5e120d9fde9a3bde4a916c6fee81e6f0f2d67820642bebf09c053e",
+            "189c6759ddf1403235480d395c3dd1060e18c28bac8c24bdef3b472ce54daa8f",
+            "8091303e10183ee346fb61823856c5b45e312322f3eb464d6bfb69cae07ef5c6",
+            "805b9b09bc2a5162eacfd9ab3b7466efae710a8f389cdc4a34d191ee8daacaa8",
+            "9df0e9a414a5ee66329601b8f0d85301d73a1eaba0cbab63ad459358b47b0dc2",
+            "58a909a47bd4ec95beef5daab883242f899772178a48a1e6e58620c07ca1fbf4",
+            "ffe751683d6864a76783415354118f8b88c001c506f2a73004f7120b31fcb5c7",
+        ):
+            self.assertIn(h, sh)
+
     def test_guest_prepare_m4_dd_span_parity_and_hook_a_chaining_in_sh(self):
         import re
         import shutil
@@ -908,6 +939,235 @@ class ColorOSServicesFodWakePatchTest(unittest.TestCase):
         self.assertEqual(1, res.returncode)
         self.assertIn("coloros-services-fod-wake-patch:", res.stderr)
         self.assertNotIn("Traceback", res.stdout + res.stderr)
+
+    def test_r28_armloop_and_seh_down_synthetic_and_shell_dispatch(self):
+        lhbm_path = "/sys/class/lcd/panel/local_hbm"
+        green_path = "/sys/class/lcd/panel/fp_green_circle"
+        strings = [
+            lhbm_path,                                                                # 0
+            green_path,                                                               # 1
+            "0",                                                                      # 2
+            "1",                                                                      # 3
+            "2",                                                                      # 4
+            "Lcom/android/server/biometrics/sensors/fingerprint/aidl/OneOSFpTouch;",  # 5
+            "Lcom/android/server/biometrics/sensors/fingerprint/aidl/OneOSSehTouch;", # 6
+            "Ljava/lang/String;",                                                     # 7
+            "Ljava/lang/Thread;",                                                     # 8
+            "Ljava/lang/Object;",                                                     # 9
+            "Ljava/lang/InterruptedException;",                                       # 10
+            "Z", "V", "J",                                                            # 11..13
+            "arm", "backlight", "brightness", "circle", "currentThread", "disarm",    # 14..19
+            "equals", "green", "hold", "interrupt", "level", "off", "on",             # 20..26
+            "oplusTouch", "read", "release", "repaint", "scanning", "seh", "sleep",   # 27..33
+            "spot", "state", "write",                                                 # 34..36
+        ]
+        fp = "Lcom/android/server/biometrics/sensors/fingerprint/aidl/OneOSFpTouch;"
+        seh = "Lcom/android/server/biometrics/sensors/fingerprint/aidl/OneOSSehTouch;"
+        # Order MUST match test_r21 find_method_id calls: keep method names unique per class.
+        methods = [
+            (fp, "spot", ("V", ["Ljava/lang/String;"])),          # 0
+            (fp, "backlight", ("V", ["Z"])),                      # 1
+            (fp, "oplusTouch", ("V", ["Z"])),                     # 2
+            (fp, "repaint", ("V", [])),                           # 3
+            (fp, "scanning", ("Z", [])),                          # 4
+            (fp, "hold", ("V", ["Z"])),                           # 5
+            (fp, "off", ("V", [])),                               # 6
+            (fp, "release", ("V", [])),                           # 7
+            ("Ljava/lang/Thread;", "sleep", ("V", ["J"])),        # 8
+            ("Ljava/lang/Thread;", "currentThread", ("Ljava/lang/Thread;", [])),  # 9
+            ("Ljava/lang/Thread;", "interrupt", ("V", [])),       # 10
+            (seh, "arm", ("V", [])),                              # 11
+            (seh, "disarm", ("V", [])),                           # 12
+            (seh, "green", ("Z", [])),                            # 13
+            (seh, "read", ("Ljava/lang/String;", ["Ljava/lang/String;"])),        # 14
+            (seh, "write", ("Z", ["Ljava/lang/String;", "Ljava/lang/String;"])),  # 15
+            ("Ljava/lang/String;", "equals", ("Z", ["Ljava/lang/Object;"])),      # 16
+            (seh, "brightness", ("V", ["F"])),                    # 17
+            (seh, "circle", ("V", ["Z"])),                        # 18
+            (seh, "level", ("F", ["F"])),                         # 19
+            (seh, "on", ("Z", [])),                               # 20
+            (seh, "seh", ("V", ["I"])),                           # 21
+            (seh, "state", ("V", ["Z"])),                         # 22
+        ]
+        m_spot = 0
+        m_sleep, m_cur, m_int = 8, 9, 10
+        m_green, m_read, m_write, m_eq = 13, 14, 15, 16
+        m_bright, m_circle, m_level, m_on, m_seh, m_state = 17, 18, 19, 20, 21, 22
+
+        # Assemble minimal synthetic classes2.dex string/type/method tables first
+        buf = bytearray(16384)
+        buf[:8] = b"dex\n039\x00"
+        s_off = 0x100
+        s_table = []
+        s_cur = 0x700
+        for s in sorted(strings):
+            raw_s = s.encode("utf-8")
+            u = encode_uleb128(len(raw_s))
+            s_table.append((s, s_cur))
+            buf[s_cur:s_cur + len(u) + len(raw_s) + 1] = u + raw_s + b"\x00"
+            s_cur += len(u) + len(raw_s) + 1
+        sid_lookup = {s: idx for idx, (s, _) in enumerate(s_table)}
+        for idx, (_, off) in enumerate(s_table):
+            struct.pack_into("<I", buf, s_off + idx * 4, off)
+        t_list = sorted({fp, seh, "Ljava/lang/String;", "Ljava/lang/Thread;", "Ljava/lang/Object;", "Ljava/lang/InterruptedException;", "Z", "V", "J"}, key=lambda t: sid_lookup[t])
+        t_off = (s_off + len(strings) * 4 + 3) & ~3
+        tid_lookup = {}
+        for idx, t in enumerate(t_list):
+            tid_lookup[t] = idx
+            struct.pack_into("<I", buf, t_off + idx * 4, sid_lookup[t])
+        m_off = t_off + len(t_list) * 4
+        for idx, (c_name, m_name, _) in enumerate(methods):
+            struct.pack_into("<HHI", buf, m_off + idx * 8, tid_lookup[c_name], 0, sid_lookup[m_name])
+
+        sid_lhbm = sid_lookup[lhbm_path]
+        sid_green = sid_lookup[green_path]
+        sid_0, sid_1, sid_2 = sid_lookup["0"], sid_lookup["1"], sid_lookup["2"]
+
+        # 1. Exact 61-unit OneOSFpTouch.armLoop()V code_item
+        arm_insns = bytearray(61 * 2)
+        arm_prolog = (
+            mod.insn_const_string(0, sid_lhbm)
+            + mod.insn_const_wide16(1, 300)
+            + mod.insn_invoke_static_2(m_sleep, 1, 2)
+        )
+        arm_insns[0:len(arm_prolog)] = arm_prolog
+        arm_insns[0x26 * 2:0x29 * 2] = mod.insn_invoke_static_1(m_spot, 4)
+        arm_insns[0x38 * 2:0x3B * 2] = mod.insn_invoke_static_1(m_spot, 5)
+        arm_hdr = struct.pack("<HHHHII", 8, 1, 3, 2, 0, 61)
+
+        # 2. Exact 37-unit OneOSSehTouch.arm()V code_item
+        seharm_insns = bytearray(37 * 2)
+        seharm_insns[0:6] = mod.pack_units(0x0062, 0x0001, 0x001D)
+        seharm_insns[0x0A * 2:0x22 * 2] = (
+            mod.insn_invoke_static_0(m_on)
+            + mod.insn_move_result(0)
+            + mod.insn_if_nez(0, 3)
+            + mod.insn_goto8(0x11)
+            + mod.insn_invoke_static_1(m_state, 1)
+            + mod.insn_invoke_static_0(m_green)
+            + mod.insn_move_result(0)
+            + mod.insn_if_nez(0, 9)
+            + mod.insn_const_string(0, sid_lhbm)
+            + mod.insn_const_string(1, sid_1)
+            + mod.insn_invoke_static_2(m_write, 0, 1)
+            + mod.insn_return_void()
+        )
+        seharm_hdr = struct.pack("<HHHHII", 3, 0, 2, 2, 0, 37)
+
+        # 3. Exact 67-unit OneOSSehTouch.up()V code_item
+        sehup_insns = bytearray(67 * 2)
+        sehup_insns[0x0D * 2:0x15 * 2] = (
+            mod.insn_const4(0, 1)
+            + mod.insn_invoke_static_1(m_seh, 0)
+            + mod.insn_const4(0, 0)
+            + mod.insn_invoke_static_1(m_circle, 0)
+        )
+        sehup_insns[0x19 * 2:0x1B * 2] = mod.insn_const_string(3, sid_0)
+        sehup_insns[0x1D * 2:0x22 * 2] = mod.insn_const_string(1, sid_green) + mod.insn_invoke_static_2(m_write, 1, 3)
+        sehup_insns[0x2E * 2:0x39 * 2] = (
+            mod.pack_units(0x0163, 0x057A)
+            + mod.insn_if_eqz(1, 4)
+            + mod.insn_const_string(3, sid_1)
+            + mod.insn_const_string(1, sid_lhbm)
+            + mod.insn_invoke_static_2(m_write, 1, 3)
+        )
+        sehup_hdr = struct.pack("<HHHHII", 4, 0, 2, 0, 0, 67)
+
+        # 4. Exact 130-unit OneOSSehTouch.down()V code_item
+        down_insns = bytearray(130 * 2)
+        down_sleep = (
+            mod.insn_invoke_static_2(m_sleep, 2, 3)
+            + mod.insn_goto8(8)
+            + mod.insn_invoke_static_0(m_cur)
+            + mod.insn_move_result_object(0)
+            + mod.pack_units(0x106E, m_int, 0x0000)
+        )
+        down_insns[0x0D * 2:0x40 * 2] = (
+            mod.insn_const_string(0, sid_0)
+            + mod.insn_const_string(1, sid_lhbm)
+            + mod.insn_invoke_static_1(m_read, 1)
+            + mod.insn_move_result_object(2)
+            + mod.pack_units(0x206E, m_eq, 0x0020)
+            + mod.insn_move_result(0)
+            + mod.insn_const_wide16(2, 40)
+            + mod.insn_const_string(4, sid_1)
+            + mod.insn_if_eqz(0, 0x10)
+            + mod.insn_invoke_static_2(m_write, 1, 4)
+            + down_sleep
+            + mod.insn_invoke_static_0(m_green)
+            + mod.insn_move_result(0)
+            + mod.insn_const4(5, 0)
+            + mod.insn_const4(6, 1)
+            + mod.insn_if_nez(0, 0x0C)
+            + mod.insn_const_string(0, sid_2)
+            + mod.insn_invoke_static_2(m_write, 1, 0)
+            + mod.insn_move_result(0)
+            + mod.insn_if_eqz(0, 4)
+            + mod.pack_units(0x6001)
+            + mod.insn_goto8(2)
+            + mod.pack_units(0x5001)
+        )
+        down_insns[0x40 * 2:0x4E * 2] = (
+            mod.insn_invoke_static_0(m_green)
+            + mod.insn_move_result(1)
+            + mod.insn_if_eqz(1, 0x0C)
+            + mod.insn_const_string(0, sid_green)
+            + mod.insn_invoke_static_2(m_write, 0, 4)
+            + mod.insn_move_result(0)
+            + mod.pack_units(0x006A, 0x0580)
+        )
+        down_insns[0x60 * 2:0x6B * 2] = (
+            mod.insn_invoke_static_1(m_level, 0)
+            + mod.insn_move_result(0)
+            + mod.pack_units(0x012D, 0x0100)
+            + mod.insn_if_lez(1, 3)
+            + mod.pack_units(0x6501)
+            + mod.pack_units(0x056A, 0x057B)
+        )
+        down_insns[0x6F * 2:0x82 * 2] = (
+            mod.insn_invoke_static_1(m_bright, 0)
+            + down_sleep
+            + mod.insn_const4(0, 2)
+            + mod.insn_invoke_static_1(m_seh, 0)
+            + mod.insn_return_void()
+        )
+        down_hdr = struct.pack("<HHHHII", 7, 0, 2, 2, 0, 130)
+
+        c_arm = (s_cur + 3) & ~3
+        buf[c_arm:c_arm + 16 + len(arm_insns)] = arm_hdr + arm_insns
+        c_seharm = (c_arm + 16 + len(arm_insns) + 3) & ~3
+        buf[c_seharm:c_seharm + 16 + len(seharm_insns)] = seharm_hdr + seharm_insns
+        c_sehup = (c_seharm + 16 + len(seharm_insns) + 3) & ~3
+        buf[c_sehup:c_sehup + 16 + len(sehup_insns)] = sehup_hdr + sehup_insns
+        c_down = (c_sehup + 16 + len(sehup_insns) + 3) & ~3
+        buf[c_down:c_down + 16 + len(down_insns)] = down_hdr + down_insns
+        dex_size = (c_down + 16 + len(down_insns) + 3) & ~3
+        dex = bytearray(buf[:dex_size])
+        struct.pack_into("<I", dex, 32, dex_size)
+        struct.pack_into("<IIIIIII", dex, 56, len(strings), s_off, len(t_list), t_off, 0, 0, 0)
+        struct.pack_into("<II", dex, 88, len(methods), m_off)
+        dex[12:32] = hashlib.sha1(dex[32:]).digest()
+        struct.pack_into("<I", dex, 8, zlib.adler32(dex[12:]) & 0xffffffff)
+
+        bio = BytesIO()
+        with zipfile.ZipFile(bio, "w", compression=zipfile.ZIP_STORED) as zf:
+            zf.writestr("classes2.dex", bytes(dex))
+        patched, _ = mod.patch(bio.getvalue(), mode="fod")
+        with zipfile.ZipFile(BytesIO(patched)) as zf:
+            self.assertIsNone(zf.testzip())
+            pd2 = zf.read("classes2.dex")
+        self.assertEqual(struct.unpack_from("<2H", pd2, c_arm + 16), (0x000E, 0x0000))
+        self.assertEqual(struct.unpack_from("<2H", pd2, c_seharm + 16), (0x000E, 0x0000))
+        self.assertEqual(pd2[c_sehup + 16 + 0x2E * 2:c_sehup + 16 + 0x34 * 2], b"\x00" * 12)
+        self.assertEqual(struct.unpack_from("<2H", pd2, c_down + 16 + 0x1D * 2), (0x0216, 20))
+        self.assertEqual(struct.unpack_from("<2H", pd2, c_down + 16 + 0x1F * 2), (0x0613, 15))
+        self.assertEqual(struct.unpack_from("<2H", pd2, c_down + 16 + 0x33 * 2), (0x0039, 0x7D - 0x33))
+        self.assertEqual(struct.unpack_from("<2H", pd2, c_down + 16 + 0x35 * 2), (0x4532, 9))
+        self.assertEqual(struct.unpack_from("<2H", pd2, c_down + 16 + 0x48 * 2), (0x063C, (0x22 - 0x48) & 0xFFFF))
+        self.assertEqual(struct.unpack_from("<2H", pd2, c_down + 16 + 0x57 * 2), (0x0216, 40))
+        self.assertEqual(struct.unpack_from("<2H", pd2, c_down + 16 + 0x68 * 2), (0x013C, 5))
+        self.assertEqual(struct.unpack_from("<2H", pd2, c_down + 16 + 0x6A * 2), (0x056A, 0x057B))
+        self.assertEqual(struct.unpack_from("<2H", pd2, c_down + 16 + 0x6D * 2), (0x066A, 0x057B))
 
 
 if __name__ == "__main__":

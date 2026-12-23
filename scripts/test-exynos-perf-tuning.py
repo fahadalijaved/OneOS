@@ -29,7 +29,14 @@ def slice_block(text, start, end):
 SF_BLOCK = slice_block(
     GUEST_PROPS,
     '    if [ "${ONEOS_GUEST_SF_LOW_LATENCY:-1}" = 1 ] &&\n',
-    '\n    # Vsync phase offsets',
+    '\n    if [ "${ONEOS_GUEST_SF_LATCH_UNSIGNALED:-1}" = 1 ] &&\n',
+)
+
+# Its own toggle, independent of ONEOS_GUEST_SF_LOW_LATENCY and of the panel's refresh rate.
+SF_LATCH_BLOCK = slice_block(
+    GUEST_PROPS,
+    '    if [ "${ONEOS_GUEST_SF_LATCH_UNSIGNALED:-1}" = 1 ] &&\n',
+    '\n    # 0.5.77 OriginOS',
 )
 
 STOCK_SCAN_BLOCK = slice_block(
@@ -175,7 +182,7 @@ def expand_sh_quoted(raw_block, switch_vars):
 
 
 class SurfaceFlingerLatencyTest(unittest.TestCase):
-    def run_sf(self, has_oplus=True, host_props=None, display_fps='120.0', soc='S.LSI', env_over=None):
+    def run_sf(self, has_oplus=True, host_props=None, display_fps='120.0', soc='S.LSI', env_over=None, block=SF_BLOCK):
         props = {'ro.soc.manufacturer': soc, **(host_props or {})}
         with tempfile.TemporaryDirectory() as td:
             r = Path(td)
@@ -210,7 +217,7 @@ class SurfaceFlingerLatencyTest(unittest.TestCase):
                 **(env_over or {}),
             }
             res = subprocess.run(
-                ['sh', '-ec', fn + SF_BLOCK],
+                ['sh', '-ec', fn + block],
                 env=env,
                 check=True,
                 capture_output=True,
@@ -229,12 +236,12 @@ class SurfaceFlingerLatencyTest(unittest.TestCase):
         self.assertEqual(
             [
                 '-n debug.sf.use_phase_offsets_as_durations 1',
-                '-n debug.sf.late.app.duration 10500000',
-                '-n debug.sf.late.sf.duration 6000000',
-                '-n debug.sf.early.app.duration 14500000',
-                '-n debug.sf.early.sf.duration 8000000',
-                '-n debug.sf.earlyGl.app.duration 13500000',
-                '-n debug.sf.earlyGl.sf.duration 11000000',
+                '-n debug.sf.late.app.duration 9500000',
+                '-n debug.sf.late.sf.duration 7000000',
+                '-n debug.sf.early.app.duration 12500000',
+                '-n debug.sf.early.sf.duration 10500000',
+                '-n debug.sf.earlyGl.app.duration 11500000',
+                '-n debug.sf.earlyGl.sf.duration 12500000',
                 '-n debug.sf.hwc.min.duration 0',
                 '-n debug.sf.enable_adpf_cpu_hint false',
                 '-n debug.sf.oplus_display_trace.enable 0',
@@ -272,6 +279,18 @@ class SurfaceFlingerLatencyTest(unittest.TestCase):
         # 0.5.62: Qualcomm 120 Hz phones (A36) get the same block as Exynos.
         self.assertEqual(self.run_sf(has_oplus=True), self.run_sf(has_oplus=True, soc='QTI'))
         self.assertEqual(([], [], [], []), self.run_sf(has_oplus=True, display_fps='60.0'))
+
+    def test_latch_unsignaled_has_its_own_toggle(self):
+        kawase = 'persist.renderengine.window_blur_kawase2_preallocate_buffers'
+        _, ovr, added, calls = self.run_sf(host_props={kawase: 'true'}, block=SF_LATCH_BLOCK)
+        self.assertEqual(['-n oplus.debug.sf.latch_unsignaled 1', f'-n {kawase} false'], calls)
+        self.assertEqual([f'{kawase}=true'], ovr)
+        self.assertEqual(['oplus.debug.sf.latch_unsignaled'], added)
+        _, _, _, calls = self.run_sf(env_over={'ONEOS_GUEST_SF_LOW_LATENCY': '0'}, block=SF_LATCH_BLOCK)
+        self.assertEqual(['-n oplus.debug.sf.latch_unsignaled 1'], calls)
+        off = {'ONEOS_GUEST_SF_LATCH_UNSIGNALED': '0'}
+        self.assertEqual(([], [], [], []), self.run_sf(env_over=off, block=SF_LATCH_BLOCK))
+        self.assertEqual(([], [], [], []), self.run_sf(has_oplus=False, block=SF_LATCH_BLOCK))
 
 
 class StockAndProductFeatureScanTest(unittest.TestCase):
@@ -1447,16 +1466,15 @@ class RefreshRateFeaturesAndVrrTest(unittest.TestCase):
             res = subprocess.run(['sh', '-ec', prelude + block + epilogue], env=env, check=True, capture_output=True, text=True)
             return res.stdout.splitlines(), out_added.read_text().strip().split()
 
-    def test_s24fe_declares_all_three_qti_skips_screenrec_cap_and_opt_outs(self):
+    def test_s24fe_declares_menu_and_auto_by_default_screenrec_cap_opt_in(self):
         out, added = self.run_rr_features(model='SM-S721B', soc='S.LSI', optical=True)
         self.assertEqual([
             'oplus.software.display.dynamic_fps_switch',
             'oplus.software.display.refreshrate_default_smart',
-            'oplus.software.display.multi_device_decrease_refresh_rate',
         ], added)
         self.assertTrue(any('ColorOS refresh-rate menu: on' in l for l in out))
         self.assertTrue(any('ColorOS refresh-rate auto-select: on' in l for l in out))
-        self.assertTrue(any('ColorOS multi-device refresh cap: on' in l for l in out))
+        self.assertFalse(any('multi-device refresh cap' in l for l in out))
 
         out_qti, added_qti = self.run_rr_features(model='SM-S928B', soc='QTI', optical=False)
         self.assertEqual([
@@ -1468,22 +1486,23 @@ class RefreshRateFeaturesAndVrrTest(unittest.TestCase):
         _, added_no_auto = self.run_rr_features(env_over={'ONEOS_GUEST_REFRESH_AUTO': '0'})
         self.assertEqual([
             'oplus.software.display.dynamic_fps_switch',
-            'oplus.software.display.multi_device_decrease_refresh_rate',
         ], added_no_auto)
 
-        _, added_no_sr = self.run_rr_features(env_over={'ONEOS_GUEST_SCREENREC_60HZ': '0'})
+        out_sr_on, added_sr_on = self.run_rr_features(env_over={'ONEOS_GUEST_SCREENREC_60HZ': '1'})
         self.assertEqual([
             'oplus.software.display.dynamic_fps_switch',
             'oplus.software.display.refreshrate_default_smart',
-        ], added_no_sr)
+            'oplus.software.display.multi_device_decrease_refresh_rate',
+        ], added_sr_on)
+        self.assertTrue(any('ColorOS multi-device refresh cap: on' in l for l in out_sr_on))
 
         out_a56, added_a56 = self.run_rr_features(model='SM-A566B', soc='Samsung', optical=True)
         self.assertEqual([
             'oplus.software.display.dynamic_fps_switch',
             'oplus.software.display.refreshrate_default_smart',
-            'oplus.software.display.multi_device_decrease_refresh_rate',
         ], added_a56)
         self.assertTrue(any('ColorOS refresh-rate menu: on' in l for l in out_a56))
+        self.assertFalse(any('multi-device refresh cap' in l for l in out_a56))
 
         out_a36, added_a36 = self.run_rr_features(model='SM-A366B', soc='QTI', optical=True)
         self.assertEqual([
@@ -1544,9 +1563,15 @@ class RefreshRateFeaturesAndVrrTest(unittest.TestCase):
         self.assertEqual(20991231, st_exy[0]['version'])
         self.assertEqual('20260420', st_exy[1]['sub_version'])
         self.assertFalse(st_exy[2]['touch_idle'])
-        self.assertEqual(2, st_exy[3]['record_reduce_rate_config']['virtual:com.oplus.screenrecorder'])
+        self.assertEqual(3, st_exy[3]['record_reduce_rate_config']['virtual:com.oplus.screenrecorder'])
         self.assertIn('Guest VRR config: touch idle (OTI) off', out_exy)
-        self.assertIn('Guest VRR config: screen recorder dynamic FPS capped to 60 Hz (non-QTI GPU VirtualDisplay)', out_exy)
+        self.assertFalse(any('screen recorder dynamic FPS' in l for l in out_exy))
+
+        out_exy_sr, st_exy_sr = run_vrr(soc='S.LSI', env_over={'ONEOS_GUEST_SCREENREC_60HZ': '1'})
+        self.assertEqual(20991231, st_exy_sr[0]['version'])
+        self.assertFalse(st_exy_sr[2]['touch_idle'])
+        self.assertEqual(2, st_exy_sr[3]['record_reduce_rate_config']['virtual:com.oplus.screenrecorder'])
+        self.assertIn('Guest VRR config: screen recorder dynamic FPS capped to 60 Hz (non-QTI GPU VirtualDisplay)', out_exy_sr)
 
         out_qti, st_qti = run_vrr(soc='QTI')
         self.assertEqual(20991231, st_qti[0]['version'])
@@ -1555,14 +1580,14 @@ class RefreshRateFeaturesAndVrrTest(unittest.TestCase):
         self.assertIn('Guest VRR config: touch idle (OTI) off', out_qti)
         self.assertFalse(any('screen recorder dynamic FPS' in l for l in out_qti))
 
-        out_oti_on, st_oti_on = run_vrr(soc='S.LSI', env_over={'ONEOS_GUEST_OTI': '1'})
+        out_oti_on, st_oti_on = run_vrr(soc='S.LSI', env_over={'ONEOS_GUEST_OTI': '1', 'ONEOS_GUEST_SCREENREC_60HZ': '1'})
         self.assertEqual(20991231, st_oti_on[0]['version'])
         self.assertTrue(st_oti_on[2]['touch_idle'])
         self.assertEqual(2, st_oti_on[3]['record_reduce_rate_config']['virtual:com.oplus.screenrecorder'])
         self.assertFalse(any('touch idle (OTI) off' in l for l in out_oti_on))
         self.assertIn('Guest VRR config: screen recorder dynamic FPS capped to 60 Hz (non-QTI GPU VirtualDisplay)', out_oti_on)
 
-        _, st_none = run_vrr(soc='S.LSI', env_over={'ONEOS_GUEST_OTI': '1', 'ONEOS_GUEST_SCREENREC_60HZ': '0'})
+        _, st_none = run_vrr(soc='S.LSI', env_over={'ONEOS_GUEST_OTI': '1'})
         self.assertIsNone(st_none)
 
 
@@ -2078,6 +2103,68 @@ class HeatCapThrottleAndMultiStubTest(unittest.TestCase):
         self.assertIn('policy0_scaling_min_freq.before', ret)
         self.assertIn('_bt_abs=\\$((-bt))', sw)
         self.assertIn('persist.bluetooth.a2dp_offload.cap', gp)
+
+    def test_oplus_cpuinfo_and_battery_capacity_props(self):
+        cpu_blk = slice_block(
+            GUEST_PROPS,
+            '    if [ "$GUEST_OPLUS" = 1 ] && [ "${ONEOS_GUEST_OPLUS_CPU:-1}" = 1 ]; then\n',
+            '\n    # ColorOS runtime perf & trace hygiene',
+        )
+        for key in (
+            'ro.product.oplus.cpuinfo',
+            'ro.product.cpuinfo',
+            'ro.vendor.soc.model.part_name',
+            'ro.product.cputype',
+            'ro.product.batterycapacity',
+        ):
+            self.assertIn(key, cpu_blk)
+        self.assertIn('charge_full_design', cpu_blk)
+        self.assertIn('charge_full', cpu_blk)
+
+        # Exercise shell logic in POSIX sh with mocked s5e8855 + sysfs charge_full_design
+        import shutil
+        sh_bin = shutil.which('sh')
+        if not sh_bin:
+            return
+        with tempfile.TemporaryDirectory() as td:
+            r = Path(td)
+            host = r / 'host'
+            ovr = r / 'ovr'
+            new = r / 'new'
+            host.write_text('ro.product.cpuinfo\n', encoding='utf-8')
+            ovr.write_text('', encoding='utf-8')
+            new.write_text('ro.product.cpuinfo=Qualcomm\nro.product.cputype=Octa\n', encoding='utf-8')
+            ps = r / 'charge_full_design'
+            ps.write_text('4905000\n', encoding='utf-8')
+            blk = cpu_blk.replace('/sys/class/power_supply/battery/charge_full_design', str(ps))
+            blk = blk.replace('/sys/class/power_supply/battery/charge_full', str(r / 'missing'))
+            rp = r / 'rp'
+            rp_log = r / 'rp.log'
+            rp.write_text(f'#!/bin/sh\necho "$*" >> "{rp_log}"\n', encoding='utf-8')
+            rp.chmod(0o755)
+            script = (
+                f'GUEST_OPLUS=1; ONEOS_GUEST_OPLUS_CPU=1; HOST="{host}"; OVR="{ovr}"; NEW="{new}"; RP="{rp}"\n'
+                'getprop() {\n'
+                '  case "$1" in\n'
+                '    ro.soc.model) echo s5e8855 ;;\n'
+                '    ro.product.cpuinfo) echo old_cpu ;;\n'
+                '  esac\n'
+                '}\n'
+                'drop_new() {\n'
+                '  _dn_t="$NEW.dn"\n'
+                '  grep -v "^$1=" "$NEW" > "$_dn_t" 2>/dev/null || : > "$_dn_t"\n'
+                '  mv "$_dn_t" "$NEW"\n'
+                '}\n'
+                + blk + '\n'
+            )
+            subprocess.run([sh_bin, '-ec', script], check=True, capture_output=True, text=True)
+            new_txt = new.read_text(encoding='utf-8')
+            self.assertIn('ro.product.oplus.cpuinfo=s5e8855\n', new_txt)
+            self.assertIn('ro.vendor.soc.model.part_name=s5e8855\n', new_txt)
+            self.assertIn('ro.product.batterycapacity=4905\n', new_txt)
+            self.assertNotIn('ro.product.cputype=', new_txt)
+            self.assertIn('ro.product.cpuinfo=old_cpu\n', ovr.read_text(encoding='utf-8'))
+            self.assertIn('-n ro.product.cpuinfo s5e8855\n', rp_log.read_text(encoding='utf-8'))
 
 if __name__ == '__main__':
     unittest.main()

@@ -245,7 +245,7 @@ class CompatEvaluatorTest {
         val short = eval(Fixtures.facts(storage = StorageInfo(15_000_000_000, 256_000_000_000)))
         assertEquals(Level.WARN, short.level("free-space-short"))
         assertEquals(Verdict.WARNING, short.verdict)
-        assertTrue(short.find("free-space-short")!!.detail.endsWith("A system that is already set up keeps its image: switching to it needs about 11.8 GB free."))
+        assertTrue(short.find("free-space-short")!!.detail.endsWith("A system that is already set up keeps its image: switching to it needs about 6.4 GB free."))
 
         val unknown = eval(Fixtures.facts(storage = null))
         assertEquals(Level.WARN, unknown.level("free-space-unknown"))
@@ -256,8 +256,8 @@ class CompatEvaluatorTest {
         assertEquals(Level.OK, exact.level("free-space"))
         assertEquals(Level.WARN, eval(Fixtures.facts(storage = StorageInfo(need - 1, 512_000_000_000))).level("free-space-short"))
 
-        assertEquals(10_276_003_840L + 11L * SpaceRule.GIB, SpaceRule.required())
-        assertEquals(14_669_168_640L + 634_332_311L + 116_537_002L + 11L * SpaceRule.GIB, SpaceRule.toStage(Images.FIND_X9U_IN, PackageSets.X9U_IN_SULTRA))
+        assertEquals(10_276_003_840L + 6L * SpaceRule.GIB, SpaceRule.required())
+        assertEquals(14_669_168_640L + 634_332_311L + 116_537_002L + 6L * SpaceRule.GIB, SpaceRule.toStage(Images.FIND_X9U_IN, PackageSets.X9U_IN_SULTRA))
     }
 
     /** 0.4.85: the device report goes by the systems of this phone that fit its Android version. */

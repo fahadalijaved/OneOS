@@ -206,6 +206,13 @@ public final class FodScreenWatchHarness {
         check(devFile.length() == 24L * 4L, "expected 96-byte synth-up packet, got " + devFile.length());
         fSynthGen.setInt(null, 0);
 
+        // 7. Fast DT2W trigger gating (interactive, call, debounce)
+        check(OneOSScreenWatch.shouldTriggerFastWake(false, false, 1000L, 0L), "first wake allowed");
+        check(!OneOSScreenWatch.shouldTriggerFastWake(true, false, 1000L, 0L), "interactive blocked");
+        check(!OneOSScreenWatch.shouldTriggerFastWake(false, true, 1000L, 0L), "in-call blocked");
+        check(!OneOSScreenWatch.shouldTriggerFastWake(false, false, 1349L, 1000L), "debounce <350ms blocked");
+        check(OneOSScreenWatch.shouldTriggerFastWake(false, false, 1350L, 1000L), "debounce >=350ms allowed");
+
         System.out.println("HARNESS_OK");
     }
 }
@@ -460,6 +467,8 @@ class ColorOSFodScreenWatchTest(unittest.TestCase):
         self.assertIn(b"LOneOSScreenWatch;", dex_bytes)
         self.assertIn(b"LOneOSScreenWatch$SynthFodState;", dex_bytes)
         self.assertIn(b"LOneOSScreenWatch$EvdevSlotTracker;", dex_bytes)
+        self.assertIn(b"/data/oneos_dt2w_trigger", dex_bytes)
+        self.assertIn(b"shouldTriggerFastWake", dex_bytes)
 
     def test_oneos_edm_stub_dex_check_dex(self):
         dexdump = _find_dexdump()
@@ -500,17 +509,26 @@ class ColorOSFodScreenWatchTest(unittest.TestCase):
                     str(aj),
                     "-d",
                     str(classes),
-                    str(EDMSTUB_JAVA),
-                    str(SCREENWATCH_JAVA),
-                    str(ROOT / "switcher" / "patches" / "OneOSCameraWorker.java"),
-                    str(ROOT / "switcher" / "patches" / "OneOSSoundFx.java"),
-                    str(ROOT / "switcher" / "patches" / "OneOSAudioParam.java"),
-                    str(ROOT / "switcher" / "patches" / "OneOSNtColor.java"),
-                    str(ROOT / "switcher" / "patches" / "OneOSCfmsStub.java"),
-                    str(ROOT / "switcher" / "patches" / "OneOSUrccBridge.java"),
-                    str(ROOT / "switcher" / "patches" / "OneOSAppFeatureSeed.java"),
-                    str(FPTOUCH_JAVA),
-                    str(harness),
+                    *[
+                        str(p)
+                        for p in (
+                            ROOT / "switcher" / "patches" / "OneOSEdmStub.java",
+                            SCREENWATCH_JAVA,
+                            ROOT / "switcher" / "patches" / "OneOSCameraWorker.java",
+                            ROOT / "switcher" / "patches" / "OneOSSoundFx.java",
+                            ROOT / "switcher" / "patches" / "OneOSAudioParam.java",
+                            ROOT / "switcher" / "patches" / "OneOSNtColor.java",
+                            ROOT / "switcher" / "patches" / "OneOSCfmsStub.java",
+                            ROOT / "switcher" / "patches" / "OneOSUrccBridge.java",
+                            ROOT / "switcher" / "patches" / "OneOSAppFeatureSeed.java",
+                            ROOT / "switcher" / "patches" / "OneOSWifiQrWatch.java",
+                            ROOT / "switcher" / "patches" / "OneOSAppDataWatch.java",
+                            ROOT / "switcher" / "patches" / "OneOSTspOpt.java",
+                            FPTOUCH_JAVA,
+                            harness,
+                        )
+                        if p.is_file()
+                    ],
                 ],
                 capture_output=True,
                 text=True,
