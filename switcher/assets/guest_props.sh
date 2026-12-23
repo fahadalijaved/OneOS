@@ -602,6 +602,20 @@ add)
                 fi ;;
         esac
     fi
+    # AOSP guests (Evolution X first) on Exynos Mali: the OxygenOS block above
+    # never runs for them, yet the same Mali-G68 driver aborts SkiaVk and a
+    # Garnet donor image may default to Vulkan. Pin SkiaGL for the session;
+    # ONEOS_GUEST_RE_BACKEND still overrides below. Snapdragon (kgsl) and
+    # Xclipse (no libGLES_mali) are untouched.
+    if [ -z "$REV" ] && grep -qE '"image": "(evox|pixel|lineage|infinityx)' "$STAGE/.oneos_stage" 2>/dev/null &&
+       [ -e /vendor/lib64/egl/libGLES_mali.so ] && [ ! -e /sys/class/kgsl/kgsl-3d0/gpu_model ]; then
+        case "$(getprop ro.board.platform)/$(getprop ro.hardware)/$(getprop ro.soc.manufacturer)" in
+            *mt[0-9]*|*[Mm]edia[Tt]ek*) ;;
+            *s5e[0-9]*|*erd[0-9]*|*exynos*|*universal[0-9]*|*[Ss]amsung*)
+                REV=skiaglthreaded
+                echo "guest_props: AOSP guest on Exynos Mali: SkiaGL RenderEngine for the session (SkiaVk aborts on this driver)" ;;
+        esac
+    fi
     REV=${ONEOS_GUEST_RE_BACKEND-$REV}
     if [ -n "$REV" ]; then
         case "$REV" in *[!a-z]*) REV="" ;; esac
@@ -806,6 +820,16 @@ add)
             echo qti_nocap > "$STAGE/guest_bt_sw"
             echo "guest_props: $bt_qsoc without Qualcomm's A2DP offload list: software A2DP through the audio HAL's Bluetooth module for the session"
         fi
+    fi
+    # Samsung HIDL Bluetooth audio (A25/A33/S23 FE): the bridge only serves
+    # software sessions, so offload must stay off even when guest_prepare.sh
+    # could not add the vendor module and wrote no marker. Detect the plural
+    # HIDL factory in the vendor manifest and write the marker here, before
+    # the Exynos offload block below can turn hardware offload on.
+    if [ "${ONEOS_GUEST_BT_OFFLOAD:-0}" = 0 ] && [ ! -f "$STAGE/guest_bt_sw" ] &&
+       grep -qs 'ISehBluetoothAudioProvidersFactory' /vendor/etc/vintf/manifest.xml /vendor/etc/vintf/manifest/*.xml 2>/dev/null; then
+        echo hidl > "$STAGE/guest_bt_sw"
+        echo "guest_props: Samsung HIDL Bluetooth audio factory: software A2DP for the session (bridge serves no offload session)"
     fi
     if [ "${ONEOS_GUEST_BT_OFFLOAD:-0}" = 0 ] && [ -f "$STAGE/guest_bt_sw" ]; then
         k=persist.bluetooth.a2dp_offload.disabled

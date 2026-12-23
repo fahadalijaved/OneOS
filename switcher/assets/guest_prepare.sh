@@ -104,6 +104,17 @@ for need in services_patched.jar $(awk '$2 == "oplus-services_patched.jar" || $2
     fi
 done
 echo "Guarded overlays verified: $(grep -v '^#' "$STAGE/guards.txt" | awk '{print $2}' | tr '\n' ' ')"
+# One line for the gates that decide fingerprint enrolment, Samsung IMS and the
+# camera jar, so a first session log answers them without the remote set's
+# guards.txt at hand. Read-only.
+GUARDS_SUM=""
+for gw in secims guest_fp_own_hidl guest_fp_own; do
+    if grep '^#' "$STAGE/guards.txt" 2>/dev/null | grep -qw "$gw"; then GUARDS_SUM="$GUARDS_SUM $gw=yes"; else GUARDS_SUM="$GUARDS_SUM $gw=no"; fi
+done
+for gj in framework_patched_oneui8.jar framework_patched_oneui85.jar; do
+    if awk -v n="$gj" '/^#/ { next } $2 == n { f = 1 } END { exit !f }' "$STAGE/guards.txt"; then GUARDS_SUM="$GUARDS_SUM $gj=yes"; else GUARDS_SUM="$GUARDS_SUM $gj=no"; fi
+done
+echo "Guards summary:$GUARDS_SUM"
 # One UI's charging values saved by an earlier session that never returned in place (guest_start.sh saves them afresh).
 rm -f "$STAGE/data/oneos_charge_orig"
 # 0.5.37, a One UI 9.5 phone (LineageOS on the S26 Ultra 3e83bb78: system_server died at once in
@@ -632,6 +643,21 @@ if [ "$A17_ON_A16" = 1 ] && { [ -f "$ROOTFS/system_ext/framework/nt-telephony-co
     NT_A16=1
     echo "Nothing OS 5 on One UI 8 (SDK 36): Samsung IMS without overlayfs, read-only ims-ext-common and qti-telephony-utils"
 fi
+# Samsung IMS without overlayfs (sec_ims_farm_bind below): proven for Nothing OS
+# on One UI 8, and the same bound copies for an AOSP Android 17 image on a
+# One UI 8 phone (Evolution X, Pixel, LineageOS, Infinity-X). The Evolution X
+# image has no system_ext/apex folder and the android12-5.10 kernels (Galaxy
+# A33 among them) refuse both overlay forms, so without this the farm
+# top-level copy below was made with IMS already switched off: the guest
+# booted with data but no VoLTE and no IMS SMS. Other systems keep IMS off
+# on those kernels, as before. No merge_up is involved. SEC_IMS itself is
+# still gated below on ONEOS_GUEST_SEC_IMS, the secims guards word and the
+# host files being present.
+SECIMS_FARM_OK=0
+[ "$NT_A16" = 1 ] && SECIMS_FARM_OK=1
+if [ "$A17_ON_A16" = 1 ] && grep -qE '^  "image": "(evox|pixel|lineage|infinityx)' "$STAGE/.oneos_stage" 2>/dev/null; then
+    SECIMS_FARM_OK=1
+fi
 # The boot splash (OneOSBootStatus) runs on One UI 8's runtime while the session's SDK prop says 37: it
 # draws the icon only when this marker is there (oneui8test13; its font map load aborts on Android 16).
 rm -f "$STAGE/data/oneos_a17_on_a16"
@@ -891,7 +917,7 @@ sec_ims_farm_bind() {
             SECIMS_BOUND=1
         else
             SEC_IMS=0; rm -f "$STAGE/data/oneos_sec_ims"
-            echo "Samsung IMS in the guest: off (system_ext without overlayfs: its bound copies failed)"
+            echo "!!! WARNING: Samsung IMS in the guest: off (system_ext without overlayfs: its bound copies failed): no VoLTE and no IMS SMS in this session"
         fi
 }
 # Only empty mount points are created in the overlay's tmpfs upper; the content
@@ -2238,8 +2264,9 @@ if { [ -d /system_ext/apex ] && [ -d "$GUEST_SYSTEM_EXT" ]; } || [ $INJ = 1 ] ||
                         echo "Samsung IMS in the guest: off (bind-mount onto the read-only $GUEST_SYSTEM_EXT failed)"
                     fi
                 fi
-            elif [ $SEC_IMS = 1 ] && [ $NT_A16 = 1 ]; then
-                # Nothing OS 5 on One UI 8 (pull request #416): bound copies without overlayfs below instead.
+            elif [ $SEC_IMS = 1 ] && [ $SECIMS_FARM_OK = 1 ]; then
+                # Nothing OS 5 and the AOSP Android 17 images on One UI 8: bound copies without overlayfs below
+                # instead, once the farm top-level copy has made the apex mount point.
                 echo "Samsung IMS in the guest: overlay on $GUEST_SYSTEM_EXT refused (bound copies without overlayfs next)"
             elif [ $SEC_IMS = 1 ] && [ -d "$GUEST_SYSTEM_EXT/apex" ]; then
                 # 0.5.66 (S23 FE ColorOS 17 R2619, Australia: LTE only, no 3G): both overlay forms refused and
@@ -2250,7 +2277,7 @@ if { [ -d /system_ext/apex ] && [ -d "$GUEST_SYSTEM_EXT" ]; } || [ $INJ = 1 ] ||
                 sec_ims_farm_bind
             elif [ $SEC_IMS = 1 ]; then
                 SEC_IMS=0; rm -f "$STAGE/data/oneos_sec_ims"
-                echo "Samsung IMS in the guest: off (overlay on $GUEST_SYSTEM_EXT refused)"
+                echo "!!! WARNING: Samsung IMS in the guest: off (overlay on $GUEST_SYSTEM_EXT refused): no VoLTE and no IMS SMS in this session"
             fi
         fi
         # The android12-5.10 kernels (the S22 series, S23 FE, A25, A33, A53 on One UI 8) refuse
@@ -2315,9 +2342,10 @@ if { [ -d /system_ext/apex ] && [ -d "$GUEST_SYSTEM_EXT" ]; } || [ $INJ = 1 ] ||
                     [ $utok = 1 ] && echo "OneOS app: user-type entry bound into system_ext/etc/sysconfig (no overlayfs)" ||
                         echo "!!! OneOS app: could not bind its user-type entry; One UI's package manager may leave it out"
                 fi
-                # Nothing OS 5 on One UI 8 (pull request #416, ItsJustJoshDev, tested on the S22 S901E): Samsung IMS's
-                # mount points the same way, each in a bound copy of its folder (only names the image lacks), then
-                # sec_ims_bind. Every other system keeps IMS off on these kernels, as before.
+                # Nothing OS 5 on One UI 8 (pull request #416, ItsJustJoshDev, tested on the S22 S901E) and the
+                # AOSP Android 17 images on One UI 8 (SECIMS_FARM_OK above): Samsung IMS's mount points the same
+                # way, each in a bound copy of its folder (only names the image lacks), then sec_ims_bind. Every
+                # other system keeps IMS off on these kernels, as before.
                 # 0.5.70 (S22 Ultra R2828, E55 R2804: Infinity-X, LineageOS and PixelOS on One UI 8): without
                 # overlayfs the empty bin/hwservicemanager (HIDL, above) was only on $OV/up, which nothing mounts here,
                 # so these images took HIDL for absent and surfaceflinger aborted ("failed to get hwcomposer
@@ -2331,7 +2359,7 @@ if { [ -d /system_ext/apex ] && [ -d "$GUEST_SYSTEM_EXT" ]; } || [ $INJ = 1 ] ||
                         echo "!!! HIDL: could not add hwservicemanager to a bound copy of system_ext/bin"
                     fi
                 fi
-                if [ $NT_A16 = 1 ] && [ $SEC_IMS = 1 ] && [ $SECIMS_BOUND = 0 ]; then
+                if [ $SECIMS_FARM_OK = 1 ] && [ $SEC_IMS = 1 ] && [ $SECIMS_BOUND = 0 ]; then
                     sec_ims_farm_bind
                 fi
                 # 0.5.51: Samsung Camera's system_ext entries (priv-app/SamsungCamera, its jars and permission
@@ -2359,7 +2387,7 @@ if { [ -d /system_ext/apex ] && [ -d "$GUEST_SYSTEM_EXT" ]; } || [ $INJ = 1 ] ||
         fi
         # The Samsung IMS set binds onto either overlay (the read-only one through the
         # mount points made in its layer); an earlier prepare's overlay has none.
-        [ $SEC_IMS = 1 ] && [ $SECIMS_BOUND = 0 ] && { SEC_IMS=0; rm -f "$STAGE/data/oneos_sec_ims"; echo "Samsung IMS in the guest: off (no writable overlay to bind onto)"; }
+        [ $SEC_IMS = 1 ] && [ $SECIMS_BOUND = 0 ] && { SEC_IMS=0; rm -f "$STAGE/data/oneos_sec_ims"; echo "!!! WARNING: Samsung IMS in the guest: off (no writable overlay or bound copy to bind onto): no VoLTE and no IMS SMS in this session"; }
         # Samsung Camera's mount points are in the overlay's own layer, so the
         # read-only form takes it as well.
         if [ $SAMCAM = 1 ] && [ "${SAMCAM_BOUND:-0}" != 1 ]; then
@@ -2458,12 +2486,20 @@ fi
 # low"). The bridge (guest_start.sh) writes what it saw to the guest's data/oneos_bl_usc; until it has, the models
 # above. ONEOS_GUEST_BL_LIGHTS=0/1 overrides.
 BL_LIGHTS=0
+# The source of the decision is logged: a model not in the list below (the
+# Galaxy A33 SM-A336 among them) starts its first session on the composer
+# scale until the bridge has written oneos_bl_usc from the guest's display
+# dump. SM-A336 is deliberately not added blind: whether its composer takes
+# brightness (useSurfaceControl) is a log question, and a wrong entry would
+# misscale every fresh stage. Probe display.usc answers it before a switch.
+BL_WHY="no oneos_bl_usc yet and model $(getprop ro.product.model) not in the lights-HAL list (composer scale until the bridge reports useSurfaceControl)"
 case "$(head -n 1 "$STAGE/data/oneos_bl_usc" 2>/dev/null)" in
-    false) BL_LIGHTS=1 ;;
-    true) BL_LIGHTS=0 ;;
-    *) case "$(getprop ro.product.model)" in SM-A155*|SM-A156*|SM-A165*|SM-A166*|SM-A175*|SM-A176*|SM-A245*|SM-A266*|SM-A346*|SM-A356*) BL_LIGHTS=1 ;; esac ;;
+    false) BL_LIGHTS=1; BL_WHY="oneos_bl_usc=false from an earlier session" ;;
+    true) BL_LIGHTS=0; BL_WHY="oneos_bl_usc=true from an earlier session" ;;
+    *) case "$(getprop ro.product.model)" in SM-A155*|SM-A156*|SM-A165*|SM-A166*|SM-A175*|SM-A176*|SM-A245*|SM-A266*|SM-A346*|SM-A356*) BL_LIGHTS=1; BL_WHY="model $(getprop ro.product.model) in the lights-HAL list" ;; esac ;;
 esac
-case "${ONEOS_GUEST_BL_LIGHTS:-}" in 0|1) BL_LIGHTS=$ONEOS_GUEST_BL_LIGHTS ;; esac
+case "${ONEOS_GUEST_BL_LIGHTS:-}" in 0|1) BL_LIGHTS=$ONEOS_GUEST_BL_LIGHTS; BL_WHY="ONEOS_GUEST_BL_LIGHTS=$ONEOS_GUEST_BL_LIGHTS override" ;; esac
+echo "Brightness scale: BL_LIGHTS=$BL_LIGHTS ($BL_WHY)"
 # The curve by the lights HAL's scale: not for HyperOS or OriginOS (their own brightness code).
 DDC_LIGHTS=$BL_LIGHTS
 { [ -e "$ROOTFS/system/framework/miui-services.jar" ] || [ -e "$ROOTFS/system/framework/vivo-services.jar" ]; } && DDC_LIGHTS=0
@@ -2710,8 +2746,20 @@ else
           $BB chcon -R u:object_r:system_file:s0 "$DOV/up/displayconfig" 2>/dev/null; true; } &&
         $BB mount --bind "$DOV/up/displayconfig" "$ROOTFS/vendor/etc/displayconfig"; then
         echo "Display config: product/etc refused an overlay; display_port_ for ports ${DDC_PORTS:-none} (One UI's nits curve$([ "$DDC_AUTO" = 1 ] && echo ", auto brightness by nits")) bound over vendor/etc/displayconfig (vendor's kept:${DDC_KEPT:- none})"
+    elif [ ! -e "$PETC/displayconfig" ] && [ ! -L "$PETC/displayconfig" ] &&
+        ls "$DOV/up/displayconfig/"display_port_*.xml >/dev/null 2>&1 &&
+        farm_dir "$PETC" "$STAGE/product_etc_farm" displayconfig/ &&
+        [ -d "$PETC/displayconfig" ] &&
+        $BB mount --bind "$DOV/up/displayconfig" "$PETC/displayconfig"; then
+        # The image has no product/etc/displayconfig at all (Evolution X
+        # garnet) and this kernel refused the overlay: a bound copy of
+        # product/etc (farm_dir, as for system_ext above) makes the folder,
+        # and the generated display_port_ files are bound into it. Without
+        # this the nits curve and auto brightness were left out entirely.
+        $BB mount -o remount,ro,bind "$PETC/displayconfig" 2>/dev/null || true
+        echo "Display config: no overlayfs and no displayconfig folder in the image; product/etc bound copy made one, display_port_ for ports ${DDC_PORTS:-none} (One UI's nits curve) bound into it"
     else
-        echo "Display config: read-only overlay on product/etc refused, left out"
+        echo "!!! WARNING: Display config: read-only overlay on product/etc refused and no bound copy could be made, left out (brightness and auto brightness keep the image's own curve)"
     fi
 fi
 # 0.5.73: HyperOS's torch tile takes Android's torch (CameraManager) only where its device file says
@@ -3699,8 +3747,12 @@ apm_a2dp() {
     if ! $BB grep -qs 'AUDIO_DEVICE_OUT_BLUETOOTH_A2DP"' /vendor/etc/audio_policy_configuration_sec.xml /vendor/etc/audio_policy_configuration_base.xml; then
         APM_NOTE="no A2DP outputs added (One UI's own policy file has none)"; return 0
     fi
-    if ! $BB grep -rqs -E 'ISehBluetoothAudioProviderFactory|IBluetoothAudioProviderFactory' /vendor/etc/vintf/; then
-        APM_NOTE="no A2DP outputs added (no AIDL Bluetooth audio HAL on this phone)"; return 0
+    # The plural HIDL factory counts too, as in the vendor-module path above:
+    # a phone with only ISehBluetoothAudioProvidersFactory (Galaxy A33 class)
+    # was refused the primary-module fallback here although the bridge serves
+    # its software session.
+    if ! $BB grep -rqs -E 'ISehBluetoothAudioProviders?Factory|IBluetoothAudioProviderFactory' /vendor/etc/vintf/; then
+        APM_NOTE="no A2DP outputs added (no Bluetooth audio HAL factory on this phone)"; return 0
     fi
     if awk '
         function blank(n,  s) { s = ""; while (n-- > 0) s = s " "; return s }
@@ -4394,11 +4446,13 @@ if [ -e "$MIUI_FW/miui-services.jar" ] || [ -L "$MIUI_FW/miui-services.jar" ]; t
 fi
 
 # The other systems read AOSP's file name: /odm/etc, /vendor/etc/audio/sku_<sku>
-# and then /vendor/etc/audio_policy_configuration.xml. Where that last one is
-# the file the guest gets and apm_copy has Bluetooth A2DP or USB outputs to
-# add to it (see there: Exynos, HIDL audio HAL), the copy is bound over it in
-# the guest's vendor, from a small tmpfs as above; One UI's /vendor is not
-# touched and a file apm_copy adds nothing to is left alone.
+# and then /vendor/etc/audio_policy_configuration.xml. Where apm_copy has
+# Bluetooth A2DP or USB outputs to add (see there: Exynos, HIDL audio HAL),
+# the copy is made from the file the guest reads first and bound over that
+# path and the plain vendor path in the guest's view, from a small tmpfs as
+# above; One UI's own files are not touched and a file apm_copy adds nothing
+# to is left alone. An odm/SKU file used to skip the copy entirely, so the
+# additions were missing from exactly the file read first.
 # ONEOS_GUEST_APM_A2DP=0 and ONEOS_GUEST_APM_USB=0 together leave the vendor's
 # file; each alone leaves out its own outputs.
 GAPM=/vendor/etc/audio_policy_configuration.xml
@@ -4410,17 +4464,20 @@ if [ ! -e "$MIUI_FW/miui-services.jar" ] && [ ! -L "$MIUI_FW/miui-services.jar" 
     SKU=$(getprop ro.boot.product.vendor.sku)
     GAPM_OV="$STAGE/guest_apm"
     GAPM_FIRST=""
+    GAPM_FIRST_BAD=""
     for f in /odm/etc/audio_policy_configuration.xml ${SKU:+/vendor/etc/audio/sku_$SKU/audio_policy_configuration.xml}; do
-        [ -e "$ROOTFS$f" ] && { GAPM_FIRST=$f; break; }
+        if [ -f "$ROOTFS$f" ] && [ ! -L "$ROOTFS$f" ] && [ -f "$f" ] && [ ! -L "$f" ]; then GAPM_FIRST=$f; break; fi
+        if [ -e "$ROOTFS$f" ] || [ -L "$ROOTFS$f" ]; then GAPM_FIRST_BAD=$f; break; fi
     done
-    if [ -n "$GAPM_FIRST" ]; then
-        echo "Guest audio policy: the guest reads $GAPM_FIRST; left alone"
-    elif mount | grep -q " $ROOTFS$GAPM "; then
-        echo "Guest audio policy: copy on $GAPM already there"
+    GAPM_SRC=${GAPM_FIRST:-$GAPM}
+    if [ -n "$GAPM_FIRST_BAD" ]; then
+        echo "!!! WARNING: guest audio policy: the guest reads $GAPM_FIRST_BAD first but it is not a plain file; left alone (the A2DP/USB/SCO additions are missing there)"
+    elif mount | grep -q " $ROOTFS$GAPM_SRC "; then
+        echo "Guest audio policy: copy on $GAPM_SRC already there"
     else
         mkdir -p "$GAPM_OV" && { mount | grep -q " $GAPM_OV " || $BB mount -t tmpfs -o size=2m,mode=755 tmpfs "$GAPM_OV"; } &&
             $BB mount --make-private "$GAPM_OV" 2>/dev/null
-        if mount | grep -q " $GAPM_OV " && apm_copy "$GAPM" "$GAPM_OV/audio_policy_configuration.xml" 1; then
+        if mount | grep -q " $GAPM_OV " && apm_copy "$GAPM_SRC" "$GAPM_OV/audio_policy_configuration.xml" 1; then
             if [ "$APM_ADDED" = 1 ]; then
                 # What the copy has more, Bluetooth first, and what a refused bind costs.
                 GAPM_SAID=""
@@ -4451,9 +4508,21 @@ if [ ! -e "$MIUI_FW/miui-services.jar" ] && [ ! -L "$MIUI_FW/miui-services.jar" 
                 [ -n "$GAPM_LOST" ] || GAPM_LOST="custom audio routing"
                 chown 0:0 "$GAPM_OV/audio_policy_configuration.xml" && chmod 644 "$GAPM_OV/audio_policy_configuration.xml"
                 $BB chcon u:object_r:vendor_configs_file:s0 "$GAPM_OV/audio_policy_configuration.xml" 2>/dev/null || true
+                GAPM_BOUND=0
                 if $BB mount --bind "$GAPM_OV/audio_policy_configuration.xml" "$ROOTFS$GAPM"; then
                     $BB mount -o remount,ro,bind "$ROOTFS$GAPM" 2>/dev/null || true
-                    echo "Guest audio policy: $GAPM with $GAPM_SAID (no AIDL audio HAL)"
+                    [ -z "$GAPM_FIRST" ] && GAPM_BOUND=1
+                fi
+                if [ -n "$GAPM_FIRST" ] && $BB mount --bind "$GAPM_OV/audio_policy_configuration.xml" "$ROOTFS$GAPM_FIRST"; then
+                    $BB mount -o remount,ro,bind "$ROOTFS$GAPM_FIRST" 2>/dev/null || true
+                    GAPM_BOUND=1
+                fi
+                if [ "$GAPM_BOUND" = 1 ]; then
+                    if [ -n "$GAPM_FIRST" ]; then
+                        echo "Guest audio policy: $GAPM_FIRST with $GAPM_SAID (read before $GAPM; no AIDL audio HAL)"
+                    else
+                        echo "Guest audio policy: $GAPM with $GAPM_SAID (no AIDL audio HAL)"
+                    fi
                     apm_variants "$GAPM_OV/audio_policy_configuration.xml"
                     case "$APM_NOTE" in
                         *"vendor's Bluetooth module"*)
@@ -4488,13 +4557,13 @@ if [ ! -e "$MIUI_FW/miui-services.jar" ] && [ ! -L "$MIUI_FW/miui-services.jar" 
                             done ;;
                     esac
                 else
-                    echo "!!! WARNING: guest audio policy: the bind on $GAPM was refused; the guest keeps the vendor's file ($GAPM_LOST)"
+                    echo "!!! WARNING: guest audio policy: the bind on $GAPM_SRC was refused; the guest keeps that file ($GAPM_LOST)"
                 fi
             else
-                echo "Guest audio policy: $GAPM left as it is${APM_NOTE:+: $APM_NOTE}"
+                echo "Guest audio policy: $GAPM_SRC left as it is${APM_NOTE:+: $APM_NOTE}"
             fi
         else
-            echo "!!! WARNING: guest audio policy: no copy of $GAPM could be made; the guest keeps the vendor's file"
+            echo "!!! WARNING: guest audio policy: no copy of $GAPM_SRC could be made; the guest keeps that file"
         fi
     fi
 fi
@@ -6110,8 +6179,23 @@ fi
 # Evolution X carries 60 from the phone it was built for, so with the panel's modes left to DisplayManager
 # (oneos_switch.sh oneos_dm_refresh) normal rendering stayed at 60 Hz (owner, A36: scrolling "sluggish"). Not for
 # ColorOS, HyperOS or One UI (their own refresh logic). ONEOS_GUEST_DM_REFRESH=0 leaves it out.
+# On a panel whose top mode is under 120 Hz (the Galaxy A33's 90 Hz) the
+# overlay's 120 Hz default is a vote the panel cannot meet; DisplayManager
+# may clamp it, or fall back to 60 Hz as an impossible vote did before. The
+# host dump the switch captured decides, with the a33 profile as the guard
+# when the dump is missing. The switch's own policy still asks for the
+# panel top rate. ONEOS_GUEST_DM_REFRESH_FORCE120=1 installs it anyway.
+REFRESH_HOST_MAX=$(awk -F'fps=' '{ for (i = 2; i <= NF; i++) { v = int($i + 0.5); if (v >= 30 && v <= 240 && v > m) m = v } }
+    END { if (m) printf "%d", m }' "$STAGE/display_host.txt" 2>/dev/null)
+REFRESH_OVERLAY_OK=1
+case "${ONEOS_PROFILE:-}:$(getprop ro.product.model)" in a33:*|*:SM-A336*) REFRESH_OVERLAY_OK=0 ;; esac
+case "$REFRESH_HOST_MAX" in ''|*[!0-9]*) ;; *) [ "$REFRESH_HOST_MAX" -lt 120 ] && REFRESH_OVERLAY_OK=0 ;; esac
+[ "${ONEOS_GUEST_DM_REFRESH_FORCE120:-0}" = 1 ] && REFRESH_OVERLAY_OK=1
 rm -f "$STAGE/oem/overlay/OneOSDefaultRefresh.apk"
-if [ -f "$STAGE/OneOSDefaultRefresh.apk" ] && [ ! -L "$STAGE/OneOSDefaultRefresh.apk" ] && [ "${ONEOS_GUEST_DM_REFRESH:-1}" = 1 ] &&
+if [ "$REFRESH_OVERLAY_OK" != 1 ] && [ -f "$STAGE/OneOSDefaultRefresh.apk" ] && [ "${ONEOS_GUEST_DM_REFRESH:-1}" = 1 ]; then
+    echo "Refresh rate: OneOSDefaultRefresh.apk (framework default 120 Hz) left out: host panel top mode ${REFRESH_HOST_MAX:-unknown} Hz is under 120 Hz, so the vote cannot be met (ONEOS_GUEST_DM_REFRESH_FORCE120=1 installs it anyway)"
+fi
+if [ "$REFRESH_OVERLAY_OK" = 1 ] && [ -f "$STAGE/OneOSDefaultRefresh.apk" ] && [ ! -L "$STAGE/OneOSDefaultRefresh.apk" ] && [ "${ONEOS_GUEST_DM_REFRESH:-1}" = 1 ] &&
    [ ! -e "$ROOTFS/system/framework/oplus-services.jar" ] && [ ! -e "$ROOTFS/system/framework/miui-services.jar" ] &&
    ! grep -q '^ro.build.version.oneui=' "$ROOTFS/system/build.prop" 2>/dev/null; then
     mkdir -p "$STAGE/oem/overlay" &&

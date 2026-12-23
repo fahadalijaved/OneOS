@@ -23,7 +23,7 @@ def between(text, start, end):
 
 
 def local(block):
-    return block.replace('/vendor/etc/', '$V/etc/').replace('/vendor/lib', '$V/lib').replace('/odm/lib', '$V/odm/lib')
+    return block.replace('/vendor/etc/', '$V/etc/').replace('/vendor/lib', '$V/lib').replace('/odm/etc/', '$V/odm/etc/').replace('/odm/lib', '$V/odm/lib')
 
 
 COPY = local(between(PREPARE, 'apm_hw_lib() {\n', "# HyperOS: Xiaomi's miui-services.jar"))
@@ -268,8 +268,11 @@ class Fixture:
         if hyperos:
             (self.miui / 'miui-services.jar').write_text('x')
         if odm:
-            (self.rootfs / 'odm/etc').mkdir(parents=True)
-            (self.rootfs / 'odm/etc/audio_policy_configuration.xml').write_text(plain)
+            guest_odm = Path(str(self.rootfs) + str(v)) / 'odm/etc'
+            guest_odm.mkdir(parents=True)
+            (guest_odm / 'audio_policy_configuration.xml').write_text(plain)
+            (v / 'odm/etc').mkdir(parents=True)
+            (v / 'odm/etc/audio_policy_configuration.xml').write_text(plain)
 
     def run(self, code, env=None, awk=None):
         e = dict(os.environ, R=str(self.r), V=str(self.v), STAGE=str(self.stage), ROOTFS=str(self.rootfs),
@@ -372,11 +375,14 @@ class Copy(unittest.TestCase):
         line, text, etc = self.copy(sec=None, base=SEC)
         self.assertEqual('rc=0 note=Bluetooth A2DP outputs added on primary-out,fast,deep-buffer', line)
 
-    def test_only_with_an_aidl_bluetooth_audio_factory(self):
-        for bt in (HIDL_BT, None):
-            line, text, etc = self.copy(bt=bt)
-            self.assertEqual(('rc=0 note=no A2DP outputs added (no AIDL Bluetooth audio HAL on this phone)', self.absolute(PLAIN, etc)),
-                             (line, text))
+    def test_only_with_a_bluetooth_audio_factory(self):
+        # The plural HIDL factory counts too (Galaxy A33 class): the bridge
+        # serves its software session.
+        line, text, etc = self.copy(bt=HIDL_BT)
+        self.assertEqual('rc=0 note=Bluetooth A2DP outputs added on primary-out,fast,deep-buffer', line)
+        line, text, etc = self.copy(bt=None)
+        self.assertEqual(('rc=0 note=no A2DP outputs added (no Bluetooth audio HAL factory on this phone)', self.absolute(PLAIN, etc)),
+                         (line, text))
         line, text, etc = self.copy(bt=AIDL_BT.replace('vendor.samsung.hardware.bluetooth.audio', 'android.hardware.bluetooth.audio')
                                     .replace('ISehBluetoothAudioProviderFactory', 'IBluetoothAudioProviderFactory'))
         self.assertEqual('rc=0 note=Bluetooth A2DP outputs added on primary-out,fast,deep-buffer', line)
@@ -546,7 +552,7 @@ class Copy(unittest.TestCase):
         self.assertEqual(f'rc=0 note={BT_SAID} usb= added=1', line)
         self.assert_included(text, PLAIN, etc, [BT_FILE])
         line, text, etc = self.copy(bt=None, more=True, **BT_ONLY)
-        self.assertEqual(('rc=0 note=no A2DP outputs added (no AIDL Bluetooth audio HAL on this phone) usb= added=0',
+        self.assertEqual(('rc=0 note=no A2DP outputs added (no Bluetooth audio HAL factory on this phone) usb= added=0',
                           self.absolute(PLAIN, etc)), (line, text))
         # The switch for A2DP is for both ways.
         line, text, etc = self.copy(env={'ONEOS_GUEST_APM_A2DP': '0'}, more=True, **BT_ONLY)
@@ -585,14 +591,13 @@ class Copy(unittest.TestCase):
         for plain in (own, inc):
             self.assertNotEqual(PLAIN, plain)
             line, text, etc = self.copy(plain=plain, bt=HIDL_BT, more=True, **USB_ONLY)
-            self.assertEqual(('rc=0 note=no A2DP outputs added (no AIDL Bluetooth audio HAL on this phone) usb= added=0',
-                              self.absolute(plain, etc).replace('href="usb_audio', f'href="{etc}/usb_audio')), (line, text))
+            self.assertEqual(f'rc=0 note={PRIMARY_SAID} usb= added=1', line)
+            self.assertEqual(3, text.count('tagName="OneOS BT A2DP '))
         # No library for the module, no file, or a file without a USB output: nothing.
         for kw in ({'includes': {USB_FILE: USB_MODULE}}, {'libs': (USB_LIB,)}, {'includes': {USB_FILE: A2DP_SINK}, 'libs': (USB_LIB,)},
                    {'includes': {USB_FILE: USB_MODULE}, 'libs': ('lib64/audio.usb.default.so',)}):
             line, text, etc = self.copy(bt=HIDL_BT, more=True, **kw)
-            self.assertEqual(('rc=0 note=no A2DP outputs added (no AIDL Bluetooth audio HAL on this phone) usb= added=0',
-                              self.absolute(PLAIN, etc)), (line, text))
+            self.assertEqual(f'rc=0 note={PRIMARY_SAID} usb= added=1', line)
         # A plain copy stays one.
         line, text, etc = self.copy(may='0', more=True, **A35)
         self.assertEqual(('rc=0 note= usb= added=0', self.absolute(PLAIN, etc)), (line, text))
@@ -692,8 +697,8 @@ class OtherGuests(unittest.TestCase):
         # USB alone is reason enough for the copy: after the primary module way, with no Bluetooth to add, with A2DP switched off.
         for kw, env, said in (
                 (USB_ONLY, None, f'{PRIMARY_SAID}; {USB_SAID}'),
-                ({'bt': HIDL_BT, **USB_ONLY}, None, f'{USB_SAID}; no A2DP outputs added (no AIDL Bluetooth audio HAL on this phone)'),
-                (A35, {'ONEOS_GUEST_APM_A2DP': '0'}, f'{USB_SAID}; no A2DP outputs added (ONEOS_GUEST_APM_A2DP=0)')):
+                ({'bt': HIDL_BT, **USB_ONLY}, None, f'{PRIMARY_SAID}; {USB_SAID}'),
+                (A35, {'ONEOS_GUEST_APM_A2DP': '0'}, USB_SAID)):
             lines, copy, log, etc, f = self.prepare(env=env, **kw)
             self.assertEqual([f'Guest audio policy: {etc}/audio_policy_configuration.xml with {said} (no AIDL audio HAL)'], lines)
             self.assertEqual(f'{etc}/{USB_FILE}', list(ET.fromstring(copy).find('modules'))[-1].get('href'))
@@ -721,24 +726,29 @@ class OtherGuests(unittest.TestCase):
             self.assertFalse(any(str(variant) in l for l in f.log()), f.log())
 
     def test_nothing_to_add_binds_nothing(self):
-        for kw, why in (({'bt': HIDL_BT}, 'no A2DP outputs added (no AIDL Bluetooth audio HAL on this phone)'),
+        for kw, why in (({'bt': None}, 'no A2DP outputs added (no Bluetooth audio HAL factory on this phone)'),
                         ({'sec': None}, "no A2DP outputs added (One UI's own policy file has none)"),
                         ({'env': {'ONEOS_GUEST_APM_A2DP': '0'}}, 'no A2DP outputs added (ONEOS_GUEST_APM_A2DP=0)'),
-                        ({'env': {'ONEOS_GUEST_APM_USB': '0'}, 'bt': HIDL_BT, **USB_ONLY},
-                         'no A2DP outputs added (no AIDL Bluetooth audio HAL on this phone)')):
+                        ({'env': {'ONEOS_GUEST_APM_USB': '0'}, 'bt': None, **USB_ONLY},
+                         'no A2DP outputs added (no Bluetooth audio HAL factory on this phone)')):
             lines, copy, log, etc, f = self.prepare(**kw)
             self.assertEqual([f'Guest audio policy: {etc}/audio_policy_configuration.xml left as it is: {why}'], lines)
             self.assertFalse(any('--bind' in l for l in log), log)
 
-    def test_a_file_the_guest_reads_first_is_left_alone(self):
+    def test_a_file_the_guest_reads_first_gets_the_copy(self):
         lines, copy, log, etc, f = self.prepare(odm=True)
-        self.assertEqual((['Guest audio policy: the guest reads /odm/etc/audio_policy_configuration.xml; left alone'], []), (lines, log))
+        self.assertEqual([f'Guest audio policy: {f.v}/odm/etc/audio_policy_configuration.xml with Bluetooth A2DP outputs added on '
+                          f'primary-out,fast,deep-buffer (read before {etc}/audio_policy_configuration.xml; no AIDL audio HAL)'], lines)
+        self.assertEqual(3, copy.count('tagName="OneOS BT A2DP '))
+        self.assertTrue(any(f'--bind {f.stage}/guest_apm/audio_policy_configuration.xml {f.rootfs}{f.v}/odm/etc/audio_policy_configuration.xml' in l
+                            for l in log), log)
         lines, copy, log, etc, f = self.prepare(sku='s5e8845', env={'SKU_PROP': 's5e8845'})
-        self.assertEqual(([f'Guest audio policy: the guest reads {etc}/audio/sku_s5e8845/audio_policy_configuration.xml; left alone'], []),
-                         (lines, log))
+        self.assertEqual([f'Guest audio policy: {etc}/audio/sku_s5e8845/audio_policy_configuration.xml with Bluetooth A2DP outputs added on '
+                          f'sku-out,fast,deep-buffer (read before {etc}/audio_policy_configuration.xml; no AIDL audio HAL)'], lines)
+        self.assertTrue(any('sku_s5e8845/audio_policy_configuration.xml' in l and '--bind' in l for l in log), log)
 
     def test_not_for_hyperos_an_aidl_audio_hal_or_the_switch(self):
-        both_off = {'ONEOS_GUEST_APM_A2DP': '0', 'ONEOS_GUEST_APM_USB': '0'}
+        both_off = {'ONEOS_GUEST_APM_A2DP': '0', 'ONEOS_GUEST_APM_USB': '0', 'ONEOS_GUEST_APM_DEEP_BUFFER': '0'}
         for kw, env in (({'hyperos': True, **A35}, None), ({'audio': AIDL_AUDIO, **A35}, None), (A35, both_off), ({'plain': None}, None)):
             lines, copy, log, etc, f = self.prepare(env=env, **kw)
             self.assertEqual(([], None, []), (lines, copy, log))
@@ -746,11 +756,11 @@ class OtherGuests(unittest.TestCase):
     def test_a_refused_bind_is_said(self):
         lines, copy, log, etc, f = self.prepare(env={'BIND_REFUSED': '1'})
         self.assertEqual([f"!!! WARNING: guest audio policy: the bind on {etc}/audio_policy_configuration.xml was refused; "
-                          "the guest keeps the vendor's file (no Bluetooth audio)"], lines)
-        for kw, lost in ((A35, 'no Bluetooth audio, no USB audio'), ({'bt': HIDL_BT, **USB_ONLY}, 'no USB audio')):
+                          "the guest keeps that file (no Bluetooth audio)"], lines)
+        for kw, lost in ((A35, 'no Bluetooth audio, no USB audio'), ({'bt': HIDL_BT, **USB_ONLY}, 'no Bluetooth audio, no USB audio')):
             lines, copy, log, etc, f = self.prepare(env={'BIND_REFUSED': '1'}, **kw)
             self.assertEqual([f"!!! WARNING: guest audio policy: the bind on {etc}/audio_policy_configuration.xml was refused; "
-                              f"the guest keeps the vendor's file ({lost})"], lines)
+                              f"the guest keeps that file ({lost})"], lines)
 
 
 BRIDGE_PRELUDE = '''

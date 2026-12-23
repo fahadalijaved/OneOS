@@ -23,6 +23,8 @@ class ProbeListTest {
             "installd.dex", "display.sf", "display.dm", "display.res", "display.ls", "display.xml", "input.getevent",
             "input.ports",
             "input.tsp", "backlight.sysfs", "hal.services", "hal.initsvc", "hal.vendorbin", "hal.vendorinit",
+            "hal.vintf", "power.supply", "power.thermal", "power.cpufreq", "display.panel",
+            "display.usc", "sensor.list", "fp.feature", "audio.policy_ls", "nfc.apex", "ims.files",
             "selinux.ls", "selinux.cil", "selinux.types", "storage.df", "storage.stage", "root.manager",
         )) {
             assertTrue("missing $id", id in ids)
@@ -31,7 +33,7 @@ class ProbeListTest {
         assertEquals(
             listOf(
                 "Build and system properties", "CPU", "installd interface", "Displays", "Input and touch", "Backlight",
-                "HALs and services", "SELinux policy", "Storage and root",
+                "HALs and services", "Power, panel and thermal", "SELinux policy", "Storage and root",
             ),
             ProbeCommandList.groups(list),
         )
