@@ -173,6 +173,7 @@ class HoverProxPatchTest(unittest.TestCase):
             self.assertIn("android.hardware.sensors-service.samsung-multihal", script)
             self.assertIn("sensors.*multihal", script)
         self.assertIn("use_mode3=0", sh)
+        self.assertIn('ONEOS_GUEST_PROX_HIGH_SENSE:-0', sh)
         self.assertIn("ear_detect_enable,3", sh)
         self.assertIn('if [ "$use_mode3" = 1 ]; then', sh)
 
@@ -215,7 +216,13 @@ class HoverProxPatchTest(unittest.TestCase):
         fn_end = sh.index("\n# Unblock Samsung Camera HAL", fn_start)
         fn_code = sh[fn_start:fn_end]
 
-        def run_patch(so_bytes: bytes, *, tsp_status: str = "WAITING", tsp_result: str = "ear_detect_enable,3:OK"):
+        def run_patch(
+            so_bytes: bytes,
+            *,
+            tsp_status: str = "WAITING",
+            tsp_result: str = "ear_detect_enable,3:OK",
+            high_sense: str | None = None,
+        ):
             with tempfile.TemporaryDirectory() as td:
                 r = Path(td)
                 stage = r / "stage"
@@ -250,38 +257,59 @@ class HoverProxPatchTest(unittest.TestCase):
                     .replace("/system/bin/grep", grep_bin)
                     .replace("/sys/class/sec/tsp", str(tsp))
                 )
-                script = f'STAGE="{stage}"\nBB="{bb}"\nSENSORS_HAL_RESTART=0\n{patched_fn}\napply_hover_prox_patch\n'
+                hs_env = f'ONEOS_GUEST_PROX_HIGH_SENSE="{high_sense}"\n' if high_sense is not None else ""
+                script = f'STAGE="{stage}"\nBB="{bb}"\nSENSORS_HAL_RESTART=0\n{hs_env}{patched_fn}\napply_hover_prox_patch\n'
                 res = subprocess.run(["sh", "-c", script], capture_output=True, text=True, timeout=30)
                 patched_file = stage / "session" / "sensors.inputvirtual.session.so"
-                return res.returncode, res.stdout, res.stderr, patched_file.read_bytes() if patched_file.exists() else None
+                ed_file = stage / "data" / "oneos_prox_ed_mode"
+                ed_mode = ed_file.read_text(encoding="utf-8").strip() if ed_file.exists() else None
+                return res.returncode, res.stdout, res.stderr, patched_file.read_bytes() if patched_file.exists() else None, ed_mode
 
-        # 1) S24 FE layout (gt_rel=136, strb w9, [x28], 24B standalone ALOG, WAITING+OK -> mode 3)
-        rc, out, err, p = run_patch(make_synthetic_hover_so(gt_rel=136, strb_insn=0x39000389))
+        # 1a) Default (unset) S24 FE layout keeps native ear_detect_enable,1 (low sense)
+        rc, out, err, p, ed_mode = run_patch(make_synthetic_hover_so(gt_rel=136, strb_insn=0x39000389))
         self.assertEqual(rc, 0, out + err)
-        self.assertIn("readEvents+136 cave=20B strb=89030039 ear_detect mode 3", out)
+        self.assertIn("readEvents+136 cave=20B strb=89030039 ear_detect mode 1", out)
         self.assertEqual(p[100:125], b"android.sensor.proximity\x00")
         self.assertEqual(p[200], 0)
-        self.assertEqual(p[260:280], b"ear_detect_enable,3\x00")
+        self.assertEqual(p[260:280], b"ear_detect_enable,1\x00")
+        self.assertEqual(ed_mode, "1")
         self.assertEqual(p[1024 + 20:1024 + 48].hex(), "08feff549f100071c0fdff54890400513f0900710914a85217000014")
         self.assertEqual(p[1024 + 136:1024 + 156].hex(), "e993891a692a00b92900805289030039cfffff17")
 
-        # 2) Galaxy A56 layout (gt_rel=256, strb w9, [x19, x28], TouchPocket present, mode 3 rejected -> mode 1)
-        rc, out, err, p = run_patch(
-            make_synthetic_hover_so(
-                adrp_x1=0xB0000121, add_x1=0x91304C21, adrp_x2=0xD0FFFE42, add_x2=0x91081042,
-                bl_ctor=0x940012AB, bl_log=0x9400042B,
-                gt_rel=256, strb_insn=0x383C6A69, include_touch_pocket=True,
-            ),
+        # 1b) Default (unset) A56 layout also keeps ear_detect_enable,1
+        a56_so = make_synthetic_hover_so(
+            adrp_x1=0xB0000121, add_x1=0x91304C21, adrp_x2=0xD0FFFE42, add_x2=0x91081042,
+            bl_ctor=0x940012AB, bl_log=0x9400042B,
+            gt_rel=256, strb_insn=0x383C6A69, include_touch_pocket=True,
+        )
+        rc, out, err, p, ed_mode = run_patch(a56_so, high_sense="0")
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("readEvents+256 cave=20B strb=696a3c38 ear_detect mode 1", out)
+        self.assertEqual(p[260:280], b"ear_detect_enable,1\x00")
+        self.assertEqual(ed_mode, "1")
+
+        # 1c) Opt-in ONEOS_GUEST_PROX_HIGH_SENSE=1 on S24 FE upgrades to mode 3 when TSP confirms OK
+        rc, out, err, p, ed_mode = run_patch(make_synthetic_hover_so(gt_rel=136, strb_insn=0x39000389), high_sense="1")
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("readEvents+136 cave=20B strb=89030039 ear_detect mode 3", out)
+        self.assertEqual(p[260:280], b"ear_detect_enable,3\x00")
+        self.assertEqual(ed_mode, "3")
+
+        # 2) Opt-in high sense on Galaxy A56 layout (mode 3 rejected -> fallback to mode 1)
+        rc, out, err, p, ed_mode = run_patch(
+            a56_so,
             tsp_status="NG", tsp_result="ear_detect_enable,3:NG",
+            high_sense="1",
         )
         self.assertEqual(rc, 0, out + err)
         self.assertIn("readEvents+256 cave=20B strb=696a3c38 ear_detect mode 1", out)
         self.assertEqual(p[260:280], b"ear_detect_enable,1\x00")
+        self.assertEqual(ed_mode, "1")
         self.assertEqual(p[1024 + 20:1024 + 48].hex(), "08feff549f100071c0fdff54890400513f0900710914a85235000014")
         self.assertEqual(p[1024 + 256:1024 + 276].hex(), "e993891a692a00b929008052696a3c38b1ffff17")
 
         # 3) Galaxy A56 tail-merged ALOG (4 setup insns + b +136 = 20B cave -> full 20B hysteresis)
-        rc, out, err, p = run_patch(
+        rc, out, err, p, _ = run_patch(
             make_synthetic_hover_so(
                 gt_rel=256, strb_insn=0x383C6A69, tail_merged=True, cave_setup_insns=4, include_touch_pocket=True,
             ),
@@ -291,7 +319,7 @@ class HoverProxPatchTest(unittest.TestCase):
 
         # 4) Ultra-short 16B tail-merged cave (or external branch hitting off_gt+16) -> 12B compact fallback, byte +16 untouched!
         orig_ext = make_synthetic_hover_so(gt_rel=256, strb_insn=0x383C6A69, ext_branch_into_gt_off=16)
-        rc, out, err, p = run_patch(orig_ext)
+        rc, out, err, p, _ = run_patch(orig_ext)
         self.assertEqual(rc, 0, out + err)
         self.assertIn("readEvents+256 cave=12B strb=696a3c38", out)
         self.assertEqual(p[1024 + 20:1024 + 48].hex(), "08feff54890400513f0900710914a852e993891a692a00b935000014")
@@ -299,7 +327,7 @@ class HoverProxPatchTest(unittest.TestCase):
         self.assertEqual(p[1024 + 256 + 16:1024 + 256 + 24], orig_ext[1024 + 256 + 16:1024 + 256 + 24])
 
         # 5) External branch targeting off_gt+0 (shared block) -> refused safely!
-        rc, out, err, p = run_patch(
+        rc, out, err, p, _ = run_patch(
             make_synthetic_hover_so(gt_rel=256, strb_insn=0x383C6A69, ext_branch_into_gt_off=0)
         )
         self.assertNotEqual(rc, 0)

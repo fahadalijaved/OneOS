@@ -208,15 +208,17 @@ echo "=== 1. $(date +%T) Ensuring Watchdog Feeder is Active ==="
 # /dev/softdog (a link to /dev/watchdog1), and its sysfs has no identity or
 # state to find it by. A /dev/softdog that exists is kicked too.
 pkill -f 'echo -n 1 > /dev/watchdog' 2>/dev/null
-if ! grep -q '^# oneos_wdog_v2$' "$STAGE/oneos_wdog_feeder.sh" 2>/dev/null ||
+if ! grep -q '^# oneos_wdog_v3$' "$STAGE/oneos_wdog_feeder.sh" 2>/dev/null ||
    ps -ef 2>/dev/null | grep -v grep | grep "oneos_wdog_feeder.sh" | grep -q '/attic/'; then
     pkill -f 'oneos_wdog_feeder.sh' 2>/dev/null || true
 fi
 if ! ps -ef | grep -v grep | grep -q "oneos_wdog_feeder.sh"; then
     echo "Starting watchdog feeder..."
     cat > "$STAGE/oneos_wdog_feeder.sh" <<'WDOG'
-# oneos_wdog_v2
+# oneos_wdog_v3
 L=/data/local/tmp/oneos/watchdog_feeder.log
+start_ts=$(date +%s 2>/dev/null)
+case "$start_ts" in ''|*[!0-9]*) start_ts=0 ;; esac
 if [ -f "$L" ] && [ "$(stat -c %s "$L" 2>/dev/null || echo 0)" -gt 262144 ]; then
     tail -n 200 "$L" > "$L.tmp" 2>/dev/null && mv -f "$L.tmp" "$L" 2>/dev/null || true
 fi
@@ -238,6 +240,16 @@ wdogs() {
 was=''; n=0; seen=''; host_wds=''; sd_off=0
 [ "$(getprop persist.vendor.softdog 2>/dev/null)" = off ] && sd_off=1
 while true; do
+    if [ ! -s /data/local/tmp/oneos/guest_mntns ] && [ -f /data/local/tmp/oneos/return_inplace.done ]; then
+        rt_ts=$(stat -c %Y /data/local/tmp/oneos/return_inplace.done 2>/dev/null)
+        case "$rt_ts" in
+            ''|*[!0-9]*) ;;
+            *) if [ "$rt_ts" -ge "$start_ts" ] 2>/dev/null; then
+                   echo "$(date +%T) exiting (One UI restored in place)" >> "$L"
+                   break
+               fi ;;
+        esac
+    fi
     if e=$(printf V 2>&1 > /dev/watchdog); then now=written; else now="refused ($e)"; fi
     if [ -c /dev/softdog ]; then
         if e=$(printf V 2>&1 > /dev/softdog); then now="$now; /dev/softdog kicked"; else now="$now; /dev/softdog refused ($e)"; fi
@@ -1190,11 +1202,18 @@ samcam_files() {
     for j in semextendedformat.jar secimaging.jar oneos-camera-compat.jar; do
         echo "sysext framework/$j $SAMCAM_SRC/$j"
     done
+    if [ -f "$SAMCAM_SRC/oneos-camera-flash-compat.jar" ]; then
+        echo "sysext framework/oneos-camera-flash-compat.jar $SAMCAM_SRC/oneos-camera-flash-compat.jar"
+    fi
     if [ -f "$SAMCAM_SRC/oneos-camera-oneui-compat.jar" ]; then
         echo "sysext framework/oneos-camera-oneui-compat.jar $SAMCAM_SRC/oneos-camera-oneui-compat.jar"
     fi
     echo "sysext etc/floating_feature.xml ${SAMCAM_FF:-/system/etc/floating_feature.xml}"
-    echo "sysext etc/permissions/privapp-permissions-com.sec.android.app.camera.xml /system/etc/permissions/privapp-permissions-com.sec.android.app.camera.xml"
+    if [ -f "$SAMCAM_SRC/privapp-permissions-com.sec.android.app.camera.xml" ]; then
+        echo "sysext etc/permissions/privapp-permissions-com.sec.android.app.camera.xml $SAMCAM_SRC/privapp-permissions-com.sec.android.app.camera.xml"
+    else
+        echo "sysext etc/permissions/privapp-permissions-com.sec.android.app.camera.xml /system/etc/permissions/privapp-permissions-com.sec.android.app.camera.xml"
+    fi
     for x in semextendedformat secimaging worker_wrapper_compat; do
         echo "sysext etc/permissions/oneos-samcam-$x.xml $SAMCAM_SRC/oneos-samcam-$x.xml"
     done
@@ -1262,8 +1281,8 @@ samcam_prepare() {
     # worker_wrapper_compat depends on it, so the camera's loader finds it before the APK's own. Only for a camera
     # samcam_oneui_compat.txt lists (its sha256 and class: scripts/build-samcam-oneui-compat.sh --scan).
     # ONEOS_SAMCAM_ONEUI_COMPAT=0: off.
-    rm -f "$SAMCAM_SRC/oneos-camera-oneui-compat.jar"
-    oui_dep=""; oui_lib=""
+    rm -f "$SAMCAM_SRC/oneos-camera-oneui-compat.jar" "$SAMCAM_SRC/oneos-camera-flash-compat.jar" "$SAMCAM_SRC/privapp-permissions-com.sec.android.app.camera.xml"
+    oui_dep=""; oui_lib=""; flash_lib=""
     if [ "$CAM_OUI" -ge 90500 ] && [ "${ONEOS_SAMCAM_ONEUI_COMPAT:-1}" = 1 ] && [ -f "$STAGE/samcam_oneui_compat.txt" ]; then
         oui_sum=$(sha256sum "$SAMCAM_SRC/SamsungCamera.apk" 2>/dev/null | cut -d' ' -f1)
         oui_cls=$(awk -v h="$oui_sum" '$1 == h { print $2; exit }' "$STAGE/samcam_oneui_compat.txt")
@@ -1275,7 +1294,35 @@ samcam_prepare() {
             echo "Samsung Camera: One UI $CAM_OUI on this phone, this camera knows One UI 9.0 at most: its OneUiVersion ($oui_cls) answers 9.5 as 9.0"
         fi
     fi
-    printf '<?xml version="1.0" encoding="utf-8"?>\n<permissions>\n'"$oui_lib"'    <library name="worker_wrapper_compat" file="/system_ext/framework/oneos-camera-compat.jar"'"$oui_dep"'/>\n</permissions>\n' \
+    # Selfie screen flash / night flash / brightness control compat shim (scripts/build-samcam-flash-compat.py),
+    # chained ahead of worker_wrapper_compat so Sem.* flash stubs resolve to OneOSLcdFlash.
+    if [ "${ONEOS_SAMCAM_FLASH_COMPAT:-1}" = 1 ] && [ -f "$STAGE/samcam_flash_compat.txt" ]; then
+        fl_sum=$(sha256sum "$SAMCAM_SRC/oneos-camera-compat.jar" 2>/dev/null | cut -d' ' -f1)
+        fl_id=$(awk -v h="$fl_sum" '$1 == h { print $2; exit }' "$STAGE/samcam_flash_compat.txt")
+        if [ -n "$fl_sum" ] && [ -n "$fl_id" ] && [ -f "$STAGE/OneOSCamFlashCompat-$fl_id.jar" ] &&
+           cp "$STAGE/OneOSCamFlashCompat-$fl_id.jar" "$SAMCAM_SRC/oneos-camera-flash-compat.jar"; then
+            $BB chcon u:object_r:system_file:s0 "$SAMCAM_SRC/oneos-camera-flash-compat.jar" 2>/dev/null || true
+            flash_lib='    <library name="oneos_camera_flash_compat" file="/system_ext/framework/oneos-camera-flash-compat.jar"/>\n'
+            if [ -n "$oui_lib" ]; then
+                oui_lib='    <library name="oneos_camera_oneui_compat" file="/system_ext/framework/oneos-camera-oneui-compat.jar" dependency="oneos_camera_flash_compat"/>\n'
+            else
+                oui_dep=' dependency="oneos_camera_flash_compat"'
+            fi
+            echo "Samsung Camera: selfie LCD flash compat shim loaded ($fl_id)"
+        fi
+    fi
+    cam_priv=/system/etc/permissions/privapp-permissions-com.sec.android.app.camera.xml
+    if [ "${ONEOS_SAMCAM_FLASH_COMPAT:-1}" = 1 ] && [ -f "$cam_priv" ] &&
+       ! grep -q 'CONTROL_DISPLAY_BRIGHTNESS' "$cam_priv" 2>/dev/null; then
+        if awk '!done && /<\/privapp-permissions>/ { print "        <permission name=\"android.permission.CONTROL_DISPLAY_BRIGHTNESS\"/>"; done=1 } { print } END { exit !done }' \
+               "$cam_priv" > "$SAMCAM_SRC/privapp-permissions-com.sec.android.app.camera.xml" 2>/dev/null; then
+            chmod 644 "$SAMCAM_SRC/privapp-permissions-com.sec.android.app.camera.xml" 2>/dev/null || true
+            $BB chcon u:object_r:system_file:s0 "$SAMCAM_SRC/privapp-permissions-com.sec.android.app.camera.xml" 2>/dev/null || true
+        else
+            rm -f "$SAMCAM_SRC/privapp-permissions-com.sec.android.app.camera.xml"
+        fi
+    fi
+    printf '<?xml version="1.0" encoding="utf-8"?>\n<permissions>\n'"$flash_lib$oui_lib"'    <library name="worker_wrapper_compat" file="/system_ext/framework/oneos-camera-compat.jar"'"$oui_dep"'/>\n</permissions>\n' \
         > "$SAMCAM_SRC/oneos-samcam-worker_wrapper_compat.xml" || return 1
     if [ -f "$STAGE/OneOSGalleryStub.apk" ] && [ ! -d "$ROOTFS/system/priv-app/SecGallery2015" ] && [ ! -d "$ROOTFS/system/app/SecGallery2015" ]; then
         chmod 644 "$STAGE/OneOSGalleryStub.apk"
@@ -1653,6 +1700,27 @@ bio_features_into() { # <overlay top layer>
     chmod 644 "$1/etc/permissions/android.hardware.fingerprint.xml" "$1/etc/permissions/android.hardware.biometrics.face.xml" &&
     $BB chcon -R u:object_r:system_file:s0 "$1/etc" 2>/dev/null || true
 }
+# Samsung SoundBoosterEQ (speaker parametric EQ + OBDRC): One UI runs /system/lib64/libsoundboostereq_legacy.so +
+# lib_SAG_EQ_ver2000.so in audioserver on every speaker output; ColorOS guests lack both libs, making speaker sound
+# noticeably thinner/brighter than One UI. Supply them into whichever /system (or /system/lib64) layer applies when
+# the guest image matches the pinned ColorOS libaudioflinger.so patch. ONEOS_GUEST_SOUNDBOOSTER_EQ=0 leaves it out.
+NEED_SBEQ=0
+if [ "${ONEOS_GUEST_SOUNDBOOSTER_EQ:-1}" = 1 ] && [ "${ONEOS_GUEST_SOUNDBOOSTER_PATCH:-1}" = 1 ] &&
+   [ -f /system/lib64/libsoundboostereq_legacy.so ] && [ -f /system/lib64/lib_SAG_EQ_ver2000.so ] &&
+   [ ! -e "$ROOTFS/system/lib64/libsoundboostereq_legacy.so" ] &&
+   [ -f "$ROOTFS/system/lib64/libaudioflinger.so" ] && [ ! -L "$ROOTFS/system/lib64/libaudioflinger.so" ] &&
+   [ "$($BB sha256sum "$ROOTFS/system/lib64/libaudioflinger.so" 2>/dev/null | $BB cut -c1-64)" = "754a3a034c465137f4bf32470c87a65ed329b5f56915bab12464b48b7dfe74f6" ]; then
+    NEED_SBEQ=1
+fi
+sbeq_libs_into() { # <overlay top layer for /system>
+    [ "$NEED_SBEQ" = 1 ] || return 0
+    mkdir -p "$1/lib64" || return 1
+    cp /system/lib64/libsoundboostereq_legacy.so /system/lib64/lib_SAG_EQ_ver2000.so "$1/lib64/" &&
+    chown 0:0 "$1/lib64/libsoundboostereq_legacy.so" "$1/lib64/lib_SAG_EQ_ver2000.so" &&
+    chmod 755 "$1/lib64" &&
+    chmod 644 "$1/lib64/libsoundboostereq_legacy.so" "$1/lib64/lib_SAG_EQ_ver2000.so" &&
+    { $BB chcon -R u:object_r:system_lib_file:s0 "$1/lib64" 2>/dev/null || true; }
+}
 # 0.5.79 tests 14-20 had the bound-copy path (merge_up) on by default for ColorOS on the S22 series (owner 12-19:
 # "we enable it once and test in testing topic"). Test builds only: the 0.5.79 release keeps it off like 0.5.78
 # (test 9 stopped ColorOS starting on S22s; Joyboy17th S22 test 20: ColorOS starts but no camera app). ONEOS_MERGE_UP=1: on.
@@ -1672,7 +1740,7 @@ elif [ -d "$SAMCAM_SRC" ] && [ "${ONEOS_GUEST_SAMSUNG_CAMERA:-1}" = 1 ]; then
         mkdir -p "$SOV"
         mount | grep -q " $SOV " || $BB mount -t tmpfs -o size=4m,mode=755 tmpfs "$SOV"
         $BB mount --make-private "$SOV" 2>/dev/null || true
-        rm -rf "$SOV/up" && mkdir -p "$SOV/up" && bio_features_into "$SOV/up"
+        rm -rf "$SOV/up" && mkdir -p "$SOV/up" && bio_features_into "$SOV/up" && sbeq_libs_into "$SOV/up"
         echo "Samsung Camera: overlay $(date +%T)"
         if samcam_mountpoints "$SOV/up" sys && guest_root_mountpoint "$SOV/up" &&
            $BB mount -t overlay overlay -o "ro,lowerdir=$SOV/up:$ROOTFS/system" "$ROOTFS/system"; then
@@ -1708,12 +1776,13 @@ if [ -f "$STAGE/data/oneos_root/enabled" ] && [ ! -d "$ROOTFS/system/xbin" ]; th
     GRO="$STAGE/guest_root_ov"
     [ ! -L "$GRO" ] || { echo 'ERROR: guest root overlay is a symlink'; exit 3; }
     mkdir -p "$GRO"
-    $BB mount -t tmpfs -o size=1m,mode=755 tmpfs "$GRO" || exit 3
+    $BB mount -t tmpfs -o size=2m,mode=755 tmpfs "$GRO" || exit 3
     $BB mount --make-private "$GRO" || exit 3
     mkdir -p "$GRO/up"
     guest_root_mountpoint "$GRO/up" || exit 3
     bio_features_into "$GRO/up"
     $BB chcon -R u:object_r:system_file:s0 "$GRO/up" 2>/dev/null || true
+    sbeq_libs_into "$GRO/up"
     if $BB mount -t overlay overlay -o "ro,lowerdir=$GRO/up:$ROOTFS/system" "$ROOTFS/system"; then
         echo 'Guest root: missing system/xbin supplied by a private read-only overlay'
     else
@@ -1772,9 +1841,9 @@ if [ "$BIO_FEATURES" = 1 ] && [ ! -e "$ROOTFS/system/etc/permissions/android.har
         BFO="$STAGE/bio_features_ov"
         if [ -L "$BFO" ]; then echo 'ERROR: biometric features overlay is a symlink'; exit 3; fi
         mkdir -p "$BFO"
-        mount | grep -q " $BFO " || $BB mount -t tmpfs -o size=1m,mode=755 tmpfs "$BFO"
+        mount | grep -q " $BFO " || $BB mount -t tmpfs -o size=2m,mode=755 tmpfs "$BFO"
         $BB mount --make-private "$BFO" 2>/dev/null || true
-        if rm -rf "$BFO/up" && mkdir -p "$BFO/up" && bio_features_into "$BFO/up" &&
+        if rm -rf "$BFO/up" && mkdir -p "$BFO/up" && bio_features_into "$BFO/up" && sbeq_libs_into "$BFO/up" &&
            $BB mount -t overlay overlay -o "ro,lowerdir=$BFO/up:$ROOTFS/system" "$ROOTFS/system"; then
             echo "Biometric features: fingerprint and face declared in a private /system layer"
         elif [ "${ONEOS_MERGE_UP:-0}" = 1 ] && [ -d "$BFO/up/etc/permissions" ] && [ -d "$ROOTFS/system/etc/permissions" ] &&
@@ -1808,6 +1877,7 @@ VK_HIDL_OV=0
 NEED_VK=0
 NEED_SB=0
 SB_HIDE_EQ=0
+NEED_SBEQ_VKO=0
 HSB_VER=""
 if grep -q '^ro.build.version.oneui=' "$ROOTFS/system/build.prop" 2>/dev/null; then
     # VaultKeeper stays Tab S9 FE only; the SoundBooster libraries below go to any One UI guest whose engine version
@@ -1837,7 +1907,11 @@ if grep -q '^ro.build.version.oneui=' "$ROOTFS/system/build.prop" 2>/dev/null; t
         fi
     fi
 fi
-if [ "$NEED_VK" = 1 ] || [ "$NEED_SB" = 1 ]; then
+if [ "$NEED_SBEQ" = 1 ] && [ ! -e "$ROOTFS/system/lib64/libsoundboostereq_legacy.so" ] &&
+   ! mount | grep -q " $ROOTFS/system type overlay"; then
+    NEED_SBEQ_VKO=1
+fi
+if [ "$NEED_VK" = 1 ] || [ "$NEED_SB" = 1 ] || [ "$NEED_SBEQ_VKO" = 1 ]; then
     VKO="$STAGE/vk_lib64_ov"
     if [ ! -L "$VKO" ]; then
         mkdir -p "$VKO"
@@ -1845,6 +1919,7 @@ if [ "$NEED_VK" = 1 ] || [ "$NEED_SB" = 1 ]; then
         if rm -rf "$VKO/up" && mkdir -p "$VKO/up" &&
            { [ "$NEED_VK" = 0 ] || cp /system/lib64/libvkmanager.so /system/lib64/vendor.samsung.hardware.security.vaultkeeper@2.0.so "$VKO/up/"; } &&
            { [ "$NEED_SB" = 0 ] || cp /system/lib64/libsamsungSoundbooster_plus_legacy.so "$HSB_VER" "$VKO/up/"; } &&
+           { [ "$NEED_SBEQ_VKO" = 0 ] || cp /system/lib64/libsoundboostereq_legacy.so /system/lib64/lib_SAG_EQ_ver2000.so "$VKO/up/"; } &&
            chown 0:0 "$VKO/up/"*.so && chmod 644 "$VKO/up/"*.so; then
             $BB chcon -R u:object_r:system_lib_file:s0 "$VKO/up" 2>/dev/null || true
             if [ "$SB_HIDE_EQ" = 1 ]; then
@@ -1860,6 +1935,13 @@ if [ "$NEED_VK" = 1 ] || [ "$NEED_SB" = 1 ]; then
                 echo "!!! /system/lib64 overlay refused; keeping guest libraries"
             fi
         fi
+    fi
+fi
+if [ "$NEED_SBEQ" = 1 ]; then
+    if [ -f "$ROOTFS/system/lib64/libsoundboostereq_legacy.so" ] && [ -f "$ROOTFS/system/lib64/lib_SAG_EQ_ver2000.so" ]; then
+        echo "Audio: supplied One UI's libsoundboostereq_legacy.so + lib_SAG_EQ_ver2000.so in /system/lib64 (SoundBoosterEQ speaker tuning)"
+    else
+        echo "!!! Audio: could not expose One UI's SoundBoosterEQ libs in /system/lib64 (speaker EQ will stay bypassed)"
     fi
 fi
 # One UI's product APEXes: host apexd reports Google's Play system module as
@@ -2137,24 +2219,68 @@ if { [ -d /system_ext/apex ] && [ -d "$GUEST_SYSTEM_EXT" ]; } || [ $INJ = 1 ] ||
         # option under Gestures) and no large-screen mode (three-app split screen).
         # Only these software features, and only those the image itself declares;
         # its hardware ones (sensors, the curved display, eSIM) stay out.
+        # ColorOS Settings (RingtonePickerVibrateController) and OplusSoundVibrateManager
+        # check PackageManager.hasSystemFeature("oplus.software.vibration_ringtone") for the
+        # notification/SMS vibration pattern entry (including turning notification vibration off).
         MPF=""
         for x in com.google.android.feature.CONTEXTUAL_SEARCH com.google.android.feature.CONTEXTUAL_SEARCH_LIVE_TRANSLATE \
                  com.google.android.feature.GEMINI_POWER_MENU com.google.lens.feature.CAMERA_INTEGRATION \
-                 com.google.lens.feature.IMAGE_INTEGRATION oplus.feature.largescreen oplus.feature.largescreen.land; do
-            case "$x" in oplus.feature.largescreen*) [ "${ONEOS_GUEST_FORM:-fold}" = fold ] || continue ;; esac
+                 com.google.lens.feature.IMAGE_INTEGRATION oplus.feature.largescreen oplus.feature.largescreen.land \
+                 oplus.software.vibration_ringtone oplus.software.vibration_ring_mute oplus.software.vibration_alarm_clock; do
+            case "$x" in
+                oplus.feature.largescreen*) [ "${ONEOS_GUEST_FORM:-fold}" = fold ] || continue ;;
+                oplus.software.vibration_*)
+                    [ "${ONEOS_GUEST_OHAPTICS:-1}" = 1 ] && [ "${ONEOS_GUEST_FORM:-fold}" != tablet ] &&
+                        grep -q '^#.*OneOSLinearHaptics' "$STAGE/guards.txt" 2>/dev/null || continue ;;
+            esac
             grep -l -s "<feature name=\"$x\"" "$ROOTFS"/my_product/etc/permissions/*.xml >/dev/null || continue
             MPF="$MPF $x"
         done
         # Wireless charging & reverse wireless charging (PowerShare) in ColorOS Settings -> Battery -> Charging settings
         # (com.oplus.battery checks PackageManager.hasSystemFeature for oplus.power.onwirelesscharger.support
-        # and oplus.power.wirelesschgwhenwired.support). Declared when the host Galaxy exposes Samsung's
-        # wireless TX/RX sysfs nodes; guest_start.sh also registers the AppFeatureProvider keys (including
-        # com.oplus.fullscene_plc_charge.support when pass_through exists) and bridges UI settings to sysfs.
+        # and oplus.power.wirelesschgwhenwired.support). Samsung sec_battery statically exposes wc_tx_en /
+        # batt_hv_wireless_pad_ctrl / wc_enable on /sys/class/power_supply/battery even on phones without a
+        # wireless coil (e.g. Galaxy A56), so verify real wireless IC hardware via dedicated power_supply,
+        # DT property, IC chip/firmware ID, or One UI's floating_feature.xml.
         # ONEOS_GUEST_REVERSE_WIRELESS=0 leaves them out.
+        host_has_wireless_hw() {
+            for _ps in mfc-charger mfc_charger wpc otg-wpc wireless_charger; do
+                [ -d "/sys/class/power_supply/$_ps" ] && return 0
+            done
+            for _dt in /proc/device-tree/battery/battery,wireless_charger_name \
+                       /proc/device-tree/*/battery,wireless_charger_name \
+                       /proc/device-tree/*/*/battery,wireless_charger_name; do
+                [ -r "$_dt" ] || continue
+                _wn=$(tr -d '\0\r\n' < "$_dt" 2>/dev/null)
+                [ -n "$_wn" ] && [ -d "/sys/class/power_supply/$_wn" ] && return 0
+            done
+            for _id in /sys/class/power_supply/battery/wc_ic_chip_id /sys/class/power_supply/battery/mfc_fw_ver; do
+                [ -r "$_id" ] || continue
+                _v=$(tr -d ' \t\r\n' < "$_id" 2>/dev/null)
+                _v=${_v#0x}; _v=${_v#0X}
+                case "$_v" in
+                    ''|*[!0-9A-Fa-f]*) continue ;;
+                esac
+                case "$_v" in
+                    *[!0]*) return 0 ;;
+                esac
+            done
+            grep -Eq '<SEC_FLOATING_FEATURE_BATTERY_SUPPORT_WIRELESS(_TX|_HV|_WPC|_NIGHT_MODE)?>[Tt][Rr][Uu][Ee]</' \
+                /system/etc/floating_feature.xml /vendor/etc/floating_feature.xml 2>/dev/null && return 0
+            return 1
+        }
+        HOST_WLS_HW=0
+        host_has_wireless_hw && HOST_WLS_HW=1
+        echo "$HOST_WLS_HW" > "$STAGE/data/oneos_host_wireless" 2>/dev/null &&
+            chmod 644 "$STAGE/data/oneos_host_wireless" 2>/dev/null || true
         if [ "${ONEOS_GUEST_REVERSE_WIRELESS:-1}" = 1 ] &&
+           [ "$HOST_WLS_HW" = 1 ] &&
            { [ -w /sys/class/power_supply/battery/wc_tx_en ] || [ -w /sys/class/power_supply/battery/batt_hv_wireless_pad_ctrl ] || [ -e /sys/class/power_supply/battery/wc_enable ]; } &&
            { [ -e "$ROOTFS/system/framework/oplus-services.jar" ] || [ -L "$ROOTFS/system/framework/oplus-services.jar" ]; }; then
             MPF="$MPF oplus.power.onwirelesscharger.support oplus.power.wirelesschgwhenwired.support"
+        elif [ "$HOST_WLS_HW" = 0 ] &&
+             { [ -e "$ROOTFS/system/framework/oplus-services.jar" ] || [ -L "$ROOTFS/system/framework/oplus-services.jar" ]; }; then
+            echo "Wireless charging features: skipped (no host wireless charging IC)"
         fi
         if [ -n "$MPF" ]; then
             mkdir -p "$OV/up/etc/permissions" &&
@@ -3030,6 +3156,20 @@ coloros_services_fod_wake_expected() {
             echo 9a9773d50dff21135d1654b8045ef0d27d29e18e2740a2568e8e37353db52305 ;;
         f025a06d1c99809129ea56643825e3a002d159e7cc149843563b03908ee594ae:1:1)
             echo edd8ec3ecfcebafd586fb8a622c4367207f2f54535e7ce7176df958ab18b1005 ;;
+        947659eb8a9719a032857828da8348d6ea504460764ede03712b3b3d0516b4a0:0:1)
+            echo a147a829ff0309cade390b8ca124e4f7238d2305bec5db514523a7583b230ca4 ;;
+        0ed2a45edb2a1e314dc326f71b5dd81fca542faf8dcdd997b2287644b839e476:1:0)
+            echo 3f3280d932cdf4d480deff1cb865b4c27549f41b2f67ebca2ed451fb06ca0aa2 ;;
+        0ed2a45edb2a1e314dc326f71b5dd81fca542faf8dcdd997b2287644b839e476:0:1)
+            echo 1394e5614fb287f42902e63c8511dbe6d12e7a9d10ff14619aa0beab7869fba5 ;;
+        0ed2a45edb2a1e314dc326f71b5dd81fca542faf8dcdd997b2287644b839e476:1:1)
+            echo f8fca5d60ec77abdda29e36e17cb9070a16b395b9463216efac24238153a504a ;;
+        344ab9c7efa814adb7fcc8b88960de1ac90073b88a41699957ba8277a73387ad:1:0)
+            echo 3a23f2e73d5e120d9fde9a3bde4a916c6fee81e6f0f2d67820642bebf09c053e ;;
+        344ab9c7efa814adb7fcc8b88960de1ac90073b88a41699957ba8277a73387ad:0:1)
+            echo 189c6759ddf1403235480d395c3dd1060e18c28bac8c24bdef3b472ce54daa8f ;;
+        344ab9c7efa814adb7fcc8b88960de1ac90073b88a41699957ba8277a73387ad:1:1)
+            echo 8091303e10183ee346fb61823856c5b45e312322f3eb464d6bfb69cae07ef5c6 ;;
         *) return 1 ;;
     esac
 }
@@ -3066,6 +3206,38 @@ coloros_services_fod_wake_patch() ( # <pinned services_patched.jar> <temporary J
             printf '\123\334\320\077' | $BB dd of="$2" bs=1 seek=44782952 conv=notrunc 2>/dev/null || return 1
             expected=26132857dfab871519d490fdc96216b2255756c93be7b929d290609eda192cd0
             ;;
+        0ed2a45edb2a1e314dc326f71b5dd81fca542faf8dcdd997b2287644b839e476)
+            { [ "$1" = "$2" ] || cp "$1" "$2"; } &&
+            printf '\373\243\073\307' | $BB dd of="$2" bs=1 seek=4438 conv=notrunc 2>/dev/null &&
+            printf '\137\323\146\272\062\051\006\030\265\274\056\152\045\116\267\010\325\043\254\216\227\371\220\244' | $BB dd of="$2" bs=1 seek=4501 conv=notrunc 2>/dev/null &&
+            printf '\026\004\210\023\161\040\221\107\124\000\000\000\000\000\156\020\110\340\006\000\014\003\022\004\162\060\064\341\143\004\016\000' | $BB dd of="$2" bs=1 seek=11446729 conv=notrunc 2>/dev/null &&
+            printf '\311\163\207\055' | $BB dd of="$2" bs=1 seek=12173459 conv=notrunc 2>/dev/null &&
+            printf '\044\316\017\142\065\335\316\150\307\251\141\324\220\027\165\122\337\123\212\256\276\246\111\360' | $BB dd of="$2" bs=1 seek=12173523 conv=notrunc 2>/dev/null &&
+            printf '\016\000\000\000' | $BB dd of="$2" bs=1 seek=17932163 conv=notrunc 2>/dev/null &&
+            printf '\016\000\000\000' | $BB dd of="$2" bs=1 seek=17937079 conv=notrunc 2>/dev/null &&
+            printf '\032\001\217\044\032\004\237\044\161\000\027\045\000\000\012\000\071\000\066\000\161\020\035\045\001\000\014\005\070\005\070\000\026\002\024\000\023\006\017\000\050\014' | $BB dd of="$2" bs=1 seek=17938145 conv=notrunc 2>/dev/null &&
+            printf '\032\000\246\044\156\040\173\347\120\000\012\000\071\000\112\000\062\105\011\000\161\040\045\045\101\000\012\000\070\000\013\000\007\105\032\000\246\044\161\040\045\045\001\000\012\000\071\000\023\000\330\006\006\377\074\006\332\377\050\011\032\000\216\044\161\040\045\045\100\000\012\000\152\000\200\005\022\021\161\020\024\045\001\000\026\002\050\000\022\001\070\000\004\000\001\020\050\003\025\000\200\077\161\020\032\045\000\000\012\000\055\001\000\001\022\005\022\026\074\001\005\000\152\005\173\005\050\006\152\006\173\005\161\020\023\045\000\000' | $BB dd of="$2" bs=1 seek=17938209 conv=notrunc 2>/dev/null &&
+            printf '\000\000\000\000\000\000\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=17941915 conv=notrunc 2>/dev/null &&
+            printf '\373\243\073\307' | $BB dd of="$2" bs=1 seek=44792669 conv=notrunc 2>/dev/null &&
+            printf '\311\163\207\055' | $BB dd of="$2" bs=1 seek=44792750 conv=notrunc 2>/dev/null || return 1
+            expected=3f3280d932cdf4d480deff1cb865b4c27549f41b2f67ebca2ed451fb06ca0aa2
+            ;;
+        344ab9c7efa814adb7fcc8b88960de1ac90073b88a41699957ba8277a73387ad)
+            { [ "$1" = "$2" ] || cp "$1" "$2"; } &&
+            printf '\373\243\073\307' | $BB dd of="$2" bs=1 seek=4438 conv=notrunc 2>/dev/null &&
+            printf '\137\323\146\272\062\051\006\030\265\274\056\152\045\116\267\010\325\043\254\216\227\371\220\244' | $BB dd of="$2" bs=1 seek=4501 conv=notrunc 2>/dev/null &&
+            printf '\026\004\210\023\161\040\221\107\124\000\000\000\000\000\156\020\110\340\006\000\014\003\022\004\162\060\064\341\143\004\016\000' | $BB dd of="$2" bs=1 seek=11446729 conv=notrunc 2>/dev/null &&
+            printf '\167\040\112\202' | $BB dd of="$2" bs=1 seek=12173459 conv=notrunc 2>/dev/null &&
+            printf '\276\103\135\133\074\330\314\235\016\166\144\273\007\202\112\055\354\057\033\053\355\157\132\240' | $BB dd of="$2" bs=1 seek=12173523 conv=notrunc 2>/dev/null &&
+            printf '\016\000\000\000' | $BB dd of="$2" bs=1 seek=17932551 conv=notrunc 2>/dev/null &&
+            printf '\016\000\000\000' | $BB dd of="$2" bs=1 seek=17937467 conv=notrunc 2>/dev/null &&
+            printf '\032\001\222\044\032\004\242\044\161\000\030\045\000\000\012\000\071\000\066\000\161\020\037\045\001\000\014\005\070\005\070\000\026\002\024\000\023\006\017\000\050\014' | $BB dd of="$2" bs=1 seek=17939061 conv=notrunc 2>/dev/null &&
+            printf '\032\000\251\044\156\040\176\347\120\000\012\000\071\000\112\000\062\105\011\000\161\040\047\045\101\000\012\000\070\000\013\000\007\105\032\000\251\044\161\040\047\045\001\000\012\000\071\000\023\000\330\006\006\377\074\006\332\377\050\011\032\000\221\044\161\040\047\045\100\000\012\000\152\000\202\005\022\021\161\020\024\045\001\000\026\002\050\000\022\001\070\000\004\000\001\020\050\003\025\000\200\077\161\020\034\045\000\000\012\000\055\001\000\001\022\005\022\026\074\001\005\000\152\005\174\005\050\006\152\006\174\005\161\020\023\045\000\000' | $BB dd of="$2" bs=1 seek=17939125 conv=notrunc 2>/dev/null &&
+            printf '\000\000\000\000\000\000\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=17943267 conv=notrunc 2>/dev/null &&
+            printf '\373\243\073\307' | $BB dd of="$2" bs=1 seek=44794057 conv=notrunc 2>/dev/null &&
+            printf '\167\040\112\202' | $BB dd of="$2" bs=1 seek=44794138 conv=notrunc 2>/dev/null || return 1
+            expected=3a23f2e73d5e120d9fde9a3bde4a916c6fee81e6f0f2d67820642bebf09c053e
+            ;;
         *) return 1 ;;
     esac
     [ "${3:-0}" = 1 ] || [ "$($BB sha256sum "$2" | cut -d' ' -f1)" = "$expected" ]
@@ -3087,6 +3259,30 @@ coloros_services_freezer_patch() ( # <source services_patched.jar> <temporary JA
             printf '\026\004\210\023\161\040\221\107\124\000\000\000\000\000\156\020\110\340\006\000\014\003\022\004\162\060\064\341\143\004\016\000' | $BB dd of="$2" bs=1 seek=11446701 conv=notrunc 2>/dev/null &&
             printf '\204\270\100\314' | $BB dd of="$2" bs=1 seek=44782871 conv=notrunc 2>/dev/null || return 1
             ;;
+        947659eb8a9719a032857828da8348d6ea504460764ede03712b3b3d0516b4a0)
+            printf '\204\270\100\314' | $BB dd of="$2" bs=1 seek=4438 conv=notrunc 2>/dev/null &&
+            printf '\337\042\020\023\047\315\105\154\330\247\011\053\357\274\274\217\265\327\340\327\231\303\167\121' | $BB dd of="$2" bs=1 seek=4501 conv=notrunc 2>/dev/null &&
+            printf '\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=9644443 conv=notrunc 2>/dev/null &&
+            printf '\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=9644667 conv=notrunc 2>/dev/null &&
+            printf '\026\004\210\023\161\040\221\107\124\000\000\000\000\000\156\020\110\340\006\000\014\003\022\004\162\060\064\341\143\004\016\000' | $BB dd of="$2" bs=1 seek=11446701 conv=notrunc 2>/dev/null &&
+            printf '\204\270\100\314' | $BB dd of="$2" bs=1 seek=44784129 conv=notrunc 2>/dev/null || return 1
+            ;;
+        0ed2a45edb2a1e314dc326f71b5dd81fca542faf8dcdd997b2287644b839e476)
+            printf '\321\024\035\157' | $BB dd of="$2" bs=1 seek=4438 conv=notrunc 2>/dev/null &&
+            printf '\161\306\357\312\073\051\140\135\263\034\377\000\117\161\233\370\012\336\364\113\304\332\260\165' | $BB dd of="$2" bs=1 seek=4501 conv=notrunc 2>/dev/null &&
+            printf '\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=9644471 conv=notrunc 2>/dev/null &&
+            printf '\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=9644695 conv=notrunc 2>/dev/null &&
+            printf '\026\004\210\023\161\040\221\107\124\000\000\000\000\000\156\020\110\340\006\000\014\003\022\004\162\060\064\341\143\004\016\000' | $BB dd of="$2" bs=1 seek=11446729 conv=notrunc 2>/dev/null &&
+            printf '\321\024\035\157' | $BB dd of="$2" bs=1 seek=44792669 conv=notrunc 2>/dev/null || return 1
+            ;;
+        344ab9c7efa814adb7fcc8b88960de1ac90073b88a41699957ba8277a73387ad)
+            printf '\321\024\035\157' | $BB dd of="$2" bs=1 seek=4438 conv=notrunc 2>/dev/null &&
+            printf '\161\306\357\312\073\051\140\135\263\034\377\000\117\161\233\370\012\336\364\113\304\332\260\165' | $BB dd of="$2" bs=1 seek=4501 conv=notrunc 2>/dev/null &&
+            printf '\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=9644471 conv=notrunc 2>/dev/null &&
+            printf '\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=9644695 conv=notrunc 2>/dev/null &&
+            printf '\026\004\210\023\161\040\221\107\124\000\000\000\000\000\156\020\110\340\006\000\014\003\022\004\162\060\064\341\143\004\016\000' | $BB dd of="$2" bs=1 seek=11446729 conv=notrunc 2>/dev/null &&
+            printf '\321\024\035\157' | $BB dd of="$2" bs=1 seek=44794057 conv=notrunc 2>/dev/null || return 1
+            ;;
         *) return 1 ;;
     esac
 )
@@ -3103,6 +3299,26 @@ coloros_face_enroll_expected() {
             echo 5f36fb7d1beb512b5e5c1e63b68be059f5c26cc7e6e3cf228f110df61374003d ;;
         edd8ec3ecfcebafd586fb8a622c4367207f2f54535e7ce7176df958ab18b1005)
             echo 3902c9e97ac8fa1ede2821095a44b9f3d7774d75aec741952b5d2f362d395f87 ;;
+        947659eb8a9719a032857828da8348d6ea504460764ede03712b3b3d0516b4a0)
+            echo 5371f3c3ca2da57927f522b046f4c165c9416a48031ac8ece8269d675da17762 ;;
+        a147a829ff0309cade390b8ca124e4f7238d2305bec5db514523a7583b230ca4)
+            echo 4c2ac0bd81693cfc299665ecc9202f5c91060bbc99d92ef062e31cf985656775 ;;
+        0ed2a45edb2a1e314dc326f71b5dd81fca542faf8dcdd997b2287644b839e476)
+            echo e58898b70636761d25204bc066b691e0865e2f9849999f28f735786263e87510 ;;
+        3f3280d932cdf4d480deff1cb865b4c27549f41b2f67ebca2ed451fb06ca0aa2)
+            echo c69d0cb87c86d729a1ede1779d45bf0c6931d9fb9e6cb357c92327e16ce1b7f7 ;;
+        1394e5614fb287f42902e63c8511dbe6d12e7a9d10ff14619aa0beab7869fba5)
+            echo 87559205ecdf362c81a977f2187ce606784803bcc7eba64aba28785271737160 ;;
+        f8fca5d60ec77abdda29e36e17cb9070a16b395b9463216efac24238153a504a)
+            echo e92ae0d5a3ae58a3a2cf3d0f1685ce19ddd3cf3747623ea0ccc55235c118a8c5 ;;
+        344ab9c7efa814adb7fcc8b88960de1ac90073b88a41699957ba8277a73387ad)
+            echo 805b9b09bc2a5162eacfd9ab3b7466efae710a8f389cdc4a34d191ee8daacaa8 ;;
+        3a23f2e73d5e120d9fde9a3bde4a916c6fee81e6f0f2d67820642bebf09c053e)
+            echo 9df0e9a414a5ee66329601b8f0d85301d73a1eaba0cbab63ad459358b47b0dc2 ;;
+        189c6759ddf1403235480d395c3dd1060e18c28bac8c24bdef3b472ce54daa8f)
+            echo 58a909a47bd4ec95beef5daab883242f899772178a48a1e6e58620c07ca1fbf4 ;;
+        8091303e10183ee346fb61823856c5b45e312322f3eb464d6bfb69cae07ef5c6)
+            echo ffe751683d6864a76783415354118f8b88c001c506f2a73004f7120b31fcb5c7 ;;
         *) return 1 ;;
     esac
 }
@@ -3140,6 +3356,86 @@ coloros_face_enroll_patch() ( # <source services jar> <temporary JAR>
             printf '\102\033\237\216' | $BB dd of="$2" bs=1 seek=44782871 conv=notrunc 2>/dev/null || return 1
             expected=3902c9e97ac8fa1ede2821095a44b9f3d7774d75aec741952b5d2f362d395f87
             ;;
+        947659eb8a9719a032857828da8348d6ea504460764ede03712b3b3d0516b4a0)
+            { [ "$1" = "$2" ] || cp "$1" "$2"; } &&
+            printf '\150\274\276\115' | $BB dd of="$2" bs=1 seek=4438 conv=notrunc 2>/dev/null &&
+            printf '\243\043\071\016\254\124\170\226\102\064\051\367\101\171\156\211\076\246\057\151\115\315\274\153' | $BB dd of="$2" bs=1 seek=4501 conv=notrunc 2>/dev/null &&
+            printf '\071\004\020\000\161\000\146\365\000\000\012\004\070\004\036\000\023\004\026\000\063\102\032\000\023\004\350\003\064\103\026\000\016\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=11420037 conv=notrunc 2>/dev/null &&
+            printf '\150\274\276\115' | $BB dd of="$2" bs=1 seek=44784129 conv=notrunc 2>/dev/null || return 1
+            expected=5371f3c3ca2da57927f522b046f4c165c9416a48031ac8ece8269d675da17762
+            ;;
+        a147a829ff0309cade390b8ca124e4f7238d2305bec5db514523a7583b230ca4)
+            { [ "$1" = "$2" ] || cp "$1" "$2"; } &&
+            printf '\102\033\237\216' | $BB dd of="$2" bs=1 seek=4438 conv=notrunc 2>/dev/null &&
+            printf '\026\025\274\321\076\320\375\217\200\241\265\107\064\355\010\316\131\265\261\010\156\167\045\046' | $BB dd of="$2" bs=1 seek=4501 conv=notrunc 2>/dev/null &&
+            printf '\071\004\020\000\161\000\146\365\000\000\012\004\070\004\036\000\023\004\026\000\063\102\032\000\023\004\350\003\064\103\026\000\016\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=11420037 conv=notrunc 2>/dev/null &&
+            printf '\102\033\237\216' | $BB dd of="$2" bs=1 seek=44784129 conv=notrunc 2>/dev/null || return 1
+            expected=4c2ac0bd81693cfc299665ecc9202f5c91060bbc99d92ef062e31cf985656775
+            ;;
+        0ed2a45edb2a1e314dc326f71b5dd81fca542faf8dcdd997b2287644b839e476)
+            { [ "$1" = "$2" ] || cp "$1" "$2"; } &&
+            printf '\326\066\071\064' | $BB dd of="$2" bs=1 seek=4438 conv=notrunc 2>/dev/null &&
+            printf '\206\311\320\147\374\274\123\312\046\042\326\353\135\145\052\350\103\035\153\202\321\157\035\204' | $BB dd of="$2" bs=1 seek=4501 conv=notrunc 2>/dev/null &&
+            printf '\071\004\020\000\161\000\147\365\000\000\012\004\070\004\036\000\023\004\026\000\063\102\032\000\023\004\350\003\064\103\026\000\016\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=11420065 conv=notrunc 2>/dev/null &&
+            printf '\326\066\071\064' | $BB dd of="$2" bs=1 seek=44792669 conv=notrunc 2>/dev/null || return 1
+            expected=e58898b70636761d25204bc066b691e0865e2f9849999f28f735786263e87510
+            ;;
+        1394e5614fb287f42902e63c8511dbe6d12e7a9d10ff14619aa0beab7869fba5)
+            { [ "$1" = "$2" ] || cp "$1" "$2"; } &&
+            printf '\203\067\112\337' | $BB dd of="$2" bs=1 seek=4438 conv=notrunc 2>/dev/null &&
+            printf '\144\272\147\335\137\350\301\045\327\273\100\317\261\211\102\253\011\056\133\164\143\165\331\062' | $BB dd of="$2" bs=1 seek=4501 conv=notrunc 2>/dev/null &&
+            printf '\071\004\020\000\161\000\147\365\000\000\012\004\070\004\036\000\023\004\026\000\063\102\032\000\023\004\350\003\064\103\026\000\016\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=11420065 conv=notrunc 2>/dev/null &&
+            printf '\203\067\112\337' | $BB dd of="$2" bs=1 seek=44792669 conv=notrunc 2>/dev/null || return 1
+            expected=87559205ecdf362c81a977f2187ce606784803bcc7eba64aba28785271737160
+            ;;
+        3f3280d932cdf4d480deff1cb865b4c27549f41b2f67ebca2ed451fb06ca0aa2)
+            { [ "$1" = "$2" ] || cp "$1" "$2"; } &&
+            printf '\266\231\070\003' | $BB dd of="$2" bs=1 seek=4438 conv=notrunc 2>/dev/null &&
+            printf '\026\311\240\275\346\141\114\131\004\120\302\022\213\124\357\252\203\325\136\267\003\325\300\217' | $BB dd of="$2" bs=1 seek=4501 conv=notrunc 2>/dev/null &&
+            printf '\071\004\020\000\161\000\147\365\000\000\012\004\070\004\036\000\023\004\026\000\063\102\032\000\023\004\350\003\064\103\026\000\016\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=11420065 conv=notrunc 2>/dev/null &&
+            printf '\266\231\070\003' | $BB dd of="$2" bs=1 seek=44792669 conv=notrunc 2>/dev/null || return 1
+            expected=c69d0cb87c86d729a1ede1779d45bf0c6931d9fb9e6cb357c92327e16ce1b7f7
+            ;;
+        f8fca5d60ec77abdda29e36e17cb9070a16b395b9463216efac24238153a504a)
+            { [ "$1" = "$2" ] || cp "$1" "$2"; } &&
+            printf '\203\067\112\337' | $BB dd of="$2" bs=1 seek=4438 conv=notrunc 2>/dev/null &&
+            printf '\144\272\147\335\137\350\301\045\327\273\100\317\261\211\102\253\011\056\133\164\143\165\331\062' | $BB dd of="$2" bs=1 seek=4501 conv=notrunc 2>/dev/null &&
+            printf '\071\004\020\000\161\000\147\365\000\000\012\004\070\004\036\000\023\004\026\000\063\102\032\000\023\004\350\003\064\103\026\000\016\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=11420065 conv=notrunc 2>/dev/null &&
+            printf '\203\067\112\337' | $BB dd of="$2" bs=1 seek=44792669 conv=notrunc 2>/dev/null || return 1
+            expected=e92ae0d5a3ae58a3a2cf3d0f1685ce19ddd3cf3747623ea0ccc55235c118a8c5
+            ;;
+        344ab9c7efa814adb7fcc8b88960de1ac90073b88a41699957ba8277a73387ad)
+            { [ "$1" = "$2" ] || cp "$1" "$2"; } &&
+            printf '\326\066\071\064' | $BB dd of="$2" bs=1 seek=4438 conv=notrunc 2>/dev/null &&
+            printf '\206\311\320\147\374\274\123\312\046\042\326\353\135\145\052\350\103\035\153\202\321\157\035\204' | $BB dd of="$2" bs=1 seek=4501 conv=notrunc 2>/dev/null &&
+            printf '\071\004\020\000\161\000\147\365\000\000\012\004\070\004\036\000\023\004\026\000\063\102\032\000\023\004\350\003\064\103\026\000\016\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=11420065 conv=notrunc 2>/dev/null &&
+            printf '\326\066\071\064' | $BB dd of="$2" bs=1 seek=44794057 conv=notrunc 2>/dev/null || return 1
+            expected=805b9b09bc2a5162eacfd9ab3b7466efae710a8f389cdc4a34d191ee8daacaa8
+            ;;
+        3a23f2e73d5e120d9fde9a3bde4a916c6fee81e6f0f2d67820642bebf09c053e)
+            { [ "$1" = "$2" ] || cp "$1" "$2"; } &&
+            printf '\266\231\070\003' | $BB dd of="$2" bs=1 seek=4438 conv=notrunc 2>/dev/null &&
+            printf '\026\311\240\275\346\141\114\131\004\120\302\022\213\124\357\252\203\325\136\267\003\325\300\217' | $BB dd of="$2" bs=1 seek=4501 conv=notrunc 2>/dev/null &&
+            printf '\071\004\020\000\161\000\147\365\000\000\012\004\070\004\036\000\023\004\026\000\063\102\032\000\023\004\350\003\064\103\026\000\016\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=11420065 conv=notrunc 2>/dev/null &&
+            printf '\266\231\070\003' | $BB dd of="$2" bs=1 seek=44794057 conv=notrunc 2>/dev/null || return 1
+            expected=9df0e9a414a5ee66329601b8f0d85301d73a1eaba0cbab63ad459358b47b0dc2
+            ;;
+        189c6759ddf1403235480d395c3dd1060e18c28bac8c24bdef3b472ce54daa8f)
+            { [ "$1" = "$2" ] || cp "$1" "$2"; } &&
+            printf '\203\067\112\337' | $BB dd of="$2" bs=1 seek=4438 conv=notrunc 2>/dev/null &&
+            printf '\144\272\147\335\137\350\301\045\327\273\100\317\261\211\102\253\011\056\133\164\143\165\331\062' | $BB dd of="$2" bs=1 seek=4501 conv=notrunc 2>/dev/null &&
+            printf '\071\004\020\000\161\000\147\365\000\000\012\004\070\004\036\000\023\004\026\000\063\102\032\000\023\004\350\003\064\103\026\000\016\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=11420065 conv=notrunc 2>/dev/null &&
+            printf '\203\067\112\337' | $BB dd of="$2" bs=1 seek=44794057 conv=notrunc 2>/dev/null || return 1
+            expected=58a909a47bd4ec95beef5daab883242f899772178a48a1e6e58620c07ca1fbf4
+            ;;
+        8091303e10183ee346fb61823856c5b45e312322f3eb464d6bfb69cae07ef5c6)
+            { [ "$1" = "$2" ] || cp "$1" "$2"; } &&
+            printf '\203\067\112\337' | $BB dd of="$2" bs=1 seek=4438 conv=notrunc 2>/dev/null &&
+            printf '\144\272\147\335\137\350\301\045\327\273\100\317\261\211\102\253\011\056\133\164\143\165\331\062' | $BB dd of="$2" bs=1 seek=4501 conv=notrunc 2>/dev/null &&
+            printf '\071\004\020\000\161\000\147\365\000\000\012\004\070\004\036\000\023\004\026\000\063\102\032\000\023\004\350\003\064\103\026\000\016\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=11420065 conv=notrunc 2>/dev/null &&
+            printf '\203\067\112\337' | $BB dd of="$2" bs=1 seek=44794057 conv=notrunc 2>/dev/null || return 1
+            expected=ffe751683d6864a76783415354118f8b88c001c506f2a73004f7120b31fcb5c7
+            ;;
         *) return 1 ;;
     esac
     [ "$($BB sha256sum "$2" | cut -d' ' -f1)" = "$expected" ]
@@ -3147,7 +3443,7 @@ coloros_face_enroll_patch() ( # <source services jar> <temporary JAR>
 SRV_DO_FOD=0
 [ "${ONEOS_GUEST_FOD_WAKE:-1}" = 1 ] && [ -f /sys/class/lcd/panel/local_hbm ] && SRV_DO_FOD=1
 SRV_DO_FRZ=0
-[ "${ONEOS_GUEST_AOSP_FREEZER:-1}" = 1 ] && [ "$(getprop sys.hans.enable)" != true ] && [ ! -e /dev/hans ] && SRV_DO_FRZ=1
+[ "${ONEOS_GUEST_AOSP_FREEZER:-1}" = 1 ] && [ ! -e /dev/hans ] && SRV_DO_FRZ=1
 SRV_DO_FACE=0
 [ "${ONEOS_GUEST_FACE_ENROLL_FIX:-1}" = 1 ] && SRV_DO_FACE=1
 if { [ "$SRV_DO_FOD" = 1 ] || [ "$SRV_DO_FRZ" = 1 ] || [ "$SRV_DO_FACE" = 1 ]; } && [ -f "$guarded_services" ] && [ ! -L "$guarded_services" ]; then
@@ -3161,6 +3457,10 @@ if { [ "$SRV_DO_FOD" = 1 ] || [ "$SRV_DO_FRZ" = 1 ] || [ "$SRV_DO_FACE" = 1 ]; }
         # apply the AOSP cgroup v2 freezer bypass alone.
         SRV_EXP_SHA=$(coloros_services_fod_wake_expected "$SRV_SRC_SHA" "0:1" 2>/dev/null || true)
         [ -n "$SRV_EXP_SHA" ] && SRV_DO_FOD=0
+    fi
+    if [ -z "$SRV_EXP_SHA" ]; then
+        SRV_DO_FOD=0
+        SRV_DO_FRZ=0
     fi
     SRV_DO_FACE_STEP=0
     if [ "$SRV_DO_FACE" = 1 ]; then
@@ -3230,11 +3530,116 @@ if [ "$(stat -c %d:%i "$ROOTFS/system/framework/services.jar")" != "$(stat -c %d
 fi
 # Patched guest surfaceflinger (no Qualcomm composer extension client; see
 # scripts/make-overlays.sh). Inside the container only.
+# On Samsung Xclipse Exynos with ColorOS, derive a separate runtime copy
+# (surfaceflinger_unirender) that strips Qualcomm's private UBWC bit 28
+# (0x10000000) from UniRenderSurface::onFirstRef's BufferItemConsumer::create
+# usage (0x10000b00 -> 0x00000b00), because Samsung's S.LSI_GRALLOC assigns
+# bit 28 to PRIVATE_GDC_MODE and rejects 1080x2340 with -22 EINVAL.
+# Keep $STAGE/surfaceflinger_patched intact; enable UniRender only on explicit
+# opt-in (ONEOS_GUEST_UNIRENDER=1) if the exact byte pattern matched and bound
+# cleanly. Default off on Samsung Xclipse due to double full-screen uncompressed
+# Vulkan composition + SCHED_OTHER UniRenderEngine overhead (30 FPS regressions
+# on 2-WGP Xclipse 540 / Galaxy A56).
+rm -f "$STAGE/.unirender_sf_ready"
 if [ -f "$STAGE/surfaceflinger_patched" ] && [ "${ONEOS_STOCK_SF:-0}" != "1" ]; then
-    chmod 755 "$STAGE/surfaceflinger_patched"
+    SF_BIND="$STAGE/surfaceflinger_patched"
+    SF_BIND_NAME="surfaceflinger_patched"
+    SF_UNI="$STAGE/surfaceflinger_unirender"
+    SF_UNI_META="$STAGE/.surfaceflinger_unirender.src"
+    SF_UNI_OK=0
+    SF_XCLIPSE=0
+    if [ "${ONEOS_GUEST_UNIRENDER:-0}" = 1 ] && [ -d "$ROOTFS/my_product" ]; then
+        case "$(getprop ro.board.platform)/$(getprop ro.hardware)/$(getprop ro.soc.manufacturer)" in
+            *mt[0-9]*|*[Mm]edia[Tt]ek*) ;;
+            *s5e[0-9]*|*erd[0-9]*|*exynos*|*universal[0-9]*|*[Ss]amsung*)
+                if [ ! -e /vendor/lib64/egl/libGLES_mali.so ] && [ ! -e /sys/class/kgsl/kgsl-3d0/gpu_model ]; then
+                    SF_XCLIPSE=1
+                fi ;;
+        esac
+    fi
+    if [ "$SF_XCLIPSE" = 1 ]; then
+        SF_UR_OLD=00608152e80300910000a27201008012e2031f2ae3031f2a
+        SF_UR_NEW=00608152e80300911f2003d501008012e2031f2ae3031f2a
+        SF_SRC_KEY=$(stat -c %s-%Y "$STAGE/surfaceflinger_patched" 2>/dev/null || true)
+        if [ -n "$SF_SRC_KEY" ] && [ -f "$SF_UNI" ] && [ ! -L "$SF_UNI" ] && [ -f "$SF_UNI_META" ]; then
+            sf_meta=$(cat "$SF_UNI_META" 2>/dev/null || true)
+            sf_mkey=${sf_meta%:*}
+            sf_moff=${sf_meta##*:}
+            case "$sf_moff" in ''|*[!0-9]*) sf_moff="" ;; esac
+            if [ "$sf_mkey" = "$SF_SRC_KEY" ] && [ -n "$sf_moff" ] &&
+               [ "$($BB dd if="$SF_UNI" bs=1 skip="$sf_moff" count=24 2>/dev/null | $BB od -An -tx1 | tr -d ' \n' | tr 'A-F' 'a-f')" = "$SF_UR_NEW" ]; then
+                SF_UNI_OK=1
+            fi
+        fi
+        if [ "$SF_UNI_OK" != 1 ]; then
+            SF_UR_BASE=""
+            if [ "$($BB dd if="$STAGE/surfaceflinger_patched" bs=1 skip=4654204 count=24 2>/dev/null | $BB od -An -tx1 | tr -d ' \n' | tr 'A-F' 'a-f')" = "$SF_UR_OLD" ]; then
+                SF_UR_BASE=4654204
+            else
+                SF_UR_BASE=$($BB od -An -tx4 -v "$STAGE/surfaceflinger_patched" 2>/dev/null | tr 'A-F' 'a-f' | $BB awk '
+                    {
+                        for (i = 1; i <= NF; i++) {
+                            w = $i
+                            if (st == 0 && w == "52816000") { st = 1; base = idx }
+                            else if (st == 1 && w == "910003e8") { st = 2 }
+                            else if (st == 2 && w == "72a20000") { st = 3 }
+                            else if (st == 3 && w == "12800001") { st = 4 }
+                            else if (st == 4 && w == "2a1f03e2") { st = 5 }
+                            else if (st == 5 && w == "2a1f03e3") { cnt++; hit = base * 4; st = 0 }
+                            else if (w == "52816000") { st = 1; base = idx }
+                            else { st = 0 }
+                            idx++
+                        }
+                    }
+                    END { if (cnt == 1) print hit }
+                ' 2>/dev/null || true)
+            fi
+            case "$SF_UR_BASE" in ''|*[!0-9]*) SF_UR_BASE="" ;; esac
+            if [ -n "$SF_UR_BASE" ] &&
+               [ "$($BB dd if="$STAGE/surfaceflinger_patched" bs=1 skip="$SF_UR_BASE" count=24 2>/dev/null | $BB od -An -tx1 | tr -d ' \n' | tr 'A-F' 'a-f')" = "$SF_UR_OLD" ]; then
+                if cp "$STAGE/surfaceflinger_patched" "$SF_UNI.tmp" &&
+                   $BB printf '\037\040\003\325' | $BB dd of="$SF_UNI.tmp" bs=1 seek=$((SF_UR_BASE + 8)) count=4 conv=notrunc 2>/dev/null &&
+                   [ "$($BB dd if="$SF_UNI.tmp" bs=1 skip="$SF_UR_BASE" count=24 2>/dev/null | $BB od -An -tx1 | tr -d ' \n' | tr 'A-F' 'a-f')" = "$SF_UR_NEW" ] &&
+                   chmod 755 "$SF_UNI.tmp"; then
+                    $BB chcon u:object_r:surfaceflinger_exec:s0 "$SF_UNI.tmp" 2>/dev/null ||
+                        $BB chcon u:object_r:system_file:s0 "$SF_UNI.tmp" 2>/dev/null || true
+                    if mv -f "$SF_UNI.tmp" "$SF_UNI" &&
+                       printf '%s:%s\n' "$SF_SRC_KEY" "$SF_UR_BASE" > "$SF_UNI_META"; then
+                        SF_UNI_OK=1
+                    else
+                        rm -f "$SF_UNI.tmp" "$SF_UNI" "$SF_UNI_META"
+                        echo "ColorOS UniRender: failed to finalize surfaceflinger_unirender; falling back to surfaceflinger_patched"
+                    fi
+                else
+                    rm -f "$SF_UNI.tmp" "$SF_UNI" "$SF_UNI_META"
+                    echo "ColorOS UniRender: failed to patch surfaceflinger_unirender; falling back to surfaceflinger_patched"
+                fi
+            else
+                rm -f "$SF_UNI.tmp" "$SF_UNI" "$SF_UNI_META"
+                echo "ColorOS UniRender: UniRenderSurface pattern not uniquely matched; falling back to surfaceflinger_patched"
+            fi
+        fi
+        if [ "$SF_UNI_OK" = 1 ]; then
+            SF_BIND="$SF_UNI"
+            SF_BIND_NAME="surfaceflinger_unirender"
+        fi
+    fi
+    chmod 755 "$SF_BIND"
     $BB umount -l "$ROOTFS/system/bin/surfaceflinger" 2>/dev/null || true
-    $BB mount --bind "$STAGE/surfaceflinger_patched" "$ROOTFS/system/bin/surfaceflinger"
-    echo "Bound surfaceflinger_patched -> $ROOTFS/system/bin/surfaceflinger"
+    $BB mount --bind "$SF_BIND" "$ROOTFS/system/bin/surfaceflinger"
+    if [ "$SF_UNI_OK" = 1 ]; then
+        if [ "$(stat -c %d:%i "$ROOTFS/system/bin/surfaceflinger" 2>/dev/null)" = "$(stat -c %d:%i "$SF_UNI" 2>/dev/null)" ]; then
+            printf '1\n' > "$STAGE/.unirender_sf_ready"
+            echo "Bound $SF_BIND_NAME -> $ROOTFS/system/bin/surfaceflinger (UniRenderSurface QTI UBWC bit 28 stripped -> 0x0b00)"
+        else
+            chmod 755 "$STAGE/surfaceflinger_patched"
+            $BB umount -l "$ROOTFS/system/bin/surfaceflinger" 2>/dev/null || true
+            $BB mount --bind "$STAGE/surfaceflinger_patched" "$ROOTFS/system/bin/surfaceflinger"
+            echo "Bound surfaceflinger_patched -> $ROOTFS/system/bin/surfaceflinger (surfaceflinger_unirender bind check failed)"
+        fi
+    else
+        echo "Bound surfaceflinger_patched -> $ROOTFS/system/bin/surfaceflinger"
+    fi
 fi
 # Pixel Fold's device state policy without tent mode (scripts/patch-yogi-tent.py):
 # it keeps the cover on until the hinge passes 90 degrees whenever it guesses a
@@ -5231,6 +5636,8 @@ if [ -f "$FEAT" ]; then
                             echo 063d53b8c71fbb155478f97d437449d9ea9a1026fa784e94a0bed7d0054c9b33 ;;
                         b710adc4ac16c285ef9b36ffc5ee9e36ad8e8a19c2f8de8e827dada02af53db0)
                             echo e40db8e7b5deeb78ccd85837054455cfdb629dcc3df5863186ad0c321b43c8b7 ;;
+                        f5d9f23bdb7c92fd04d6ff20158b69159124936c0e861e77ef3c4d2c74cbd7db)
+                            echo c39706eace0e9ccb66bcbdb1ef295719289f816d5d34163567f8e66adf2bb0e3 ;;
                         *) return 1 ;;
                     esac
                 }
@@ -5318,6 +5725,34 @@ if [ -f "$FEAT" ]; then
                             printf '\002\316\241\216' | $BB dd of="$2" bs=1 seek=116155821 conv=notrunc 2>/dev/null &&
                             printf '\145\025\367\204' | $BB dd of="$2" bs=1 seek=116156065 conv=notrunc 2>/dev/null || return 1
                             expected=e40db8e7b5deeb78ccd85837054455cfdb629dcc3df5863186ad0c321b43c8b7
+                            ;;
+                        f5d9f23bdb7c92fd04d6ff20158b69159124936c0e861e77ef3c4d2c74cbd7db)
+                            cp "$1" "$2" &&
+                            printf '\314\147\375\335' | $BB dd of="$2" bs=1 seek=2417352 conv=notrunc 2>/dev/null &&
+                            printf '\173\217\006\177\314\306\057\377\217\261\257\026\114\130\275\212\154\055\332\241\164\114\102\037' | $BB dd of="$2" bs=1 seek=2417388 conv=notrunc 2>/dev/null &&
+                            printf '\025\000\370\075\157\040\227\012\002\000\022\063' | $BB dd of="$2" bs=1 seek=9350324 conv=notrunc 2>/dev/null &&
+                            printf '\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=9350336 conv=notrunc 2>/dev/null &&
+                            printf '\121\125\273\224' | $BB dd of="$2" bs=1 seek=10317466 conv=notrunc 2>/dev/null &&
+                            printf '\156\052\357\153\061\306\115\077\040\313\335\270\223\225\032\370\110\174\053\374\341\010\032\355' | $BB dd of="$2" bs=1 seek=10317508 conv=notrunc 2>/dev/null &&
+                            printf '\000\000\000\000' | $BB dd of="$2" bs=1 seek=14590556 conv=notrunc 2>/dev/null &&
+                            printf '\000\000\000\000' | $BB dd of="$2" bs=1 seek=14590980 conv=notrunc 2>/dev/null &&
+                            printf '\134\360\072\263' | $BB dd of="$2" bs=1 seek=18529014 conv=notrunc 2>/dev/null &&
+                            printf '\251\001\006\146\376\363\376\102\070\066\110\374\223\165\244\343\003\141\264\143\056\017\002\124' | $BB dd of="$2" bs=1 seek=18529052 conv=notrunc 2>/dev/null &&
+                            printf '\124\210\061\145\134\205\113\145\022\040\156\040\220\306\010\000\156\020\227\306\010\000\016\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=26891588 conv=notrunc 2>/dev/null &&
+                            printf '\156\020\227\306\004\000\124\100\124\145\024\001\066\000\001\000\022\022\156\060\065\005\020\002\014\000\050\067\000\000' | $BB dd of="$2" bs=1 seek=26892392 conv=notrunc 2>/dev/null &&
+                            printf '\023\004\026\000\017\004\070\000\375\377\017\001\000\000\000\000' | $BB dd of="$2" bs=1 seek=26892522 conv=notrunc 2>/dev/null &&
+                            printf '\050\072\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=26894318 conv=notrunc 2>/dev/null &&
+                            printf '\050\026\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=26895330 conv=notrunc 2>/dev/null &&
+                            printf '\000\000\000\000' | $BB dd of="$2" bs=1 seek=27036068 conv=notrunc 2>/dev/null &&
+                            printf '\001\044' | $BB dd of="$2" bs=1 seek=27063280 conv=notrunc 2>/dev/null &&
+                            printf '\145\025\367\204' | $BB dd of="$2" bs=1 seek=48351134 conv=notrunc 2>/dev/null &&
+                            printf '\207\230\067\322\106\135\066\045\264\272\012\337\270\030\170\372\243\341\343\115\145\112\062\130' | $BB dd of="$2" bs=1 seek=48351176 conv=notrunc 2>/dev/null &&
+                            printf '\022\360\017\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' | $BB dd of="$2" bs=1 seek=50465472 conv=notrunc 2>/dev/null &&
+                            printf '\314\147\375\335' | $BB dd of="$2" bs=1 seek=116155700 conv=notrunc 2>/dev/null &&
+                            printf '\121\125\273\224' | $BB dd of="$2" bs=1 seek=116155757 conv=notrunc 2>/dev/null &&
+                            printf '\134\360\072\263' | $BB dd of="$2" bs=1 seek=116155821 conv=notrunc 2>/dev/null &&
+                            printf '\145\025\367\204' | $BB dd of="$2" bs=1 seek=116156065 conv=notrunc 2>/dev/null || return 1
+                            expected=c39706eace0e9ccb66bcbdb1ef295719289f816d5d34163567f8e66adf2bb0e3
                             ;;
                         *) return 1 ;;
                     esac
@@ -5455,7 +5890,7 @@ PANO
                 _rr_extras=""
                 [ "${ONEOS_GUEST_REFRESH_AUTO:-1}" = 1 ] &&
                     _rr_extras="$_rr_extras oplus.software.display.refreshrate_default_smart:auto-select"
-                [ "${ONEOS_GUEST_SCREENREC_60HZ:-1}" = 1 ] && [ "$(getprop ro.soc.manufacturer)" != QTI ] &&
+                [ "${ONEOS_GUEST_SCREENREC_60HZ:-0}" = 1 ] && [ "$(getprop ro.soc.manufacturer)" != QTI ] &&
                     _rr_extras="$_rr_extras oplus.software.display.multi_device_decrease_refresh_rate:multi-device-60hz"
                 for _rr_entry in $_rr_extras; do
                     _rr_feat=${_rr_entry%%:*}
@@ -5539,6 +5974,26 @@ PANO
     else
         echo "Wi-Fi region_CN switch left out (image region ${GUEST_REGION:-unknown})"
     fi
+    # Wi-Fi 6 feature switch: ColorOS images (e.g. Find X9 Ultra) declare
+    # oplus.software.wlan.wifi6 in my_product/etc/permissions/*.xml, which the
+    # container does not load without CUST_LEVEL_LIST. Without it, OplusWifiManager
+    # .isFeatureSupported(32L) returns false on Wi-Fi 6/6E (non-Wi-Fi-7) phones,
+    # hiding the "Wi-Fi version number" toggle (wlan_version) and Wi-Fi 6 list/detail
+    # icons in WirelessSettings. ONEOS_GUEST_WIFI6_FEATURE=0 leaves it out.
+    W6F=oplus.software.wlan.wifi6
+    case " $ADDED " in *" $W6F "*) ;; *)
+        if [ "${ONEOS_GUEST_WIFI6_FEATURE:-1}" != 1 ]; then
+            echo "ColorOS Wi-Fi 6 feature: left off (ONEOS_GUEST_WIFI6_FEATURE=${ONEOS_GUEST_WIFI6_FEATURE:-})"
+        elif grep -Fq "name=\"$W6F\"" "$FEAT" 2>/dev/null; then
+            echo "ColorOS Wi-Fi 6 feature: already declared in $FEAT"
+        else
+            W6_DECL=$(find_oplus_feature_decl "$W6F")
+            if [ -n "$W6_DECL" ]; then
+                ADDED="$ADDED $W6F"
+                echo "ColorOS Wi-Fi 6 feature: on (declared in $W6_DECL)"
+            fi
+        fi ;;
+    esac
     # OplusClipboardNotifyManager.shouldShowAccessNotification() suppresses the "pasted from clipboard"
     # toast for system apps (com.oplus.appplatform, com.oplus.metis, SystemUI) and defaults
     # clipboard_show_access_notifications to 0 ONLY when oplus.software.clipboard_notify_enabled is set.
@@ -5646,7 +6101,17 @@ PANO
     # A copy of the image's switch list with func_switch 0 is bound over it; a cloud copy in
     # the guest's data (a higher version would win) is removed. Qualcomm phones keep it.
     # ONEOS_GUEST_UNIRENDER=1 keeps it everywhere.
-    if [ "${ONEOS_GUEST_UNIRENDER:-0}" != 1 ] && [ "$(getprop ro.soc.manufacturer)" != QTI ]; then
+    if [ -f "$STAGE/.unirender_sf_ready" ]; then
+        for f in "$ROOTFS"/my_*/etc/sys_global_uni_render_list.xml "$ROOTFS"/my_*/etc/*/sys_global_uni_render_list.xml; do
+            [ -f "$f" ] && [ ! -L "$f" ] || continue
+            $BB umount -l "$f" 2>/dev/null || true
+        done
+        if [ -f "$STAGE/data/oplus/os/config/sys_global_uni_render_list.xml" ] &&
+           grep -q '<func_switch value="0"' "$STAGE/data/oplus/os/config/sys_global_uni_render_list.xml" 2>/dev/null; then
+            rm -f "$STAGE/data/oplus/os/config/sys_global_uni_render_list.xml" 2>/dev/null || true
+        fi
+        echo "ColorOS UniRender: enabled on this $(getprop ro.soc.manufacturer) Xclipse phone (surfaceflinger_unirender strips QTI UBWC bit 28 -> 0x0b00)"
+    elif [ "${ONEOS_GUEST_UNIRENDER:-0}" != 1 ] && [ "$(getprop ro.soc.manufacturer)" != QTI ]; then
         UR=""
         for f in "$ROOTFS"/my_*/etc/sys_global_uni_render_list.xml "$ROOTFS"/my_*/etc/*/sys_global_uni_render_list.xml; do
             [ -f "$f" ] && [ ! -L "$f" ] && grep -q '<func_switch value="1"' "$f" || continue
@@ -6077,7 +6542,8 @@ fi
 # are Android's 0.1 mA placeholders, so the guest's batterystats put next to nothing on apps and Pixel Settings
 # (shouldShowBatteryAttributionList: screen.full under 10 mA) hid the list. Estimates (switcher/overlays/power_profile),
 # static in the guest's /oem/overlay: Android reads them when the system starts (a fabricated overlay's XML failed to
-# open). Same guests as the doze overlay. ONEOS_GUEST_POWER_PROFILE=0 leaves it out.
+# open). Same guests as the doze overlay; a copy staged by an older session is removed. ONEOS_GUEST_POWER_PROFILE=0 leaves it out.
+rm -f "$STAGE/oem/overlay/OneOSPowerProfile.apk"
 if [ -z "$PIXEL_OVL_OEM" ] && [ -f "$STAGE/OneOSPowerProfile.apk" ] && [ ! -L "$STAGE/OneOSPowerProfile.apk" ] && [ "${ONEOS_GUEST_POWER_PROFILE:-1}" = 1 ] &&
     { [ -f "$GUEST_SYSTEM_EXT/priv-app/SystemUIGoogle/SystemUIGoogle.apk" ] || [ -f "$GUEST_SYSTEM_EXT/priv-app/SystemUI/SystemUI.apk" ]; }; then
     mkdir -p "$STAGE/oem/overlay" &&
@@ -6996,12 +7462,17 @@ if [ $FPO_JAR = 1 ] && [ "${ONEOS_GUEST_FP_OWN:-$FPO_DEF}" = 1 ]; then
                 n=$(basename "$t" tmpl.dat)
                 case "$n" in ''|*[!0-9]*) continue ;; esac
                 case "$fids" in *" $n "*) continue ;; esac
+                # A template modified more recently than settings_face.xml was actively updated by Teegris in this
+                # guest (not a stale -2023 orphan from an earlier enrolment); stale orphans and templates left after
+                # deleting a face in Settings (which rewrites settings_face.xml) remain older than $FXML.
+                [ "$t" -nt "$FXML" ] && continue
                 mkdir -p "$BIO_KEEP/orphans" && mv "$t" "$BIO_KEEP/orphans/${BIO_IMG}-$(date +%m%d%H%M)-$n.tmpl.dat" &&
                     BIO_MOVED=1 && echo "Guest biometrics: face $n set aside (not in $BIO_IMG's face list; it would block every face unlock)"
             done
         fi
         if [ $BIO_MOVED = 1 ]; then
             for svc in $(getprop | grep -E '^\[init\.svc_debug_pid\.[^]]*(face|finger|biometric)[^]]*\]: \[[0-9]+\]$' |
+                         grep -vi 'surfaceflinger' |
                          sed 's/^\[init\.svc_debug_pid\.\([^]]*\)\]: \[\([0-9]*\)\]$/\1:\2/'); do
                 kill "${svc##*:}" 2>/dev/null && echo "Guest biometrics: ${svc%%:*} restarted (reads $BIO_IMG's lists)"
             done
@@ -7586,10 +8057,12 @@ fi
 # 5) Hold last non-zero stream volume across pause/tail/idle cycles (0x1f9de0 -> 0x1fa120) instead of
 #    calling EffectChain::setVolume_l(0, 0), preventing Dolby DAX3_S pregain=-130 dB (+65 dB) pause spikes,
 #    SoundBoosterPlus mid-tail SB_reset clicks, and SoundAlive buffer reset / unattenuated tail.
+# 6) In-process Samsung SoundBoosterEQ (libsoundboostereq_legacy.so + lib_SAG_EQ_ver2000.so) post-volume on
+#    speaker outputs (ONEOS_GUEST_SOUNDBOOSTER_EQ=0 disables staging/loading).
 # Guest libaudioflinger.so only; host /vendor untouched. Hash-pinned before and after. ONEOS_GUEST_SOUNDBOOSTER_PATCH=0: off.
 AFJ="$ROOTFS/system/lib64/libaudioflinger.so"
 AFJ_OLD=754a3a034c465137f4bf32470c87a65ed329b5f56915bab12464b48b7dfe74f6
-AFJ_NEW=456be3275bebeab5016931a6083b115e7af79077c2da09edfa114d4c25ea6985
+AFJ_NEW=a1bedcf9ce064db2f6613fbc11a51222ee8b62ef9d05c710d1e43d7de1d9e5cb
 if [ "${ONEOS_GUEST_SOUNDBOOSTER_PATCH:-1}" = 1 ] && [ -f /vendor/lib64/soundfx/libsamsungSoundbooster_plus.so ] &&
    [ -f "$AFJ" ] && [ ! -L "$AFJ" ] && [ ! -L "$ROOTFS/system/lib64" ]; then
     if $BB awk -v m="$AFJ" '$5 == m { f = 1 } END { exit !f }' /proc/self/mountinfo 2>/dev/null; then
@@ -7600,8 +8073,8 @@ if [ "${ONEOS_GUEST_SOUNDBOOSTER_PATCH:-1}" = 1 ] && [ -f /vendor/lib64/soundfx/
         if [ "$($BB sha256sum "$AFP" 2>/dev/null | $BB cut -c1-64)" != "$AFJ_NEW" ]; then
             rm -f "$AFP.tmp"
             cp -f "$AFJ" "$AFP.tmp" &&
-                $BB printf '\134\241\030\000\000\000\000\000\134\241\030\000\000\000\000\000' | $BB dd of="$AFP.tmp" bs=1 seek=208 count=16 conv=notrunc 2>/dev/null &&
-                $BB printf '\020\016\000\000\000\000\000\000' | $BB dd of="$AFP.tmp" bs=1 seek=328 count=8 conv=notrunc 2>/dev/null &&
+                $BB printf '\114\246\030\000\000\000\000\000\114\246\030\000\000\000\000\000' | $BB dd of="$AFP.tmp" bs=1 seek=208 count=16 conv=notrunc 2>/dev/null &&
+                $BB printf '\000\022\000\000\000\000\000\000' | $BB dd of="$AFP.tmp" bs=1 seek=328 count=8 conv=notrunc 2>/dev/null &&
                 $BB printf '\011\262\004\224' | $BB dd of="$AFP.tmp" bs=1 seek=840668 count=4 conv=notrunc 2>/dev/null &&
                 $BB printf '\237\256\004\224' | $BB dd of="$AFP.tmp" bs=1 seek=844180 count=4 conv=notrunc 2>/dev/null &&
                 $BB printf '\250\305\002\224' | $BB dd of="$AFP.tmp" bs=1 seek=1344896 count=4 conv=notrunc 2>/dev/null &&
@@ -7628,27 +8101,47 @@ if [ "${ONEOS_GUEST_SOUNDBOOSTER_PATCH:-1}" = 1 ] && [ -f /vendor/lib64/soundfx/
                     $BB printf '\010\001\064\221\011\001\200\122\012\005\100\371\137\001\023\353\240\000\000\124\010\201\000\221\051\005\000\161\141\377\377\124\131\000\000\024\011\001\100\371\351\012\000\264\052\151\145\271\137\025\000\161\201\012\000\124\052\255\122\371\112\012\000\264'
                     $BB printf '\053\215\122\371\013\012\000\264\177\021\100\361\310\011\000\124\054\165\102\271\214\011\000\064\237\041\000\161\110\011\000\124\320\000\000\024\341\003\047\036\000\150\041\036\002\020\056\036\000\170\042\036\015\160\251\122\243\001\047\036\003\010\043\036'
                     $BB printf '\155\000\041\036\016\040\240\122\277\001\016\153\315\201\215\032\016\031\100\271\337\005\000\061\057\000\200\122\343\001\237\032\015\031\000\271\377\003\001\321\375\173\000\251\350\047\001\251\340\043\000\275\355\047\000\271\355\053\000\271\355\057\000\271'
-                    $BB printf '\340\003\023\252\341\243\000\221\342\263\000\221\113\306\373\227\340\043\100\275\355\047\100\271\356\077\105\051\350\047\101\251\375\173\100\251\377\003\001\221\337\001\017\153\316\041\217\032\001\025\100\275\001\150\041\036\000\025\000\275\037\035\000\271'
+                    $BB printf '\340\003\023\252\341\243\000\221\342\263\000\221\113\306\373\227\340\043\100\275\355\047\100\271\356\077\105\051\350\047\101\251\375\173\100\251\377\003\001\221\337\001\017\153\316\041\217\032\001\025\100\275\001\150\041\036\000\025\000\275\270\000\000\024'
                     $BB printf '\357\342\226\122\057\032\247\162\342\001\047\036\040\040\042\036\253\003\000\124\117\056\237\122\357\357\247\162\342\001\047\036\040\040\042\036\012\003\000\124\052\255\122\371\053\215\122\371\054\165\102\271\002\020\056\036\102\030\041\036\153\175\254\233'
                     $BB printf '\103\001\100\275\143\010\042\036\103\105\000\274\153\005\000\361\201\377\377\124\337\001\015\153\100\001\000\124\017\340\237\122\357\037\240\162\337\001\017\153\342\000\000\124\316\000\000\064\301\001\043\036\017\160\246\122\342\001\047\036\041\010\042\036'
-                    $BB printf '\001\035\000\275\165\066\100\371\300\003\137\326\150\142\100\271\210\003\000\065\050\003\000\360\010\001\064\221\011\001\200\122\012\005\100\371\137\001\023\353\240\000\000\124\010\201\000\221\051\005\000\161\141\377\377\124\022\000\000\024\000\035\100\275'
-                    $BB printf '\010\040\040\036\355\001\000\124\037\035\000\271\011\001\100\371\211\001\000\264\052\255\122\371\112\001\000\264\053\215\122\371\054\165\102\271\153\175\254\233\313\000\000\264\101\001\100\275\041\010\040\036\101\105\000\274\153\005\000\361\201\377\377\124'
-                    $BB printf '\364\117\106\251\300\003\137\326\213\142\100\271\213\000\000\065\353\063\104\051\254\057\074\051\300\003\137\326\267\137\074\051\300\003\137\326\050\011\035\022\212\142\100\271\152\001\000\065\014\102\073\325\053\005\033\022\177\001\001\161\141\000\000\124'
+                    $BB printf '\001\035\000\275\165\066\100\371\300\003\137\326\150\142\100\271\150\063\000\065\050\003\000\360\010\001\064\221\011\001\200\122\012\005\100\371\137\001\023\353\240\000\000\124\010\201\000\221\051\005\000\161\141\377\377\124\221\001\000\024\000\035\100\275'
+                    $BB printf '\010\040\040\036\315\024\000\124\037\035\000\271\011\001\100\371\151\061\000\264\052\255\122\371\052\061\000\264\053\215\122\371\054\165\102\271\153\175\254\233\253\060\000\264\101\001\100\275\041\010\040\036\101\105\000\274\153\005\000\361\201\377\377\124'
+                    $BB printf '\227\000\000\024\037\040\003\325\213\142\100\271\213\000\000\065\353\063\104\051\254\057\074\051\300\003\137\326\267\137\074\051\300\003\137\326\050\011\035\022\212\142\100\271\152\001\000\065\014\102\073\325\053\005\033\022\177\001\001\161\141\000\000\124'
                     $BB printf '\010\002\200\122\004\000\000\024\037\101\000\161\101\000\000\124\010\000\200\122\014\102\033\325\300\003\137\326\353\003\010\052\010\011\035\022\212\142\100\271\052\001\000\065\153\005\033\022\177\001\001\161\141\000\000\124\010\002\200\122\300\003\137\326'
                     $BB printf '\037\101\000\161\101\000\000\124\010\000\200\122\300\003\137\326\240\276\100\271\000\001\000\065\366\000\000\065\350\176\020\123\011\040\212\122\037\001\011\153\141\000\000\124\340\076\000\022\367\003\037\052\300\003\137\326\150\072\150\271\310\001\000\064'
                     $BB printf '\151\202\117\371\152\206\117\371\077\001\012\353\100\001\000\124\053\205\100\370\253\377\377\264\154\141\100\271\154\377\377\065\154\045\100\371\153\051\100\371\237\001\013\353\340\376\377\124\350\003\037\052\300\003\137\326\213\000\000\124\210\142\100\271'
                     $BB printf '\110\000\000\064\015\307\373\027\300\003\137\326\166\000\000\064\100\000\000\066\120\045\372\027\300\003\137\326\050\003\000\320\023\001\016\271\373\007\000\271\300\003\137\326\150\142\100\271\150\003\000\065\133\003\000\264\050\003\000\320\011\001\116\271'
                     $BB printf '\051\011\000\121\077\005\000\161\151\002\000\124\010\001\064\221\011\001\200\122\012\005\100\371\137\001\023\353\240\000\000\124\010\201\000\221\051\005\000\161\141\377\377\124\041\377\377\027\011\001\100\371\111\001\000\264\052\111\101\371\053\115\101\371'
                     $BB printf '\137\001\013\353\300\000\000\124\114\011\100\271\237\005\000\161\141\000\000\124\364\117\106\251\151\250\373\027\025\377\377\027\000\021\100\275\341\003\047\036\000\150\041\036\002\020\056\036\000\170\042\036\355\342\226\122\055\032\247\162\243\001\047\036'
-                    $BB printf '\000\040\043\036\212\345\377\124\000\025\100\275\000\040\043\036\052\345\377\124\037\035\000\271\153\377\377\027'
-                } | $BB dd of="$AFP.tmp" bs=1 seek=2071552 count=1372 conv=notrunc 2>/dev/null &&
+                    $BB printf '\000\040\043\036\212\345\377\124\000\025\100\275\000\040\043\036\052\345\377\124\037\035\000\271\153\377\377\027\037\035\000\271\057\003\000\320\357\001\064\221\020\001\017\313\020\376\105\323\037\036\000\361\150\350\377\124\021\006\020\213\061\356\174\323'
+                    $BB printf '\357\201\004\221\357\001\021\213\377\011\000\271\060\145\102\271\021\160\227\122\037\002\021\153\101\347\377\124\060\165\102\271\037\012\000\161\341\346\377\124\060\111\101\371\061\115\101\371\037\002\021\353\140\346\377\124\020\012\100\271\037\012\000\161'
+                    $BB printf '\001\346\377\124\060\000\200\122\360\011\000\271\120\000\200\122\360\015\000\271\355\021\000\271\052\377\377\027\057\003\000\320\357\001\064\221\020\001\017\313\020\376\105\323\037\036\000\361\150\034\000\124\021\006\020\213\061\356\174\323\357\201\004\221'
+                    $BB printf '\357\001\021\213\352\011\100\271\252\033\000\064\377\011\000\271\060\003\000\320\020\042\070\221\013\376\337\210\013\033\370\067\177\005\000\161\300\032\000\124\011\001\100\371\211\032\000\264\052\255\122\371\112\032\000\264\053\215\122\371\013\032\000\264'
+                    $BB printf '\014\000\210\122\177\001\014\353\250\031\000\124\377\003\004\321\375\173\000\251\363\123\001\251\365\133\002\251\367\143\003\251\363\003\017\252\364\003\011\252\365\003\012\252\366\003\013\252\367\003\020\252\340\376\337\210\037\010\000\161\200\003\000\124'
+                    $BB printf '\340\376\137\210\340\001\000\065\041\000\200\122\341\376\002\210\202\377\377\065\000\030\000\020\101\000\200\122\231\372\377\227\200\001\000\264\001\031\000\020\212\372\377\227\040\001\000\264\340\006\000\371\100\000\200\122\340\376\237\210\014\000\000\024'
+                    $BB printf '\137\077\003\325\037\010\000\161\040\001\000\124\247\000\000\024\200\000\200\122\001\030\000\020\242\030\000\020\311\355\377\227\000\000\200\022\340\376\237\210\240\000\000\024\170\002\100\371\037\007\000\261\240\023\000\124\270\017\000\265\350\006\100\371'
+                    $BB printf '\110\023\000\264\377\047\000\371\340\023\000\020\341\003\037\052\342\003\037\052\343\043\001\221\000\001\077\326\200\015\000\065\370\047\100\371\130\015\000\264\377\177\006\251\377\177\007\251\377\177\010\251\377\177\011\251\377\177\012\251\377\177\013\251'
+                    $BB printf '\377\177\014\251\377\177\015\251\050\000\200\122\350\173\000\271\210\000\200\122\350\123\000\271\010\000\200\022\350\127\000\271\340\003\030\252\001\000\200\122\202\003\200\122\343\203\001\221\344\103\001\221\345\123\001\221\010\003\100\371\010\005\100\371'
+                    $BB printf '\000\001\077\326\100\012\000\065\350\127\100\271\010\012\000\065\377\177\006\251\377\177\007\251\377\177\010\251\377\177\011\251\377\177\012\251\377\177\013\251\377\177\014\251\010\160\227\122\350\163\000\271\350\253\000\271\150\000\200\122\350\167\000\271'
+                    $BB printf '\350\257\000\271\250\000\200\122\350\103\002\071\350\043\003\071\210\000\200\122\350\123\000\271\010\000\200\022\350\127\000\271\340\003\030\252\041\000\200\122\002\016\200\122\343\203\001\221\344\103\001\221\345\123\001\221\010\003\100\371\010\005\100\371'
+                    $BB printf '\000\001\077\326\100\006\000\065\350\127\100\271\010\006\000\065\210\000\200\122\350\123\000\271\010\000\200\022\350\127\000\271\340\003\030\252\141\000\200\122\342\003\037\052\343\003\037\252\344\103\001\221\345\123\001\221\010\003\100\371\010\005\100\371'
+                    $BB printf '\000\001\077\326\100\004\000\065\350\127\100\271\010\004\000\065\110\000\200\122\350\133\000\271\210\000\200\122\350\123\000\271\010\000\200\022\350\127\000\271\340\003\030\252\041\001\200\122\202\000\200\122\343\143\001\221\344\103\001\221\345\123\001\221'
+                    $BB printf '\010\003\100\371\010\005\100\371\000\001\077\326\000\002\000\065\350\127\100\271\310\001\000\065\170\002\000\371\110\000\200\122\150\026\000\271\010\000\200\022\150\032\000\271\164\022\000\371\200\000\200\122\001\011\000\020\342\012\000\020\343\003\024\252'
+                    $BB printf '\344\003\030\252\117\355\377\227\011\000\000\024\010\000\200\222\150\002\000\371\200\000\200\122\341\007\000\020\302\012\000\020\343\003\024\252\107\355\377\227\040\000\000\024\150\022\100\271\151\022\100\371\077\001\024\353\201\000\000\124\151\032\100\271'
+                    $BB printf '\037\001\011\153\040\002\000\124\164\022\000\371\150\032\000\271\350\133\000\271\350\137\000\271\210\000\200\122\350\123\000\271\377\127\000\271\340\003\030\252\101\001\200\122\002\001\200\122\343\143\001\221\344\103\001\221\345\123\001\221\010\003\100\371'
+                    $BB printf '\010\005\100\371\000\001\077\326\366\063\000\371\365\067\000\371\340\003\030\252\341\203\001\221\342\003\001\252\010\003\100\371\010\001\100\371\000\001\077\326\367\143\103\251\365\133\102\251\363\123\101\251\375\173\100\251\377\003\004\221\364\117\106\251'
+                    $BB printf '\300\003\137\326\136\243\112\272\206\350\354\021\352\217\002\102\254\022\000\002\057\163\171\163\164\145\155\057\154\151\142\066\064\057\154\151\142\163\157\165\156\144\142\157\157\163\164\145\162\145\161\137\154\145\147\141\143\171\056\163\157\000\000\000'
+                    $BB printf '\000\000\000\000\105\121\114\151\142\137\103\162\145\141\164\145\000\000\000\000\117\156\145\117\123\123\157\165\156\144\102\157\157\163\164\145\162\105\121\000\000\000\000\000\154\151\142\163\157\165\156\144\142\157\157\163\164\145\162\145\161\137\154\145'
+                    $BB printf '\147\141\143\171\056\163\157\040\165\156\141\166\141\151\154\141\142\154\145\000\141\143\164\151\166\145\040\164\150\162\145\141\144\075\045\160\040\150\141\156\144\154\145\075\045\160\000\000\000\000\000\000\151\156\151\164\040\146\141\151\154\145\144\040'
+                    $BB printf '\164\150\162\145\141\144\075\045\160\000\000\000'
+                } | $BB dd of="$AFP.tmp" bs=1 seek=2071552 count=2636 conv=notrunc 2>/dev/null &&
                 [ "$($BB sha256sum "$AFP.tmp" 2>/dev/null | $BB cut -c1-64)" = "$AFJ_NEW" ] && mv -f "$AFP.tmp" "$AFP" ||
                 { rm -f "$AFP.tmp"; echo "SoundBoosterPlus AudioFlinger patch: not made (hash after the change did not match); the image's own library stays"; }
         fi
         if [ "$($BB sha256sum "$AFP" 2>/dev/null | $BB cut -c1-64)" = "$AFJ_NEW" ]; then
             chmod 644 "$AFP"
             $BB chcon u:object_r:system_lib_file:s0 "$AFP" 2>/dev/null || true
-            $BB mount --bind "$AFP" "$AFJ" && echo "Bound libaudioflinger_sb_patched.so -> $AFJ (SoundBoosterPlus ENOSYS + OneUI pipeline + multi-output)"
+            $BB mount --bind "$AFP" "$AFJ" && echo "Bound libaudioflinger_sb_patched.so -> $AFJ (SoundBoosterPlus ENOSYS + SoundBoosterEQ + OneUI pipeline + multi-output)"
         fi
     fi
 fi
@@ -7911,6 +8404,11 @@ if [ "$HOST_ADB" = 1 ]; then
     ADB_SEED=adb_enabled=1; touch "$STAGE/data/oneos_host_adb"
 else
     rm -f "$STAGE/data/oneos_host_adb"
+fi
+if [ "${ONEOS_GUEST_KEEP_ADB_WIFI:-0}" = 1 ]; then
+    touch "$STAGE/data/oneos_keep_adb_wifi"
+else
+    rm -f "$STAGE/data/oneos_keep_adb_wifi"
 fi
 echo "Guest adb: $([ "$HOST_ADB" = 1 ] && echo 'on (One UI has USB debugging on)' || echo 'left alone (One UI has USB debugging off)')"
 # auto_time=0 / auto_time_zone=0: the clock is the host's, and ColorOS's time
@@ -8273,7 +8771,7 @@ fi
 if [ "$VRR_OTI_OFF" = 0 ] && [ -n "${STAGE:-}" ] && [ -d "$STAGE/data" ] && [ ! -L "$STAGE/data" ]; then
     : > "$STAGE/data/oneos_oti_enabled" 2>/dev/null || true
 fi
-VRR_SR_CAP=0; [ "${ONEOS_GUEST_SCREENREC_60HZ:-1}" = 1 ] && [ "$(getprop ro.soc.manufacturer)" != QTI ] && VRR_SR_CAP=1
+VRR_SR_CAP=0; [ "${ONEOS_GUEST_SCREENREC_60HZ:-0}" = 1 ] && [ "$(getprop ro.soc.manufacturer)" != QTI ] && VRR_SR_CAP=1
 if [ -f "$VRRCFG" ] && { [ "$VRR_OTI_OFF" = 1 ] || [ "$VRR_OTI_AUTO" = 1 ] || [ "$VRR_SR_CAP" = 1 ]; }; then
     {
         if [ "$VRR_OTI_OFF" = 1 ]; then
@@ -8354,6 +8852,39 @@ if [ -f "$VRRCFG" ] && { [ "$VRR_OTI_OFF" = 1 ] || [ "$VRR_OTI_AUTO" = 1 ] || [ 
     } | {
         if [ "$VRR_SR_CAP" = 1 ]; then
             sed 's/"virtual:com\.oplus\.screenrecorder": *[0-9]*/"virtual:com.oplus.screenrecorder": 2/'
+        else
+            cat
+        fi
+    } | {
+        if [ "${ONEOS_GUEST_VRR_REAL_FPS:-1}" = 1 ]; then
+            awk '
+                {
+                    line = $0; out = ""
+                    while (length(line) > 0) {
+                        if (!in_dbg) {
+                            if (match(line, /"debug_overlay"[ \t]*:[ \t]*\[/)) {
+                                out = out substr(line, 1, RSTART + RLENGTH - 1)
+                                line = substr(line, RSTART + RLENGTH)
+                                in_dbg = 1; dbg_idx = 0; continue
+                            }
+                            out = out line; line = ""
+                        } else if (match(line, /"[^"]*"|\]/)) {
+                            tok = substr(line, RSTART, RLENGTH)
+                            out = out substr(line, 1, RSTART - 1)
+                            if (tok == "]") {
+                                out = out tok; in_dbg = 0
+                            } else {
+                                out = out ((dbg_idx < 2 && tok == "\"1\"") ? "\"0\"" : tok)
+                                dbg_idx++
+                            }
+                            line = substr(line, RSTART + RLENGTH)
+                        } else {
+                            out = out line; line = ""
+                        }
+                    }
+                    print out
+                }
+            '
         else
             cat
         fi
@@ -8674,6 +9205,20 @@ if [ "${ONEOS_GUEST_THEME_DIRS:-1}" = 1 ] && [ -e "$ROOTFS/system/framework/oplu
     echo "ColorOS theme/icon /data folders from its init rc files: $made made ($(wc -l < "$STAGE/coloros_data_dirs.txt") listed)"
     rm -f "$STAGE/coloros_data_dirs.txt"
 fi
+if [ -e "$ROOTFS/system/framework/oplus-services.jar" ]; then
+    if [ ! -L "$STAGE/data/persist_log" ] && [ ! -L "$STAGE/data/persist_log/stamp" ]; then
+        if [ ! -d "$STAGE/data/persist_log" ]; then
+            mkdir -p "$STAGE/data/persist_log" &&
+                $BB chown 0:0 "$STAGE/data/persist_log" 2>/dev/null &&
+                $BB chmod 0755 "$STAGE/data/persist_log" 2>/dev/null &&
+                $BB chcon u:object_r:system_data_file:s0 "$STAGE/data/persist_log" 2>/dev/null || true
+        fi
+        mkdir -p "$STAGE/data/persist_log/stamp" &&
+            $BB chown 1000:1000 "$STAGE/data/persist_log/stamp" 2>/dev/null &&
+            $BB chmod 0775 "$STAGE/data/persist_log/stamp" 2>/dev/null &&
+            $BB chcon u:object_r:system_data_file:s0 "$STAGE/data/persist_log/stamp" 2>/dev/null || true
+    fi
+fi
 
 echo "=== 5.6 $(date +%T) theme folders ==="
 # Screen recording of the session (guest_start.sh) only when asked for.
@@ -8969,14 +9514,36 @@ chown system:system "$STAGE/data/user" "$STAGE/data/user_de" "$STAGE/data/user/0
 chmod 0711 "$STAGE/data/user" "$STAGE/data/user_de" 2>/dev/null
 chmod 0771 "$STAGE/data/user/0" "$STAGE/data/user_de/0" 2>/dev/null
 realigned=0
-if [ -f "$STAGE/data/system/packages.list" ]; then
-    find "$STAGE/data/user/0" "$STAGE/data/user_de/0" -mindepth 1 -maxdepth 1 -type d \
+if [ -s "$STAGE/data/system/packages.list" ]; then
+    find "$STAGE/data/user/0" "$STAGE/data/user_de/0" -mindepth 1 -maxdepth 3 ! -type l \
         -exec stat -c '%u %n' {} + 2>/dev/null > "$STAGE/realign.now"
-    awk 'NR == FNR { auid[$1] = $2; next }
-         { n = $2; sub(/.*\//, "", n); if ((n in auid) && $1 != auid[n]) print auid[n], $2 }' \
+    awk -v u0="$STAGE/data/user/0/" -v de0="$STAGE/data/user_de/0/" \
+        'NR == FNR { if ($2 ~ /^[0-9]+$/) auid[$1] = $2 + 0; next }
+         {
+             uid = $1 + 0
+             p = substr($0, length($1) + 2)
+             if (index(p, u0) == 1) { base = u0; rel = substr(p, length(u0) + 1) }
+             else if (index(p, de0) == 1) { base = de0; rel = substr(p, length(de0) + 1) }
+             else next
+             slash = index(rel, "/")
+             if (slash == 0) { pkg = rel; is_top = 1 }
+             else { pkg = substr(rel, 1, slash - 1); is_top = 0 }
+             if (!(pkg in auid)) next
+             want = auid[pkg]
+             if (uid == want) next
+             if (!is_top && want < 15000) next
+             pkgdir = base pkg
+             fix_uid[pkgdir] = want
+             if (is_top) fix_top[pkgdir] = 1
+             else if (!(pkgdir in fix_top)) fix_top[pkgdir] = 0
+         }
+         END { for (d in fix_uid) print fix_uid[d], fix_top[d], d }' \
         "$STAGE/data/system/packages.list" "$STAGE/realign.now" > "$STAGE/realign.fix"
-    while read -r auid d; do
-        chown -h -R "$auid:$auid" "$d" && chmod 0700 "$d" && realigned=$((realigned + 1))
+    while read -r auid top d; do
+        [ -n "$d" ] && [ -d "$d" ] && [ ! -L "$d" ] || continue
+        chown -h -R "$auid:$auid" "$d" || continue
+        [ "$top" = 1 ] && chmod 0700 "$d"
+        realigned=$((realigned + 1))
     done < "$STAGE/realign.fix"
     rm -f "$STAGE/realign.now" "$STAGE/realign.fix"
 fi
@@ -9101,6 +9668,71 @@ if [ -s "$PL" ] && [ ! -L "$PL" ] && [ -d "$STAGE/data/app" ] && [ ! -L "$STAGE/
     [ "$pre" = 0 ] || echo "Unused preload folders moved to app-quarantine: $pre"
     [ "$stg" = 0 ] || echo "Install staging folders older than three days removed: $stg"
 fi
+
+# Prune leftover internal/external data directories of uninstalled user apps
+# (uid >= 15000) before guest boot, so reinstalls do not inherit stale files
+# or wrong MCS SELinux labels when installd's destroyAppData is stubbed out.
+gone_data=0
+PL="$STAGE/data/system/packages.list"
+if [ -f "$PL" ] && [ ! -L "$PL" ] && [ ! -e "$STAGE/data/system/packages-backup.xml" ]; then
+    pl_count=$(awk 'NF >= 2 { c++ } END { print c + 0 }' "$PL" 2>/dev/null)
+    if [ "${pl_count:-0}" -ge 20 ]; then
+        orphan_pkgs=$(
+            {
+                for d in "$STAGE/data/user/0"/* "$STAGE/data/user_de/0"/*; do
+                    [ -d "$d" ] && [ ! -L "$d" ] && printf '%s\n' "${d##*/}"
+                done
+            } | awk -v pl="$PL" '
+                BEGIN {
+                    while ((getline line < pl) > 0) {
+                        split(line, a)
+                        if (a[1] != "") installed[a[1]] = 1
+                    }
+                    close(pl)
+                }
+                $0 ~ /^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)+$/ &&
+                $0 !~ /^com\.fahadali\.oneos(\.|$)/ &&
+                !($0 in installed) && !seen[$0]++ { print $0 }
+            '
+        )
+        for pkg in $orphan_pkgs; do
+            case "$pkg" in
+                ''|.*|*.|*..*|*[!A-Za-z0-9_.]*|com.fahadali.oneos|com.fahadali.oneos.*) continue ;;
+                *.*) ;;
+                *) continue ;;
+            esac
+            has_user_uid=0
+            safe=1
+            for sub in "$STAGE/data/user/0/$pkg" "$STAGE/data/user_de/0/$pkg"; do
+                if [ -L "$sub" ]; then safe=0; break; fi
+                [ -d "$sub" ] || continue
+                u=$(stat -c %u "$sub" 2>/dev/null)
+                case "$u" in ''|*[!0-9]*) safe=0; break ;; esac
+                if [ "$u" -lt 15000 ]; then safe=0; break; fi
+                has_user_uid=1
+                lbl=$(stat -c %C "$sub" 2>/dev/null)
+                [ -n "$lbl" ] && [ "$lbl" != "?" ] || lbl=$(ls -Zd "$sub" 2>/dev/null)
+                case "$lbl" in
+                    *privapp_data_file*|*system_app_data_file*|*radio_data_file*|*bluetooth_data_file*)
+                        safe=0; break ;;
+                esac
+            done
+            [ "$safe" = 1 ] && [ "$has_user_uid" = 1 ] || continue
+            for target in \
+                "$STAGE/data/user/0/$pkg" \
+                "$STAGE/data/user_de/0/$pkg" \
+                "$STAGE/data/media/0/Android/data/$pkg" \
+                "$STAGE/data/media/0/Android/media/$pkg" \
+                "$STAGE/data/media/0/Android/obb/$pkg" \
+                "$STAGE/data/misc/profiles/cur/0/$pkg" \
+                "$STAGE/data/misc/profiles/ref/0/$pkg"; do
+                [ -d "$target" ] && [ ! -L "$target" ] || continue
+                rm -rf "$target" && gone_data=$((gone_data + 1))
+            done
+        done
+    fi
+fi
+[ "$gone_data" = 0 ] || echo "Uninstalled apps' data folders removed: $gone_data"
 
 echo "=== 5.11 $(date +%T) bluetooth, apps, preapps ==="
 # ColorOS's removable preinstalled apps (/my_stock/del-app) load their native
@@ -10228,7 +10860,18 @@ for tok in $(pm list packages -U 2>/dev/null); do
         fi
     done
     for d in "/data/misc/profiles/cur/0/$pkg" "/data/misc/profiles/ref/0/$pkg"; do
-        [ -d "$d" ] && continue
+        if [ -d "$d" ] && [ ! -L "$d" ]; then
+            cur=$(stat -c %u "$d" 2>/dev/null)
+            cur_p=""
+            [ -e "$d/primary.prof" ] && [ ! -L "$d/primary.prof" ] && cur_p=$(stat -c %u "$d/primary.prof" 2>/dev/null)
+            if { [ -n "$cur" ] && [ "$cur" != "$uid" ]; } || { [ -n "$cur_p" ] && [ "$cur_p" != "$uid" ]; }; then
+                chown -h -R "$uid:$uid" "$d" 2>/dev/null
+                chmod 0771 "$d" 2>/dev/null
+                profile_dirs=$((profile_dirs + 1))
+            fi
+            continue
+        fi
+        [ -L "$d" ] && continue
         if mkdir -p "$d" 2>/dev/null; then
             chown "$uid:$uid" "$d" 2>/dev/null
             chmod 0771 "$d" 2>/dev/null
@@ -10251,9 +10894,22 @@ if [ -f /data/system/packages.list ]; then
         case "$auid" in ''|*[!0-9]*) continue ;; esac
         for base in /data/user/0 /data/user_de/0; do
             d="$base/$pkg"
-            [ -d "$d" ] || continue
+            [ -d "$d" ] && [ ! -L "$d" ] || continue
+            need=0
             cur=$(stat -c %u "$d" 2>/dev/null)
-            [ "$cur" = "$auid" ] && continue
+            if [ -n "$cur" ] && [ "$cur" != "$auid" ]; then
+                need=1
+            elif [ "$auid" -ge 15000 ]; then
+                for sub in "$d/cache" "$d/files" "$d/cache/main.jar"; do
+                    [ -e "$sub" ] && [ ! -L "$sub" ] || continue
+                    su=$(stat -c %u "$sub" 2>/dev/null)
+                    if [ -n "$su" ] && [ "$su" != "$auid" ]; then
+                        need=1
+                        break
+                    fi
+                done
+            fi
+            [ "$need" = 1 ] || continue
             chown -h -R "$auid:$auid" "$d" 2>/dev/null
             chmod -R go-w "$d" 2>/dev/null
             realigned=$((realigned + 1))
@@ -10283,18 +10939,20 @@ if [ ! -d /data/misc/bluedroid ]; then
     echo "[fix_app_dirs] created /data/misc/bluedroid for the bluetooth stack"
 fi
 
-# Code files must not be writable by the app that loads them. ART rejects any
-# dex/apk/jar the calling uid could modify ("Writable dex file ... is not
-# allowed"), which crash-looped GMS: its Dynamite modules in
-# /data/user_de/0/.../app_chimera were installed 0755. The ownership pass above
-# only touches dirs whose *top-level* owner is wrong, so GMS was skipped even
-# though its files were wrong. Do this on both storages, cheaply.
+# Code files in GMS Dynamite app_chimera must not be writable by GMS because ART
+# rejects writable dex/apk/jar ("Writable dex file ... is not allowed"). Scope
+# chmod a-w strictly to app_chimera so third-party libraries like libsu (which
+# opens cache/main.jar O_WRONLY|O_CREAT|O_TRUNC) are not broken, and restore u+w
+# on any existing cache/main.jar damaged by earlier builds.
 code_files=0
-for root in /data/user/0 /data/user_de/0; do
-    [ -d "$root" ] || continue
+for root in /data/user/0/com.google.android.gms/app_chimera /data/user_de/0/com.google.android.gms/app_chimera; do
+    [ -d "$root" ] && [ ! -L "$root" ] || continue
     for f in $(find "$root" -type f \( -name '*.apk' -o -name '*.jar' -o -name '*.dex' \) -perm -0200 2>/dev/null); do
         chmod a-w "$f" 2>/dev/null && code_files=$((code_files + 1))
     done
+done
+for f in /data/user/0/*/cache/main.jar /data/user_de/0/*/cache/main.jar; do
+    [ -f "$f" ] && [ ! -L "$f" ] && chmod u+w "$f" 2>/dev/null || true
 done
 echo "[fix_app_dirs] made $code_files code files read-only"
 
@@ -10310,6 +10968,15 @@ if [ -f /data/oneos_host_adb ]; then
     settings put global adb_enabled 1 2>/dev/null
     sleep 2
     echo "[fix_app_dirs] adb_enabled=1 (usb.state was '$adb_before', now '$(getprop sys.usb.state)')"
+fi
+if [ ! -f /data/oneos_keep_adb_wifi ]; then
+    aw_before=$(settings get global adb_wifi_enabled 2>/dev/null)
+    tls_before=$(getprop persist.adb.tls_server.enable 2>/dev/null)
+    if [ "$aw_before" = 1 ] || [ "$tls_before" = 1 ]; then
+        settings put global adb_wifi_enabled 0 2>/dev/null || true
+        setprop persist.adb.tls_server.enable 0 2>/dev/null || true
+        echo "[fix_app_dirs] adb_wifi_enabled=0 (was setting='$aw_before' tls='$tls_before'; USB adb_enabled preserved; ONEOS_GUEST_KEEP_ADB_WIFI=1 keeps it)"
+    fi
 fi
 
 # Record system services that failed to start (e.g. AdbService: "Failure
@@ -10337,29 +11004,86 @@ cat > "$STAGE/data/local/tmp/ensure_app_storage.sh" <<'ENSUREAPP'
 created=0
 [ -f /data/system/packages.list ] || exit 0
 realigned=0
-while read -r pkg auid rest; do
+is_safe_se_ctx() {
+    case "$1" in
+        *privapp_data_file*) return 1 ;;
+        u:object_r:app_data_file:*|u:object_r:shell_data_file:*|u:object_r:system_data_file:*) return 0 ;;
+        u:object_r:*_data_file:s0) return 1 ;;
+    esac
+    return 0
+}
+while read -r pkg auid dbg datadir seinfo rest; do
     case "$auid" in ''|*[!0-9]*) continue ;; esac
+    case "$pkg" in ''|*[!A-Za-z0-9_.]*|*..*|.*|*.) continue ;; esac
+    se_ctx=""
+    if [ "$auid" -ge 10000 ] && [ "$auid" -le 19999 ]; then
+        case "$seinfo" in
+            default:targetSdkVersion=*)
+                sdk=${seinfo#default:targetSdkVersion=}
+                sdk=${sdk%%[!0-9]*}
+                if [ -n "$sdk" ] && [ "$sdk" -ge 28 ]; then
+                    a=$((auid - 10000))
+                    se_ctx="u:object_r:app_data_file:s0:c$((a % 256)),c$((256 + ((a / 256) % 256))),c512,c768"
+                else
+                    se_ctx="u:object_r:app_data_file:s0:c512,c768"
+                fi
+                ;;
+            default:privapp:targetSdkVersion=*|platform:targetSdkVersion=*|platform:privapp:targetSdkVersion=*)
+                sdk=${seinfo#*targetSdkVersion=}
+                sdk=${sdk%%[!0-9]*}
+                [ -n "$sdk" ] && se_ctx="u:object_r:app_data_file:s0:c512,c768"
+                ;;
+        esac
+    fi
     for d in "/data/user/0/$pkg:0771" "/data/user_de/0/$pkg:0700"; do
         p=${d%:*}; mode=${d##*:}
+        [ -L "$p" ] && continue
         if [ -d "$p" ]; then
             # Reinstalling a package can assign a NEW uid while the old data
             # dirs survive (uninstall has no installd to delete them), and the
             # app then fails with "SQLiteCantOpenDatabaseException: unable to
             # open database file" because it cannot write its own directory.
+            # Also inspect nested cache and cache/main.jar for guest user apps so
+            # stale sub-entries owned by an earlier UID get realigned too.
+            need_chown=0
             cur=$(stat -c %u "$p" 2>/dev/null)
             if [ -n "$cur" ] && [ "$cur" != "$auid" ]; then
+                need_chown=1
+            elif [ "$auid" -ge 15000 ]; then
+                for sub in "$p/cache" "$p/cache/main.jar"; do
+                    [ -e "$sub" ] && [ ! -L "$sub" ] || continue
+                    su=$(stat -c %u "$sub" 2>/dev/null)
+                    if [ -n "$su" ] && [ "$su" != "$auid" ]; then
+                        need_chown=1
+                        break
+                    fi
+                done
+            fi
+            if [ "$need_chown" = 1 ]; then
                 chown -h -R "$auid:$auid" "$p" 2>/dev/null && realigned=$((realigned + 1))
+            fi
+            if [ -n "$se_ctx" ]; then
+                cur_ctx=$(stat -c %C "$p" 2>/dev/null || true)
+                if is_safe_se_ctx "$cur_ctx"; then
+                    if [ "$need_chown" = 1 ] || { [ "$auid" -ge 15000 ] && [ -n "$cur_ctx" ] && [ "$cur_ctx" != "?" ] && [ "$cur_ctx" != "$se_ctx" ]; }; then
+                        chcon -h -R "$se_ctx" "$p" 2>/dev/null || true
+                    fi
+                fi
             fi
             continue
         fi
         mkdir -p "$p" 2>/dev/null || continue
         chown "$auid:$auid" "$p" 2>/dev/null
         chmod "$mode" "$p" 2>/dev/null
+        if [ -n "$se_ctx" ]; then
+            chcon -h -R "$se_ctx" "$p" 2>/dev/null || true
+        fi
         created=$((created + 1))
     done
     # External storage: owner is the app, group is ext_data_rw (1078).
     for kind in data media obb; do
         p="/data/media/0/Android/$kind/$pkg"
+        [ -L "$p" ] && continue
         if [ -d "$p" ]; then
             cur=$(stat -c %u "$p" 2>/dev/null)
             if [ -n "$cur" ] && [ "$cur" != "$auid" ]; then
@@ -10370,6 +11094,27 @@ while read -r pkg auid rest; do
         mkdir -p "$p" 2>/dev/null || continue
         chown "$auid:1078" "$p" 2>/dev/null
         chmod 0770 "$p" 2>/dev/null
+        created=$((created + 1))
+    done
+    for prof_kind in cur ref; do
+        p="/data/misc/profiles/$prof_kind/0/$pkg"
+        if [ -L "/data/misc/profiles/$prof_kind/0" ] || [ -L "$p" ]; then
+            continue
+        elif [ -d "$p" ]; then
+            cur=$(stat -c %u "$p" 2>/dev/null)
+            cur_p=""
+            if [ -e "$p/primary.prof" ] && [ ! -L "$p/primary.prof" ]; then
+                cur_p=$(stat -c %u "$p/primary.prof" 2>/dev/null)
+            fi
+            if { [ -n "$cur" ] && [ "$cur" != "$auid" ]; } || { [ -n "$cur_p" ] && [ "$cur_p" != "$auid" ]; }; then
+                chown -h -R "$auid:$auid" "$p" 2>/dev/null && realigned=$((realigned + 1))
+                chmod 0771 "$p" 2>/dev/null
+            fi
+            continue
+        fi
+        mkdir -p "$p" 2>/dev/null || continue
+        chown "$auid:$auid" "$p" 2>/dev/null
+        chmod 0771 "$p" 2>/dev/null
         created=$((created + 1))
     done
 done < /data/system/packages.list
@@ -10435,13 +11180,15 @@ usable() {
         ip -4 addr show "$1" 2>/dev/null | grep -q "inet "
 }
 # Without Wi-Fi: the mobile interface netd made the default network (its rule
-# "fwmark 0x0/0xffff iif lo lookup <if>"), then the first usable rmnet_data.
+# "fwmark 0x0/0xffff iif lo lookup <if>"), then the first usable mobile data
+# interface (Qualcomm rmnet_data*, Exynos rmnet0..N, MediaTek ccmni*, Unisoc seth_lte*,
+# or 464xlat CLAT v4-*).
 # The first one alone could be the IMS PDN (0.4.60 reports 5278f632, 4cc84045:
-# 4242 on the IMS rmnet_data for a while, the phone's internet into the IMS APN).
+# 4242 on the IMS interface for a while, the phone's internet into the IMS APN).
 # 0.5.57: a rule's table as its interface. The host's ip names netd's tables ("lookup rmnet_data8"), the guest's
 # prints their numbers ("lookup 1219", no rt_tables names in its namespace). Both copies of this script (the
 # host watcher and the guest's app loop) run on the same rules, and the guest copy found no default-network
-# rule, fell back to the first usable rmnet_data (the IMS PDN) and dropped every 14998 rule, which the host
+# rule, fell back to the first usable cellular interface (the IMS PDN) and dropped every 14998 rule, which the host
 # copy put back: the two undid each other all session, mobile data broken (S25 Ultra PixelOS 6d195291).
 tdev() {
     case "$1" in
@@ -10449,15 +11196,35 @@ tdev() {
         *) { ip route show table "$1"; ip -6 route show table "$1"; } 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "dev") { d = $(i + 1); if (d != "lo") { print d; f = 1; exit }; if (!fb) fb = d }} END { if (!f && fb) print fb }' ;;
     esac
 }
+# Mobile data interfaces across SoCs: Qualcomm (rmnet_data*), Exynos (rmnet0..N),
+# MediaTek (ccmni0..N), Unisoc (seth_lte*), plus 464xlat CLAT (v4-*).
+# Excludes rmnet_ipa*, umts_dummy, and VoWiFi epdg* tunnels (not internet upstreams).
+is_mobile_data_if() {
+    case "$1" in
+        rmnet_data*|rmnet[0-9]*|v4-rmnet*|ccmni[0-9]*|v4-ccmni*|seth_lte*|v4-seth_lte*) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+# Interfaces whose explicit-network rules (16000 fwmark / 17000 oif) must win over table 4242:
+# mobile PDNs (including IMS/MMS) plus VoWiFi ePDG tunnels (epdg0..N) and legacy r_rmnet_data*.
+is_mobile_bypass_if() {
+    is_mobile_data_if "$1" && return 0
+    case "$1" in
+        epdg[0-9]*|r_rmnet_data*) return 0 ;;
+        *) return 1 ;;
+    esac
+}
 iface=""
 if usable wlan0; then
     iface=wlan0
 else
     d=$(tdev "$(ip rule show 2>/dev/null | awk '/fwmark 0x0\/0xffff iif lo lookup / {print $NF; exit}')")
-    case "$d" in rmnet_data*) usable "$d" && iface=$d ;; esac
-    [ -n "$iface" ] || for d in $(ip -o link show 2>/dev/null | awk -F': ' '{print $2}' | sed 's/@.*//' | grep '^rmnet_data'); do
-        if usable "$d"; then iface=$d; break; fi
-    done
+    is_mobile_data_if "$d" && usable "$d" && iface=$d
+    if [ -z "$iface" ]; then
+        for d in $(ip -o link show 2>/dev/null | awk -F': ' '{print $2}' | sed 's/@.*//'); do
+            if is_mobile_data_if "$d" && usable "$d"; then iface=$d; break; fi
+        done
+    fi
 fi
 [ -z "$iface" ] && exit 0
 subnet=$(ip route show table all 2>/dev/null | awk -v d="$iface" \
@@ -10465,13 +11232,15 @@ subnet=$(ip route show table all 2>/dev/null | awk -v d="$iface" \
 [ -z "$subnet" ] && exit 0
 gw=$(ip route show table all 2>/dev/null | awk -v d="$iface" \
     '$1=="default" && $2=="via" && $4=="dev" && $5==d && $3 ~ /^[0-9]+\./ {print $3; exit}')
-case "$iface" in
-    # Raw-IP link, no ARP: a device route is enough. Carriers hand out small
+if is_mobile_data_if "$iface"; then
+    # Raw-IP cellular/CLAT link, no ARP: a device route is enough. Carriers hand out small
     # subnets (run 27: a /30), where a guessed ".1" gateway is not even inside.
-    rmnet_data*) via="dev $iface" ;;
+    via="dev $iface"
+else
     # no IPv4 default anywhere (netd never installed one): assume the first host
-    *) [ -z "$gw" ] && gw="${subnet%.*}.1"; via="via $gw dev $iface" ;;
-esac
+    [ -z "$gw" ] && gw="${subnet%.*}.1"
+    via="via $gw dev $iface"
+fi
 cur_if=$(ip route show table 4242 2>/dev/null | awk '$1=="default"{for(i=1;i<NF;i++) if($i=="dev"){print $(i+1); exit}}')
 if [ "$cur_if" != "$iface" ]; then
     ip route flush table 4242 2>/dev/null
@@ -10518,33 +11287,45 @@ case "$cur" in
         ;;
 esac
 # Sockets bound to a mobile network on purpose (Samsung IMS's SIP to the
-# P-CSCF, MMS) carry that network's netId in their fwmark; netd routes them
-# with its explicit-network rules (priority 16000, "fwmark 0x1<netId>/0x1ffff
-# iif lo lookup rmnet_dataN"), which come after 14999. 0.4.60 S918B Viettel
-# (65e30c5c): every REGISTER to 10.204.64.81 left through table 4242's
+# P-CSCF, MMS) carry that network's netId in their fwmark or explicit oif;
+# netd routes them with its explicit-network rules (priority 16000 fwmark /
+# 17000 oif lookup rmnet_dataN on Qualcomm, rmnetN/epdgN on Exynos, ccmniN
+# on MediaTek, seth_lteN on Unisoc), which come after 14999. 0.4.60 S918B
+# Viettel (65e30c5c): every REGISTER to 10.204.64.81 left through table 4242's
 # rmnet_data0 and ended in TimerF; the one REGISTER sent while 4242 happened to
-# use the IMS interface got its 401 at once. VPN apps (VpnService tun*) also
-# rely on netd's explicit (16000) and bypassable-VPN (24000) rules, which sit
-# after 14999 and would otherwise leak straight out of table 4242 (Issue #495).
-# Mirror those rules at 14998 so they win over 4242; protected sockets (fwmark
-# with 0x10000/0x20000) and excluded UIDs skip the tun* rules and fall through
-# to 14999 as before. Kept in step with netd's whenever netd has live rules.
+# use the IMS interface got its 401 at once. Exynos rmnet16 had the same loop.
+# VPN apps (VpnService tun*) also rely on netd's explicit (16000) and bypassable-VPN
+# (24000) rules, which sit after 14999 and would otherwise leak straight out of table
+# 4242 (Issue #495). Mirror mobile/VoWiFi (16000/17000) and VPN tun* (16000/24000)
+# rules at 14998 so they win over 4242; protected sockets (fwmark with 0x10000/0x20000)
+# and excluded UIDs skip the tun* rules and fall through to 14999 as before. Kept in
+# step with netd's whenever netd has live rules.
 want_14998() {
     printf '%s\n' "$1" | awk '
-        ($1 == "16000:" && / iif lo / && / fwmark /) || ($1 == "24000:" && / lookup /) {
+        ($1 == "16000:" && / iif lo / && / fwmark /) || ($1 == "17000:" && / iif lo / && / oif /) || ($1 == "24000:" && / lookup /) {
             p = $1; tbl = ""
             for (i = 2; i < NF; i++) if ($i == "lookup") { tbl = $(i + 1); break }
             $1 = ""; sub(/^ +/, "")
             if (tbl != "") print p, tbl, $0
         }' | while read -r p tbl r; do
             d=$(tdev "$tbl")
-            case "$p$d" in
-                16000:rmnet_data*|16000:tun*|24000:tun*) printf '%s\n' "$r" ;;
+            if [ -z "$d" ]; then
+                case "$r" in *" oif "*) d=${r#* oif }; d=${d%% *} ;; esac
+            fi
+            case "$p" in
+                16000:|17000:)
+                    if is_mobile_bypass_if "$d"; then
+                        printf '%s\n' "$r"
+                    else
+                        case "$p$d" in 16000:tun*) printf '%s\n' "$r" ;; esac
+                    fi ;;
+                24000:)
+                    case "$d" in tun*) printf '%s\n' "$r" ;; esac ;;
             esac
         done
 }
 rules=$(ip rule show 2>/dev/null)
-if printf '%s\n' "$rules" | awk '($1 == "16000:" && / iif lo / && / fwmark /) || ($1 == "24000:" && / lookup /) { f = 1; exit } END { exit !f }'; then
+if printf '%s\n' "$rules" | awk '($1 == "16000:" && / iif lo / && / fwmark /) || ($1 == "17000:" && / iif lo / && / oif /) || ($1 == "24000:" && / lookup /) { f = 1; exit } END { exit !f }'; then
     want=$(want_14998 "$rules")
     have=$(printf '%s\n' "$rules" | awk '$1 == "14998:" { $1 = ""; sub(/^ +/, ""); print }')
     printf '%s\n' "$have" | while read -r r; do
@@ -10566,10 +11347,12 @@ cat > "$STAGE/data/local/tmp/app_storage_loop.sh" <<'APPLOOP'
 # Watches for installs/removals, gives the new package its data dirs, and makes
 # the launcher re-query so the app actually shows up.
 last=""
+last_pkg_st=""
 up=0
+slp=10
 while true; do
-    sleep 10
-    case "$(getprop sys.boot_completed)" in 1) ;; *) continue ;; esac
+    sleep "$slp"
+    case "$(getprop sys.boot_completed)" in 1) ;; *) slp=10; continue ;; esac
     # 0.5.18 (owner, A36: Nothing OS sluggish, "on Nothing Phone 3a it's smooth"): 217 of 242 guest apps ran
     # uncompiled (dexopt status verify): a guest's apps are compiled by the background dexopt job, which waits for
     # an idle phone on its charger, rare in a session, and compiles only apps with a usage profile (22 of 242);
@@ -10646,7 +11429,12 @@ while true; do
         # of boot.oat) is part of the mark now.
         uikey=$(cat /system/framework/framework.jar 2>/dev/null | md5sum | cut -d' ' -f1)
         [ -n "$uikey" ] && uikey="$uikey-$(ls -lnL /data/misc/apexdata/com.android.art/dalvik-cache/arm64/boot.oat 2>/dev/null | awk '{ print $5 "-" $6 $7 $8 }')"
-        if [ -n "$uikey" ] && [ "$(cat /data/oneos_dexopt_ui.done 2>/dev/null)" != "$uikey ui3" ]; then
+        suif=""
+        for c in /system/system_ext/priv-app/SystemUI/SystemUI.apk /system_ext/priv-app/SystemUI/SystemUI.apk /system/priv-app/SystemUI/SystemUI.apk; do
+            [ -f "$c" ] && { suif=$c; break; }
+        done
+        [ -n "$uikey" ] && [ -n "$suif" ] && uikey="$uikey-$(stat -c %s-%Y "$suif" 2>/dev/null)"
+        if [ -n "$uikey" ] && [ "$(cat /data/oneos_dexopt_ui.done 2>/dev/null)" != "$uikey ui7" ]; then
             ( n=0; uipkgs=""
               while [ $n -lt 30 ]; do
                   uipkgs=$(pm list packages -f 2>/dev/null | grep -E '/(OplusLauncher|SystemUI|ColorPanoramicSystemUI|Settings|WirelessSettings|OplusGestureUI|Aod|AssistantScreen|SmartSideBar|VariUIEngine|OplusSecurityKeyboard|KeKeThemeSpace|Wallpapers|SystemUIGoogle|SettingsGoogle|NexusLauncherRelease|Launcher3QuickStep|Launcher3|TrebuchetQuickStep|Trebuchet|Lawnchair|ParanoidLauncher|WallpaperPickerGoogleRelease|ThemePicker|BBKLauncher2|UpSlide|GlobalAnimation|VivoSmartMultiWindow|SystemUIPlugin|TouchWizHome_2017|SecSettings|SettingsMoto|AODService_v80|TaskEdgePanel_v3.2|DynamicLockscreen|BiometricSetting)/[^/=]*\.apk=' | sed 's/.*=//')
@@ -10657,47 +11445,153 @@ while true; do
               if [ -z "$uipkgs" ]; then
                   echo "$(date) dexopt-ui: the package manager gave no UI apps in 5 minutes, next start tries again" >> /data/app_storage.log
               else
+                  if [ -e /system/framework/oplus-services.jar ] || [ -L /system/framework/oplus-services.jar ]; then
+                      allpkgs=$(pm list packages 2>/dev/null | sed 's/^package://')
+                      for ep in com.android.systemui com.android.launcher com.coloros.smartsidebar com.oplus.blur com.oplus.pantanal.ums com.oplus.metis com.oplus.exsystemservice com.oplus.aod com.oplus.gesture com.heytap.colorfulengine com.oplus.uxdesign com.oplus.notificationmanager com.oplus.screenshot com.oplus.athena com.oplus.battery com.sec.android.app.camera com.coloros.weather2 com.coloros.weather.service com.coloros.calculator com.coloros.note com.coloros.calendar com.coloros.gallery3d com.coloros.alarmclock com.coloros.filemanager com.coloros.soundrecorder com.coloros.phonemanager com.coloros.video com.oplus.screenrecorder; do
+                          case " $(echo $uipkgs) " in *" $ep "*) continue ;; esac
+                          printf '%s\n' "$allpkgs" | grep -qxF "$ep" && uipkgs="$uipkgs $ep"
+                      done
+                  fi
                   case "$ime" in ''|null) ;; *) uipkgs="$uipkgs $ime" ;; esac
                   echo "$(date) dexopt-ui: compiling the UI apps:" $uipkgs >> /data/app_storage.log
-                  ok=0
+                  ok=0; compiled_pkgs=""
                   # 0.5.77 (OriginOS on the A36, owner 12-14): the list came before ART Service did ("ART Service
                   # is not ready. Please try again later" for both apps, 0 compiled): each app is tried again for up
                   # to 5 minutes while ART says that. OriginOS's launcher and UI folders are in the list above too.
                   for p in $uipkgs; do
-                      t=0
-                      while :; do
-                          r=$(cmd package compile -m speed "$p" 2>&1); echo "$p: $r" >> /data/oneos_dexopt_ui.log
-                          case "$r" in *"ART Service is not ready"*) [ $t -lt 30 ] || break; t=$((t + 1)); sleep 10 ;; *) break ;; esac
-                      done
-                      case "$r" in *Success*) ok=$((ok + 1)) ;; esac
+                      if dumpsys package "$p" 2>/dev/null | grep -m1 'arm64: \[status=' | grep -q '\[status=speed\]'; then
+                          echo "$p: already speed (skipped)" >> /data/oneos_dexopt_ui.log
+                          ok=$((ok + 1))
+                      else
+                          t=0
+                          while :; do
+                              r=$(cmd package compile -m speed "$p" 2>&1); echo "$p: $r" >> /data/oneos_dexopt_ui.log
+                              case "$r" in *"ART Service is not ready"*) [ $t -lt 30 ] || break; t=$((t + 1)); sleep 10 ;; *) break ;; esac
+                          done
+                          case "$r" in *Success*) ok=$((ok + 1)); compiled_pkgs="$compiled_pkgs $p" ;; esac
+                      fi
+                      case "$p" in
+                          com.android.systemui|com.android.launcher|com.oplus.pantanal.ums|com.coloros.smartsidebar)
+                              rs=$(cmd package compile -m speed --secondary-dex "$p" 2>&1)
+                              echo "$p (secondary-dex): $rs" >> /data/oneos_dexopt_ui.log
+                              case "$rs" in
+                                  *Success*)
+                                      case " $compiled_pkgs " in
+                                          *" $p "*) ;;
+                                          *) ok=$((ok + 1)); compiled_pkgs="$compiled_pkgs $p" ;;
+                                      esac ;;
+                              esac ;;
+                      esac
                   done
                   # A running app keeps the code it opened at its start: SystemUI, the home app and the keyboard in
                   # use, always running, are restarted once after their compile (a blink of the status bar), else they
                   # run uncompiled until the next start (A36 One UI 9.5 12-17: status=speed after "cmd package
                   # compile", the restart made the difference).
                   if [ $ok -gt 0 ]; then
+                      if [ -f /data/oneos_oplus_appfeatures.sh ] && [ ! -L /data/oneos_oplus_appfeatures.sh ] &&
+                         [ -f /data/oneos_edm_stub.dex ] && [ ! -L /data/oneos_edm_stub.dex ]; then
+                          af_args=""
+                          [ -f /data/oneos_panoramic_aod.sh ] && af_args="--panoramic-aod"
+                          af_res=$(timeout 25 /system/bin/env CLASSPATH=/data/oneos_edm_stub.dex /system/bin/app_process /system/bin OneOSAppFeatureSeed $af_args 2>&1)
+                          echo "$(date) dexopt-ui: AppFeature check before UI restart: $af_res" >> /data/app_storage.log
+                      fi
                       home=$(cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME 2>/dev/null | tail -n 1 | cut -d/ -f1)
-                      for p in $ime $home com.android.systemui; do
-                          case " $(echo $uipkgs) " in *" $p "*) ;; *) continue ;; esac
-                          grep -q -s "^$p: Success" /data/oneos_dexopt_ui.log || continue
+                      for p in $ime $home com.android.systemui com.coloros.smartsidebar com.oplus.blur com.oplus.pantanal.ums com.heytap.colorfulengine com.coloros.weather.service; do
+                          case " $compiled_pkgs " in *" $p "*) ;; *) continue ;; esac
+                          if [ "$p" = com.android.systemui ] && ! timeout 5 dumpsys power 2>/dev/null | grep -q 'mWakefulness=Awake'; then
+                              echo "$(date) dexopt-ui: screen not awake, deferring com.android.systemui restart" >> /data/app_storage.log
+                              continue
+                          fi
                           for pid in $(pidof "$p"); do
                               kill "$pid" 2>/dev/null && echo "$(date) dexopt-ui: restarted $p ($pid) to load its compiled code" >> /data/app_storage.log
                           done
                       done
                   fi
-                  [ $ok -gt 0 ] && echo "$uikey ui3" > /data/oneos_dexopt_ui.done
+                  [ $ok -gt 0 ] && echo "$uikey ui7" > /data/oneos_dexopt_ui.done
                   echo "$(date) dexopt-ui: done ($ok compiled)" >> /data/app_storage.log
               fi ) < /dev/null > /dev/null 2>&1 &
         fi
     fi
+    if [ $up -eq 42 ] && [ ! -f /data/oneos_dexopt_ui.disable ] &&
+        [ ! -f /data/oneos_dexopt.enable ] &&
+        { [ -e /system/framework/oplus-services.jar ] || [ -L /system/framework/oplus-services.jar ]; }; then
+        sec_done=$(cat /data/oneos_dexopt_sec.done 2>/dev/null)
+        sec_cur=""
+        sec_pkgs=""
+        sec_kept=""
+        for sec_spec in \
+            "com.android.systemui:/data/user_de/0/com.android.systemui/files/seedlingsdk_plugin/SeedlingSdk.apk" \
+            "com.android.launcher:/data/user_de/0/com.android.launcher/files/card_group_plugin/PantanalCardGroupSdk.apk"; do
+            sec_pkg=${sec_spec%%:*}
+            sec_apk=${sec_spec#*:}
+            [ -f "$sec_apk" ] && [ ! -L "$sec_apk" ] || continue
+            sec_dir=${sec_apk%/*}
+            sec_st=$(stat -c %s-%Y "$sec_apk" 2>/dev/null)
+            [ -n "$sec_st" ] || continue
+            sec_entry="$sec_pkg=$sec_st"
+            sec_cur="${sec_cur:+$sec_cur }$sec_entry"
+            sec_vdex=0
+            for v in "$sec_dir"/oat/arm64/*.vdex; do
+                [ -s "$v" ] && sec_vdex=1
+            done
+            if [ $sec_vdex = 0 ] || ! printf ' %s ' "$sec_done" | grep -qF " $sec_entry "; then
+                sec_pkgs="$sec_pkgs $sec_pkg"
+            else
+                sec_kept="${sec_kept:+$sec_kept }$sec_entry"
+            fi
+        done
+        if [ -n "$sec_pkgs" ]; then
+            ( sec_ok=0
+              sec_saved="$sec_kept"
+              echo "$(date) dexopt-sec: compiling runtime plugins:$sec_pkgs" >> /data/app_storage.log
+              for p in $sec_pkgs; do
+                  t=0
+                  while :; do
+                      rs=$(cmd package compile -m speed --secondary-dex "$p" 2>&1)
+                      echo "$p (late secondary-dex): $rs" >> /data/oneos_dexopt_ui.log
+                      case "$rs" in *"ART Service is not ready"*) [ $t -lt 12 ] || break; t=$((t + 1)); sleep 10 ;; *) break ;; esac
+                  done
+                  case "$rs" in
+                      *Success*)
+                          sec_ok=$((sec_ok + 1))
+                          for sec_e in $sec_cur; do
+                              case "$sec_e" in "$p="*) sec_saved="${sec_saved:+$sec_saved }$sec_e" ;; esac
+                          done ;;
+                  esac
+              done
+              [ $sec_ok -gt 0 ] && [ -n "$sec_saved" ] && echo "$sec_saved" > /data/oneos_dexopt_sec.done
+              echo "$(date) dexopt-sec: done ($sec_ok compiled)" >> /data/app_storage.log
+            ) < /dev/null > /dev/null 2>&1 &
+        fi
+    fi
     netout=$(/system/bin/sh /data/local/tmp/net_fix.sh 2>/dev/null)
     [ -n "$netout" ] && echo "$(date) $netout" >> /data/app_storage.log
-    cur=$(md5sum /data/system/packages.list 2>/dev/null | cut -d' ' -f1)
+    pkg_st=$(stat -c '%Y:%s' /data/system/packages.list 2>/dev/null)
+    if [ -z "$last" ] || [ -z "$pkg_st" ] || [ "$pkg_st" != "$last_pkg_st" ]; then
+        cur=$(md5sum /data/system/packages.list 2>/dev/null | cut -d' ' -f1)
+        last_pkg_st=$pkg_st
+    else
+        cur=$last
+    fi
     # 0.5.18: the sweep (a few processes per package) only when the package list changed, and every 5 minutes;
     # every 10 s it was about 6 % of a core all session (owner, A36: Nothing OS sluggish).
     # 0.5.56: every 30 minutes besides a change (owner, A36 Evolution X "laggy sometimes": a sweep forks about
     # 1,200 stat calls for 240 apps; the reinstall it repairs always changes the package list).
-    sweeps=$(( ${sweeps:-0} + 1 )); out=''
+    slp=10
+    step_inc=1
+    if [ "$up" -gt 45 ]; then
+        _bl_on=0
+        for _b in /sys/class/backlight/panel0-backlight/brightness /sys/class/backlight/panel/brightness /sys/class/backlight/panel0/brightness; do
+            [ -r "$_b" ] || continue
+            _bv=$(cat "$_b" 2>/dev/null)
+            case "$_bv" in ''|0|*[!0-9]*) ;; *) _bl_on=1; break ;; esac
+        done
+        if [ "$_bl_on" = 0 ]; then
+            slp=30
+            step_inc=3
+        fi
+    fi
+    sweeps=$(( ${sweeps:-0} + step_inc )); out=''
     if [ "$cur" != "$last" ] || [ $sweeps -ge 180 ]; then
         sweeps=0
         out=$(/system/bin/sh /data/local/tmp/ensure_app_storage.sh 2>/dev/null)
@@ -10771,7 +11665,7 @@ BRQ="$STAGE/data/oneos_bring_requests"; LOG="$STAGE/bring_watch.log"
 GAPP=com.fahadali.oneos.guest
 echo $$ > "$BRQ/.watch.pid"
 say() { echo "$(date +%T) $*" >> "$LOG"; }
-alive() { grep -q " $STAGE/rootfs " /proc/mounts; }
+alive() { [ -f "$STAGE/rootfs/system/build.prop" ]; }
 is_package() {
     case "$1" in ''|.*|*.|*[!A-Za-z0-9._]*|*..*) return 1 ;; esac
     case "$1" in *.*) return 0 ;; *) return 1 ;; esac
@@ -10814,7 +11708,7 @@ while alive; do
             status "$pkg" "failed: ${why:-not installed (oneos_bring.log in the guest)}"
         fi
     done
-    sleep 2
+    sleep 5
 done
 say "the system closed; done"
 rm -f "$BRQ/.watch.pid"
@@ -13595,7 +14489,11 @@ mirror() {
     t=$W/$($BB echo "$a" | $BB md5sum | cut -c1-12)
     mkdir -p "$t" && $BB mount -t tmpfs -o mode=0755 tmpfs "$t" || return 1
     $BB chmod "$($BB stat -c %a "$a")" "$t"; $BB chown "$($BB stat -c %u:%g "$a")" "$t"
-    for e in $(ls -A "$a"); do
+    ctx=$($BB stat -c %C "$a" 2>/dev/null || true)
+    [ -z "$ctx" ] || [ "$ctx" = "?" ] || $BB chcon "$ctx" "$t" 2>/dev/null || true
+    for ep in "$a"/* "$a"/.[!.]* "$a"/..?*; do
+        [ -e "$ep" ] || [ -L "$ep" ] || continue
+        e=${ep##*/}
         if [ -L "$a/$e" ]; then $BB cp -P "$a/$e" "$t/$e"
         elif [ -d "$a/$e" ]; then mkdir "$t/$e" && $BB mount --rbind "$a/$e" "$t/$e"
         else : > "$t/$e" && $BB mount --bind "$a/$e" "$t/$e"
@@ -13626,26 +14524,57 @@ for d in "$M"/*; do
     id=${d##*/}
     [ -e "$d/disable" ] && { echo "Modules: $id disabled"; continue; }
     n_mod=$((n_mod + 1))
-    note=""
-    for f in post-fs-data.sh service.sh post-mount.sh boot-completed.sh system.prop sepolicy.rule; do
-        [ -f "$d/$f" ] && note="$note $f"
-    done
-    [ -n "$note" ] && echo "Modules: $id has$note, not run in a guest system"
+    if [ ! -f "$S/data/oneos_root/enabled" ]; then
+        note=""
+        for f in post-fs-data.sh service.sh post-mount.sh boot-completed.sh system.prop sepolicy.rule; do
+            [ -f "$d/$f" ] && note="$note $f"
+        done
+        [ -n "$note" ] && echo "Modules: $id has$note, not run in a guest system"
+    elif [ -s "$d/sepolicy.rule" ] && [ ! -f "$d/.oneos-framework" ]; then
+        echo "Modules: $id has sepolicy.rule (skipped in guest)"
+    fi
     [ -e "$d/skip_mount" ] && { echo "Modules: $id: skip_mount"; continue; }
     [ -d "$d/system" ] || { echo "Modules: $id: nothing to mount"; continue; }
     files=0 new=0 skipped=0
+    rep_list="$S/tmp/mod_replace.$$"
+    files_list="$S/tmp/mod_files.$$"
+    (cd "$d/system" && $BB find . -name .replace -type f 2>/dev/null | $BB sed 's|^\./||; s|/\.replace$||') > "$rep_list" 2>/dev/null || : > "$rep_list"
     # Folders with .replace first, as a whole.
-    for r in $(cd "$d/system" && find . -name .replace -type f 2>/dev/null | sed 's|^\./||; s|/\.replace$||'); do
+    while IFS= read -r r; do
+        [ -n "$r" ] && [ "$r" != ".replace" ] || continue
         tg=$(target "$r") || { skipped=$((skipped + 1)); continue; }
         ensure_dir "$tg" && $BB mount --bind "$d/system/$r" "$tg" && $BB mount --make-rprivate "$tg" && record "$tg" && files=$((files + 1)) || skipped=$((skipped + 1))
-    done
-    for rel in $(cd "$d/system" && find . \( -type f -o -type l \) ! -name .replace 2>/dev/null | sed 's|^\./||'); do
+    done < "$rep_list"
+    (cd "$d/system" && $BB find . \( -type f -o -type l -o -type c \) ! -name .replace 2>/dev/null | $BB sed 's|^\./||') > "$files_list" 2>/dev/null || : > "$files_list"
+    while IFS= read -r rel; do
+        [ -n "$rel" ] || continue
         skip=0
-        for r in $(cd "$d/system" && find . -name .replace -type f 2>/dev/null | sed 's|^\./||; s|/\.replace$||'); do
-            case "$rel" in "$r"/*) skip=1 ;; esac
-        done
+        while IFS= read -r r; do
+            [ -n "$r" ] && [ "$r" != ".replace" ] || continue
+            case "$rel" in "$r"/*) skip=1; break ;; esac
+        done < "$rep_list"
         [ $skip = 1 ] && continue
         tg=$(target "$rel") || { skipped=$((skipped + 1)); continue; }
+        if [ -c "$d/system/$rel" ]; then
+            if [ "$($BB stat -c '%t:%T' "$d/system/$rel" 2>/dev/null)" = "0:0" ]; then
+                dir=$($BB dirname "$tg")
+                if [ -e "$tg" ] || [ -L "$tg" ]; then
+                    if mirror "$dir"; then
+                        $BB umount -l "$tg" 2>/dev/null || true
+                        if [ -d "$tg" ] && [ ! -L "$tg" ]; then
+                            rmdir "$tg" && files=$((files + 1)) || skipped=$((skipped + 1))
+                        else
+                            rm -f "$tg" && files=$((files + 1)) || skipped=$((skipped + 1))
+                        fi
+                    else
+                        skipped=$((skipped + 1))
+                    fi
+                fi
+            else
+                skipped=$((skipped + 1))
+            fi
+            continue
+        fi
         if [ -f "$tg" ] && [ ! -L "$tg" ] && [ ! -L "$d/system/$rel" ]; then
             $BB mount --bind "$d/system/$rel" "$tg" && $BB mount --make-private "$tg" && record "$tg" && files=$((files + 1)) || skipped=$((skipped + 1))
         else
@@ -13661,7 +14590,8 @@ for d in "$M"/*; do
                 skipped=$((skipped + 1))
             fi
         fi
-    done
+    done < "$files_list"
+    rm -f "$rep_list" "$files_list"
     echo "Modules: $id: $files replaced, $new added, $skipped skipped"
 done
 # Nothing may have landed outside the guest's tree; if it did, all of it goes.

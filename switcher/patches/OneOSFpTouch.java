@@ -369,25 +369,8 @@ public final class OneOSFpTouch implements Runnable {
      * Evolution X, armed early, matched on the first). Checked every 300 ms; never while a finger holds the spot.
      */
     private void armLoop() {
-        String lhbm = "/sys/class/lcd/panel/local_hbm";
-        while (true) {
-            try {
-                Thread.sleep(300);
-                if (mHold) continue;
-                String[] v = line(lhbm);
-                if (v == null) return;
-                boolean scan = scanning();
-                if (scan && "0".equals(v[0])) {
-                    spot("1");
-                } else if (!scan && "1".equals(v[0]) && !mHold) {
-                    spot("0");
-                }
-            } catch (InterruptedException e) {
-                return;
-            } catch (Throwable e) {
-                // Next round.
-            }
-        }
+        // Pre-arming local_hbm="1" while scanning flashes a phantom spot on wake; down() transitions 0 -> 1 -> 2.
+        return;
     }
 
     private void keep() {

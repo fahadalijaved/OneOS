@@ -97,6 +97,10 @@ object SoundEffectsConfig {
                     }
                 }
             }
+        } else {
+            readLiveState()?.let { live ->
+                enable = live.dolbyActive
+            }
         }
         val matched = matchingPresetId(bands)
         val resolvedPreset = matched ?: if (preset == PRESET_BALANCED && bands.all { it == 0 }) PRESET_BALANCED else PRESET_CUSTOM

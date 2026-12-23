@@ -90,7 +90,11 @@ class FakeRoot(
         val stat = exec(listOf("sh", "-c", "command -v stat")).trim()
         stub("stat", """
             if [ "${'$'}1" = -f ] && [ "${'$'}2" = -c ] && [ "${'$'}3" = '%a %S' ]; then
-                echo '8388608 4096'
+                if [ -f "${'$'}ONEOS_TEST_ROOT/free_blocks" ]; then
+                    cat "${'$'}ONEOS_TEST_ROOT/free_blocks"
+                else
+                    echo '8388608 4096'
+                fi
             else
                 exec '$stat' "${'$'}@"
             fi
@@ -174,6 +178,10 @@ class FakeRoot(
         File(b, "capacity").writeText("$capacity\n")
         File(b, "status").writeText("$status\n")
         File(b, "temp").writeText("$temp\n")
+    }
+
+    fun freeBytes(bytes: Long) {
+        File(root, "free_blocks").writeText("${bytes / 4096} 4096\n")
     }
 
     data class Run(val exit: Int, val out: String, val err: String) {

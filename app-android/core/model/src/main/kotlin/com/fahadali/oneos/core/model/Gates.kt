@@ -688,10 +688,10 @@ object SwitchGates {
             GatePhase.PREPARE -> image?.let { SpaceRule.toStage(it, set, keepsData(input)) } ?: return null
         }
         val what = if (phase == GatePhase.SWITCH) {
-            if (input.stage?.dataStaged == true) "1 GB logs + 1 GB margin; its data is already on the phone" else "8 GB data + 1 GB logs + 2 GB margin"
+            if (input.stage?.dataStaged == true) "1 GB logs + 1 GB margin; its data is already on the phone" else "4 GB data + 1 GB logs + 1 GB margin"
         } else {
             if (keepsData(input)) "the ${image!!.shortName} image ${Units.bytes(image.rawBytes)} (already on the phone) + files + 1 GB logs + 1 GB margin; its data stays"
-            else "the ${image!!.shortName} image ${Units.bytes(image.rawBytes)} + files + 8 GB data + 1 GB logs + 2 GB margin"
+            else "the ${image!!.shortName} image ${Units.bytes(image.rawBytes)} + files + 4 GB data + 1 GB logs + 1 GB margin"
         }
         val free = input.freeBytes ?: return block(
             ID_SPACE, "Free space unknown", "Could not read free space on /data; about ${Units.bytes(need)} is needed.", R_SPACE_UNKNOWN,

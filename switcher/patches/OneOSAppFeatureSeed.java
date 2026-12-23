@@ -1,10 +1,14 @@
 import android.content.AttributionSource;
 import android.content.ContentValues;
+import android.database.ContentObserver;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Binder;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.FileObserver;
 import android.os.IBinder;
+import android.os.SystemClock;
 
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
@@ -190,6 +194,7 @@ public final class OneOSAppFeatureSeed {
         String regionOverride = null;
         boolean panoramicAod = false;
         boolean dumpOnly = false;
+        int watchGuestPid = -1;
 
         for (int i = 0; i < args.length; i++) {
             String a = args[i];
@@ -201,7 +206,14 @@ public final class OneOSAppFeatureSeed {
                 panoramicAod = true;
             } else if ("--dump".equals(a)) {
                 dumpOnly = true;
+            } else if ("--watch".equals(a) && i + 1 < args.length) {
+                watchGuestPid = Integer.parseInt(args[++i]);
             }
+        }
+
+        if (watchGuestPid > 0) {
+            runWatch(watchGuestPid);
+            return;
         }
 
         String region = regionOverride != null ? sanitizeRegion(regionOverride) : detectRegion();
@@ -367,6 +379,281 @@ public final class OneOSAppFeatureSeed {
         }
     }
 
+    public static void runWatch(int guestPid) {
+        final File guestProc = new File("/proc/" + guestPid);
+        final Object lock = new Object();
+        final boolean[] dirty = new boolean[] { true };
+        final long[] lastEventMs = new long[] { SystemClock.uptimeMillis() };
+        final long[] ignoreUntilMs = new long[] { 0L };
+        final Map<String, FeatureEntry> lastKnownDynamic = new LinkedHashMap<>();
+
+        String cachedRegion = null;
+        boolean cachedPanoramic = false;
+        Map<String, FeatureEntry> cachedMerged = null;
+
+        Object iObs = null;
+        Object contentService = null;
+        try {
+            ContentObserver co = new ContentObserver(null) {
+                @Override
+                public void onChange(boolean selfChange) {
+                    markDirty(lock, dirty, lastEventMs, ignoreUntilMs);
+                }
+            };
+            iObs = ContentObserver.class.getMethod("getContentObserver").invoke(co);
+            contentService = tryRegisterContentObserver(iObs);
+        } catch (Throwable t) {
+            System.out.println("OneOSAppFeatureSeed: ContentObserver init failed: " + t);
+            System.out.flush();
+        }
+
+        FileObserver fileObserver = null;
+        boolean fileObsActive = false;
+        try {
+            File sysDir = new File("/data/system");
+            if (sysDir.isDirectory()) {
+                fileObserver = new FileObserver(sysDir, FileObserver.CLOSE_WRITE | FileObserver.MOVED_TO) {
+                    @Override
+                    public void onEvent(int event, String path) {
+                        if ("config_feature.db".equals(path)) {
+                            markDirty(lock, dirty, lastEventMs, ignoreUntilMs);
+                        }
+                    }
+                };
+                fileObserver.startWatching();
+                fileObsActive = true;
+            }
+        } catch (Throwable t) {
+            System.out.println("OneOSAppFeatureSeed: FileObserver init failed: " + t);
+            System.out.flush();
+        }
+
+        System.out.println("OneOSAppFeatureSeed: watching AppFeatureProvider for guest " + guestPid
+                + " (contentObserver=" + (contentService != null)
+                + " fileObserver=" + fileObsActive + ")");
+        System.out.flush();
+
+        boolean pendingRetry = false;
+        try {
+            while (guestProc.exists()) {
+                boolean runNow;
+                synchronized (lock) {
+                    if (!dirty[0] && guestProc.exists()) {
+                        try {
+                            lock.wait(pendingRetry ? 5_000L : 15_000L);
+                        } catch (InterruptedException ignored) {
+                        }
+                    }
+                    if (!guestProc.exists()) {
+                        break;
+                    }
+                    if (dirty[0]) {
+                        while (guestProc.exists()) {
+                            long elapsed = SystemClock.uptimeMillis() - lastEventMs[0];
+                            if (elapsed >= 400L) {
+                                break;
+                            }
+                            long waitMs = Math.min(100L, 400L - elapsed);
+                            if (waitMs > 0L) {
+                                try {
+                                    lock.wait(waitMs);
+                                } catch (InterruptedException ignored) {
+                                }
+                            }
+                        }
+                        dirty[0] = false;
+                        runNow = true;
+                    } else {
+                        runNow = pendingRetry;
+                    }
+                }
+                if (!guestProc.exists()) {
+                    break;
+                }
+                if (contentService == null && iObs != null) {
+                    contentService = tryRegisterContentObserver(iObs);
+                }
+                if (!runNow) {
+                    continue;
+                }
+                try {
+                    boolean panoramic = new File("/data/oneos_panoramic_aod.sh").isFile();
+                    String region = detectRegion();
+                    if (cachedMerged == null || !region.equals(cachedRegion) || panoramic != cachedPanoramic) {
+                        cachedMerged = loadAllFeatures(new File("/"), region, panoramic);
+                        cachedRegion = region;
+                        cachedPanoramic = panoramic;
+                    }
+                    if (cachedMerged.isEmpty()) {
+                        pendingRetry = false;
+                        continue;
+                    }
+                    pendingRetry = !syncOnce(guestProc, cachedMerged, region, lastKnownDynamic, ignoreUntilMs);
+                } catch (Throwable t) {
+                    pendingRetry = true;
+                    System.out.println("OneOSAppFeatureSeed: watch sync failed: " + t);
+                    System.out.flush();
+                }
+            }
+        } finally {
+            if (contentService != null && iObs != null) {
+                try {
+                    for (Method m : contentService.getClass().getMethods()) {
+                        if ("unregisterContentObserver".equals(m.getName())
+                                && m.getParameterTypes().length == 1) {
+                            m.invoke(contentService, iObs);
+                            break;
+                        }
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+            if (fileObserver != null) {
+                try {
+                    fileObserver.stopWatching();
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+    }
+
+    private static void markDirty(
+            Object lock, boolean[] dirty, long[] lastEventMs, long[] ignoreUntilMs) {
+        synchronized (lock) {
+            long now = SystemClock.uptimeMillis();
+            if (now < ignoreUntilMs[0]) {
+                return;
+            }
+            dirty[0] = true;
+            lastEventMs[0] = now;
+            lock.notifyAll();
+        }
+    }
+
+    private static Object tryRegisterContentObserver(Object iObs) {
+        try {
+            Class<?> sm = Class.forName("android.os.ServiceManager");
+            IBinder b = (IBinder) sm.getMethod("getService", String.class).invoke(null, "content");
+            if (b == null) {
+                return null;
+            }
+            Class<?> stub = Class.forName("android.content.IContentService$Stub");
+            Object cs = stub.getMethod("asInterface", IBinder.class).invoke(null, b);
+            int sdk = targetSdkVersion();
+            Uri uri = Uri.parse(TABLE_PATH);
+            for (Method m : cs.getClass().getMethods()) {
+                if (!"registerContentObserver".equals(m.getName())) {
+                    continue;
+                }
+                Class<?>[] pt = m.getParameterTypes();
+                if (pt.length == 5 && pt[0] == Uri.class && pt[1] == boolean.class) {
+                    m.invoke(cs, uri, Boolean.TRUE, iObs, Integer.valueOf(0), Integer.valueOf(sdk));
+                    return cs;
+                }
+            }
+            for (Method m : cs.getClass().getMethods()) {
+                if (!"registerContentObserver".equals(m.getName())) {
+                    continue;
+                }
+                Class<?>[] pt = m.getParameterTypes();
+                if (pt.length == 4 && pt[0] == Uri.class && pt[1] == boolean.class) {
+                    m.invoke(cs, uri, Boolean.TRUE, iObs, Integer.valueOf(0));
+                    return cs;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private static boolean syncOnce(
+            File guestProc,
+            Map<String, FeatureEntry> merged,
+            String region,
+            Map<String, FeatureEntry> lastKnownDynamic,
+            long[] ignoreUntilMs) throws Exception {
+        Uri uri = Uri.parse(TABLE_PATH);
+        Class<?> amCls = Class.forName("android.app.ActivityManager");
+        Object am = amCls.getMethod("getService").invoke(null);
+        if (am == null) {
+            return false;
+        }
+        Method getProvider = am.getClass().getMethod(
+                "getContentProviderExternal", String.class, int.class, IBinder.class, String.class);
+        Method removeProvider = am.getClass().getMethod(
+                "removeContentProviderExternalAsUser", String.class, IBinder.class, int.class);
+
+        Binder token = new Binder();
+        Object provider = null;
+        for (int attempt = 0; attempt < 10 && guestProc.exists(); attempt++) {
+            Object holder = getProvider.invoke(am, AUTHORITY, Integer.valueOf(0), token, "*oneos*");
+            if (holder != null) {
+                provider = holder.getClass().getField("provider").get(holder);
+                if (provider != null) {
+                    break;
+                }
+            }
+            Thread.sleep(500L);
+        }
+        if (provider == null) {
+            return false;
+        }
+
+        try {
+            AttributionSource attr = new AttributionSource.Builder(android.os.Process.myUid())
+                    .setPackageName("com.android.shell")
+                    .build();
+            Method queryMethod = findQueryMethod(provider.getClass());
+            Method deleteMethod = provider.getClass().getMethod(
+                    "delete", AttributionSource.class, Uri.class, Bundle.class);
+            Method bulkInsertMethod = findBulkInsertMethod(provider.getClass());
+            Method insertMethod = provider.getClass().getMethod(
+                    "insert", AttributionSource.class, Uri.class, ContentValues.class, Bundle.class);
+
+            Map<String, FeatureEntry> existing = queryExisting(provider, queryMethod, attr, uri);
+            if (allMatched(merged, existing)) {
+                snapshotDynamicKeys(existing, lastKnownDynamic);
+                return true;
+            }
+
+            Map<String, FeatureEntry> finalMap =
+                    mergeWithPreservedDynamic(merged, existing, lastKnownDynamic);
+            ignoreUntilMs[0] = SystemClock.uptimeMillis() + 1200L;
+            ContentValues[] values = toContentValues(finalMap);
+            deleteMethod.invoke(provider, attr, uri, null);
+            int inserted = writeAll(provider, bulkInsertMethod, insertMethod, attr, uri, values);
+
+            Thread.sleep(400L);
+            Map<String, FeatureEntry> verify = queryExisting(provider, queryMethod, attr, uri);
+            if (verify.size() < finalMap.size()) {
+                deleteMethod.invoke(provider, attr, uri, null);
+                inserted = writeAll(provider, bulkInsertMethod, insertMethod, attr, uri, values);
+            }
+
+            ignoreUntilMs[0] = SystemClock.uptimeMillis() + 500L;
+            notifyUriChanged(uri);
+            snapshotDynamicKeys(finalMap, lastKnownDynamic);
+            System.out.println("OneOSAppFeatureSeed: restored count=" + merged.size()
+                    + " inserted=" + inserted
+                    + " dynamic=" + lastKnownDynamic.size()
+                    + " region=" + region);
+            System.out.flush();
+            return true;
+        } finally {
+            try {
+                removeProvider.invoke(am, AUTHORITY, token, Integer.valueOf(0));
+            } catch (Throwable ignored) {
+                if (ignored == null) {
+                    System.err.print("");
+                }
+            }
+        }
+    }
+
+    private static int targetSdkVersion() {
+        return Build.VERSION.SDK_INT > 0 ? Build.VERSION.SDK_INT : 36;
+    }
+
     private static void seedToProvider(Map<String, FeatureEntry> merged, String region) throws Exception {
         Uri uri = Uri.parse(TABLE_PATH);
         Class<?> amCls = Class.forName("android.app.ActivityManager");
@@ -502,6 +789,42 @@ public final class OneOSAppFeatureSeed {
         return finalMap;
     }
 
+    public static void snapshotDynamicKeys(
+            Map<String, FeatureEntry> source, Map<String, FeatureEntry> target) {
+        target.clear();
+        if (source == null) {
+            return;
+        }
+        for (Map.Entry<String, FeatureEntry> e : source.entrySet()) {
+            String key = e.getKey();
+            FeatureEntry val = e.getValue();
+            if (PRESERVE_DYNAMIC_KEYS.contains(key) && val != null) {
+                target.put(key, val);
+            }
+        }
+    }
+
+    public static Map<String, FeatureEntry> mergeWithPreservedDynamic(
+            Map<String, FeatureEntry> merged,
+            Map<String, FeatureEntry> existing,
+            Map<String, FeatureEntry> lastKnownDynamic) {
+        Map<String, FeatureEntry> out = mergeWithExisting(merged, existing);
+        if (lastKnownDynamic != null) {
+            for (Map.Entry<String, FeatureEntry> e : lastKnownDynamic.entrySet()) {
+                String key = e.getKey();
+                FeatureEntry val = e.getValue();
+                if (PRESERVE_DYNAMIC_KEYS.contains(key)
+                        && val != null
+                        && !out.containsKey(key)
+                        && !merged.containsKey(key)
+                        && !isForbiddenKey(key)) {
+                    out.put(key, val);
+                }
+            }
+        }
+        return out;
+    }
+
     public static boolean allMatched(
             Map<String, FeatureEntry> expected, Map<String, FeatureEntry> actual) {
         for (String key : actual.keySet()) {
@@ -589,12 +912,18 @@ public final class OneOSAppFeatureSeed {
             }
             Class<?> stub = Class.forName("android.content.IContentService$Stub");
             Object cs = stub.getMethod("asInterface", IBinder.class).invoke(null, b);
+            int sdk = targetSdkVersion();
             for (Method m : cs.getClass().getMethods()) {
                 if ("notifyChange".equals(m.getName())) {
                     Class<?>[] pt = m.getParameterTypes();
+                    if (pt.length == 7 && pt[0] == Uri[].class && pt[6] == String.class) {
+                        m.invoke(cs, new Uri[] {uri}, null, Boolean.FALSE, Integer.valueOf(1),
+                                Integer.valueOf(0), Integer.valueOf(sdk), "com.android.shell");
+                        return;
+                    }
                     if (pt.length == 6 && pt[0] == Uri[].class) {
                         m.invoke(cs, new Uri[] {uri}, null, Boolean.FALSE, Integer.valueOf(1),
-                                Integer.valueOf(0), Integer.valueOf(36));
+                                Integer.valueOf(0), Integer.valueOf(sdk));
                         return;
                     }
                 }

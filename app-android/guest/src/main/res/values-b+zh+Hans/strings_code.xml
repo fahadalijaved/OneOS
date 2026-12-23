@@ -48,4 +48,10 @@
     <string name="gm_rp_read_failed2">无法读取 Root 权限</string>
     <string name="gm_rp_app_changed">该应用已变更或被移除，请刷新后重试。</string>
     <string name="gm_rp_save_failed">无法保存 Root 权限设置</string>
+    <string name="gm_session_log">运行时日志</string>
+    <string name="gm_session_log_empty">当前会话日志为空。</string>
+    <string name="gm_pending_banner_title">需要重启客体系统</string>
+    <string name="gm_pending_banner_msg">待生效的模块更改将在重启客体系统后应用。</string>
+    <string name="gm_webui_reload">重新加载页面</string>
+    <string name="gm_view_log">点击查看日志</string>
 </resources>

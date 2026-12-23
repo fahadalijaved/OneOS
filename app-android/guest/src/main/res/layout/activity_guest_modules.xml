@@ -5,10 +5,33 @@
         android:layout_width="match_parent" android:layout_height="match_parent"
         app:handleInsets="false" app:expandable="false" app:expanded="false" app:mainRoundedCorners="top" app:showNavButtonAsBack="true">
         <androidx.core.widget.NestedScrollView android:id="@+id/guest_modules_scroll"
-            android:layout_width="match_parent" android:layout_height="match_parent" android:clipToPadding="false" android:fillViewport="true">
-            <LinearLayout android:id="@+id/guest_modules_list" android:layout_width="match_parent"
-                android:layout_height="wrap_content" android:orientation="vertical"
-                android:paddingHorizontal="10dp" android:paddingTop="10dp" android:paddingBottom="20dp" />
+            android:layout_width="match_parent" android:layout_height="match_parent"
+            android:clipToPadding="false" android:fillViewport="true">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="vertical" android:paddingHorizontal="10dp" android:paddingTop="8dp" android:paddingBottom="20dp">
+                <dev.oneuiproject.oneui.widget.RoundedLinearLayout android:id="@+id/guest_modules_search_wrap"
+                    android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal"
+                    android:gravity="center_vertical" android:minHeight="48dp" android:paddingStart="14dp" android:paddingEnd="4dp"
+                    android:layout_marginBottom="8dp" android:background="@color/preboot_card" android:visibility="gone">
+                    <ImageView android:layout_width="18dp" android:layout_height="18dp"
+                        android:layout_marginEnd="10dp" android:importantForAccessibility="no"
+                        android:src="@drawable/ic_oui_search" app:tint="@color/preboot_secondary" />
+                    <EditText android:id="@+id/guest_modules_search"
+                        android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1"
+                        android:background="@null" android:hint="@string/module_search_hint"
+                        android:importantForAutofill="no" android:imeOptions="actionSearch"
+                        android:inputType="text" android:singleLine="true" android:textColor="?android:attr/textColorPrimary"
+                        android:textColorHint="@color/preboot_secondary" android:textSize="15sp" />
+                    <ImageButton android:id="@+id/guest_modules_search_clear"
+                        android:layout_width="48dp" android:layout_height="48dp"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/module_search_clear" android:padding="14dp"
+                        android:scaleType="centerInside" android:src="@drawable/ic_oui_close"
+                        android:visibility="gone" app:tint="@color/preboot_secondary" />
+                </dev.oneuiproject.oneui.widget.RoundedLinearLayout>
+                <LinearLayout android:id="@+id/guest_modules_list" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:orientation="vertical" />
+            </LinearLayout>
         </androidx.core.widget.NestedScrollView>
     </dev.oneuiproject.oneui.layout.ToolbarLayout>
     <FrameLayout android:id="@+id/guest_modules_footer" android:layout_width="match_parent"
@@ -16,8 +39,8 @@
         <androidx.appcompat.widget.AppCompatButton android:id="@+id/guest_modules_import"
             style="@style/OneUI.ContainedButton" android:theme="@style/OneUI.ContainedPrimaryColorButtonTheme"
             android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center_horizontal"
-            android:text="Import module" android:textSize="20sp" android:textStyle="bold" android:minHeight="60dp"
-            android:paddingHorizontal="24dp" android:paddingVertical="18dp" android:backgroundTint="@color/preboot_primary"
+            android:text="@string/module_import_btn" android:textSize="18sp" android:textStyle="bold" android:minHeight="56dp"
+            android:paddingHorizontal="24dp" android:paddingVertical="14dp" android:backgroundTint="@color/preboot_primary"
             android:drawableStart="@drawable/ic_oui_download" android:drawablePadding="10dp" />
     </FrameLayout>
 </FrameLayout>

@@ -27,8 +27,20 @@ object GuestModuleBundle {
                 require(!path.startsWith(".oneos-")) { "Reserved OneOS metadata" }
             }
             val prop = source.getEntry("module.prop") ?: error("Not a root module ZIP: module.prop is missing")
-            require(prop.size in 1..16_384) { "Invalid module.prop" }
-            val metadata = Properties().apply { source.getInputStream(prop).use(::load) }
+            require(prop.size < 0 || prop.size in 1..16_384) { "Invalid module.prop" }
+            val propBytes = source.getInputStream(prop).use { input ->
+                val out = java.io.ByteArrayOutputStream()
+                val buf = ByteArray(4096)
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    require(out.size() + n <= 16_384) { "Invalid module.prop" }
+                    out.write(buf, 0, n)
+                }
+                out.toByteArray()
+            }
+            require(propBytes.isNotEmpty()) { "Invalid module.prop" }
+            val metadata = Properties().apply { propBytes.inputStream().reader(Charsets.UTF_8).use(::load) }
             val id = metadata.getProperty("id")?.trim().orEmpty()
             require(idPattern.matches(id) && id !in setOf("vector", "oneos", "zygisksu")) { "Invalid or reserved module id" }
             val framework = source.getEntry("daemon.apk") != null && source.getEntry("daemon") != null &&
@@ -41,7 +53,11 @@ object GuestModuleBundle {
                     entries.filterNot { it.isDirectory }.sortedBy { it.name }.forEach { e ->
                         total += e.size
                         require(total <= LIMIT) { "Expanded module is larger than 512 MiB" }
-                        val executable = e.name.endsWith(".sh") || e.name.startsWith("bin/") || e.name in setOf("daemon", "cli")
+                        val executable = e.name.endsWith(".sh") || e.name.startsWith("bin/") ||
+                            e.name.startsWith("system/bin/") || e.name.startsWith("system/xbin/") ||
+                            e.name.startsWith("system/vendor/bin/") || e.name.startsWith("system/product/bin/") ||
+                            e.name.startsWith("system/system_ext/bin/") || e.name.startsWith("system/odm/bin/") ||
+                            e.name in setOf("daemon", "cli")
                         header(out, e.name, e.size, if (executable) "755" else "644")
                         source.getInputStream(e).use { input ->
                             var remaining = e.size

@@ -127,17 +127,35 @@ public final class OneOSSehTouch implements Runnable {
     public static void down() {
         sDownAt = android.os.SystemClock.uptimeMillis();
         if (!on()) return;
-        // The panel takes local HBM one step at a time (0 <-> 1 <-> 2): a 2 straight after 0 is ignored, and the first
-        // capture then ran in the dark (A36 ColorOS 12-02: BAD_QUALITY, matched only on the third). Through 1 first.
-        if ("0".equals(read(LHBM))) {
-            write(LHBM, "1");
-            try {
-                Thread.sleep(40);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
+        // Fast-path: if OneOSFpTouch.spot("2") already lit local_hbm="2", jump straight to seh(2) with 0 ms delay.
+        // Otherwise step 0 -> 1 -> 2 (panel takes local HBM one step at a time and returns EINVAL until resume finishes),
+        // retrying up to 15 x 20 ms while waking from DOZE/OFF.
+        boolean lit = false;
+        if (!green()) {
+            String cur = read(LHBM);
+            if ("2".equals(cur)) {
+                seh(2);
+                return;
+            }
+            if (cur != null) {
+                boolean step1 = "1".equals(cur);
+                for (int tries = 15; ; tries--) {
+                    if (!step1 && write(LHBM, "1")) {
+                        step1 = true;
+                    }
+                    if (step1 && write(LHBM, "2")) {
+                        lit = true;
+                        break;
+                    }
+                    if (tries <= 0) break;
+                    try {
+                        Thread.sleep(20);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
             }
         }
-        boolean lit = !green() && write(LHBM, "2");
         if (green()) {
             sGreenLit = write(GREEN, "1");
             lit = sGreenLit;
@@ -176,30 +194,18 @@ public final class OneOSSehTouch implements Runnable {
             sBright = false;
             return;
         }
-        // Back to armed (1), not off: One UI keeps local HBM at 1 while the fingerprint overlay is up, so the
-        // next touch lights the spot at once (0.5.56, A36 Evolution X: from 0 the spot fired too late and
-        // ~30% of enrolment captures were BAD_QUALITY). Only while the overlay is up (0.5.57): the lift often
-        // comes after SensorOverlays.hide ("onPointerUp received during client: null"), and a 1 written then
-        // left local HBM armed and Samsung's HBM icon on screen in every app (owner, A36 LineageOS, after a
-        // fingerprint unlock: "why after call the HBM icon appears").
-        write(LHBM, sArmed ? "1" : "0");
+        // Always reset local HBM to off ("0") on finger lift so waking or idle panels never leave a white/HBM spot lit.
+        write(LHBM, "0");
         if (sBright) releaseLater();
         sBright = false;
     }
 
     /**
-     * The fingerprint overlay is shown (SensorOverlays.show, patches/guest_seh_arm.py): arm the panel's local HBM
-     * (1), as One UI does from the moment its fingerprint icon is up, so a touch's 2 lights the spot without the
-     * cold start that left the sensor capturing in the dark.
+     * Keep local HBM off ("0") when the fingerprint overlay shows; down() handles 0 -> 1 -> 2 on press so screen wake
+     * never pre-lights local HBM by itself.
      */
     public static void arm() {
-        synchronized (RECHECK_LOCK) {
-            sArmed = true;
-            sRecheckRemaining = 0;
-        }
-        if (!on()) return;
-        state(true);
-        if (!green()) write(LHBM, "1");
+        return;
     }
 
     /** The fingerprint overlay is hidden (SensorOverlays.hide): local HBM off. */

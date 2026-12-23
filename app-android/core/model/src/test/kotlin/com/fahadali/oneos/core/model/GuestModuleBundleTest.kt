@@ -35,4 +35,24 @@ class GuestModuleBundleTest {
             assertThrows(IllegalArgumentException::class.java) { bundle("system/example", id) }
         }
     }
+    @Test fun preservesUtf8MetadataAndMarksSystemBinsExecutable() {
+        Files.createTempDirectory("module-utf8-test").toFile().let { dir ->
+            try {
+                val zip = dir.resolve("module.zip")
+                ZipOutputStream(zip.outputStream()).use { out ->
+                    out.putNextEntry(ZipEntry("module.prop"))
+                    out.write("id=utf8_mod\nname=Модуль Тест\ndescription=Описание\n".toByteArray(Charsets.UTF_8))
+                    out.closeEntry()
+                    out.putNextEntry(ZipEntry("system/bin/tool"))
+                    out.write("bin".toByteArray())
+                    out.closeEntry()
+                }
+                val output = dir.resolve("bundle")
+                val info = GuestModuleBundle.write(zip, output)
+                assertEquals("Модуль Тест", info.name)
+                val text = output.readBytes().toString(Charsets.UTF_8)
+                assertTrue(text.contains("15 3 755\nsystem/bin/tool"))
+            } finally { dir.deleteRecursively() }
+        }
+    }
 }

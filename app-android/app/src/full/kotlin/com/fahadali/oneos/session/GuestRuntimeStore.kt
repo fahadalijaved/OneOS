@@ -10,9 +10,25 @@ import java.util.concurrent.Executors
 
 /** Serialized access to the selected guest's root state. Never guesses host modules. */
 object GuestRuntimeStore {
-    data class Module(val id: String, val name: String, val description: String, val enabled: Boolean,
-        val pending: Boolean, val framework: String?, val version: String = "", val author: String = "", val versionCode: Long = 0,
-        val updateUrl: String = "", val capabilities: Set<String> = emptySet(), val removing: Boolean = false)
+    data class Module(
+        val id: String,
+        val name: String,
+        val description: String,
+        val enabled: Boolean,
+        val pending: Boolean,
+        val framework: String?,
+        val version: String = "",
+        val author: String = "",
+        val versionCode: Long = 0,
+        val updateUrl: String = "",
+        val capabilities: Set<String> = emptySet(),
+        val removing: Boolean = false,
+        val installed: Boolean = !pending,
+        val updateStaged: Boolean = false,
+        val stagedVersion: String = "",
+        val disabledReason: String = "",
+    )
+    private data class ParsedModule(val base: String, val module: Module)
     data class State(val image: String, val enabled: Boolean = false, val ready: Boolean = false,
         val selected: String = "zygisk_vector", val modules: List<Module> = emptyList(), val error: String? = null) {
         fun providerName(id: String = selected): String = when {
@@ -61,14 +77,61 @@ object GuestRuntimeStore {
         val reply = RootVerbs.run(ctx, RootScript.Verb.GUEST_RUNTIME, listOf(image, "status"))
         check(reply.ok) { reply.problem ?: AppText.get(R.string.job_guest_read_root) }
         val result = reply.reply.results
-        val modules = result.filter { it.startsWith("module-info ") }.mapNotNull { row ->
+        val reasons = mutableMapOf<Pair<String, String>, String>()
+        result.filter { it.startsWith("module-reason ") }.forEach { row ->
+            val p = row.split(' ')
+            if (p.size == 4) runCatching { reasons[p[1] to p[2]] = unhex(p[3]) }
+        }
+        val byId = linkedMapOf<String, MutableList<ParsedModule>>()
+        result.filter { it.startsWith("module-info ") }.forEach { row ->
             val parts = row.split(' ')
-            if (parts.size != 8 && parts.size != 13) return@mapNotNull null
-            runCatching { Module(parts[1], unhex(parts[6]).ifBlank { parts[1] }, unhex(parts[7]),
-                parts[2] == "1", parts[3] == "modules_update", parts[4].takeUnless { it == "module" }, unhex(parts[5]),
-                parts.getOrNull(8)?.let(::unhex).orEmpty(), parts.getOrNull(9)?.let(::unhex)?.toLongOrNull() ?: 0,
-                parts.getOrNull(10)?.let(::unhex).orEmpty(), parts.getOrNull(11)?.split(',')?.toSet() ?: emptySet(), parts.getOrNull(12) == "1") }.getOrNull()
-        }.associateBy { it.id }.values.sortedBy { it.name.lowercase() }
+            if (parts.size != 8 && parts.size != 13) return@forEach
+            val parsed = runCatching {
+                val base = parts[3]
+                val caps = parts.getOrNull(11)?.split(',')?.filter { it.isNotBlank() && it != "-" }?.toSet() ?: emptySet()
+                ParsedModule(
+                    base = base,
+                    module = Module(
+                        id = parts[1],
+                        name = unhex(parts[6]).ifBlank { parts[1] },
+                        description = unhex(parts[7]),
+                        enabled = parts[2] == "1",
+                        pending = base == "modules_update",
+                        framework = parts[4].takeUnless { it == "module" },
+                        version = unhex(parts[5]),
+                        author = parts.getOrNull(8)?.let(::unhex).orEmpty(),
+                        versionCode = parts.getOrNull(9)?.let(::unhex)?.toLongOrNull() ?: 0,
+                        updateUrl = parts.getOrNull(10)?.let(::unhex).orEmpty(),
+                        capabilities = caps,
+                        removing = parts.getOrNull(12) == "1",
+                        installed = base == "modules",
+                        disabledReason = reasons[parts[1] to base].orEmpty(),
+                    ),
+                )
+            }.getOrNull() ?: return@forEach
+            byId.getOrPut(parsed.module.id) { mutableListOf() }.add(parsed)
+        }
+        val modules = byId.values.map { entries ->
+            val active = entries.firstOrNull { it.base == "modules" }?.module
+            val staged = entries.firstOrNull { it.base == "modules_update" }?.module
+            if (active != null && staged != null) {
+                active.copy(
+                    name = staged.name.ifBlank { active.name },
+                    description = staged.description.ifBlank { active.description },
+                    author = staged.author.ifBlank { active.author },
+                    updateUrl = staged.updateUrl.ifBlank { active.updateUrl },
+                    enabled = active.enabled && staged.enabled,
+                    pending = false,
+                    installed = true,
+                    updateStaged = true,
+                    stagedVersion = staged.version.ifBlank { staged.versionCode.takeIf { it > 0 }?.toString().orEmpty() },
+                    removing = active.removing || staged.removing,
+                    disabledReason = active.disabledReason.ifBlank { staged.disabledReason },
+                )
+            } else {
+                active ?: staged!!
+            }
+        }.sortedBy { it.name.lowercase() }
         return State(image, "enabled" in result, "runtime-ready" in result,
             result.firstOrNull { it.startsWith("selected ") }?.removePrefix("selected ") ?: "zygisk_vector", modules)
     }

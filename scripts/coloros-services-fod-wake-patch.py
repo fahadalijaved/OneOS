@@ -79,12 +79,20 @@ def insn_if_lez(reg: int, offset: int) -> bytes:
     return struct.pack("<Hh", 0x003D | ((reg & 0xFF) << 8), offset)
 
 
+def insn_if_eq(r_a: int, r_b: int, offset: int) -> bytes:
+    return struct.pack("<Hh", 0x0032 | ((r_a & 0xF) << 8) | ((r_b & 0xF) << 12), offset)
+
+
 def insn_if_ne(r_a: int, r_b: int, offset: int) -> bytes:
     return struct.pack("<Hh", 0x0033 | ((r_a & 0xF) << 8) | ((r_b & 0xF) << 12), offset)
 
 
 def insn_move_result(reg: int) -> bytes:
     return pack_units(0x000A | ((reg & 0xFF) << 8))
+
+
+def insn_move_result_object(reg: int) -> bytes:
+    return pack_units(0x000C | ((reg & 0xFF) << 8))
 
 
 def insn_add_int_lit8(dst: int, src: int, lit: int) -> bytes:
@@ -109,6 +117,10 @@ def insn_invoke_direct_1(method_idx: int, r0: int) -> bytes:
 
 def insn_invoke_direct_2(method_idx: int, r0: int, r1: int) -> bytes:
     return pack_units(0x2070, method_idx, (r0 & 0xF) | ((r1 & 0xF) << 4))
+
+
+def insn_invoke_static_0(method_idx: int) -> bytes:
+    return pack_units(0x0071, method_idx, 0)
 
 
 def insn_invoke_static_1(method_idx: int, r0: int) -> bytes:
@@ -244,6 +256,7 @@ def finalize_dex_edits(
 
 FACE_NULL_MSG = "OneOS: the face HAL gave no session; face unlock is off"
 LHBM_PATH = "/sys/class/lcd/panel/local_hbm"
+GREEN_PATH = "/sys/class/lcd/panel/fp_green_circle"
 
 
 def patch_classes1_face_sleep(dex: bytearray) -> list[tuple[int, bytes]]:
@@ -534,6 +547,253 @@ def _patch_classes2_fptouch_r21(dex: bytearray, mid_hold: int, mid_backlight: in
     ]
 
 
+def _patch_classes2_fptouch_r28(dex: bytearray, mid_spot: int, mid_sleep: int) -> list[tuple[int, bytes]]:
+    """Patch r28 OneOSFpTouch.armLoop() & OneOSSehTouch.{arm,up,down}() for zero phantom wake glow and fast FOD touch."""
+    seh_cls = "Lcom/android/server/biometrics/sensors/fingerprint/aidl/OneOSSehTouch;"
+    sid_0 = find_string_id(dex, "0")
+    sid_1 = find_string_id(dex, "1")
+    sid_2 = find_string_id(dex, "2")
+    sid_lhbm = find_string_id(dex, LHBM_PATH)
+    sid_green = find_string_id(dex, GREEN_PATH)
+    if max(sid_0, sid_1, sid_2, sid_lhbm, sid_green) > 0xFFFF:
+        raise ValueError("OneOSFpTouch/OneOSSehTouch string index exceeds 16-bit range")
+
+    mid_seh_arm = find_method_id(dex, seh_cls, "arm")
+    mid_seh_brightness = find_method_id(dex, seh_cls, "brightness")
+    mid_seh_circle = find_method_id(dex, seh_cls, "circle")
+    mid_seh_green = find_method_id(dex, seh_cls, "green")
+    mid_seh_level = find_method_id(dex, seh_cls, "level")
+    mid_seh_on = find_method_id(dex, seh_cls, "on")
+    mid_seh_read = find_method_id(dex, seh_cls, "read")
+    mid_seh_seh = find_method_id(dex, seh_cls, "seh")
+    mid_seh_state = find_method_id(dex, seh_cls, "state")
+    mid_seh_write = find_method_id(dex, seh_cls, "write")
+    mid_str_equals = find_method_id(dex, "Ljava/lang/String;", "equals")
+    mid_cur_thread = find_method_id(dex, "Ljava/lang/Thread;", "currentThread")
+    mid_interrupt = find_method_id(dex, "Ljava/lang/Thread;", "interrupt")
+
+    # 1. OneOSFpTouch.armLoop()V: disable background polling that re-arms local_hbm="1" while scanning.
+    arm_prolog = (
+        insn_const_string(0, sid_lhbm)
+        + insn_const_wide16(1, 300)
+        + insn_invoke_static_2(mid_sleep, 1, 2)
+    )
+    pos_armloop = dex.find(arm_prolog)
+    if pos_armloop < 0 or dex.find(arm_prolog, pos_armloop + 1) >= 0:
+        raise ValueError("Expected exactly one OneOSFpTouch.armLoop() prologue (r28) in classes2.dex")
+    regs_a, ins_a, outs_a, tries_a = struct.unpack_from("<HHHH", dex, pos_armloop - 16)
+    insns_a = struct.unpack_from("<I", dex, pos_armloop - 4)[0]
+    if (regs_a, ins_a, tries_a, insns_a) != (8, 1, 2, 61) or outs_a < 2:
+        raise ValueError("Unexpected OneOSFpTouch.armLoop code_item header (r28)")
+    if bytes(dex[pos_armloop + 0x26 * 2:pos_armloop + 0x29 * 2]) != insn_invoke_static_1(mid_spot, 4):
+        raise ValueError("Expected spot(\"1\") at u=0x26 of OneOSFpTouch.armLoop (r28)")
+    if bytes(dex[pos_armloop + 0x38 * 2:pos_armloop + 0x3B * 2]) != insn_invoke_static_1(mid_spot, 5):
+        raise ValueError("Expected spot(\"0\") at u=0x38 of OneOSFpTouch.armLoop (r28)")
+
+    # 2. OneOSSehTouch.arm()V: no-op before RECHECK_LOCK / TRY[0] so wake never pre-lights local_hbm="1".
+    seh_arm_tail = (
+        insn_invoke_static_0(mid_seh_on)
+        + insn_move_result(0)
+        + insn_if_nez(0, 3)
+        + insn_goto8(0x11)
+        + insn_invoke_static_1(mid_seh_state, 1)
+        + insn_invoke_static_0(mid_seh_green)
+        + insn_move_result(0)
+        + insn_if_nez(0, 9)
+        + insn_const_string(0, sid_lhbm)
+        + insn_const_string(1, sid_1)
+        + insn_invoke_static_2(mid_seh_write, 0, 1)
+        + insn_return_void()
+    )
+    pos_arm_tail = dex.find(seh_arm_tail)
+    if pos_arm_tail < 0 or dex.find(seh_arm_tail, pos_arm_tail + 1) >= 0:
+        raise ValueError("Expected exactly one OneOSSehTouch.arm() tail (r28) in classes2.dex")
+    pos_seharm = pos_arm_tail - 0x0A * 2
+    regs_sa, ins_sa, outs_sa, tries_sa = struct.unpack_from("<HHHH", dex, pos_seharm - 16)
+    insns_sa = struct.unpack_from("<I", dex, pos_seharm - 4)[0]
+    if (regs_sa, ins_sa, tries_sa, insns_sa) != (3, 0, 2, 37) or outs_sa < 2:
+        raise ValueError("Unexpected OneOSSehTouch.arm code_item header (r28)")
+    if struct.unpack_from("<HH", dex, pos_seharm)[0] != 0x0062 or struct.unpack_from("<H", dex, pos_seharm + 4)[0] != 0x001D:
+        raise ValueError("Unexpected OneOSSehTouch.arm prologue (r28)")
+
+    # 3. OneOSSehTouch.up()V: always write "0" to local_hbm instead of leaving panel armed at "1".
+    seh_up_anchor = (
+        insn_const4(0, 1)
+        + insn_invoke_static_1(mid_seh_seh, 0)
+        + insn_const4(0, 0)
+        + insn_invoke_static_1(mid_seh_circle, 0)
+    )
+    pos_up_anchor = dex.find(seh_up_anchor)
+    if pos_up_anchor < 0 or dex.find(seh_up_anchor, pos_up_anchor + 1) >= 0:
+        raise ValueError("Expected exactly one OneOSSehTouch.up() anchor (r28) in classes2.dex")
+    pos_sehup = pos_up_anchor - 0x0D * 2
+    regs_su, ins_su, outs_su, tries_su = struct.unpack_from("<HHHH", dex, pos_sehup - 16)
+    insns_su = struct.unpack_from("<I", dex, pos_sehup - 4)[0]
+    if (regs_su, ins_su, tries_su, insns_su) != (4, 0, 0, 67) or outs_su < 2:
+        raise ValueError("Unexpected OneOSSehTouch.up code_item header (r28)")
+    if bytes(dex[pos_sehup + 0x19 * 2:pos_sehup + 0x1B * 2]) != insn_const_string(3, sid_0):
+        raise ValueError("Expected v3=\"0\" at u=0x19 of OneOSSehTouch.up (r28)")
+    if bytes(dex[pos_sehup + 0x1D * 2:pos_sehup + 0x22 * 2]) != (
+        insn_const_string(1, sid_green) + insn_invoke_static_2(mid_seh_write, 1, 3)
+    ):
+        raise ValueError("Expected green write(\"0\") at u=0x1d of OneOSSehTouch.up (r28)")
+    if (struct.unpack_from("<H", dex, pos_sehup + 0x2E * 2)[0] & 0xFFFF) != 0x0163:
+        raise ValueError("Expected sget-boolean v1, sArmed at u=0x2e of OneOSSehTouch.up (r28)")
+    if bytes(dex[pos_sehup + 0x30 * 2:pos_sehup + 0x39 * 2]) != (
+        insn_if_eqz(1, 4)
+        + insn_const_string(3, sid_1)
+        + insn_const_string(1, sid_lhbm)
+        + insn_invoke_static_2(mid_seh_write, 1, 3)
+    ):
+        raise ValueError("Expected sArmed branch + local_hbm write at u=0x30 of OneOSSehTouch.up (r28)")
+
+    # 4. OneOSSehTouch.down()V:
+    #    - 0 ms fast-path straight to seh(2) when local_hbm is already "2" (after OneOSFpTouch.spot("2"))
+    #    - 0 -> 1 -> 2 step ordering with 15 x 20 ms retries when waking from DOZE/OFF
+    down_orig_p1 = (
+        insn_const_string(0, sid_0)
+        + insn_const_string(1, sid_lhbm)
+        + insn_invoke_static_1(mid_seh_read, 1)
+        + insn_move_result_object(2)
+        + pack_units(0x206E, mid_str_equals, 0x0020)
+        + insn_move_result(0)
+        + insn_const_wide16(2, 40)
+        + insn_const_string(4, sid_1)
+        + insn_if_eqz(0, 0x10)
+        + insn_invoke_static_2(mid_seh_write, 1, 4)
+    )
+    down_sleep = (
+        insn_invoke_static_2(mid_sleep, 2, 3)
+        + insn_goto8(8)
+        + insn_invoke_static_0(mid_cur_thread)
+        + insn_move_result_object(0)
+        + pack_units(0x106E, mid_interrupt, 0x0000)
+    )
+    down_orig_p2 = (
+        insn_invoke_static_0(mid_seh_green)
+        + insn_move_result(0)
+        + insn_const4(5, 0)
+        + insn_const4(6, 1)
+        + insn_if_nez(0, 0x0C)
+        + insn_const_string(0, sid_2)
+        + insn_invoke_static_2(mid_seh_write, 1, 0)
+        + insn_move_result(0)
+        + insn_if_eqz(0, 4)
+        + pack_units(0x6001)  # move v0, v6
+        + insn_goto8(2)
+        + pack_units(0x5001)  # move v0, v5
+    )
+    down_anchor = down_orig_p1 + down_sleep + down_orig_p2
+    pos_down_mid = dex.find(down_anchor)
+    if pos_down_mid < 0 or dex.find(down_anchor, pos_down_mid + 1) >= 0:
+        raise ValueError("Expected exactly one OneOSSehTouch.down() middle block (r28) in classes2.dex")
+    pos_down = pos_down_mid - 0x0D * 2
+    regs_d, ins_d, outs_d, tries_d = struct.unpack_from("<HHHH", dex, pos_down - 16)
+    insns_d = struct.unpack_from("<I", dex, pos_down - 4)[0]
+    if (regs_d, ins_d, tries_d, insns_d) != (7, 0, 2, 130) or outs_d < 2:
+        raise ValueError("Unexpected OneOSSehTouch.down code_item header (r28)")
+
+    # Validate tail anchors & extract sGreenLit (u=0x4c) and sBright (u=0x69) field IDs.
+    if bytes(dex[pos_down + 0x40 * 2:pos_down + 0x4C * 2]) != (
+        insn_invoke_static_0(mid_seh_green)
+        + insn_move_result(1)
+        + insn_if_eqz(1, 0x0C)
+        + insn_const_string(0, sid_green)
+        + insn_invoke_static_2(mid_seh_write, 0, 4)
+        + insn_move_result(0)
+    ):
+        raise ValueError("Unexpected green() tail at u=0x40 of OneOSSehTouch.down (r28)")
+    op_sgreen, fid_sgreenlit = struct.unpack_from("<HH", dex, pos_down + 0x4C * 2)
+    if op_sgreen != 0x006A:
+        raise ValueError("Expected sput-boolean v0, sGreenLit at u=0x4c of OneOSSehTouch.down (r28)")
+    op_sbright, fid_sbright = struct.unpack_from("<HH", dex, pos_down + 0x69 * 2)
+    if op_sbright != 0x056A:
+        raise ValueError("Expected sput-boolean v5, sBright at u=0x69 of OneOSSehTouch.down (r28)")
+    if bytes(dex[pos_down + 0x60 * 2:pos_down + 0x69 * 2]) != (
+        insn_invoke_static_1(mid_seh_level, 0)
+        + insn_move_result(0)
+        + pack_units(0x012D, 0x0100)  # cmpl-float v1, v0, v1
+        + insn_if_lez(1, 3)
+        + pack_units(0x6501)          # move v5, v6
+    ):
+        raise ValueError("Unexpected level/cmpl-float sequence at u=0x60 of OneOSSehTouch.down (r28)")
+    if bytes(dex[pos_down + 0x6F * 2:pos_down + 0x82 * 2]) != (
+        insn_invoke_static_1(mid_seh_brightness, 0)
+        + down_sleep
+        + insn_const4(0, 2)
+        + insn_invoke_static_1(mid_seh_seh, 0)
+        + insn_return_void()
+    ):
+        raise ValueError("Unexpected sleep/seh(2) tail at u=0x6f of OneOSSehTouch.down (r28)")
+
+    repl_down_p1 = (
+        insn_const_string(1, sid_lhbm)               # u=0x0d..0x0e (2u)
+        + insn_const_string(4, sid_1)                # u=0x0f..0x10 (2u)
+        + insn_invoke_static_0(mid_seh_green)        # u=0x11..0x13 (3u)
+        + insn_move_result(0)                        # u=0x14       (1u)
+        + insn_if_nez(0, 0x4B - 0x15)                # u=0x15..0x16 (2u): green() -> 0x4b
+        + insn_invoke_static_1(mid_seh_read, 1)      # u=0x17..0x19 (3u)
+        + insn_move_result_object(5)                 # u=0x1a       (1u): keep v0=0 at 0x53!
+        + insn_if_eqz(5, 0x53 - 0x1B)                # u=0x1b..0x1c (2u): no LHBM -> 0x53 (circle+bright+40ms)
+        + insn_const_wide16(2, 20)                   # u=0x1d..0x1e (2u): sleep 20 ms
+        + insn_const16(6, 15)                        # u=0x1f..0x20 (2u): tries = 15
+        + insn_goto8(0x2D - 0x21)                    # u=0x21       (1u): enter FastPath/step loop at 0x2d
+    )
+    if len(repl_down_p1) != 21 * 2:
+        raise AssertionError("repl_down_p1 (r28) size mismatch")
+
+    repl_down_p2 = (
+        insn_const_string(0, sid_2)                  # u=0x2d..0x2e (2u): "2"
+        + pack_units(0x206E, mid_str_equals, 0x0050) # u=0x2f..0x31 (3u): "2".equals(cur)
+        + insn_move_result(0)                        # u=0x32       (1u)
+        + insn_if_nez(0, 0x7D - 0x33)                # u=0x33..0x34 (2u): already "2" -> 0x7d (seh(2), 0 ms sleep!)
+        + insn_if_eq(5, 4, 0x3E - 0x35)              # u=0x35..0x36 (2u): already at step "1" -> 0x3e
+        + insn_invoke_static_2(mid_seh_write, 1, 4)  # u=0x37..0x39 (3u): step 1: write(LHBM, "1")
+        + insn_move_result(0)                        # u=0x3a       (1u)
+        + insn_if_eqz(0, 0x46 - 0x3B)                # u=0x3b..0x3c (2u): write("1") failed -> 0x46 (retry)
+        + pack_units(0x4507)                         # u=0x3d       (1u): move-object v5, v4 (remember "1")
+        + insn_const_string(0, sid_2)                # u=0x3e..0x3f (2u): "2"
+        + insn_invoke_static_2(mid_seh_write, 1, 0)  # u=0x40..0x42 (3u): step 2: write(LHBM, "2")
+        + insn_move_result(0)                        # u=0x43       (1u): lit
+        + insn_if_nez(0, 0x57 - 0x44)                # u=0x44..0x45 (2u): lit -> 0x57 (tail_level, v0=1)
+        + insn_add_int_lit8(6, 6, -1)                # u=0x46..0x47 (2u): tries--
+        + insn_if_gtz(6, 0x22 - 0x48)                # u=0x48..0x49 (2u): tries > 0 -> sleep 20 ms at 0x22
+        + insn_goto8(0x53 - 0x4A)                    # u=0x4a       (1u): exhausted -> 0x53 (circle, v0=0)
+        + insn_const_string(0, sid_green)            # u=0x4b..0x4c (2u): green() path from u=0x15
+        + insn_invoke_static_2(mid_seh_write, 0, 4)  # u=0x4d..0x4f (3u): write(GREEN, "1")
+        + insn_move_result(0)                        # u=0x50       (1u): v0 = lit = sGreenLit
+        + pack_units(0x006A, fid_sgreenlit)          # u=0x51..0x52 (2u): sput-boolean v0, sGreenLit
+        + insn_const4(1, 1)                          # u=0x53       (1u): true
+        + insn_invoke_static_1(mid_seh_circle, 1)    # u=0x54..0x56 (3u): circle(true)
+        + insn_const_wide16(2, 40)                   # u=0x57..0x58 (2u): post-lit/circle 40 ms wait
+        + insn_const4(1, 0)                          # u=0x59       (1u): float 0.0f
+        + insn_if_eqz(0, 0x5E - 0x5A)                # u=0x5a..0x5b (2u): lit==0 -> 1.0f
+        + pack_units(0x1001)                         # u=0x5c       (1u): move v0, v1 (0.0f)
+        + insn_goto8(0x60 - 0x5D)                    # u=0x5d       (1u): -> level
+        + pack_units(0x0015, 0x3F80)                 # u=0x5e..0x5f (2u): const/high16 v0, 1.0f
+        + insn_invoke_static_1(mid_seh_level, 0)     # u=0x60..0x62 (3u): lv = level(...)
+        + insn_move_result(0)                        # u=0x63       (1u)
+        + pack_units(0x012D, 0x0100)                 # u=0x64..0x65 (2u): cmpl-float v1, v0, v1
+        + insn_const4(5, 0)                          # u=0x66       (1u): sBright = false reg
+        + insn_const4(6, 1)                          # u=0x67       (1u): sBright = true reg
+        + insn_if_gtz(1, 0x6D - 0x68)                # u=0x68..0x69 (2u): lv > 0 -> 0x6d (sBright = true)
+        + pack_units(0x056A, fid_sbright)            # u=0x6a..0x6b (2u): sput-boolean v5, sBright
+        + insn_goto8(0x72 - 0x6C)                    # u=0x6c       (1u): -> 0x72 (Thread.sleep(40))
+        + pack_units(0x066A, fid_sbright)            # u=0x6d..0x6e (2u): sput-boolean v6, sBright
+        + insn_invoke_static_1(mid_seh_brightness, 0)# u=0x6f..0x71 (3u): brightness(lv) -> 0x72
+    )
+    if len(repl_down_p2) != 69 * 2:
+        raise AssertionError("repl_down_p2 (r28) size mismatch")
+
+    return sorted([
+        (pos_armloop, insn_return_void() + insn_nop(1)),
+        (pos_seharm, insn_return_void() + insn_nop(1)),
+        (pos_down + 0x0D * 2, repl_down_p1),
+        (pos_down + 0x2D * 2, repl_down_p2),
+        (pos_sehup + 0x2E * 2, insn_nop(6)),
+    ], key=lambda item: item[0])
+
+
 def patch_classes2_fptouch(dex: bytearray) -> list[tuple[int, bytes]]:
     cls = "Lcom/android/server/biometrics/sensors/fingerprint/aidl/OneOSFpTouch;"
     sid_2 = find_string_id(dex, "2")
@@ -550,6 +810,13 @@ def patch_classes2_fptouch(dex: bytearray) -> list[tuple[int, bytes]]:
     try:
         sid_prop = find_string_id(dex, "persist.oneos.fp_backlight_boost")
     except ValueError:
+        try:
+            find_string_id(dex, "/sys/class/backlight")
+            has_backlight_dir = True
+        except ValueError:
+            has_backlight_dir = False
+        if not has_backlight_dir:
+            return _patch_classes2_fptouch_r28(dex, mid_spot, mid_sleep)
         return _patch_classes2_fptouch_r21(
             dex, mid_hold, mid_backlight, mid_spot, mid_oplus,
             mid_repaint, mid_off, mid_release, mid_sleep,

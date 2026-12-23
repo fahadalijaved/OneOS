@@ -1,0 +1,3 @@
+# <sha256 of oneos-camera-compat.jar> <12-char id>: flash compat shims (scripts/build-samcam-flash-compat.py)
+208e19e93aa4be5f8a19326dc11121243295ff61e45fd772b6f3ad751e33371a 208e19e93aa4
+aa3fcc210d9a9176ded338a10152c2e67ea6e3747889ea88e5da26018e87ef87 aa3fcc210d9a

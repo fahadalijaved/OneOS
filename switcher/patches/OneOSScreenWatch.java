@@ -4,6 +4,7 @@ import android.system.ErrnoException;
 import android.system.Os;
 import android.system.OsConstants;
 import android.system.StructPollfd;
+import android.system.StructStat;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -40,9 +41,13 @@ import java.nio.charset.StandardCharsets;
 public final class OneOSScreenWatch implements Runnable {
  private static final String FLAG = "/data/oneos_dt2w_aod";
  private static final String WAKE_FIFO = "/data/oneos_dt2w_wake";
+ static final String DT2W_TRIGGER_FIFO = "/data/oneos_dt2w_trigger";
+ static final String DT2W_TRIGGER_PID = "/data/oneos_dt2w_trigger.pid";
+ private static final long DT2W_TRIGGER_DEBOUNCE_MS = 350L;
  private static final Object TAP_LOCK = new Object();
  private static final Object SYNTH_LOCK = new Object();
  private static final Object TSP_LOCK = new Object();
+ private static final Object MAIN_SLEEP_LOCK = new Object();
  private static final String[] BL_NODES = {
   "/sys/class/backlight/panel/brightness",
   "/sys/class/backlight/panel0-backlight/brightness",
@@ -74,6 +79,7 @@ public final class OneOSScreenWatch implements Runnable {
  private static volatile boolean sLpwgActive = false;
  private static volatile boolean sLpwgWatchReady = false;
  private static volatile boolean sLiveTouchActive = false;
+ private static volatile long sLastTapUpAt = 0L;
  private static volatile boolean sSynthDown = false;
  private static volatile long sSynthDownAt = 0L;
  private static int sSynthTid = 65000;
@@ -84,6 +90,8 @@ public final class OneOSScreenWatch implements Runnable {
  private static volatile File sFodTspDir;
  private static volatile boolean sHasFodRectCmd;
  private static volatile boolean sHasFodLpCmd;
+ private static volatile boolean sHasAotCmd;
+ private static volatile boolean sIsHimaxTp;
  private static volatile int sSkippedFodLogs;
  private static volatile Object sPm;
  private static volatile Method sInteractive;
@@ -93,6 +101,8 @@ public final class OneOSScreenWatch implements Runnable {
  private static volatile Object sAudioSvc;
  private static volatile Method sAudioGetMode;
  private static volatile OneOSScreenWatch sWatch;
+ private static volatile FileDescriptor sTriggerFd;
+ private static volatile long sLastFastWakeAt = 0L;
 
  private final String mDev;
  private final float mSx;
@@ -118,6 +128,24 @@ public final class OneOSScreenWatch implements Runnable {
   mRawCy = rawCy;
  }
 
+ static boolean isScreenAwake() {
+  return sAwake;
+ }
+
+ private static void wakeMainLoop() {
+  synchronized (MAIN_SLEEP_LOCK) {
+   MAIN_SLEEP_LOCK.notifyAll();
+  }
+ }
+
+ private static void sleepMain(long ms) throws InterruptedException {
+  if (ms <= 0L) return;
+  synchronized (MAIN_SLEEP_LOCK) {
+   if (sSynthDown && ms > 40L) return;
+   MAIN_SLEEP_LOCK.wait(ms);
+  }
+ }
+
  public static void main(String[] args) throws Exception {
   final int guest = Integer.parseInt(args[0]);
   sGuestPid = guest;
@@ -125,6 +153,7 @@ public final class OneOSScreenWatch implements Runnable {
   sLpwgActive = false;
   sLpwgWatchReady = false;
   sLiveTouchActive = false;
+  sLastTapUpAt = 0L;
   sSynthDown = false;
   sSynthDownAt = 0L;
   sSynthTid = 65000;
@@ -136,6 +165,8 @@ public final class OneOSScreenWatch implements Runnable {
   sBlNode = null;
   sHasFodRectCmd = false;
   sHasFodLpCmd = false;
+  sHasAotCmd = false;
+  sIsHimaxTp = false;
   sSkippedFodLogs = 0;
   sPm = null;
   sInteractive = null;
@@ -145,6 +176,8 @@ public final class OneOSScreenWatch implements Runnable {
   sAudioSvc = null;
   sAudioGetMode = null;
   sWatch = null;
+  sTriggerFd = null;
+  sLastFastWakeAt = 0L;
   final boolean isNothingOs = new File("/system_ext/framework/nt-telephony-common.jar").exists();
   final boolean hasOpticalUdfps = new File("/data/system/oneos_fp_touch").isFile();
   final boolean hasHwFodLpwg = hasOpticalUdfps && hasHardwareFodLpwg();
@@ -167,6 +200,8 @@ public final class OneOSScreenWatch implements Runnable {
   Method reason = null;
   try { reason = pm.getClass().getMethod("getLastSleepReason"); } catch (Throwable t) { }
 
+  startDt2wTriggerWatch(guest);
+
   if (!isNothingOs && hasOpticalUdfps) {
    startWatches(hasHwFodLpwg);
   }
@@ -176,6 +211,7 @@ public final class OneOSScreenWatch implements Runnable {
   int last = -1;
   int changes = 0;
   log("watching guest " + guest + " (power + udfps=" + hasOpticalUdfps + " hwFodLpwg=" + (hasHwFodLpwg && sLpwgWatchReady) + ")");
+  try {
   while (alive(guest)) {
    boolean awake;
    try { awake = (Boolean) interactive.invoke(pm); } catch (Throwable t) { Thread.sleep(5000); continue; }
@@ -210,6 +246,7 @@ public final class OneOSScreenWatch implements Runnable {
 
    if (awake) {
     sLpwgActive = false;
+    sLastTapUpAt = 0L;
     // While interactive with the panel darkened (PROXIMITY_SCREEN_OFF during calls or voice messages),
     // hold FLAG = 2 so dt2w never drops /sys/class/sec/tsp/enabled into LPWG (1,0), which would trigger
     // a 255 TouchPocket reset and flicker the screen while held to the ear.
@@ -220,7 +257,7 @@ public final class OneOSScreenWatch implements Runnable {
      if (av != last && changes++ < 60) log("awake(proxOff=" + (av == 2) + "): " + FLAG + " = " + av);
      last = av;
     }
-    Thread.sleep(sSynthDown ? 40 : (av == 2 ? 150 : 200));
+    sleepMain(sSynthDown ? 40L : (av == 2 ? 150L : 600L));
     continue;
    }
 
@@ -260,7 +297,7 @@ public final class OneOSScreenWatch implements Runnable {
     v = 2;
    } else if (now - sleepAt < LPWG_DELAY_MS) {
     v = 2;
-   } else if (last != 1 && sLiveTouchActive) {
+   } else if (last != 1 && (sLiveTouchActive || (sLastTapUpAt > 0L && now - sLastTapUpAt < 600L))) {
     v = 2;
    } else {
     v = 1;
@@ -297,14 +334,17 @@ public final class OneOSScreenWatch implements Runnable {
     }
     last = v;
    }
-   Thread.sleep(sSynthDown ? 40 : (last == 1 ? 350 : 150));
+   sleepMain(sSynthDown ? 40L : (last == 1 ? 2500L : 150L));
   }
-  if (sSynthDown) {
-   OneOSScreenWatch w = sWatch;
-   if (w != null) w.releaseSynthFod("exit", -1);
+  } finally {
+   stopDt2wTriggerWatch();
+   if (sSynthDown) {
+    OneOSScreenWatch w = sWatch;
+    if (w != null) w.releaseSynthFod("exit", -1);
+   }
+   write(0);
+   synchronized (TAP_LOCK) { TAP_LOCK.notifyAll(); }
   }
-  write(0);
-  synchronized (TAP_LOCK) { TAP_LOCK.notifyAll(); }
   log("guest system_server " + guest + " gone after " + changes + " changes");
  }
 
@@ -322,6 +362,7 @@ public final class OneOSScreenWatch implements Runnable {
    boolean hasEnable = false;
    boolean hasRect = false;
    boolean hasLp = false;
+   boolean hasAot = false;
    try (BufferedReader r = new BufferedReader(new FileReader(cmdList))) {
     String line;
     while ((line = r.readLine()) != null) {
@@ -329,12 +370,24 @@ public final class OneOSScreenWatch implements Runnable {
      if ("fod_enable".equals(t)) hasEnable = true;
      else if ("set_fod_rect".equals(t)) hasRect = true;
      else if ("fod_lp_mode".equals(t)) hasLp = true;
+     else if ("aot_enable".equals(t)) hasAot = true;
     }
    } catch (Throwable t) { }
    if (hasEnable) {
+    boolean isHimax = new File("/data/oneos_himax_aot." + dir.getName()).exists();
+    if (!isHimax) {
+     try {
+      File drv = new File(dir, "input/device/driver");
+      if (drv.exists() && drv.getCanonicalPath().endsWith("/himax_tp")) {
+       isHimax = true;
+      }
+     } catch (Throwable ignored) { }
+    }
     sFodTspDir = dir;
     sHasFodRectCmd = hasRect;
     sHasFodLpCmd = hasLp;
+    sHasAotCmd = hasAot;
+    sIsHimaxTp = isHimax;
     return dir;
    }
   }
@@ -388,8 +441,12 @@ public final class OneOSScreenWatch implements Runnable {
    if (ok && sHasFodLpCmd) {
     lpRes = runTspCmd(dir, "fod_lp_mode,1");
    }
+   String aotRes = "skip";
+   if (ok && sHasAotCmd && !sIsHimaxTp && sDt2wEnabled) {
+    aotRes = runTspCmd(dir, "aot_enable,1");
+   }
    if (verbose || !ok) {
-    log("lpwg fod: arm " + dir.getPath() + " ok=" + ok + " (rect=" + rectRes + " enable=" + enRes + " lp=" + lpRes + ")");
+    log("lpwg fod: arm " + dir.getPath() + " ok=" + ok + " (rect=" + rectRes + " enable=" + enRes + " lp=" + lpRes + " aot=" + aotRes + ")");
    }
    return ok;
   }
@@ -586,6 +643,7 @@ public final class OneOSScreenWatch implements Runnable {
     return;
    }
   }
+  wakeMainLoop();
   startSynthFodWatch(gen);
  }
 
@@ -927,7 +985,7 @@ public final class OneOSScreenWatch implements Runnable {
       if (type != EV_SYN || code != 0) continue;
 
       long now = SystemClock.uptimeMillis();
-      if (sAwake || sLpwgActive || (now - sSleepAt < 350L)) {
+      if (sAwake || sLpwgActive || (now - sSleepAt < 250L)) {
        activeDown = false;
        rejected = true;
        prevUpAt = 0L;
@@ -969,17 +1027,18 @@ public final class OneOSScreenWatch implements Runnable {
        curY = (int) (rawY[downSlot] * mSy);
        long mdx = curX - downX;
        long mdy = curY - downY;
-       if (mdx * mdx + mdy * mdy > 80L * 80L) rejected = true;
+       if (mdx * mdx + mdy * mdy > 120L * 120L) rejected = true;
       } else if (activeDown && count == 0) {
        activeDown = false;
-       if (!rejected && (now - downAt <= 280L)) {
+       if (!rejected && (now - downAt <= 360L)) {
         long pdx = downX - prevX;
         long pdy = downY - prevY;
         if (prevUpAt > 0L
-            && (downAt - prevUpAt <= 380L)
+            && (downAt - prevUpAt <= 500L)
             && (downAt - prevDownAt >= 50L)
-            && (pdx * pdx + pdy * pdy <= 160L * 160L)) {
+            && (pdx * pdx + pdy * pdy <= 240L * 240L)) {
          prevUpAt = 0L;
+         sLastTapUpAt = 0L;
          if (!isInteractiveNow() && !inCall() && sDt2wEnabled) {
           write(0);
           wakeGuest();
@@ -990,6 +1049,7 @@ public final class OneOSScreenWatch implements Runnable {
          prevY = downY;
          prevDownAt = downAt;
          prevUpAt = now;
+         sLastTapUpAt = now;
         }
        } else {
         prevUpAt = 0L;
@@ -1058,8 +1118,151 @@ public final class OneOSScreenWatch implements Runnable {
   return true;
  }
 
- private static void wakeGuest() {
-  log("tap watch: double-tap outside FOD -> waking guest");
+ static boolean shouldTriggerFastWake(boolean interactive, boolean inCall, long nowMs, long lastWakeMs) {
+  if (interactive || inCall) return false;
+  if (lastWakeMs > 0L && nowMs >= lastWakeMs && (nowMs - lastWakeMs) < DT2W_TRIGGER_DEBOUNCE_MS) return false;
+  return true;
+ }
+
+ private static boolean ensureTriggerFifo(String path) {
+  try {
+   StructStat st = Os.lstat(path);
+   if (OsConstants.S_ISFIFO(st.st_mode)) {
+    Os.chmod(path, 0666);
+    return true;
+   }
+   new File(path).delete();
+  } catch (Throwable ignored) { }
+  String[] bins = new String[] { "/data/oneos_bin/busybox", "/system/bin/mkfifo" };
+  for (int i = 0; i < bins.length; i++) {
+   try {
+    File b = new File(bins[i]);
+    if (!b.isFile()) continue;
+    String[] cmd = i == 0 ? new String[] { bins[i], "mkfifo", path } : new String[] { bins[i], path };
+    Process p = Runtime.getRuntime().exec(cmd);
+    p.waitFor();
+    StructStat st = Os.lstat(path);
+    if (OsConstants.S_ISFIFO(st.st_mode)) {
+     Os.chmod(path, 0666);
+     return true;
+    }
+   } catch (Throwable ignored) { }
+  }
+  return false;
+ }
+
+ private static void writePidFile(String path, int pid) {
+  File tmp = new File(path + ".tmp");
+  File dst = new File(path);
+  try (FileOutputStream fos = new FileOutputStream(tmp)) {
+   fos.write((pid + "\n").getBytes(StandardCharsets.UTF_8));
+   fos.flush();
+  } catch (Throwable t) {
+   tmp.delete();
+   return;
+  }
+  if (!tmp.renameTo(dst)) {
+   tmp.delete();
+   return;
+  }
+  try { Os.chmod(path, 0644); } catch (Throwable ignored) { }
+ }
+
+ private static void startDt2wTriggerWatch(final int guest) {
+  if (!ensureTriggerFifo(DT2W_TRIGGER_FIFO)) {
+   log("dt2w trigger: unable to create " + DT2W_TRIGGER_FIFO);
+   return;
+  }
+  FileDescriptor fd = null;
+  try {
+   fd = Os.open(DT2W_TRIGGER_FIFO, OsConstants.O_RDWR, 0);
+  } catch (Throwable t) {
+   log("dt2w trigger: open failed: " + t);
+   return;
+  }
+  final FileDescriptor trigFd = fd;
+  sTriggerFd = trigFd;
+  writePidFile(DT2W_TRIGGER_PID, android.os.Process.myPid());
+  Thread th = new Thread(new Runnable() {
+   @Override
+   public void run() {
+    runDt2wTriggerLoop(guest, trigFd);
+   }
+  }, "OneOSDt2wTriggerWatch");
+  th.setDaemon(true);
+  th.start();
+  log("dt2w trigger watch active on " + DT2W_TRIGGER_FIFO);
+ }
+
+ private static void stopDt2wTriggerWatch() {
+  FileDescriptor fd = sTriggerFd;
+  sTriggerFd = null;
+  new File(DT2W_TRIGGER_PID).delete();
+  if (fd != null) {
+   try { Os.close(fd); } catch (Throwable ignored) { }
+  }
+  new File(DT2W_TRIGGER_FIFO).delete();
+ }
+
+ private static void runDt2wTriggerLoop(int guest, FileDescriptor fd) {
+  StructPollfd pfd = new StructPollfd();
+  pfd.fd = fd;
+  pfd.events = (short) OsConstants.POLLIN;
+  StructPollfd[] pfds = new StructPollfd[] { pfd };
+  byte[] buf = new byte[64];
+  try {
+   while (alive(guest) && sTriggerFd == fd) {
+    pfd.revents = 0;
+    int pr;
+    try {
+     pr = Os.poll(pfds, 5000);
+    } catch (ErrnoException ee) {
+     if (ee.errno == OsConstants.EINTR || ee.errno == OsConstants.EAGAIN) continue;
+     break;
+    }
+    if (pr <= 0 || sTriggerFd != fd) continue;
+    if ((pfd.revents & (OsConstants.POLLERR | OsConstants.POLLHUP | OsConstants.POLLNVAL)) != 0) {
+     break;
+    }
+    if ((pfd.revents & OsConstants.POLLIN) == 0) continue;
+    int n;
+    try {
+     n = Os.read(fd, buf, 0, buf.length);
+    } catch (InterruptedIOException ignored) {
+     continue;
+    } catch (ErrnoException ee) {
+     if (ee.errno == OsConstants.EINTR || ee.errno == OsConstants.EAGAIN) continue;
+     break;
+    }
+    boolean hasNonWs = false;
+    for (int i = 0; i < n; i++) {
+     byte b = buf[i];
+     if (b != ' ' && b != '\t' && b != '\r' && b != '\n' && b != 0) {
+      hasNonWs = true;
+      break;
+     }
+    }
+    if (!hasNonWs) continue;
+    long now = SystemClock.uptimeMillis();
+    boolean interactive = isInteractiveNow();
+    if (interactive) {
+     write(0);
+     continue;
+    }
+    boolean calling = inCall();
+    if (!shouldTriggerFastWake(interactive, calling, now, sLastFastWakeAt)) {
+     if (calling) log("dt2w trigger: in call, ignored");
+     continue;
+    }
+    sLastFastWakeAt = now;
+    wakeGuestFromTrigger();
+   }
+  } catch (Throwable t) {
+   log("dt2w trigger loop stopped: " + t);
+  }
+ }
+
+ private static void wakePowerManager() {
   boolean woke = false;
   try {
    Object pm = sPm;
@@ -1074,7 +1277,30 @@ public final class OneOSScreenWatch implements Runnable {
     Runtime.getRuntime().exec(new String[] {"/system/bin/cmd", "input", "keyevent", "KEYCODE_WAKEUP"});
    } catch (Throwable t) { }
   }
-  click("oneos_dt2w");
+ }
+
+ private static void clickAsync(final String reason) {
+  Thread th = new Thread(new Runnable() {
+   @Override
+   public void run() {
+    click(reason);
+   }
+  }, "OneOSDt2wHaptic");
+  th.setDaemon(true);
+  th.start();
+ }
+
+ private static void wakeGuestFromTrigger() {
+  log("dt2w trigger: fast wake");
+  write(0);
+  wakePowerManager();
+  clickAsync("oneos_dt2w");
+ }
+
+ private static void wakeGuest() {
+  log("tap watch: double-tap outside FOD -> waking guest");
+  wakePowerManager();
+  clickAsync("oneos_dt2w");
  }
 
  private static String[] firstTokens(String path) {

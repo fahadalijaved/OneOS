@@ -265,9 +265,9 @@ object CompatEvaluator {
         val need = if (image != null) SpaceRule.toStage(image, set) else SpaceRule.required()
         val session = if (image != null) "the ${image.shortName} image" else "a typical image"
         val parts = if (image != null) {
-            "${Units.bytes(image.rawBytes)} image + files + 8 GB staged data + 1 GB logs + 2 GB margin"
+            "${Units.bytes(image.rawBytes)} image + files + 4 GB staged data + 1 GB logs + 1 GB margin"
         } else {
-            "${Units.bytes(SpaceRule.TYPICAL_IMAGE_BYTES)} image + 8 GB staged data + 1 GB logs + 2 GB margin"
+            "${Units.bytes(SpaceRule.TYPICAL_IMAGE_BYTES)} image + 4 GB staged data + 1 GB logs + 1 GB margin"
         }
         when {
             storage == null -> out += Finding(

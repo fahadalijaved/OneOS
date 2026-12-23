@@ -223,6 +223,37 @@ class ColorOsAppFeatureSeedTest(unittest.TestCase):
             "    if (out.containsKey(\"com.oplus.pantanal.ums.is_support_group_card\")) throw new AssertionError(\"pantanal key not purged\");\n"
             "    if (out.containsKey(\"com.oplus.systemui.fluid_seeding_settings_for_ex\")) throw new AssertionError(\"fluid_seeding key not purged\");\n"
             "    if (!out.containsKey(\"oplus.power.onwirelesscharger.support\")) throw new AssertionError(\"dynamic key lost\");\n"
+            "    Map<String, OneOSAppFeatureSeed.FeatureEntry> snap = new LinkedHashMap<>();\n"
+            "    Map<String, OneOSAppFeatureSeed.FeatureEntry> dynSrc = new LinkedHashMap<>(existing);\n"
+            "    dynSrc.put(\"com.oplus.fullscene_plc_charge.support\",\n"
+            "        new OneOSAppFeatureSeed.FeatureEntry(\"com.oplus.fullscene_plc_charge.support\", \"boolean:true\", null));\n"
+            "    OneOSAppFeatureSeed.snapshotDynamicKeys(dynSrc, snap);\n"
+            "    if (snap.containsKey(\"k1\") || snap.containsKey(\"com.oplus.battery.power_save_mode_tile\"))\n"
+            "      throw new AssertionError(\"non-dynamic key leaked into snapshot\");\n"
+            "    if (!snap.containsKey(\"com.oplus.fullscene_plc_charge.support\")\n"
+            "        || !snap.containsKey(\"oplus.power.onwirelesscharger.support\"))\n"
+            "      throw new AssertionError(\"dynamic keys missing from snapshot\");\n"
+            "    Map<String, OneOSAppFeatureSeed.FeatureEntry> wiped = new LinkedHashMap<>();\n"
+            "    wiped.put(\"oplus.power.onwirelesscharger.support\",\n"
+            "        new OneOSAppFeatureSeed.FeatureEntry(\"oplus.power.onwirelesscharger.support\", \"boolean:false\", null));\n"
+            "    Map<String, OneOSAppFeatureSeed.FeatureEntry> restored = OneOSAppFeatureSeed.mergeWithPreservedDynamic(merged, wiped, snap);\n"
+            "    if (!\"boolean:true\".equals(restored.get(\"com.oplus.fullscene_plc_charge.support\").parameters))\n"
+            "      throw new AssertionError(\"snapshot dynamic key not restored across wipe\");\n"
+            "    if (!\"boolean:false\".equals(restored.get(\"oplus.power.onwirelesscharger.support\").parameters))\n"
+            "      throw new AssertionError(\"fresher existing dynamic key must win\");\n"
+            "    Map<String, OneOSAppFeatureSeed.FeatureEntry> noWireless = new LinkedHashMap<>(merged);\n"
+            "    noWireless.put(\"com.oplus.fullscene_plc_charge.support\",\n"
+            "        new OneOSAppFeatureSeed.FeatureEntry(\"com.oplus.fullscene_plc_charge.support\", \"boolean:true\", null));\n"
+            "    if (!OneOSAppFeatureSeed.allMatched(merged, noWireless))\n"
+            "      throw new AssertionError(\"noWireless should match merged\");\n"
+            "    OneOSAppFeatureSeed.snapshotDynamicKeys(noWireless, snap);\n"
+            "    if (snap.containsKey(\"oplus.power.onwirelesscharger.support\"))\n"
+            "      throw new AssertionError(\"removed wireless key must drop from snapshot\");\n"
+            "    Map<String, OneOSAppFeatureSeed.FeatureEntry> afterRemoval = OneOSAppFeatureSeed.mergeWithPreservedDynamic(merged, new LinkedHashMap<>(), snap);\n"
+            "    if (afterRemoval.containsKey(\"oplus.power.onwirelesscharger.support\"))\n"
+            "      throw new AssertionError(\"removed wireless key must not be re-added\");\n"
+            "    if (!afterRemoval.containsKey(\"com.oplus.fullscene_plc_charge.support\"))\n"
+            "      throw new AssertionError(\"remaining dynamic key should be preserved\");\n"
             "    System.out.println(\"MERGE_OK\");\n"
             "  }\n"
             "}\n",
@@ -291,6 +322,8 @@ class ColorOsAppFeatureSeedTest(unittest.TestCase):
 
     def test_switch_wiring_and_lf_line_endings(self):
         for rel in (
+            "switcher/patches/OneOSEdmStub.java",
+            "switcher/patches/OneOSTspOpt.java",
             "switcher/patches/OneOSAppFeatureSeed.java",
             "switcher/patches/OneOSUrccBridge.java",
             "switcher/patches/OneOSScreenWatch.java",
@@ -310,8 +343,17 @@ class ColorOsAppFeatureSeedTest(unittest.TestCase):
             raw = (ROOT / rel).read_bytes()
             self.assertNotIn(b"\r", raw, f"CR byte found in {rel}")
 
+        af_java = (ROOT / "switcher/patches/OneOSAppFeatureSeed.java").read_text(encoding="utf-8")
+        self.assertIn("pt.length == 7", af_java)
+        self.assertIn("runWatch(", af_java)
+
+        edm_java = (ROOT / "switcher/patches/OneOSEdmStub.java").read_text(encoding="utf-8")
+        self.assertIn("--app-features", edm_java)
+        self.assertIn("OneOSAppFeatureSeed.runWatch(guest)", edm_java)
+
         sw = (ROOT / "switcher/assets/oneos_switch.sh").read_text(encoding="utf-8")
         self.assertIn("OneOSAppFeatureSeed", sw)
+        self.assertIn("--app-features", sw)
         self.assertIn("oneos_oplus_appfeatures.sh", sw)
         self.assertIn("qs_settings_fluid_glass_switch 3", sw)
         self.assertIn("oneos_exynos_steady.sh", sw)
@@ -332,6 +374,7 @@ class ColorOsAppFeatureSeedTest(unittest.TestCase):
         self.assertIn("ColorOS preload features skipped for", gp)
         self.assertIn("oplus.software.clipboard_notify_enabled", gp)
         self.assertIn("ointent_token.json", gp)
+        self.assertIn("dexopt-ui: AppFeature check before UI restart", gp)
 
 
 if __name__ == "__main__":
