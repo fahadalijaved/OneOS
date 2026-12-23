@@ -70,15 +70,15 @@ class ExperimentalA17OnA16Test {
                     if (it.imageId == Images.ID_ONEUI95 && it.packageSetId == PackageSets.ID_ONEUI95) it.copy(packageSetId = PackageSets.ID_ONEUI95_A16) else it
                 }, test.choices)
                 assertEquals(stable.id, stable.copy(choices = test.choices), test)
-            } else if (!stable.enabled || stable.choice(Images.ID_ONEUI95) != null || stable in Profiles.TABLETS) {
-                // 0.5.41: a Galaxy Tab keeps its one tablet system.
+            } else if (!stable.enabled || stable.choice(Images.ID_ONEUI95) != null || stable in Profiles.TABLETS || stable.id == Profiles.ID_O1Q) {
+                // 0.5.41: a Galaxy Tab (and S21 o1q on One UI 7) keeps its dedicated system.
                 assertSame(stable.id, stable, test)
             } else {
                 assertEquals(stable.id, stable.choices + ImageChoice(Images.ID_ONEUI95, PackageSets.ID_ONEUI95_A16, tested = true), test.choices)
             }
         }
-        assertTrue(tester.filter { it.enabled && it.id !in Profiles.TABLETS.map { t -> t.id } }.all { it.choice(Images.ID_ONEUI95) != null })
-        val added = tester.filter { it !in Profiles.TABLETS && Profiles.byId(it.id, Profiles.STABLE)!!.choice(Images.ID_ONEUI95) == null }.map { it.id }.toSet()
+        assertTrue(tester.filter { it.enabled && it.id != Profiles.ID_O1Q && it.id !in Profiles.TABLETS.map { t -> t.id } }.all { it.choice(Images.ID_ONEUI95) != null })
+        val added = tester.filter { it.id != Profiles.ID_O1Q && it !in Profiles.TABLETS && Profiles.byId(it.id, Profiles.STABLE)!!.choice(Images.ID_ONEUI95) == null }.map { it.id }.toSet()
         assertEquals(PackageSets.ID_ONEUI95_A16, tester.first { it.id == Profiles.A35.id }.choice(Images.ID_ONEUI95)!!.packageSetId)
         assertTrue(added.containsAll(setOf(Profiles.S_ULTRA_8450.id, Profiles.S_ULTRA_9925.id, Profiles.A06.id, Profiles.A07_5G.id)))
         // Exactly the phones whose only system is OxygenOS 16 (One UI 8 only).
@@ -89,7 +89,7 @@ class ExperimentalA17OnA16Test {
     fun installdTablesOfOneUi8OnlyForThePair() {
         assertEquals(setOf(InstalldExpected.SHA256, InstalldExpected.SHA256_95), InstalldExpected.accepted(37))
         assertEquals(
-            setOf(InstalldExpected.SHA256, InstalldExpected.SHA256_95, InstalldExpected.SHA256_A16, InstalldExpected.SHA256_A16_ONEUI80),
+            setOf(InstalldExpected.SHA256, InstalldExpected.SHA256_95, InstalldExpected.SHA256_A16, InstalldExpected.SHA256_A16_ONEUI80, InstalldExpected.SHA256_A15),
             InstalldExpected.accepted(37, a17OnA16 = true),
         )
         assertEquals(InstalldExpected.accepted(36), InstalldExpected.accepted(36, a17OnA16 = true))
@@ -97,6 +97,49 @@ class ExperimentalA17OnA16Test {
             assertTrue(InstalldExpected.problems(table(t), a90, 37).isNotEmpty())
             assertEquals(emptyList<String>(), InstalldExpected.problems(table(t), a90, 37, a17OnA16 = true))
         }
+        val a15 = File(patches, "host_installd_a15.txt").readText()
+        assertEquals(emptyList<String>(), InstalldExpected.problems(table(a15), a90, 37, a17OnA16 = true))
+    }
+
+    @Test
+    fun galaxyS21OnOneUi7PassesCompatAndSwitchGates() {
+        val a15 = File(patches, "host_installd_a15.txt").readText()
+        val s21 = Fixtures.facts(
+            model = "SM-G991U1",
+            device = "o1q",
+            soc = SocProps("QTI", "SM8350", "lahaina"),
+            oneUi = "70000",
+            sdk = 35,
+            panels = listOf(Fixtures.F8U_COVER),
+            hinge = false,
+            inputs = listOf("sec_touchscreen"),
+            root = RootSignals(managerPackages = listOf("me.weishu.kernelsu"), probe = SuProbeResult(SuState.GRANTED, 0, "su", "uid=0")),
+        ).copy(androidRelease = "15")
+        assertEquals(Profiles.O1Q, Profiles.resolve(s21).profile)
+        val compat = CompatEvaluator.evaluate(s21)
+        assertEquals(Verdict.COMPATIBLE, compat.verdict)
+        assertNull(compat.find("oneui-unseen"))
+        val stage = StageState(
+            mounts = emptyList(),
+            activeBridges = emptyList(),
+            sessionActive = false,
+            marker = StageMarker(4, Profiles.ID_O1Q, Images.ID_LINEAGE, PackageSets.ID_LINEAGE_A15, 1L),
+            filesVerified = true,
+        )
+        val sw = SwitchGates.evaluate(
+            GatePhase.SWITCH,
+            GateInput(
+                facts = s21,
+                screenLockSet = false,
+                oldSwitcherInstalled = false,
+                installd = table(a15),
+                stage = stage,
+                expectedInstalld = a90,
+                appVersionCode = 4,
+                series = ApkSeries.S25,
+            ),
+        )
+        assertEquals(emptyList<String>(), sw.gates.filter { it.finding.level == Level.BLOCK }.map { "${it.finding.id}: ${it.finding.title}" })
     }
 
     /** ColorOS 17 on the S22s (0.5.51 tester build): its own set only, a WARN like One UI 9.5; the regular X9U set is refused. */

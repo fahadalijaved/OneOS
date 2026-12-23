@@ -56,6 +56,9 @@ object Experimental {
     @Volatile
     var hostSdk: Int = 0
 
+    /** Galaxy S21 (o1q) One UI 7 host SDK accepted under its dedicated LineageOS 24 GMS build. */
+    const val A15_HOST_SDK = 35
+
     /** The phone's SDK the tester build accepts under an SDK 37 image (One UI 8.0 and 8.5). */
     const val A16_HOST_SDK = 36
 
@@ -70,13 +73,15 @@ object Experimental {
      * [PackageSets.ID_NOTHING_A_A16]. 0.5.73: HyperOS 4 Global, only with [PackageSets.ID_HYPER_HK_A16].
      */
     fun a17OnA16Pair(hostSdk: Int, image: ImageRef?, on: Boolean = a17OnA16, setId: String? = null): Boolean =
-        on && hostSdk == A16_HOST_SDK && image != null && image.sdk == A17_IMAGE_SDK &&
+        (hostSdk == A15_HOST_SDK && image != null &&
+            image.id == Images.ID_LINEAGE && setId == PackageSets.ID_LINEAGE_A15) ||
+        (on && hostSdk == A16_HOST_SDK && image != null && image.sdk == A17_IMAGE_SDK &&
             (image.id == Images.ID_ONEUI95 || (image.id == Images.ID_FIND_X9U_IN_1105 && setId == PackageSets.ID_X9U_IN_1105_A16) ||
                 (image.id == Images.ID_NOTHING_ASTEROIDS && setId == PackageSets.ID_NOTHING_A_A16) ||
                 (image.id == Images.ID_HYPEROS_HONGKONG && setId == PackageSets.ID_HYPER_HK_A16) ||
                 (image.id == Images.ID_ORIGINOS7 && setId == PackageSets.ID_ORIGINOS_A16) ||
                 (image.id == Images.ID_OXYGEN17_PAD && setId == PackageSets.ID_OXYGEN17_PAD) ||
-                (setId != null && AOSP_A16_SETS[image.id] == setId))
+                (setId != null && AOSP_A16_SETS[image.id] == setId)))
 
     /** [profile] offers One UI 9.5 to this SDK [hostSdk] phone in a build with [on] (no system chosen yet). */
     fun a17OnA16Offered(hostSdk: Int, profile: PhoneProfile?, on: Boolean = a17OnA16, images: List<ImageRef> = Images.ALL): Boolean =

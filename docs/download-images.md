@@ -664,6 +664,7 @@ Downloads: each system's own link below (Hugging Face, resumable); all of them a
   - Galaxy S22 (docomo) (SC-51C, SM8450), not tested yet
   - Galaxy S22 Ultra (docomo) (SC-52C, SM8450), not tested yet
   - Galaxy S23 (docomo) (SC-51D, SM8550), not tested yet
+  - Galaxy S21 (Snapdragon) (SM-G991, SM8350)
 
 ## One UI 9.5, Galaxy S26 Ultra build
 

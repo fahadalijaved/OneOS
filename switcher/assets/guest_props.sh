@@ -354,6 +354,21 @@ add)
                 echo "guest_props: $IT could not be set"
             fi
         fi
+        # Adaptive 48/60/120 Hz panels with a short touch timer (Galaxy S21 One UI 7 sets 300 ms) drop off
+        # 120 Hz to 60/48 Hz 300 ms after finger lift, mid-way through a 500-800 ms app open/close or drawer
+        # fling animation. Raise a non-zero timer below 1000 ms to 1000 ms for the session; phones without a
+        # timer (0 or unset) or already >=1000 ms stay unchanged. ONEOS_GUEST_TOUCH_TIMER_MIN=0 leaves it.
+        TT=ro.surface_flinger.set_touch_timer_ms; TTM=${ONEOS_GUEST_TOUCH_TIMER_MIN:-1000}
+        hv=$(getprop "$TT")
+        case "$hv$TTM" in *[!0-9]*) hv="" ;; esac
+        if [ -f "$STAGE/data/oneos_adaptive" ] && [ -n "$hv" ] && [ "$TTM" -gt 0 ] && [ "$hv" -gt 0 ] && [ "$hv" -lt "$TTM" ]; then
+            if "$RP" -n "$TT" "$TTM" 2>/dev/null; then
+                echo "$TT=$hv" >> "$OVR"
+                echo "guest_props: $TT=$TTM for the session (was '$hv': touch boost dropped to the lower mode after $hv ms)"
+            else
+                echo "guest_props: $TT could not be set"
+            fi
+        fi
         # 0.5.78 (pull request #520, digoxi): SurfaceFlinger's main thread gets uclamp.min 384 while the panel is on
         # (SurfaceFlinger::setSchedAttr, read when it starts), as ColorOS has from PR #456: composition runs at a
         # higher clock instead of waiting for the governor. Only the clamp: the 120 Hz durations of that set missed
@@ -662,6 +677,7 @@ add)
                 ;;
         esac
     fi
+
     # Bluetooth audio offload (run 44: the earbuds connected, audio stayed on the
     # speaker). A2DP keeps One UI's offload: Samsung's QTI HAL turns its offload
     # path on from the vendor parameter l_a2dp_format, which guest_start.sh now
@@ -2476,6 +2492,50 @@ ro.miui.backdrop_sampling_enabled=true"
         done
         echo "guest_props: SurfaceFlinger 120Hz durations (10.5/6.0ms late, 14.5/8.0ms early, 13.5/11.0ms earlyGl), hwc.min=0, adpf=false, display_trace=0, and uclamp.min=384 enabled"
     fi
+    # One UI 7 on 120 Hz Qualcomm panels (Galaxy S21 / SM8350) sets Samsung's legacy sentinel
+    # ro.surface_flinger.vsync_sf_event_phase_offset_ns=-1 alongside vendor debug.sf.*_phase_offset_ns=100000
+    # (0.1 ms) without debug.sf.use_phase_offsets_as_durations=1. Samsung's own SurfaceFlinger swaps in a
+    # proprietary dynamic_duration table; AOSP SurfaceFlinger does not, waking App and SF on the exact same
+    # 0.1 ms offset (8-12.7 ms DequeueBuffer stalls and thousands of HWC missed frames on AOSP guests).
+    # Stock AOSP WorkDuration applies one fixed duration across every refresh rate (9.5/7.0 ms worked great at
+    # 120 Hz — 5 ms median, 2.2 % jank — but starved 60 Hz where GPU idles at 315 MHz and Launcher3 needs
+    # ~13.8 ms, pushing 60 Hz into a 42.8 ms 3-buffer DequeueBuffer stall). Keeping PhaseOffsets mode lets
+    # AOSP SurfaceFlinger split <=60 Hz (getDefaultOffsets: 20.7/10.7 ms late+early, 18.7/12.7 ms earlyGl —
+    # clean 2-frame 31.3 ms pipeline) from >=90 Hz (getHighFpsOffsets: 9.6/7.0 ms late+early, 8.6/8.0 ms
+    # earlyGl at 120 Hz — clean 2-frame 16.6 ms pipeline). Hosts already on durations (One UI 8+) or with
+    # valid non-colliding phase offsets are untouched. ONEOS_GUEST_SF_PHASE_FIX=0 leaves One UI's values.
+    if [ "${ONEOS_GUEST_SF_LOW_LATENCY:-1}" = 1 ] && [ "${ONEOS_GUEST_SF_PHASE_FIX:-1}" = 1 ] &&
+       grep -qE 'fps=1(19|20)\.' "$STAGE/display_host.txt" 2>/dev/null &&
+       [ "$(getprop debug.sf.use_phase_offsets_as_durations)" != 1 ] &&
+       [ "$(getprop ro.surface_flinger.vsync_sf_event_phase_offset_ns)" = -1 ] &&
+       [ "$(getprop debug.sf.high_fps_late_sf_phase_offset_ns)" = 100000 ]; then
+        for kv in \
+            ro.surface_flinger.vsync_event_phase_offset_ns=2000000 \
+            ro.surface_flinger.vsync_sf_event_phase_offset_ns=6000000 \
+            debug.sf.early_app_phase_offset_ns=2000000 \
+            debug.sf.early_phase_offset_ns=6000000 \
+            debug.sf.early_gl_app_phase_offset_ns=2000000 \
+            debug.sf.early_gl_phase_offset_ns=4000000 \
+            debug.sf.high_fps_late_app_phase_offset_ns=100000 \
+            debug.sf.high_fps_late_sf_phase_offset_ns=1333333 \
+            debug.sf.high_fps_early_app_phase_offset_ns=100000 \
+            debug.sf.high_fps_early_phase_offset_ns=1333333 \
+            debug.sf.high_fps_early_gl_app_phase_offset_ns=100000 \
+            debug.sf.high_fps_early_gl_phase_offset_ns=333333 \
+            debug.sf.hwc.min.duration=0 \
+            debug.sf.enable_adpf_cpu_hint=false; do
+            key=${kv%%=*}; val=${kv#*=}
+            h=$(getprop "$key")
+            [ "$h" != "$val" ] || continue
+            if [ -n "$h" ] && ! grep -qxF "$key" "$ADDED" 2>/dev/null; then
+                echo "$key=$h" >> "$OVR"
+            elif [ -z "$h" ] && ! grep -qxF "$key" "$ADDED" 2>/dev/null; then
+                echo "$key" >> "$ADDED"
+            fi
+            "$RP" -n "$key" "$val" 2>/dev/null
+        done
+        echo "guest_props: SurfaceFlinger dual-rate PhaseOffsets fix (60Hz: 2/6ms late+early 2/4ms earlyGl; 120Hz: 0.1/1.33ms late+early 0.1/0.33ms earlyGl)"
+    fi
     # 0.5.77 OriginOS: its image tunes SurfaceFlinger for a MediaTek flagship. One UI holds the frame durations
     # (13.7/10.5 ms on the A36), so those stay One UI's, but One UI has no debug.sf.hwc.min.duration and the image's
     # 23 ms (almost three 120 Hz frames held for the composer) was added. 0 as on ColorOS; One UI's own value if
@@ -2625,7 +2685,8 @@ ro.miui.backdrop_sampling_enabled=true"
     a17_guest=$(sed -n 's/^ro.build.version.sdk=//p' "$ROOTFS/system/build.prop" 2>/dev/null | tail -n 1)
     # 0.5.51: also another Android 17 image whose set brings its Android 17 modules for One UI 8 (ColorOS 17 on the
     # S22s: uprobestats_payload.img staged), as guest_prepare.sh's A17_ON_A16; OxygenOS 17 Pad on tablets unchanged.
-    if [ "$a17_host" = 36 ] && [ "$a17_guest" = 37 ] &&
+    if { { [ "$a17_host" = 35 ] && { [ "$a17_guest" = 36 ] || [ "$a17_guest" = 37 ]; }; } ||
+         { [ "$a17_host" = 36 ] && [ "$a17_guest" = 37 ]; }; } &&
        { grep -q '^ro.build.version.oneui=' "$ROOTFS/system/build.prop" 2>/dev/null || [ -f "$STAGE/uprobestats_payload.img" ]; }; then
         for key in ro.build.version.sdk ro.build.version.sdk_full ro.build.version.release \
                    ro.build.version.release_or_codename ro.build.version.release_or_preview_display ro.build.version.codename; do
@@ -2654,6 +2715,21 @@ ro.miui.backdrop_sampling_enabled=true"
           [ -f "$ROOTFS/system/system_ext/framework/nt-telephony-common.jar" ]; } && a17_nt=1
         if [ -f "$STAGE/a16_camera_on" ]; then
             echo "guest_props: experimental One UI 9.5 on One UI 8: camera on (the phone's own camera codes, guest_prepare.sh)"
+            key=vendor.camera.aux.packagelist
+            h=$(getprop "$key")
+            case ",$h," in
+                *,org.lineageos.aperture,*) ;;
+                *)
+                    g="${h:+$h,}org.lineageos.aperture"
+                    if [ -n "$h" ]; then
+                        grep -q "^$key=" "$OVR" 2>/dev/null || printf '%s=%s\n' "$key" "$h" >> "$OVR"
+                    else
+                        grep -qxF "$key" "$ADDED" 2>/dev/null || printf '%s\n' "$key" >> "$ADDED"
+                    fi
+                    "$RP" -n "$key" "$g" 2>/dev/null &&
+                        echo "guest_props: $key=$g for the session (aux cameras for Aperture; One UI: $h)"
+                    ;;
+            esac
         elif [ "$a17_nt" = 1 ] && [ "${ONEOS_NT_A17_CAMERA_OFF:-0}" != 1 ]; then
             echo "guest_props: Nothing OS 5 on One UI 8: camera service left as the set has it (ONEOS_NT_A17_CAMERA_OFF=1 turns it off)"
         elif [ "${ONEOS_A17_CAMERA_SERVICE:-0}" != 1 ]; then
@@ -2671,6 +2747,18 @@ ro.miui.backdrop_sampling_enabled=true"
                 echo "guest_props: $key=true for the session (experimental One UI 9.5 on One UI 8: camera off)" ||
                 echo "!!! guest_props: could not set $key; the guest's camera stack may still call One UI 8's cameraserver"
         fi
+    fi
+    # Galaxy S21 (o1q): Samsung's HIDL Lights HAL clamps backlight writes at 255 even though panel0-backlight
+    # runs 0..459. Enable OneOSSamsungBacklight for the session on stock/prebuilt GSIs that do not set the prop
+    # themselves; removed on return. ONEOS_SAMSUNG_EXT_BACKLIGHT=0 leaves it unset.
+    if [ "${ONEOS_PROFILE:-}" = o1q ] && [ "${ONEOS_SAMSUNG_EXT_BACKLIGHT:-1}" = 1 ] &&
+       [ -z "$(getprop persist.sys.phh.samsung_backlight)" ] &&
+       [ -r /sys/class/backlight/panel0-backlight/max_brightness ] &&
+       [ "$(cat /sys/class/backlight/panel0-backlight/max_brightness 2>/dev/null)" -gt 255 ] 2>/dev/null; then
+        key=persist.sys.phh.samsung_backlight
+        grep -qxF "$key" "$ADDED" 2>/dev/null || printf '%s\n' "$key" >> "$ADDED"
+        "$RP" -n "$key" 1 2>/dev/null &&
+            echo "guest_props: $key=1 for the session (o1q extended backlight panel)"
     fi
     # oneui8test13: One UI 9.5's SurfaceFlinger takes the panel's base density from ro.sf.init.lcd_density
     # alone ("ro.sf.init.lcd_density must be defined as a build property"), and without it falls back to 213:
@@ -2937,7 +3025,7 @@ remove)
     [ -s "$STAGE/guest_props.blank" ] && "$RP" -n -f "$STAGE/guest_props.blank" 2>/dev/null
     while read -r op key; do
         case "$op" in
-            P) "$RP" -p --delete "$key" 2>/dev/null && removed=$((removed + 1)) ;;
+            P) ( umask 0077; "$RP" -p --delete "$key" 2>/dev/null || "$RP" -n -p --delete "$key" 2>/dev/null ) && removed=$((removed + 1)) ;;
             D) "$RP" --delete "$key" 2>/dev/null && removed=$((removed + 1)) ;;
         esac
     done < "$STAGE/guest_props.plan"
@@ -3143,8 +3231,8 @@ restore-persist)
         op=${line%% *}; val=${line#* }
         case "$op" in
             B) if "$RP" -n "$val" "" 2>/dev/null; then echo "$val" >> "$BLANKED.persist"; blanked_p=$((blanked_p + 1)); else failed=$((failed + 1)); fi ;;
-            D) if "$RP" -p --delete "$val" 2>/dev/null; then deleted=$((deleted + 1)); else failed=$((failed + 1)); fi ;;
-            R) if "$RP" -p "${val%%=*}" "${val#*=}" 2>/dev/null; then restored=$((restored + 1)); else failed=$((failed + 1)); fi ;;
+            D) if ( umask 0077; "$RP" -p --delete "$val" 2>/dev/null || "$RP" -n -p --delete "$val" 2>/dev/null ); then deleted=$((deleted + 1)); else failed=$((failed + 1)); fi ;;
+            R) if ( umask 0077; "$RP" -p "${val%%=*}" "${val#*=}" 2>/dev/null || "$RP" -n -p "${val%%=*}" "${val#*=}" 2>/dev/null ); then restored=$((restored + 1)); else failed=$((failed + 1)); fi ;;
         esac
     done < "$plan"
     if [ -s "$BLANKED.persist" ]; then

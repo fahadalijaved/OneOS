@@ -439,7 +439,7 @@ def patch_compat(root, changed):
     return path
 
 
-TRANS_FIELD = re.compile(r"^\.field static final (?:[a-z-]+ )*TRANSACTION_(\w+):I = (0x[0-9a-f]+|\d+)\s*$", re.M)
+TRANS_FIELD = re.compile(r"^\.field (?:public )?static final (?:[a-z-]+ )*TRANSACTION_(\w+):I = (0x[0-9a-f]+|\d+)\s*$", re.M)
 
 
 def guest_table(stub_text, proxy_text):

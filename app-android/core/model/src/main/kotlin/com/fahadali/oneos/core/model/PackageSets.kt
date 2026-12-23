@@ -192,6 +192,7 @@ object PackageSets {
     const val ID_EVOX_A16 = "evox-a16"
     const val ID_PIXEL18_A16 = "pixel18-a16"
     const val ID_LINEAGE_A16 = "lineage-a16"
+    const val ID_LINEAGE_A15 = "lineage-a15"
     const val ID_PIXELOS_A16 = "pixelos-a16"
     const val ID_INFINITYX_A16 = "infinityx-a16"
 
@@ -1399,6 +1400,20 @@ object PackageSets {
         approxBytes = 1_074_155_006L,
     )
 
+    /** Official LineageOS 24.0 (OnePlus 15, CP2A.260605.016) overlay set for Galaxy S21 on One UI 7 (SDK 35). */
+    val LINEAGE_A15 = LINEAGE.copy(
+        id = ID_LINEAGE_A15,
+        sourceDir = "out/overlays_lineage_a15",
+        files = LINEAGE.files.filter {
+            it !in CAM95 && it.name != "samcam_a.tar" && it.name != "samcam_bar.tar"
+        } + (A16_EXTRA_PAYLOADS + EVOX_A16_OWN_PAYLOADS).map { PackageFile("${it}_payload.img", FileRole.APEX_PAYLOAD) }
+            .filter { it !in LINEAGE.files } +
+            PackageFile(A17_CONNECTIVITY_NATIVE, FileRole.GUEST_FIX) +
+            PackageFile("framework_patched_oneui7.jar", FileRole.GUARD_JAR) +
+            PackageFile("libbinder64_ap3a.so", FileRole.GUARD_LIBRARY),
+        approxBytes = 519_288_506L,
+    )
+
     /**
      * 0.5.79 (owner 12-17: "Add originOS to S22 series and S23FE and all"): OriginOS 7 on the phones held on One UI 8
      * ([Profiles.withOriginOsOnA16]), made by scripts/make-a16-set.sh from [ORIGINOS] r31 with the image's files pulled by
@@ -1419,7 +1434,7 @@ object PackageSets {
         approxBytes = 1_066_602_440L,
     )
 
-    val ALL: List<PackageSet> = listOf(N6_GLOBAL_F8, N6_F8U, X9U_IN_1105_SULTRA, PIXEL_F8U, PIXEL_SULTRA, PIXEL_F8, PIXEL9_SULTRA, INFINITYX, HYPER_F8U, HYPER_HK, NOTHING_F8U, NOTHING_A, OXYGEN16, OXYGEN17_PAD, ORIGINOS, LINEAGE, ONEUI95, ONEUI95_F8, ONEUI95_A16, X9U_IN_1105_A16, NOTHING_A_A16, PIXELOS, EVOX, ANDROID18, PIXEL18, EVOX_A16, PIXEL18_A16, LINEAGE_A16, PIXELOS_A16, INFINITYX_A16, HYPER_HK_A16, ORIGINOS_A16, HELLOUI17)
+    val ALL: List<PackageSet> = listOf(N6_GLOBAL_F8, N6_F8U, X9U_IN_1105_SULTRA, PIXEL_F8U, PIXEL_SULTRA, PIXEL_F8, PIXEL9_SULTRA, INFINITYX, HYPER_F8U, HYPER_HK, NOTHING_F8U, NOTHING_A, OXYGEN16, OXYGEN17_PAD, ORIGINOS, LINEAGE, LINEAGE_A15, ONEUI95, ONEUI95_F8, ONEUI95_A16, X9U_IN_1105_A16, NOTHING_A_A16, PIXELOS, EVOX, ANDROID18, PIXEL18, EVOX_A16, PIXEL18_A16, LINEAGE_A16, PIXELOS_A16, INFINITYX_A16, HYPER_HK_A16, ORIGINOS_A16, HELLOUI17)
 
     fun byId(id: String, sets: List<PackageSet> = ALL): PackageSet? = sets.firstOrNull { it.id == id }
 }

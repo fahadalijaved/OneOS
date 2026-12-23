@@ -147,9 +147,16 @@ FRAMEWORK_REFS = [
     CRED + "->getCredential()[B",
     CALLBACK + "->onCredentialVerified()V",
     VCR + "->OK:" + VCR,
+]
+DURATION_REFS = [
     VCR + "->credIncorrect(" + DURATION + ")" + VCR,
     VCR + "->fromTimeout(" + DURATION + ")" + VCR,
 ]
+LEGACY_VCR_REFS = [
+    VCR + "->ERROR:" + VCR,
+    VCR + "->fromTimeout(I)" + VCR,
+]
+LPU_INVALIDATE = "Lcom/android/internal/widget/LockPatternUtils;->invalidateCredentialTypeCache()V"
 
 
 class Skip(Exception):
@@ -326,8 +333,45 @@ KEYSTORE_HOOK = f"""\
     :oneos_gl_unlocked""".split("\n")
 
 
-def added_methods(invalidate, listeners, strong):
+def added_methods(invalidate_call, listeners, strong, use_duration):
     """oneosGuestLockSet and oneosGuestLockVerify, with this image's kinds of invoke."""
+    if use_duration:
+        wrong_block = f"""\
+    invoke-static {{v0, v1}}, {DURATION}->ofMillis(J){DURATION}
+
+    move-result-object v5
+
+    invoke-static {{v5}}, {VCR}->credIncorrect({DURATION}){VCR}
+
+    move-result-object v7"""
+        wait_block = f"""\
+    invoke-static {{v0, v1}}, {DURATION}->ofMillis(J){DURATION}
+
+    move-result-object v5
+
+    invoke-static {{v5}}, {VCR}->fromTimeout({DURATION}){VCR}
+
+    move-result-object v7"""
+    else:
+        wrong_block = f"""\
+    long-to-int v5, v0
+
+    if-lez v5, :oneos_gl_err_plain
+
+    invoke-static {{v5}}, {VCR}->fromTimeout(I){VCR}
+
+    move-result-object v7
+
+    goto :oneos_gl_reported
+
+    :oneos_gl_err_plain
+    sget-object v7, {VCR}->ERROR:{VCR}"""
+        wait_block = f"""\
+    long-to-int v5, v0
+
+    invoke-static {{v5}}, {VCR}->fromTimeout(I){VCR}
+
+    move-result-object v7"""
     return f"""\
 
 # OneOS: sets, changes or removes the guest's own screen lock (OneOSGuestLock) for user 0.
@@ -399,7 +443,7 @@ def added_methods(invalidate, listeners, strong):
 
     if-ne v7, v0, :oneos_gl_done
 
-    {invalidate} {{p0, p3}}, {LSS}->invalidateCredentialTypeCaches(I)V
+    {invalidate_call}
 
     const-string v0, "LockSettingsService"
 
@@ -517,13 +561,7 @@ def added_methods(invalidate, listeners, strong):
 
     sub-long/2addr v0, v2
 
-    invoke-static {{v0, v1}}, {DURATION}->ofMillis(J){DURATION}
-
-    move-result-object v5
-
-    invoke-static {{v5}}, {VCR}->credIncorrect({DURATION}){VCR}
-
-    move-result-object v7
+{wrong_block}
 
     goto :oneos_gl_reported
 
@@ -535,13 +573,7 @@ def added_methods(invalidate, listeners, strong):
 
     sub-long/2addr v0, v2
 
-    invoke-static {{v0, v1}}, {DURATION}->ofMillis(J){DURATION}
-
-    move-result-object v5
-
-    invoke-static {{v5}}, {VCR}->fromTimeout({DURATION}){VCR}
-
-    move-result-object v7
+{wait_block}
 
     :oneos_gl_reported
     const-wide/16 v2, 0x0
@@ -588,6 +620,12 @@ def patch_lss(lines, rel, pkg_text):
     for ref in FRAMEWORK_REFS:
         if ref not in pkg_text:
             raise Skip(f"the lock service does not use {ref}")
+    if all(ref in pkg_text for ref in DURATION_REFS):
+        use_duration = True
+    elif all(ref in pkg_text for ref in LEGACY_VCR_REFS):
+        use_duration = False
+    else:
+        raise Skip(f"the lock service uses neither Duration nor legacy int VerifyCredentialResponse")
     if not any(re.fullmatch(r"\.field (?:[a-z]+ )*mStrongAuth:" + re.escape(AUTH), l) for l in lines):
         raise Skip(f"{rel}: no field mStrongAuth")
 
@@ -600,7 +638,13 @@ def patch_lss(lines, rel, pkg_text):
     t_i, t_end, t_locals = method(lines, "getCredentialType", "(I)I", rel)
     g_i, _, g_locals = method(lines, "verifyGatekeeperPasswordHandle", f"(JJI){VCR}", rel)
     f_i, f_end, _ = method(lines, "enforceFrpNotActive", "()V", rel)
-    inv_i, _, _ = method(lines, "invalidateCredentialTypeCaches", "(I)V", rel)
+    try:
+        inv_i, _, _ = method(lines, "invalidateCredentialTypeCaches", "(I)V", rel)
+        inv_call = f"{invoke_kind(lines, inv_i)} {{p0, p3}}, {LSS}->invalidateCredentialTypeCaches(I)V"
+    except Skip:
+        if LPU_INVALIDATE not in pkg_text:
+            raise
+        inv_call = f"invoke-static {{}}, {LPU_INVALIDATE}"
     global LISTENERS
     try:
         lis_i, _, _ = method(lines, "notifyLockSettingsStateListeners", "(ZI)V", rel)
@@ -623,7 +667,7 @@ def patch_lss(lines, rel, pkg_text):
     if v_locals < 1:
         lines[v_i + 1] = "    .locals 1"
         v_locals = 1
-    tail = added_methods(invoke_kind(lines, inv_i), lis_kind or invoke_kind(lines, lis_i), "invoke-virtual")
+    tail = added_methods(inv_call, lis_kind or invoke_kind(lines, lis_i), "invoke-virtual", use_duration)
     if lis_kind:
         tail = tail + LISTENERS_COPY.split("\n")
 

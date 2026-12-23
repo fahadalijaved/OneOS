@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <bool name="config_automatic_brightness_available">true</bool>
+    <bool name="config_dozeAfterScreenOffByDefault">true</bool>
+    <bool name="config_dozeAlwaysOnDisplayAvailable">true</bool>
+    <bool name="config_dozeAlwaysOnEnabled">true</bool>
+    <bool name="config_dozePulsePickup">true</bool>
+    <bool name="config_fillMainBuiltInDisplayCutout">false</bool>
+    <bool name="config_powerDecoupleAutoSuspendModeFromDisplay">true</bool>
+    <bool name="config_powerDecoupleInteractiveModeFromDisplay">true</bool>
+    <bool name="config_supportDoubleTapWake">true</bool>
+
+    <integer name="config_autoBrightnessBrighteningLightDebounce">2000</integer>
+    <integer name="config_autoBrightnessDarkeningLightDebounce">4000</integer>
+
+    <item name="config_screenBrightnessDimFloat" format="float" type="dimen">0.02</item>
+    <item name="config_screenBrightnessDozeFloat" format="float" type="dimen">0.06</item>
+    <item name="config_screenBrightnessSettingDefaultFloat" format="float" type="dimen">0.35</item>
+    <item name="config_screenBrightnessSettingMaximumFloat" format="float" type="dimen">1.0</item>
+    <item name="config_screenBrightnessSettingMinimumFloat" format="float" type="dimen">0.002</item>
+
+    <dimen name="rounded_corner_content_padding">8.0dp</dimen>
+    <dimen name="rounded_corner_radius">36.0dp</dimen>
+    <dimen name="rounded_corner_radius_bottom">36.0dp</dimen>
+    <dimen name="rounded_corner_radius_top">36.0dp</dimen>
+    <dimen name="status_bar_height_portrait">80.0px</dimen>
+
+    <string name="config_dozeComponent">com.android.systemui/com.android.systemui.doze.DozeService</string>
+    <string name="config_mainBuiltInDisplayCutout">M 0,10 a 30,30 0 1,0 0,60 a 30,30 0 1,0 0,-60 Z</string>
+    <string name="config_mainBuiltInDisplayCutoutRectApproximation">M 0,0 H -10 V 26.66666666666667 H 10 V 0 H 0 Z @dp</string>
+
+    <integer-array name="config_autoBrightnessLevels">
+        <item>1</item>
+        <item>5</item>
+        <item>10</item>
+        <item>20</item>
+        <item>40</item>
+        <item>70</item>
+        <item>100</item>
+        <item>200</item>
+        <item>300</item>
+        <item>500</item>
+        <item>1000</item>
+        <item>2000</item>
+        <item>4000</item>
+        <item>7000</item>
+        <item>10000</item>
+        <item>20000</item>
+    </integer-array>
+    <array name="config_autoBrightnessDisplayValuesNits">
+        <item>4</item>
+        <item>8</item>
+        <item>20</item>
+        <item>35</item>
+        <item>55</item>
+        <item>85</item>
+        <item>115</item>
+        <item>145</item>
+        <item>210</item>
+        <item>260</item>
+        <item>330</item>
+        <item>450</item>
+        <item>550</item>
+        <item>750</item>
+        <item>1000</item>
+        <item>1200</item>
+        <item>1300</item>
+    </array>
+    <integer-array name="config_screenBrightnessBacklight">
+        <item>0</item>
+        <item>1</item>
+        <item>255</item>
+    </integer-array>
+    <array name="config_screenBrightnessNits">
+        <item>0.0</item>
+        <item>2</item>
+        <item>1300</item>
+    </array>
+</resources>

@@ -40,7 +40,7 @@ class CompatEvaluatorTest {
             // 0.5.51: the au S25 (SCG31) takes the S25's list.
             "ColorOS 17 · global build, November update on the Galaxy S25 (au); Infinity-X 4.1 on the Galaxy S25 (au); HyperOS 4 on the Galaxy S25 (au); One UI 9.5 on the Galaxy S25 (au); " +
             // 0.5.77: the docomo S23 (SC-51D) takes the S23's list.
-            "ColorOS 17 · global build, November update on the Galaxy S23 (docomo); HyperOS 4 on the Galaxy S23 (docomo); One UI 9.5 on the Galaxy S23 (docomo).",
+            "ColorOS 17 · global build, November update on the Galaxy S23 (docomo); HyperOS 4 on the Galaxy S23 (docomo); One UI 9.5 on the Galaxy S23 (docomo); LineageOS 24 on the Galaxy S21 (Snapdragon).",
             CompatEvaluator.TESTED_SCOPE,
         )
         assertEquals(Level.OK, r.level("soc-snapdragon"))
@@ -210,7 +210,7 @@ class CompatEvaluatorTest {
         val s25 = Bundles.S25.facts
         // Another S-series model, and an S25 model number with another codename or chip.
         for (f in listOf(
-            s25.copy(model = "SM-G991U", device = "o1q", soc = SocRules.resolve(SocProps("QTI", "SM8350", "lahaina"))), // Galaxy S21 (the S22 has a profile since 0.4.68)
+            s25.copy(model = "SM-G981U", device = "x1q", soc = SocRules.resolve(SocProps("QTI", "SM8250", "kona"))), // Galaxy S20 (unsupported; S21 o1q has a profile)
             // 0.5.15: the Snapdragon S24+ (e2q) has a profile; its model number with the S24's codename does not.
             s25.copy(model = "SM-S926B", device = "e1q", soc = SocRules.resolve(SocProps("QTI", "SM8650", "pineapple"))),
             s25.copy(device = "pa3q"),

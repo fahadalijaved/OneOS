@@ -1,5 +1,17 @@
 #!/system/bin/sh
 # Return to One UI / Safe State Restoration
+# If launched by a guest/host app su still in untrusted_app/priv_app while kernel
+# SELinux is Permissive (and init's cached /sys/fs/selinux/status still enforces
+# property_service), transition to u:r:shell:s0 so init allows ctl.start/ctl.stop.
+if [ "${ONEOS_CTX_REEXEC:-0}" != 1 ] && [ "$(cat /sys/fs/selinux/enforce 2>/dev/null)" = 0 ]; then
+    case "$(id -Z 2>/dev/null)" in
+        u:r:untrusted_app*|u:r:priv_app*)
+            if command -v runcon >/dev/null 2>&1; then
+                ONEOS_CTX_REEXEC=1 exec runcon u:r:shell:s0 /system/bin/sh "$0" "$@"
+            fi
+            ;;
+    esac
+fi
 
 # Every unmount here goes through umnt, never Android's own umount (toybox).
 # After unmounting, toybox umount also sends LOOP_CLR_FD to the mount's source
@@ -516,6 +528,39 @@ if zs_bound /data/misc/adb; then
     zs_bound /data/misc/adb || echo "Took the guest's adb keys off /data/misc/adb"
 fi
 
+# Remove guest-only cgroup dirs (e.g. foreground_window) created by
+# guest_prepare.sh on Android 15 hosts once all guest processes are gone.
+if [ -f "$S/guest_cpuset.before" ] || [ -f "$S/guest_cgroups.created" ]; then
+    _CUR_BOOT=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)
+    if [ -n "$_CUR_BOOT" ] && [ "$(cat "$S/guest_cgroups.boot" 2>/dev/null)" = "$_CUR_BOOT" ]; then
+        if [ -f "$S/guest_cpuset.before" ]; then
+            _CG_TAB=$(printf '\t')
+            _cg_rest=""
+            while IFS="$_CG_TAB" read -r _csf _cs_ug _cs_md _cs_val; do
+                [ -n "$_csf" ] && [ -e "$_csf" ] || continue
+                [ -n "$_cs_val" ] && echo "$_cs_val" > "$_csf" 2>/dev/null || true
+                [ -n "$_cs_ug" ] && chown "$_cs_ug" "$_csf" 2>/dev/null || true
+                [ -n "$_cs_md" ] && chmod "$_cs_md" "$_csf" 2>/dev/null || true
+                _cg_rest="$_cg_rest $(basename "$(dirname "$_csf")")=$(cat "$_csf" 2>/dev/null | head -n 1)"
+            done < "$S/guest_cpuset.before"
+            [ -n "$_cg_rest" ] && echo "Guest cgroups: restored:$_cg_rest"
+        fi
+        if [ -f "$S/guest_cgroups.created" ]; then
+            while IFS= read -r _cgd; do
+                [ -n "$_cgd" ] && [ -d "$_cgd" ] || continue
+                _cg_parent=$(dirname "$_cgd")
+                if [ -w "$_cg_parent/cgroup.procs" ] && [ -r "$_cgd/cgroup.procs" ]; then
+                    while IFS= read -r _cgp; do
+                        [ -n "$_cgp" ] && echo "$_cgp" > "$_cg_parent/cgroup.procs" 2>/dev/null || true
+                    done < "$_cgd/cgroup.procs"
+                fi
+                rmdir "$_cgd" 2>/dev/null || true
+            done < "$S/guest_cgroups.created"
+        fi
+    fi
+    rm -f "$S/guest_cpuset.before" "$S/guest_cgroups.created" "$S/guest_cgroups.boot"
+fi
+
 # The Bluetooth audio bridge (oneos_switch.sh, Samsung-only HAL phones): stop
 # it and take Android's factory out of the device manifest again before One
 # UI's framework starts. One UI's Bluetooth asks for Android's factory first
@@ -676,6 +721,11 @@ for t in tsp tsp1 tsp2; do
         echo "Touchscreen $t: restored Himax TDDI aot_enable,1 for One UI"
     rm -f "$f"
 done
+if [ -f "$S/data/oneos_dt2w_legacy_armed" ] || [ "$(cat /sys/class/sec/tsp/input/enabled 2>/dev/null)" = 0 ]; then
+    [ -w /sys/class/sec/tsp/input/enabled ] && echo 1 > /sys/class/sec/tsp/input/enabled 2>/dev/null &&
+        echo "Touchscreen tsp: restored legacy input/enabled=1 for One UI"
+    rm -f "$S/data/oneos_dt2w_legacy_armed"
+fi
 rm -f /dev/oneos_dt2w_event* 2>/dev/null
 
 # One UI's protected state against the record the switch made (see
@@ -876,7 +926,7 @@ base_has() { "$BB" grep -q "^\[$1\]: " "$BASE/props"; }
 # (resetprop -n: no property triggers), or delete it if One UI had none.
 put_back() {
     if base_has "$1"; then "$RP" -n "$1" "$(base_prop "$1")" 2>/dev/null
-    else "$RP" --delete "$1" 2>/dev/null; fi
+    else "$RP" -n "$1" "" 2>/dev/null || "$RP" --delete "$1" 2>/dev/null; fi
 }
 wait_found() { # <name> <seconds>
     w=0
@@ -944,6 +994,15 @@ if [ -f "$S/bpf_l4s.created" ]; then
         /sys/fs/bpf/netd_shared/map_netd_l4s_accecn_enabled_map) "$S/oneos_bpf_ringbuf" remove "$L4S" >>"$IPLOG" 2>&1 || rm -f "$L4S" ;;
     esac
     rm -f "$S/bpf_l4s.created"
+fi
+if [ -f "$S/bpf_local_net.created" ]; then
+    while IFS= read -r LN; do
+        case "$LN" in
+            /sys/fs/bpf/netd_shared/map_netd_local_net_access_map|/sys/fs/bpf/netd_shared/map_netd_local_net_blocked_uid_map|/sys/fs/bpf/netd_shared/map_netd_local_net_uid_host_allowlist_map|/sys/fs/bpf/netd_shared/map_netd_local_net_cache_generation_id_map)
+                "$S/oneos_bpf_ringbuf" remove "$LN" >>"$IPLOG" 2>&1 || rm -f "$LN" ;;
+        esac
+    done < "$S/bpf_local_net.created"
+    rm -f "$S/bpf_local_net.created"
 fi
 /system/bin/sh "$S/libsec-ril-patch.sh" restore >>"$IPLOG" 2>&1 || \
     say "!!! inbound SMS: the vendor RIL patch was not removed; see return_inplace.log"
@@ -1619,7 +1678,7 @@ ip rule show 2>/dev/null | "$BB" diff "$BASE/iprule" - >> "$IPLOG" 2>&1 || say "
 # their filesystems (safe now: Gate A read them below), the session's logcat
 # capture and the wakelock end.
 v=$("$BB" sed -n 's/^persist\.sys\.disable_rescue=//p' $S/persist_props.snapshot 2>/dev/null | "$BB" head -n 1)
-if [ -n "$v" ]; then "$RP" -n persist.sys.disable_rescue "$v" 2>/dev/null; else "$RP" --delete persist.sys.disable_rescue 2>/dev/null; fi
+if [ -n "$v" ]; then "$RP" -n persist.sys.disable_rescue "$v" 2>/dev/null; else "$RP" -n persist.sys.disable_rescue "" 2>/dev/null || "$RP" --delete persist.sys.disable_rescue 2>/dev/null; fi
 # Speed: log-only; Gate A already read the APEXes before One UI started.
 (
     /system/bin/sh $S/check_host_apex.sh after-inplace >> "$IPLOG" 2>&1 || say "!!! a One UI APEX file read failed after the restart (see return_inplace.log)"

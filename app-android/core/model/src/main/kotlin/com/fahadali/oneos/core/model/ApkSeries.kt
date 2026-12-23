@@ -69,6 +69,8 @@ enum class ApkSeries(val id: String, val label: String, val profileIds: List<Str
             Profiles.ID_TAB_S9, Profiles.ID_GTA9, Profiles.ID_GTA9_WIFI, Profiles.ID_GTA11_WIFI, Profiles.ID_TAB_S10_FE, Profiles.ID_TAB_S10_FE_WIFI, Profiles.ID_TAB_S10_FE_PLUS_WIFI, Profiles.ID_TAB_S12_ULTRA, Profiles.ID_TAB_S9_FE_PLUS, Profiles.ID_TAB_S9_FE, Profiles.ID_TAB_S9_FE_5G, Profiles.ID_TAB_S9_ULTRA, Profiles.ID_TAB_S11, Profiles.ID_TAB_S11_ULTRA, Profiles.ID_TAB_S11_ULTRA_5G,
             // 0.5.70: the Galaxy Tab S10 Lite and Lite 5G (Exynos 1380).
             Profiles.ID_TAB_S10_LITE, Profiles.ID_TAB_S10_LITE_5G,
+            // Galaxy S21 (Snapdragon 888, o1q, One UI 7 / Android 15).
+            Profiles.ID_O1Q,
         ),
     ),
     ;

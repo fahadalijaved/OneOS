@@ -1,6 +1,18 @@
 #!/system/bin/sh
 # The OneOS session: the userspace takeover (started from WeWaffles' OneLineage
 # switch_to_lineage.sh).
+# If launched by an app su still in untrusted_app/priv_app while kernel SELinux
+# is Permissive (and init's cached /sys/fs/selinux/status still enforces
+# property_service), transition to u:r:shell:s0 so init allows ctl.* and resetprop -p.
+if [ "${ONEOS_CTX_REEXEC:-0}" != 1 ] && [ "$(cat /sys/fs/selinux/enforce 2>/dev/null)" = 0 ]; then
+    case "$(id -Z 2>/dev/null)" in
+        u:r:untrusted_app*|u:r:priv_app*)
+            if command -v runcon >/dev/null 2>&1; then
+                ONEOS_CTX_REEXEC=1 exec runcon u:r:shell:s0 /system/bin/sh "$0" "$@"
+            fi
+            ;;
+    esac
+fi
 STAGE="/data/local/tmp/oneos"
 # ONEOS_APP=1 (session.env): started by the OneOS app's root script. Then every
 # preflight check below has to pass. Without it (the owner's adb loop,
@@ -466,11 +478,19 @@ echo "preflight: switch start $(date +%T)"
 # preflight only read). Without this the snapshot below is useless and the
 # return could not restore One UI's props: on some KernelSU/APatch builds
 # resetprop cannot rewrite /data/property or rejects -p --delete, and that only
-# showed up at return time. Its own throwaway prop, deleted again; a failure
-# here is before the snapshot, so One UI is untouched.
-if ! "$RP" -p persist.oneos.probe 1 2>/dev/null || [ "$("$RP" persist.oneos.probe 2>/dev/null)" != 1 ] ||
-   ! "$RP" -p --delete persist.oneos.probe 2>/dev/null; then
-    "$RP" -p --delete persist.oneos.probe 2>/dev/null
+# showed up at return time. Fall back to -n -p (direct store+memory write,
+# umask 0077 to keep /data/property/persistent_properties 0600) when init's
+# property_service denies the caller's SELinux context.
+_rp_probe_ok=0
+if ( umask 0077; "$RP" -p persist.oneos.probe 1 2>/dev/null ) && [ "$("$RP" persist.oneos.probe 2>/dev/null)" = 1 ] &&
+   ( umask 0077; "$RP" -p --delete persist.oneos.probe 2>/dev/null ); then
+    _rp_probe_ok=1
+elif ( umask 0077; "$RP" -n -p persist.oneos.probe 1 2>/dev/null ) && [ "$("$RP" persist.oneos.probe 2>/dev/null)" = 1 ] &&
+     ( umask 0077; "$RP" -n -p --delete persist.oneos.probe 2>/dev/null ); then
+    _rp_probe_ok=1
+fi
+if [ "$_rp_probe_ok" != 1 ]; then
+    ( umask 0077; "$RP" -p --delete persist.oneos.probe 2>/dev/null || "$RP" -n -p --delete persist.oneos.probe 2>/dev/null )
     echo "ERROR: resetprop cannot write persist props on this phone; not switching (One UI's props could not be restored on return)."
     exit 1
 fi
@@ -1212,6 +1232,17 @@ fi
 # relabels the staged /data properly, but permissive is the safety net that
 # keeps the rest of the guest boot from tripping over labels we cannot predict.
 # return_to_oneui.sh restores enforcing.
+# Sync /sys/fs/selinux/status page (userspace libselinux in servicemanager/hwservicemanager)
+# from domains permitted to call setenforce 0 while enforcing (u:r:su:* / u:r:magisk:* / u:r:shell:*).
+# Never run setenforce 1 from u:r:untrusted_app / u:r:priv_app (top of script already re-execs to u:r:shell:s0).
+case "$(id -Z 2>/dev/null || true)" in
+    u:r:su:*|u:r:magisk:*|u:r:shell:*)
+        if [ "$(cat /sys/fs/selinux/enforce 2>/dev/null)" = 0 ] &&
+           [ "$($BB od -An -tx4 -j8 -N4 /sys/fs/selinux/status 2>/dev/null | $BB tr -d ' \n')" = "00000001" ]; then
+            setenforce 1 2>/dev/null || true
+        fi
+        ;;
+esac
 setenforce 0 2>/dev/null || true
 echo "preflight: logs and watches done $(date +%T)"
 echo "SELinux mode: $(getenforce 2>/dev/null || echo unknown)"
@@ -1318,7 +1349,7 @@ ADBW
     if command -v setsid >/dev/null 2>&1; then
         setsid /system/bin/sh /data/local/tmp/adb_watchdog.sh </dev/null >/dev/null 2>&1 &
     else
-        nohup /system/bin/sh /data/local/tmp/adb_watchdog.sh </dev/null >/dev/null 2>&1 &
+        $BB nohup /system/bin/sh /data/local/tmp/adb_watchdog.sh </dev/null >/dev/null 2>&1 &
     fi
     echo "adbd watchdog started (log: /data/local/tmp/adb_watchdog.log)"
 fi
@@ -1344,7 +1375,7 @@ IMSW
     if command -v setsid >/dev/null 2>&1; then
         setsid /system/bin/sh /data/local/tmp/ims_watchdog.sh </dev/null >/dev/null 2>&1 &
     else
-        nohup /system/bin/sh /data/local/tmp/ims_watchdog.sh </dev/null >/dev/null 2>&1 &
+        $BB nohup /system/bin/sh /data/local/tmp/ims_watchdog.sh </dev/null >/dev/null 2>&1 &
     fi
     echo "imsd keepalive started (log: /data/local/tmp/ims_watchdog.log)"
 fi
@@ -1735,7 +1766,7 @@ ZS2=0; [ -n "$(getprop init.svc.zygote_secondary)" ] && ZS2=1
 PSDK=0; [ "${ONEOS_GUEST_RESET_SAMSUNG_HYPER:-1}" = 1 ] && [ -n "$(getprop init.svc.perfsdkserver)" ] && PSDK=1
 # Adaptive throttle (0.5.61 + screen-off deep sleep reduction): every 0.2 s while booting and for 30 s after
 # guest_boot_done (or on any stopped hit), then 1 s screen-on / 3 s screen-off to avoid unnecessary getprop forks.
-nohup $BB sh -c "ticks=0; n=0; while true; do hit=0; case \"\$(getprop init.svc.zygote)\" in running|restarting) setprop ctl.stop zygote; hit=1 ;; esac; if [ $ZS2 = 1 ]; then case \"\$(getprop init.svc.zygote_secondary)\" in running|restarting) setprop ctl.stop zygote_secondary; hit=1 ;; esac; fi; [ ! -f $STAGE/data/oneos_host_sf_frozen ] && [ \"\$(getprop init.svc.surfaceflinger)\" = \"running\" ] && { setprop ctl.stop surfaceflinger; hit=1; }; [ \$hit = 1 ] && ticks=0; n=\$((n + 1)); if [ \$ticks -ge 150 ] || [ \$n -ge 5 ]; then n=0; [ \"\$(getprop init.svc.bootanim)\" = \"running\" ] && setprop ctl.stop bootanim; [ -f $STAGE/data/guest_audio.flag ] && [ \"\$(getprop init.svc.audioserver)\" = \"running\" ] && setprop ctl.stop audioserver; for s in dumpstate dumpstatez bugreport bugreportd; do [ \"\$(getprop init.svc.\$s)\" = \"running\" ] && setprop ctl.stop \$s; done; if [ $PSDK = 1 ]; then case \"\$(getprop init.svc.perfsdkserver)\" in running|restarting) setprop ctl.stop perfsdkserver; : > $STAGE/perfsdk_stopped ;; esac; fi; fi; if [ ! -f $STAGE/guest_boot_done ]; then ticks=0; sleep 0.2; elif [ \$ticks -lt 150 ]; then ticks=\$((ticks + 1)); sleep 0.2; else on=0; for b in /sys/class/backlight/*/brightness; do [ -r \"\$b\" ] || continue; bv=0; read -r bv < \"\$b\" 2>/dev/null; case \"\$bv\" in ''|0|*[!0-9]*) ;; *) on=1; break ;; esac; done; if [ \$on = 1 ]; then sleep 1; else sleep 3; fi; fi; done" </dev/null >/dev/null 2>&1 &
+$BB nohup $BB sh -c "ticks=0; n=0; while true; do hit=0; case \"\$(getprop init.svc.zygote)\" in running|restarting) setprop ctl.stop zygote; hit=1 ;; esac; if [ $ZS2 = 1 ]; then case \"\$(getprop init.svc.zygote_secondary)\" in running|restarting) setprop ctl.stop zygote_secondary; hit=1 ;; esac; fi; [ ! -f $STAGE/data/oneos_host_sf_frozen ] && [ \"\$(getprop init.svc.surfaceflinger)\" = \"running\" ] && { setprop ctl.stop surfaceflinger; hit=1; }; [ \$hit = 1 ] && ticks=0; n=\$((n + 1)); if [ \$ticks -ge 150 ] || [ \$n -ge 5 ]; then n=0; [ \"\$(getprop init.svc.bootanim)\" = \"running\" ] && setprop ctl.stop bootanim; [ -f $STAGE/data/guest_audio.flag ] && [ \"\$(getprop init.svc.audioserver)\" = \"running\" ] && setprop ctl.stop audioserver; for s in dumpstate dumpstatez bugreport bugreportd; do [ \"\$(getprop init.svc.\$s)\" = \"running\" ] && setprop ctl.stop \$s; done; if [ $PSDK = 1 ]; then case \"\$(getprop init.svc.perfsdkserver)\" in running|restarting) setprop ctl.stop perfsdkserver; : > $STAGE/perfsdk_stopped ;; esac; fi; fi; if [ ! -f $STAGE/guest_boot_done ]; then ticks=0; sleep 0.2; elif [ \$ticks -lt 150 ]; then ticks=\$((ticks + 1)); sleep 0.2; else on=0; for b in /sys/class/backlight/*/brightness; do [ -r \"\$b\" ] || continue; bv=0; read -r bv < \"\$b\" 2>/dev/null; case \"\$bv\" in ''|0|*[!0-9]*) ;; *) on=1; break ;; esac; done; if [ \$on = 1 ]; then sleep 1; else sleep 3; fi; fi; done" </dev/null >/dev/null 2>&1 &
 sleep 1
 if [ "${ONEOS_GUEST_RESET_SAMSUNG_HYPER:-1}" = 1 ]; then
     [ -w /sys/devices/system/cpu/cpufreq_limit/cpufreq_min_limit ] && echo -1 > /sys/devices/system/cpu/cpufreq_limit/cpufreq_min_limit 2>/dev/null || true
@@ -2125,6 +2156,32 @@ elif [ "$(cat "$STAGE/adaptive_panel" 2>/dev/null)" = 1 ] && [ "${ONEOS_GUEST_AD
             echo "Adaptive refresh: the panel switched by the guest's DisplayManager (its Screen refresh rate settings)"
         fi
     fi
+fi
+# On One UI 7 (host SDK 35) hosting Android 17 (SDK 37), host netd's libnetd_updatable.so
+# and host OneOSBootStatus (app_process) crash if started while ro.build.version.sdk=37.
+# Stop OneOSBootStatus and restart host netd now while host SDK is still 35, so guest_start.sh
+# gets a fresh IDnsResolver without triggering a netd/zygote crash-loop under SDK 37.
+rm -f "$STAGE/data/netd_restarted"
+_sw_hsdk=$(getprop ro.build.version.sdk)
+_sw_gsdk=$(sed -n 's/^ro.build.version.sdk=//p' "$STAGE/rootfs/system/build.prop" 2>/dev/null | tail -n 1)
+if [ "${_sw_hsdk:-0}" -le 35 ] 2>/dev/null && [ "${_sw_gsdk:-0}" -ge 36 ] 2>/dev/null; then
+    oneos_boot_stop 2>/dev/null || true
+    "$BB" pkill -9 -f 'OneOSBootStatus' 2>/dev/null || true
+    "$BB" pkill -9 -f 'boot_status.sh' 2>/dev/null || true
+    echo "Cross-SDK (host $_sw_hsdk -> guest $_sw_gsdk): restarting host netd while host SDK is still $_sw_hsdk..."
+    setprop ctl.restart netd
+    _nn=0
+    while [ $_nn -lt 50 ]; do
+        case "$(getprop init.svc.zygote)" in running|restarting) setprop ctl.stop zygote 2>/dev/null || true ;; esac
+        case "$(getprop init.svc.zygote_secondary)" in running|restarting) setprop ctl.stop zygote_secondary 2>/dev/null || true ;; esac
+        [ "$(getprop init.svc.netd)" = running ] && service check dnsresolver 2>/dev/null | grep -q ": found" && break
+        _nn=$((_nn + 1)); sleep 0.2
+    done
+    setprop ctl.stop zygote 2>/dev/null || true
+    [ -n "$(getprop init.svc.zygote_secondary)" ] && setprop ctl.stop zygote_secondary 2>/dev/null || true
+    setprop ctl.stop bootanim 2>/dev/null || true
+    echo "Cross-SDK host netd ready: $(getprop init.svc.netd), dnsresolver: $(service check dnsresolver 2>/dev/null | cut -d: -f2) after $((_nn / 5))s"
+    : > "$STAGE/data/netd_restarted"
 fi
 /system/bin/sh "$STAGE/guest_props.sh" add "$STAGE/rootfs"
 if [ -f "$STAGE/data/oneos_root/enabled" ]; then

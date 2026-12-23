@@ -167,17 +167,19 @@ object InstalldExpected {
      */
     const val SHA256_95 = "86a30991dbd5d91aeda1726ec860b12a2d057dd7b9ca3872f32376478078a23c"
 
+    /** One UI 7.0 (Android 15, AP3A, switcher/patches/host_installd_a15.txt, Galaxy S21 o1q): 72 methods, read at runtime. */
+    const val SHA256_A15 = "09a088fc8618d30456951237b1e9e8eee38ec864c36027f9b97e918cd4661ec4"
+
     /** The table the sets of an SDK [sdk] image carry (host_installd.txt's or host_installd_a16.txt's lines). */
     fun carried(sdk: Int): String? = when (sdk) { 37 -> SHA256; 36 -> SHA256_A16; else -> null }
 
     /**
      * The phone tables an SDK [sdk] image's sets work with: the carried one, and compatible ones. [a17OnA16]: the
-     * tester build's One UI 9.5 image on a One UI 8 phone ([Experimental.a17OnA16Pair]); its set reads the phone's
-     * codes at runtime by name and signature, so One UI 8.5's and 8.0's tables are accepted for it as One UI 9.5's
-     * is (root: oneos_root.sh check_table, with the same set's RUNTIME_CODES line).
+     * tester build's One UI 9.5 image on a One UI 8 phone ([Experimental.a17OnA16Pair]), or S21 One UI 7; its set reads
+     * the phone's codes at runtime by name and signature (root: oneos_root.sh check_table, RUNTIME_CODES).
      */
     fun accepted(sdk: Int, a17OnA16: Boolean = false): Set<String> = when (sdk) {
-        37 -> if (a17OnA16) setOf(SHA256, SHA256_95, SHA256_A16, SHA256_A16_ONEUI80) else setOf(SHA256, SHA256_95)
+        37 -> if (a17OnA16) setOf(SHA256, SHA256_95, SHA256_A16, SHA256_A16_ONEUI80, SHA256_A15) else setOf(SHA256, SHA256_95)
         36 -> setOf(SHA256_A16, SHA256_A16_ONEUI80)
         else -> emptySet()
     }

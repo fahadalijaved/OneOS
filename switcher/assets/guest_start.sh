@@ -851,6 +851,10 @@ case "$BL2MAX" in ''|*[!0-9]*) BL2MAX=$BLMAX ;; esac
 BLCOVER=""
 [ "${ONEOS_PROFILE:-}" = f4 ] && [ "${ONEOS_GUEST_FORM:-fold}" = fold ] && [ $LEDBL = 0 ] && [ -w "$BL2/brightness" ] && BLCOVER=$BL2
 echo "[Pivoted Root] Backlight: inner=$(cat $BL/brightness 2>/dev/null) cover=$(cat $BL2/brightness 2>/dev/null)$([ $LEDBL = 1 ] && echo " (LED $BL, max ${BLMAX:-?})")"
+if [ $LEDBL = 0 ] && [ -w "$BL/brightness" ]; then
+    chown 1000:1000 "$BL/brightness" 2>/dev/null || true
+    chmod 664 "$BL/brightness" 2>/dev/null || true
+fi
 # A Fold switched while folded has the inner panel at 0 and the cover lit:
 # the cover is the one kept lit then (guest_props.sh puts the boot animation
 # there too), not the inner panel nobody can see.
@@ -1538,8 +1542,14 @@ if [ -f /data/guest_media.flag ]; then
     MS=/system/bin/mediaserver64
     [ -x "$MS" ] || MS=/system/bin/mediaserverwrapper
     [ -x "$MS" ] || MS=/system/bin/mediaserver
-    $MS > /dev/null 2>&1 &
-    echo "[Pivoted Root] $(basename $MS) PID: $!"
+    (
+        while [ ! -f /data/oneos_rec_stop ] && [ ! -f /data/oneos_return_started ]; do
+            "$MS" > /dev/null 2>&1
+            [ -f /data/oneos_rec_stop ] || [ -f /data/oneos_return_started ] && break
+            sleep 1
+        done
+    ) &
+    echo "[Pivoted Root] $(basename $MS) supervisor PID: $!"
     /system/bin/mediaextractor > /dev/null 2>&1 &
     echo "[Pivoted Root] mediaextractor PID: $!"
     /system/bin/mediametrics > /dev/null 2>&1 &
@@ -2531,43 +2541,48 @@ echo "[Pivoted Root] App storage sweeper started..."
 # oneos_switch.sh's loop stops the host zygote again, and the stale
 # zygote sockets are removed just below, before the guest's launcher binds
 # its own. Wifi is already down while the guest boots.
-echo "[Pivoted Root] Restarting the host netd for a fresh DNS resolver..."
-# 0.5.79 test 11 (S22 Ultra on kernel 5.10, abhera d74dc369): guest_prepare.sh bound a copy of the tethering module's
-# libnetd_updatable.so with its 5.15 rule read as 5.10, yet netd still aborted on that rule, from a library with
-# another BuildId than the one patched. netd is started by One UI's init (pid 1): what it and this script see, and
-# which file netd maps, are logged here (kernels 5.10 to 5.14 only).
-case "$(uname -r)" in 5.1[0-4].*) NKC=1 ;; *) NKC=0 ;; esac
-if [ $NKC = 1 ]; then
-    for f in /apex/com.android.tethering/lib64/libnetd_updatable.so /apex/com.android.tethering@*/lib64/libnetd_updatable.so; do
-        [ -f "$f" ] || continue
-        echo "[Pivoted Root] netd kernel check: here $f $($BB stat -L -c '%d:%i %s' "$f" 2>/dev/null) md5 $($BB md5sum "$f" 2>/dev/null | cut -c1-12); init $($BB stat -L -c '%d:%i %s' "/proc/1/root$f" 2>/dev/null) md5 $($BB md5sum "/proc/1/root$f" 2>/dev/null | cut -c1-12)"
+if [ -f /data/netd_restarted ]; then
+    echo "[Pivoted Root] Host netd already freshly restarted before SDK override (skipping duplicate restart)"
+    rm -f /data/netd_restarted
+else
+    echo "[Pivoted Root] Restarting the host netd for a fresh DNS resolver..."
+    # 0.5.79 test 11 (S22 Ultra on kernel 5.10, abhera d74dc369): guest_prepare.sh bound a copy of the tethering module's
+    # libnetd_updatable.so with its 5.15 rule read as 5.10, yet netd still aborted on that rule, from a library with
+    # another BuildId than the one patched. netd is started by One UI's init (pid 1): what it and this script see, and
+    # which file netd maps, are logged here (kernels 5.10 to 5.14 only).
+    case "$(uname -r)" in 5.1[0-4].*) NKC=1 ;; *) NKC=0 ;; esac
+    if [ $NKC = 1 ]; then
+        for f in /apex/com.android.tethering/lib64/libnetd_updatable.so /apex/com.android.tethering@*/lib64/libnetd_updatable.so; do
+            [ -f "$f" ] || continue
+            echo "[Pivoted Root] netd kernel check: here $f $($BB stat -L -c '%d:%i %s' "$f" 2>/dev/null) md5 $($BB md5sum "$f" 2>/dev/null | cut -c1-12); init $($BB stat -L -c '%d:%i %s' "/proc/1/root$f" 2>/dev/null) md5 $($BB md5sum "/proc/1/root$f" 2>/dev/null | cut -c1-12)"
+        done
+        echo "[Pivoted Root] netd kernel check: init's root $($BB readlink /proc/1/root), namespaces here $($BB readlink /proc/self/ns/mnt) init $($BB readlink /proc/1/ns/mnt)"
+        ( k=0; seen=""
+          while [ $k -lt 300 ]; do
+              for np in $(pidof netd); do
+                  m=$($BB grep -m 1 netd_updatable /proc/$np/maps 2>/dev/null)
+                  [ -n "$m" ] || continue
+                  case " $seen " in *" $np "*) continue ;; esac
+                  seen="$seen $np"
+                  echo "[Pivoted Root] netd kernel check: netd $np maps: $m; ns $($BB readlink /proc/$np/ns/mnt)"
+              done
+              [ $(echo $seen | wc -w) -ge 2 ] && break
+              k=$((k + 1)); sleep 0.05
+          done ) &
+    fi
+    setprop ctl.restart netd
+    n=0
+    while [ $n -lt 50 ]; do
+        case "$(getprop init.svc.zygote)" in running|restarting) setprop ctl.stop zygote 2>/dev/null || true ;; esac
+        [ "$(getprop init.svc.netd)" = running ] && service check dnsresolver 2>/dev/null | grep -q ": found" && break
+        n=$((n + 1)); sleep 0.2
     done
-    echo "[Pivoted Root] netd kernel check: init's root $($BB readlink /proc/1/root), namespaces here $($BB readlink /proc/self/ns/mnt) init $($BB readlink /proc/1/ns/mnt)"
-    ( k=0; seen=""
-      while [ $k -lt 300 ]; do
-          for np in $(pidof netd); do
-              m=$($BB grep -m 1 netd_updatable /proc/$np/maps 2>/dev/null)
-              [ -n "$m" ] || continue
-              case " $seen " in *" $np "*) continue ;; esac
-              seen="$seen $np"
-              echo "[Pivoted Root] netd kernel check: netd $np maps: $m; ns $($BB readlink /proc/$np/ns/mnt)"
-          done
-          [ $(echo $seen | wc -w) -ge 2 ] && break
-          k=$((k + 1)); sleep 0.05
-      done ) &
+    echo "[Pivoted Root] netd: $(getprop init.svc.netd), dnsresolver: $(service check dnsresolver 2>/dev/null | cut -d: -f2) after $((n / 5))s"
+    setprop ctl.stop zygote 2>/dev/null || true
+    [ -n "$(getprop init.svc.zygote_secondary)" ] && setprop ctl.stop zygote_secondary 2>/dev/null || true
+    setprop ctl.stop bootanim 2>/dev/null || true
+    sleep 1
 fi
-setprop ctl.restart netd
-n=0
-while [ $n -lt 50 ]; do
-    case "$(getprop init.svc.zygote)" in running|restarting) setprop ctl.stop zygote 2>/dev/null || true ;; esac
-    [ "$(getprop init.svc.netd)" = running ] && service check dnsresolver 2>/dev/null | grep -q ": found" && break
-    n=$((n + 1)); sleep 0.2
-done
-echo "[Pivoted Root] netd: $(getprop init.svc.netd), dnsresolver: $(service check dnsresolver 2>/dev/null | cut -d: -f2) after $((n / 5))s"
-setprop ctl.stop zygote 2>/dev/null || true
-[ -n "$(getprop init.svc.zygote_secondary)" ] && setprop ctl.stop zygote_secondary 2>/dev/null || true
-setprop ctl.stop bootanim 2>/dev/null || true
-sleep 1
 
 
 # Fresh GNSS HAL for the guest. The One UI app com.qualcomm.location holds the
@@ -3697,6 +3712,10 @@ if [ "$DT2W" = 1 ] && command -v getevent >/dev/null 2>&1 && { [ -w /sys/class/s
                     log "$t: Himax TDDI (himax_tp): aot_enable,0 for the session (LPM holds lcd_rst high across panel_reset_lp11); keeper still runs 1,0/2,1 for zero-flash FW reload on wake"
                 fi
             fi
+            if [ "$(readlink -f $I/device/driver 2>/dev/null)" != /sys/bus/spi/drivers/himax_tp ] && [ -w $T/cmd ] &&
+               grep -qx 'aot_enable' $T/cmd_list 2>/dev/null; then
+                echo aot_enable,1 > $T/cmd 2>/dev/null && log "$t: armed aot_enable,1 for double tap to wake"
+            fi
             # KEY_WAKEUP (143) among its keys: bit 15 of the third word from the end.
             set -- $(cat $I/capabilities/key 2>/dev/null)
             w=""; [ $# -ge 3 ] && eval w=\${$(($# - 2))}
@@ -4109,6 +4128,87 @@ if [ "$DT2W" = 1 ] && command -v getevent >/dev/null 2>&1 && { [ -w /sys/class/s
         done
     ' </dev/null >> /data/dt2w.log 2>&1 &
     echo "[Pivoted Root] Double tap to wake: kept from the end of the boot animation (/data/dt2w.log)"
+elif [ "$DT2W" = 1 ] && command -v getevent >/dev/null 2>&1 &&
+     [ -w /sys/class/sec/tsp/input/enabled ] && [ -w /sys/class/sec/tsp/cmd ] &&
+     grep -qx 'aot_enable' /sys/class/sec/tsp/cmd_list 2>/dev/null; then
+    rm -f /data/oneos_dt2w_legacy_armed /data/oneos_dt2w_aod
+    ONEOS_BB="$BB" $BB sh -c '
+        BB=$ONEOS_BB
+        log() { echo "$(date +%T) $*"; }
+        i=0
+        while [ "$(getprop service.bootanim.exit)" != 1 ] && [ $i -lt 600 ]; do sleep 1; i=$((i + 1)); done
+        T=/sys/class/sec/tsp; EN=$T/input/enabled; CMD=$T/cmd
+        EV=""
+        for e in $T/input/event*; do [ -e "$e" ] && EV=${e##*/}; done
+        if [ -z "$EV" ]; then
+            for e in /sys/class/input/event*; do
+                [ "$(cat $e/device/name 2>/dev/null)" = sec_touchscreen ] && { EV=${e##*/}; break; }
+            done
+        fi
+        [ -n "$EV" ] && [ -c /dev/input/$EV ] || { log "legacy tsp: no event node"; exit 0; }
+        B=/sys/class/backlight/panel0-backlight/brightness
+        [ -r "$B" ] || B=/sys/class/backlight/panel/brightness
+        [ -r "$B" ] || { log "legacy tsp: no backlight node"; exit 0; }
+        AF=/data/oneos_dt2w_aod
+        echo 0 > $AF
+        ( n=0
+          while [ $n -lt 20 ]; do
+              logcat -b events -v raw -s power_screen_state boot_progress_system_run -T "$(date +%s).000" 2>/dev/null |
+                  while read -r l; do
+                      case "$l" in
+                          "[0,"*) [ "$(timeout 3 settings get secure doze_always_on 2>/dev/null)" = 1 ] && echo 1 > $AF ;;
+                          "[1,"*|[0-9]*) echo 0 > $AF ;;
+                      esac
+                  done
+              echo 0 > $AF; n=$((n + 1)); sleep 5
+          done ) &
+        log "legacy tsp: keeping $EV ($EN, $B)"
+        armed=0; gp=""
+        arm_tsp() {
+            dtw=$(timeout 3 settings get secure double_tap_to_wake 2>/dev/null | tr -d "\r")
+            case "$dtw" in 0) echo aot_enable,0 > $CMD 2>/dev/null ;; *) echo aot_enable,1 > $CMD 2>/dev/null ;; esac
+            : > /data/oneos_dt2w_legacy_armed
+            echo 0 > $EN 2>/dev/null
+            armed=1
+            log "legacy tsp: armed LPM (aot=$([ "$dtw" = 0 ] && echo 0 || echo 1), enabled=$(cat $EN 2>/dev/null))"
+            if [ "$dtw" != 0 ]; then
+                ( getevent -l /dev/input/$EV 2>/dev/null | while read -r a k v; do
+                      [ "$k" = KEY_WAKEUP ] && [ "$v" = DOWN ] || continue
+                      echo 0 > $AF
+                      echo 1 > $EN 2>/dev/null
+                      rm -f /data/oneos_dt2w_legacy_armed
+                      input keyevent 224 >/dev/null 2>&1
+                      log "legacy tsp: KEY_WAKEUP -> woke screen"
+                      break
+                  done ) &
+                gp=$!
+            fi
+        }
+        disarm_tsp() {
+            [ -n "$gp" ] && { kill $gp 2>/dev/null; wait $gp 2>/dev/null; gp=""; }
+            echo 1 > $EN 2>/dev/null
+            rm -f /data/oneos_dt2w_legacy_armed
+            armed=0
+            log "legacy tsp: disarmed (enabled=$(cat $EN 2>/dev/null))"
+        }
+        while :; do
+            bl=1; read -r bl < "$B" 2>/dev/null
+            aod=0; read -r aod < "$AF" 2>/dev/null
+            asleep=0
+            if [ "${bl:-0}" = 0 ] || [ "$aod" = 1 ]; then asleep=1; fi
+            if [ $asleep = 1 ] && [ $armed = 0 ]; then
+                # Brief grace so power-key/screen-off settles before closing input.
+                sleep 0.5
+                bl=1; read -r bl < "$B" 2>/dev/null
+                aod=0; read -r aod < "$AF" 2>/dev/null
+                if [ "${bl:-0}" = 0 ] || [ "$aod" = 1 ]; then arm_tsp; fi
+            elif [ $asleep = 0 ]; then
+                if [ $armed = 1 ] || [ "$(cat $EN 2>/dev/null)" = 0 ]; then disarm_tsp; fi
+            fi
+            sleep 0.4
+        done
+    ' </dev/null >> /data/dt2w.log 2>&1 &
+    echo "[Pivoted Root] Double tap to wake: legacy sec_tsp/input/enabled keeper started (/data/dt2w.log)"
 else
     echo "[Pivoted Root] Double tap to wake: left to the guest (ONEOS_GUEST_DT2W=$DT2W, getevent $(command -v getevent >/dev/null 2>&1 && echo yes || echo no))"
 fi
