@@ -2832,6 +2832,72 @@ else
           $BB chcon -R u:object_r:system_file:s0 "$DOV/up/displayconfig" 2>/dev/null; true; } &&
         $BB mount --bind "$DOV/up/displayconfig" "$ROOTFS/vendor/etc/displayconfig"; then
         echo "Display config: product/etc refused an overlay; display_port_ for ports ${DDC_PORTS:-none} (One UI's nits curve$([ "$DDC_AUTO" = 1 ] && echo ", auto brightness by nits")) bound over vendor/etc/displayconfig (vendor's kept:${DDC_KEPT:- none})"
+    # When overlayfs on product/etc is refused (kernel 5.4 / no overlayfs) and neither
+    # product/etc/displayconfig nor vendor/etc/displayconfig exists (e.g. LineageOS 24 on
+    # Galaxy S21 One UI 7), build a read-only disk-backed bind-farm over product/etc that
+    # preserves every original entry by bind-mount and adds product/etc/displayconfig.
+    elif ls "$DOV/up/displayconfig/"display_port_*.xml >/dev/null 2>&1 &&
+        { ddc_bind_farm_petc() {
+              local _farm="$STAGE/product_etc_farm" _ddc="$STAGE/product_etc_ddc" _orig="$STAGE/product_etc_orig"
+              local _e _n _ok=1
+              rm -rf "$_farm" "$_ddc" "$_orig" 2>/dev/null
+              mkdir -p "$_farm/displayconfig" "$_ddc" "$_orig" || return 1
+              chmod 755 "$_farm" "$_farm/displayconfig" "$_ddc" || return 1
+              $BB mount --bind "$PETC" "$_orig" || { rm -rf "$_farm" "$_ddc" "$_orig" 2>/dev/null; return 1; }
+              for _e in "$_orig"/*; do
+                  [ -e "$_e" ] || [ -L "$_e" ] || continue
+                  _n=${_e##*/}
+                  [ "$_n" = displayconfig ] && continue
+                  if [ -L "$_e" ]; then
+                      ln -s "$(readlink "$_e")" "$_farm/$_n" || { _ok=0; break; }
+                  elif [ -d "$_e" ]; then
+                      mkdir -p "$_farm/$_n" || { _ok=0; break; }
+                  elif [ -f "$_e" ]; then
+                      : > "$_farm/$_n" || { _ok=0; break; }
+                  fi
+              done
+              if [ "$_ok" = 1 ]; then
+                  cp -a "$DOV/up/displayconfig/." "$_ddc/" && chmod 644 "$_ddc/"*.xml || _ok=0
+              fi
+              if [ "$_ok" = 1 ]; then
+                  $BB chcon -R u:object_r:system_file:s0 "$_farm" "$_ddc" 2>/dev/null || true
+                  $BB mount --bind "$_farm" "$PETC" || _ok=0
+              fi
+              if [ "$_ok" = 1 ]; then
+                  for _e in "$_orig"/*; do
+                      [ -e "$_e" ] || continue
+                      [ -L "$_e" ] && continue
+                      _n=${_e##*/}
+                      [ "$_n" = displayconfig ] && continue
+                      if [ -d "$_e" ] || [ -f "$_e" ]; then
+                          $BB mount --bind "$_e" "$PETC/$_n" || { _ok=0; break; }
+                      fi
+                  done
+              fi
+              if [ "$_ok" = 1 ]; then
+                  $BB mount --bind "$_ddc" "$PETC/displayconfig" || _ok=0
+              fi
+              if [ "$_ok" = 1 ]; then
+                  $BB mount -o remount,bind,ro "$PETC/displayconfig" 2>/dev/null || true
+                  $BB mount -o remount,bind,ro "$PETC" 2>/dev/null || true
+                  $BB umount "$_orig" 2>/dev/null || $BB umount -l "$_orig" 2>/dev/null || true
+                  rmdir "$_orig" 2>/dev/null || true
+                  $BB umount "$DOV" 2>/dev/null || true
+                  return 0
+              fi
+              for _e in "$_orig"/*; do
+                  [ -e "$_e" ] || continue
+                  _n=${_e##*/}
+                  $BB umount "$PETC/$_n" 2>/dev/null || true
+              done
+              $BB umount "$PETC/displayconfig" 2>/dev/null || true
+              $BB umount "$PETC" 2>/dev/null || true
+              $BB umount "$_orig" 2>/dev/null || $BB umount -l "$_orig" 2>/dev/null || true
+              rm -rf "$_farm" "$_ddc" "$_orig" 2>/dev/null || true
+              return 1
+          }
+          ddc_bind_farm_petc; }; then
+        echo "Display config: product/etc bind-farm with display_port_ for ports ${DDC_PORTS:-none} (One UI's nits curve$([ "$DDC_LIGHTS" = 1 ] && echo " on the lights HAL's scale"), brightnessMaximum${DDC_MAX:- none}$([ $DDC_PROX = 1 ] && echo ", Samsung's IR proximity")$([ $DDC_AUTO = 1 ] && echo ", One UI-like auto brightness"))"
     else
         echo "Display config: read-only overlay on product/etc refused, left out"
     fi

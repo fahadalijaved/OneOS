@@ -611,6 +611,90 @@ class Kernel54AndA17SwitchHooksTest(unittest.TestCase):
             # Idempotent on second run.
             self.assertIsNone(a15_cam.patch_camera_manager(td))
 
+    def test_displayconfig_product_etc_bind_farm_and_rollback(self):
+        script = (Path(ASSETS) / "guest_prepare.sh").read_text(encoding="utf-8")
+        start = script.index("ddc_bind_farm_petc() {")
+        end = script.index("ddc_bind_farm_petc; }; then", start)
+        fn_src = script[start:end]
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            stage = root / "stage"
+            petc = root / "rootfs/system/product/etc"
+            dov = stage / "product_etc_ov"
+            (dov / "up/displayconfig").mkdir(parents=True)
+            (dov / "up/displayconfig/display_port_130.xml").write_text(
+                "<displayConfiguration><proxSensor/></displayConfiguration>\n",
+                encoding="utf-8",
+            )
+            (petc / "permissions").mkdir(parents=True)
+            (petc / "permissions/a.xml").write_text("<permissions/>\n", encoding="utf-8")
+            (petc / "build.prop").write_text("ro.product=test\n", encoding="utf-8")
+            os.symlink("permissions", petc / "link_dir")
+
+            log = root / "bb.log"
+            mock_bb = root / "mock_bb.sh"
+            mock_bb.write_text(
+                f"""#!/bin/sh
+echo "$*" >> "{log}"
+if [ "$1" = mount ] && [ "$2" = --bind ]; then
+    if [ -n "$FAIL_BIND" ] && [ "$4" = "$FAIL_BIND" ]; then
+        exit 1
+    fi
+    if [ "$3" = "{petc}" ]; then
+        cp -a "$3/." "$4/"
+    fi
+elif [ "$1" = umount ]; then
+    t="$2"
+    [ "$t" = "-l" ] && t="$3"
+    if [ "$t" = "{stage}/product_etc_orig" ]; then
+        rm -rf "$t"/*
+    fi
+fi
+exit 0
+""",
+                encoding="utf-8",
+            )
+            mock_bb.chmod(0o755)
+
+            harness = f"""set -u
+STAGE="{stage}"
+PETC="{petc}"
+DOV="{dov}"
+BB="{mock_bb}"
+{fn_src}
+ddc_bind_farm_petc
+"""
+            res = subprocess.run(["sh", "-c", harness], capture_output=True, text=True)
+            self.assertEqual(res.returncode, 0, res.stderr)
+            calls = log.read_text(encoding="utf-8").splitlines()
+            self.assertIn(f"mount --bind {petc} {stage}/product_etc_orig", calls)
+            self.assertIn(f"mount --bind {stage}/product_etc_farm {petc}", calls)
+            self.assertIn(f"mount --bind {stage}/product_etc_orig/permissions {petc}/permissions", calls)
+            self.assertIn(f"mount --bind {stage}/product_etc_orig/build.prop {petc}/build.prop", calls)
+            self.assertNotIn(f"mount --bind {stage}/product_etc_orig/link_dir {petc}/link_dir", calls)
+            self.assertIn(f"mount --bind {stage}/product_etc_ddc {petc}/displayconfig", calls)
+            self.assertIn(f"mount -o remount,bind,ro {petc}/displayconfig", calls)
+            self.assertIn(f"mount -o remount,bind,ro {petc}", calls)
+            self.assertIn(f"umount {stage}/product_etc_orig", calls)
+            self.assertIn(f"umount {dov}", calls)
+            self.assertEqual(os.readlink(stage / "product_etc_farm/link_dir"), "permissions")
+            self.assertTrue((stage / "product_etc_ddc/display_port_130.xml").is_file())
+            self.assertFalse((stage / "product_etc_orig").exists())
+
+            # Rollback path: fail mid-loop on build.prop bind.
+            log.write_text("", encoding="utf-8")
+            env = dict(os.environ, FAIL_BIND=f"{petc}/build.prop")
+            res2 = subprocess.run(["sh", "-c", harness], capture_output=True, text=True, env=env)
+            self.assertNotEqual(res2.returncode, 0)
+            rb_calls = log.read_text(encoding="utf-8").splitlines()
+            self.assertIn(f"umount {petc}/permissions", rb_calls)
+            self.assertIn(f"umount {petc}", rb_calls)
+            self.assertIn(f"umount {stage}/product_etc_orig", rb_calls)
+            self.assertFalse((stage / "product_etc_farm").exists())
+            self.assertFalse((stage / "product_etc_ddc").exists())
+            self.assertFalse((stage / "product_etc_orig").exists())
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
