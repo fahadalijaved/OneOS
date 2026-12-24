@@ -181,6 +181,12 @@ object OneiosToolJob : BackgroundJob<OneiosToolJob.State>(State(), "oneos-oneios
     fun run(ctx: Context, flow: Flow, build: String? = null) {
         if (!canStart()) return
         val app = ctx.applicationContext
+        // OneiOS #549: on a GPU iOS cannot run on (Mali without what hardware Metal needs) a work flow (Make iOS
+        // image, the kernel) makes and stages nothing; the read flows (logs, sums, CPU) still run.
+        if (flow.mode == "work") OneiosGpu.unsupported(app)?.let { u ->
+            update(State(last = flow, problem = u.message))
+            return
+        }
         stop = false
         requestId = null
         val pick = if (flow == Flow.MAKE_IMAGE) build ?: interruptedBuild(app) else null

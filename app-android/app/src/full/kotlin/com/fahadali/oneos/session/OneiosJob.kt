@@ -16,6 +16,7 @@ import com.fahadali.oneos.core.model.OneiosUpgrade.Stage
 import com.fahadali.oneos.ui.OneiosCrashReports
 import com.fahadali.oneos.ui.OneiosUpgradeReports
 import com.fahadali.oneos.core.model.OneiosFile
+import com.fahadali.oneos.core.model.OneiosGpuSupport
 import com.fahadali.oneos.core.model.OneiosImageChoice
 import com.fahadali.oneos.core.model.OneiosKind
 import com.fahadali.oneos.core.model.OneiosKb
@@ -140,6 +141,16 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
     }
 
     private class Failed(message: String) : IOException(message)
+
+    /** The jobs that still run on a GPU [OneiosGpu] refuses: they read, return to One UI or remove, never stage. */
+    private val GPU_UNSUPPORTED_ALLOWED = setOf(
+        OneiosFlow.Job.CHECK, OneiosFlow.Job.PATCHES, OneiosFlow.Job.RETURN, OneiosFlow.Job.REMOVE,
+        OneiosFlow.Job.REMOVE_OLD_IOS, OneiosFlow.Job.CLEAN_STORAGE, OneiosFlow.Job.RESTORE_KERNEL, OneiosFlow.Job.GUNYAH_RESET,
+    )
+
+    /** This phone's GPU refusal (OneiOS #549) as the last [offered] read it; null when not refused or not read yet. */
+    val gpuUnsupported: OneiosGpuSupport.Result.Unsupported? get() = OneiosGpu.unsupportedCached()
+
     private class PatchReadFailed(cause: Exception) : IOException("The files were installed, but reading the patch list failed.", cause)
 
     @Volatile private var cancelled = false
@@ -360,6 +371,8 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
             val devices = OneiosDevices.current(app).devices
             val hostRow = OneiosSystem.hostDeviceFor(devices, facts.model, facts.socProps.model, facts.device)
             val offer = OneiosSystem.offer(facts, devices)
+            // The GPU verdict (OneiOS #549), read here off the main thread so the page shows it from the cache.
+            OneiosGpu.support(app)
             automaticProfile = offer == OneiosSystem.Offer.AUTOMATIC
             takeoverOffered = OneiosSystem.takeoverOfferedOn(profile, hostRow)
             takeoverTested = !automaticProfile && OneiosSystem.takeoverTestedOn(profile, hostRow)
@@ -434,6 +447,12 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
         if (OneiosUpgradeReports.blocksDuringAppUpdate(kind) && AppUpdater.replacingApp && !state.busy) {
             val why = "Finish or cancel the OneOS app update before updating iOS."
             update(state.copy(last = kind, failed = true, message = why, failure = why, failureAt = null))
+            return
+        }
+        // OneiOS #549: on a GPU iOS cannot run on, nothing is downloaded, staged or switched (before any trace, so
+        // no failure report is queued either). Reading, the way back and removal stay.
+        if (kind !in GPU_UNSUPPORTED_ALLOWED && !state.busy) OneiosGpu.unsupported(ctx)?.let { u ->
+            update(state.copy(last = kind, failed = true, message = u.message, failure = u.message, failureAt = null))
             return
         }
         if (!canStart(readOnly)) {
@@ -595,6 +614,7 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
      */
     internal fun stageLatestForMakeImage(app: Context, unless: String?): OneiosMakeImage.Runtime {
         if (state.busy) return OneiosMakeImage.Runtime.Failed("another iOS job runs")
+        OneiosGpu.unsupported(app)?.let { return OneiosMakeImage.Runtime.Failed(it.message) }
         cancelled = false
         meter.reset()
         update(state.copy(phase = Phase.DOWNLOADING, job = OneiosFlow.Job.DOWNLOAD_RUNTIME, last = null, failure = null, failureAt = null, message = "Looking for the OneiOS runtime…",
@@ -1241,6 +1261,8 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
             if (offer == OneiosSystem.Offer.UNAVAILABLE || automatic != automaticProfile) {
                 throw Failed("Device profile changed or unavailable. Recheck this phone before switching.")
             }
+            // OneiOS #549: before anything is staged or One UI stops (job() refused it already; this reads it fresh).
+            (OneiosGpuSupport.unsupported(facts) ?: OneiosGpu.unsupported(app))?.let { throw Failed(it.message) }
             if (automatic && (engine != OneiosEngine.IKERNEL || state.status?.ikernelReady != true)) {
                 throw Failed("Automatic profiles need a current runtime with iKernel and hardware Metal. Update the runtime and try again.")
             }

@@ -43,7 +43,7 @@ internal object OneiosErrors {
     fun row(a: Activity, card: LinearLayout, failure: OneiosFailure, action: Action? = null, allowReport: Boolean = true) {
         val safe = preview(failure)
         val reason = listOf(safe.reason, safe.detail).filter(String::isNotBlank).distinct().joinToString("\n")
-        val cardAction = action ?: if (allowReport && OneiosReporting.trackerAvailable) {
+        val cardAction = action ?: if (allowReport && OneiosReporting.trackerAvailable && com.fahadali.oneos.session.OneiosGpu.unsupportedCached() == null) {
             Action(a.getString(R.string.oneios_reporting_report_error)) {
                 a.startActivity(OneiosReportsActivity.intentForFailure(a, safe))
             }
@@ -62,7 +62,7 @@ internal object OneiosErrors {
     ) {
         if (a.isFinishing || a.isDestroyed) return
         val safe = preview(failure)
-        val canReport = allowReport && OneiosReporting.trackerAvailable
+        val canReport = allowReport && OneiosReporting.trackerAvailable && com.fahadali.oneos.session.OneiosGpu.unsupportedCached() == null
         val bodyText = listOfNotNull(safe.body, extra).joinToString("\n\n")
         val builder = AlertDialog.Builder(a)
             .setTitle(safe.step)

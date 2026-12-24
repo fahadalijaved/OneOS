@@ -215,6 +215,8 @@ internal object OneiosUpgradeReports {
         settings: List<String> = OneiosReportDraft.sanitizedConfSettings(OneiosConfJob.state.show),
     ) {
         val app = ctx.applicationContext
+        // OneiOS #549: no failure report for a GPU iOS cannot run on.
+        if (com.fahadali.oneos.session.OneiosGpu.unsupported(app) != null) return
         val now = SystemClock.elapsedRealtime()
         val log = OneiosUpgrade(kind, BuildConfig.VERSION_NAME, status?.runtime?.version, status.version(kind), null, now)
         if (kind == OneiosUpgrade.Kind.SWITCH) log.progress(OneiosUpgrade.Stage.LAUNCH, now)

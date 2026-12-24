@@ -79,6 +79,8 @@ internal object OneiosCrashReports {
     fun checkAfterReturn(ctx: Context, status: OneiosStatus?) {
         val app = ctx.applicationContext
         if (status == null || !status.staged || status.sessionOpen || status.sessionReturning) return
+        // OneiOS #549: no crash report for a GPU iOS cannot run on.
+        if (com.fahadali.oneos.session.OneiosGpu.unsupported(app) != null) return
         if (!OneiosReporting.trackerAvailable) return
         if (!checking.compareAndSet(false, true)) return
         Thread({

@@ -56,6 +56,11 @@ data class DeviceFacts(
     val bootloader: String = "",
     /** `ro.product.vendor.model`; empty when it could not be read. */
     val vendorModel: String = "",
+    /**
+     * `FEATURE_VULKAN_HARDWARE_VERSION` as `1.3.0`; null when Android does not report one. [OneiosGpuSupport] reads it
+     * (hardware Metal needs Vulkan 1.3).
+     */
+    val vulkanVersion: String? = null,
 ) {
     /** A custom ROM ([CustomRomRule]): no switching, no reports. Null on stock One UI. */
     val customRom: Finding? get() = CustomRomRule.check(CustomRomRule.Signals(model, bootloader, vendorModel, oneUiRaw))

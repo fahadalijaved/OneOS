@@ -39,6 +39,7 @@ import com.fahadali.oneos.core.model.OneiosReportDraft.GpuResult
 import com.fahadali.oneos.core.model.OneiosTool.LogSelection
 import com.fahadali.oneos.core.model.OneiosTrackerReport
 import com.fahadali.oneos.session.OneiosConfJob
+import com.fahadali.oneos.session.OneiosGpu
 import com.fahadali.oneos.session.OneiosJob
 import com.fahadali.oneos.session.OneiosLogsJob
 import java.io.File
@@ -206,6 +207,26 @@ object OneiosReporting {
             .show()
     }
 
+    /**
+     * OneiOS #549: on a GPU iOS cannot run on (Mali without what hardware Metal needs; [OneiosGpu]) no report, device
+     * test, crash report or profile request is sent for it. Shows why instead, with the logs and the tracking issue,
+     * and answers true; false (nothing shown) on every other phone.
+     */
+    internal fun refuseForGpu(a: EdgeToEdgeActivity): Boolean {
+        val u = OneiosGpu.unsupported(a) ?: return false
+        if (a.isFinishing || a.isDestroyed) return true
+        AlertDialog.Builder(a)
+            .setTitle(R.string.oneios_gpu_unsupported_title)
+            .setMessage(OneiosGpu.message(a, u) + "\n\n" + a.getString(R.string.oneios_gpu_no_report, u.trackingIssue))
+            .setPositiveButton(R.string.oneios_gpu_view_logs) { _, _ -> a.startActivity(OneiosLogsActivity.intent(a)) }
+            .setNeutralButton(a.getString(R.string.oneios_gpu_open_issue, u.trackingIssue)) { _, _ ->
+                openUrl(a, "https://github.com/${OneiosIssueThread.REPO}/issues/${u.trackingIssue}")
+            }
+            .setNegativeButton(R.string.setup_close, null)
+            .show()
+        return true
+    }
+
     /** Opens the dedicated One UI Reports and issue progress screen. */
     fun menu(a: EdgeToEdgeActivity) {
         a.startActivity(OneiosReportsActivity.intent(a))
@@ -221,7 +242,7 @@ object OneiosReporting {
                 OneiosErrors.copyContent(a, label, text, R.string.oneios_switch_error_copied)
             }
             .setNegativeButton(R.string.setup_close, null)
-        if (trackerAvailable) {
+        if (trackerAvailable && OneiosGpu.unsupported(a) == null) {
             builder.setNeutralButton(R.string.oneios_reporting_report_error) { _, _ ->
                 edit(a, OneiosReportDraft.Prefill(broken = OneiosTrackerReport.clip(text, OneiosTrackerReport.MAX_TEXT)))
             }
@@ -239,6 +260,7 @@ object OneiosReporting {
 
     internal fun openSendPrivateProfile(a: EdgeToEdgeActivity) {
         if (!trackerAvailable) return
+        if (refuseForGpu(a)) return
         val status = OneiosJob.state.status
         if (status?.staged != true) {
             Toast.makeText(a, R.string.oneios_private_profile_not_staged, Toast.LENGTH_LONG).show()
@@ -404,6 +426,7 @@ object OneiosReporting {
         a: EdgeToEdgeActivity,
         onSubmitted: ((OneiosTrackerReport.Submitted) -> Unit)? = null,
     ) {
+        if (refuseForGpu(a)) return
         val status = OneiosJob.state.status
         if (status?.canSubmitDeviceTest != true) {
             if (status == null) OneiosJob.refreshIfStale(a)
@@ -486,6 +509,7 @@ object OneiosReporting {
         selection: LogSelection? = null,
         onSubmitted: ((OneiosTrackerReport.Submitted) -> Unit)? = null,
     ) {
+        if (refuseForGpu(a)) return
         if (OneiosJob.state.status == null) OneiosJob.refreshIfStale(a)
         if (OneiosJob.state.status?.staged == true) OneiosConfJob.load(a)
         val content = LinearLayout(a).apply {
@@ -549,6 +573,7 @@ object OneiosReporting {
 
     /** One-tap crash submission from the Android return crash banner/prompt. */
     internal fun sendCrashReport(a: EdgeToEdgeActivity, crash: OneiosCrashDetect.DetectedCrash) {
+        if (refuseForGpu(a)) return
         val versions = OneiosLogsActivity.versions(a)
         val notes = OneiosReportDraft.Prefill(broken = crash.reportBrokenText())
         val conf = OneiosConfJob.state.takeUnless { it.loading || it.problem != null }?.show
@@ -868,6 +893,7 @@ object OneiosReporting {
         selection: LogSelection?,
         onSubmitted: ((OneiosTrackerReport.Submitted) -> Unit)?,
     ) {
+        if (refuseForGpu(a)) return
         val progress = ProgressUi(a, hasLogs = selection != null)
         val app = a.applicationContext
         val historical = selection?.hasArchived == true
