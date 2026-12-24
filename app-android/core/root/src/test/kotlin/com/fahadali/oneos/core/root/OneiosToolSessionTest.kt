@@ -202,7 +202,7 @@ class OneiosToolSessionTest {
 
     @Test
     fun pauseHoldsTheRequestAndResumeLetsItGoOnWithoutTheSilenceLimit() {
-        val (s, _) = session(env = mapOf("STANDIN_TICKS" to "8"), silenceMs = 600)
+        val (s, _) = session(env = mapOf("STANDIN_TICKS" to "20"), silenceMs = 600)
         assertTrue(ready(s).cmds.containsAll(listOf("pause", "resume")))
         val id = java.util.concurrent.atomic.AtomicReference("")
         var flow = OneiosToolFlow()
