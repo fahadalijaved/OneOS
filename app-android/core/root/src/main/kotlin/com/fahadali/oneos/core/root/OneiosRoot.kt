@@ -6,6 +6,7 @@ import com.fahadali.oneos.core.model.OneiosKb
 import com.fahadali.oneos.core.model.OneiosKind
 import com.fahadali.oneos.core.model.OneiosLogs
 import com.fahadali.oneos.core.model.OneiosManifests
+import com.fahadali.oneos.core.model.OneiosStaged
 import com.fahadali.oneos.core.model.OneiosSystem
 
 /**
@@ -475,6 +476,8 @@ data class OneiosStatus(
     val kbs: Map<String, Kb> = emptyMap(),
     /** The prelink pairing tables bundled in the staged runtime (`runtime/lib/kb/<BUILD>/`, root's `rtkb` lines), by build. */
     val runtimeKbs: Map<String, OneiosKb> = emptyMap(),
+    /** Additional kernels bundled on disk in the staged runtime (`runtime/kernel/<BUILD>/xnu.macho`, root's `rtkernel` lines), by build. */
+    val runtimeKernels: Map<String, OneiosStaged.Kernel> = emptyMap(),
     /** Effective configured runtime engine (`xnu` or `ikernel`, root's `engine` line). */
     val engine: OneiosEngine = OneiosEngine.XNU,
     /** Whether the staged runtime lists and contains executable `bin/ikernel`. */
@@ -608,6 +611,9 @@ data class OneiosStatus(
                     )
                     "rtkb" -> if (w.size >= 3 && Regex("^[0-9A-Z]{3,20}$").matches(w[1]) && Regex("^[0-9a-f]{64}$").matches(w[2])) {
                         s = s.copy(runtimeKbs = s.runtimeKbs + (w[1] to OneiosKb(w[1], "iPhone18,2", w[2], "lib/kb/${w[1]}")))
+                    }
+                    "rtkernel" -> if (w.size >= 4 && Regex("^[0-9A-Z]{3,20}$").matches(w[1]) && w[2] == "kernel/${w[1]}/xnu.macho" && w[3].isNotBlank()) {
+                        s = s.copy(runtimeKernels = s.runtimeKernels + (w[1] to OneiosStaged.Kernel(w[1], w[2], w[3])))
                     }
                     "gunyah" -> s = s.copy(gunyahReady = w.getOrNull(1) == "1")
                     "gunyah-device" -> s = s.copy(gunyahDevice = w.getOrNull(1) == "1")

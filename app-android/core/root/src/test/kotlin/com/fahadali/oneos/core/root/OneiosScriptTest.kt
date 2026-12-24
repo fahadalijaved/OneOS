@@ -3430,6 +3430,26 @@ class OneiosScriptTest {
         assertFalse(f.verb(OneiosRoot.Verb.STATUS).status.macosRootReady)
     }
 
+    @Test
+    fun statusReportsStagedMultiBuildKernelsFromDisk() = each { f ->
+        assertOk(f.runtime())
+        val k24c69 = File(f.stage, "runtime/kernel/24C69").apply { mkdirs() }
+        File(k24c69, "xnu.macho").writeBytes(ByteArray(32))
+        File(k24c69, "xnu.macho.build.json").writeText("""{"build_id":"xnu-12377.121.6-ios-27.3-24C69-ded473287616"}""")
+
+        val st = f.verb(OneiosRoot.Verb.STATUS).status
+        val reported = st.runtimeKernels["24C69"]
+        assertTrue("status must emit rtkernel for on-disk 24C69 kernel (#525)", reported != null)
+        assertEquals("kernel/24C69/xnu.macho", reported!!.path)
+        assertEquals("xnu-12377.121.6-ios-27.3-24C69-ded473287616", reported.buildId)
+
+        // Symlinked kernel files must be ignored.
+        val kLink = File(f.stage, "runtime/kernel/24A446").apply { mkdirs() }
+        Files.createSymbolicLink(File(kLink, "xnu.macho").toPath(), File(k24c69, "xnu.macho").toPath())
+        File(kLink, "xnu.macho.build.json").writeText("""{"build_id":"xnu-24A446-link"}""")
+        assertEquals(null, f.verb(OneiosRoot.Verb.STATUS).status.runtimeKernels["24A446"])
+    }
+
     private companion object {
         /** A 64-byte arm64 ELF header: "\u007fELF", 64-bit, e_machine 0xb7. */
         val ELF: ByteArray = ByteArray(64).also {

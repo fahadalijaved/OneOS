@@ -115,7 +115,15 @@ internal object OneiosErrors {
         show(a, OneiosFailure(a.getString(step), cause.ifBlank { a.getString(R.string.oneios_error_no_reason) }, a.getString(advice)), action, allowReport = allowReport)
     }
 
-    fun busy(a: Activity, step: Int) = show(a, step, a.getString(R.string.oneios_error_busy), R.string.oneios_error_check)
+    fun busy(a: Activity, step: Int) {
+        val active = OneiosJob.activeBlocker()
+        val cause = if (active != null) {
+            "${a.getString(R.string.oneios_error_busy)} ($active)"
+        } else {
+            a.getString(R.string.oneios_error_busy)
+        }
+        show(a, step, cause, R.string.oneios_error_check, allowReport = false)
+    }
 
     private fun clipboard(a: Activity, label: CharSequence, content: CharSequence) = runCatching {
         val clip = ClipData.newPlainText(label, content)
