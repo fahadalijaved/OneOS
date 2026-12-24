@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- OneiOS issue #549: GPUs iOS cannot run on (OneiosGpuSupport, OneiosGpu). -->
+<resources>
+    <string name="oneios_gpu_unsupported_title">GPU не поддерживается</string>
+    <string name="oneios_gpu_unsupported_message">Графическое ускорение не поддерживается на GPU этого телефона (%1$s): %2$s. iOS здесь не запустится, потому что iKernel нужен аппаратный Metal. Поддержка GPU Mali отслеживается в OneiOS #%3$d; отчёт для этого телефона не нужен.</string>
+    <string name="oneios_gpu_reason_no_device">драйвер сообщает Vulkan %1$s, но GPU-хост iKernel не находит на нём пригодного GPU-устройства</string>
+    <string name="oneios_gpu_reason_features">у него нет функций GPU и лимитов рабочих групп, нужных аппаратному Metal</string>
+    <string name="oneios_gpu_reason_vulkan">он сообщает Vulkan %1$s, ниже Vulkan 1.3, нужного аппаратному Metal</string>
+    <string name="oneios_gpu_no_report">Отчёты для этого телефона не отправляются: его GPU не поддерживается, и это уже отслеживается в OneiOS #%1$d. Журналы по-прежнему можно посмотреть.</string>
+    <string name="oneios_gpu_view_logs">Журналы</string>
+    <string name="oneios_gpu_open_issue">Открыть #%1$d</string>
+</resources>

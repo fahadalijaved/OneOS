@@ -87,8 +87,17 @@ class FactProbe(
             cpu = cpu(),
             bootloader = Build.BOOTLOADER.orEmpty().takeIf { it.isNotEmpty() && it != Build.UNKNOWN } ?: props.get("ro.bootloader"),
             vendorModel = props.get("ro.product.vendor.model"),
+            vulkanVersion = vulkanVersion(),
         )
     }
+
+    /** Android's `FEATURE_VULKAN_HARDWARE_VERSION` as `major.minor.patch`; null when not reported. */
+    private fun vulkanVersion(): String? = runCatching {
+        app.packageManager.systemAvailableFeatures
+            .firstOrNull { it.name == PackageManager.FEATURE_VULKAN_HARDWARE_VERSION }
+            ?.version?.takeIf { it > 0 }
+            ?.let { v -> "${(v ushr 22) and 0x3ff}.${(v ushr 12) and 0x3ff}.${v and 0xfff}" }
+    }.getOrNull()
 
     /** `/proc/cpuinfo` (apps may read it): cores and the features the ColorOS images need. */
     private fun cpu(): CpuInfo? = runCatching { File("/proc/cpuinfo").readText() }

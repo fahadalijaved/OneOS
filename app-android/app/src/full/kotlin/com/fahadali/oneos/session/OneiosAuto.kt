@@ -27,6 +27,8 @@ object OneiosAuto {
         val idle = OneiosJob.canStart() && OneiosToolJob.canStart()
         // Nothing starts while anything runs: no work at all then (the page calls this with each progress line).
         if (!idle) return
+        // OneiOS #549: a GPU iOS cannot run on gets no automatic downloads or kernel builds.
+        if (OneiosGpu.unsupportedCached() != null) return
         val input = com.fahadali.oneos.ui.OneiosStepRow.input(ctx)
         if (input.job.last == OneiosFlow.Job.SWITCH || input.job.last == OneiosFlow.Job.UPDATE_IKERNEL) return
         // Leave a failed operation and its diagnostics in place. In particular, do not retry

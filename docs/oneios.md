@@ -43,6 +43,21 @@ the contract between the two repositories.
 | **Experimental** | Galaxy A55 (SM-A556, a55x, s5e8845, profile a55) | iOS 16.5 (20F66, prelinked with 24A446 XNU) | Hosted only. Requires a OneiOS runtime with the galaxy-a55 row from [OneiOS #209](https://github.com/akshaynexus/OneiOS/pull/209). Contributor-reported boot and brightness on SM-A556E; this combined build has not been tested on hardware. |
 | **Automatic, untested** | Unlisted ARM64 devices with a model and codename | iOS 27 | Requires iKernel, DRM takeover, hardware Metal and explicit untested-device and takeover acknowledgements. |
 | **Unavailable** | Missing identity, incompatible ABI, disabled or conflicting device profiles | — | No automatic offer. |
+| **GPU not supported** | Galaxy A15 (`SM-A155*`, `a15`, MT6789), Moto G06 (`lagos`, MT6769), Galaxy A16 (`SM-A165*`, `a16`, MT6789), Galaxy A33 (`SM-A336*`, `a33x`, Exynos 1280), and any other Mali GPU reporting Vulkan below 1.3 | — | Refused before anything is staged or switched; no tracker reports for it. Tracked in [OneiOS #549](https://github.com/akshaynexus/OneiOS/issues/549). |
+
+**GPU not supported (OneiOS #549).** iKernel draws through hardware Metal (metal2vulkan), which needs a Vulkan
+1.3-class GPU with the features and workgroup limits Metal's shaders use. `OneiosGpuSupport` (core/model, unit tested)
+decides from facts read without root (model, codename, `ro.soc.model`, `ro.hardware.egl`, Android's
+`FEATURE_VULKAN_HARDWARE_VERSION`): the four phones of #549 are refused by model prefix or codename whatever the probe
+says, since the A15 (#507) and the G06 (#505) report Vulkan 1.3 and the iKernel GPU host still refuses them
+(`rt-refused-no-device`); the A16 (#514) lacks the required features and limits; the A33 (#504) reports Vulkan 1.1.
+Any other Mali GPU (EGL `mali`, or a Mali-only chip) whose Vulkan version is below 1.3 is refused by the same rule. A
+Mali GPU with Vulkan 1.3 or an unknown version is not refused, and Adreno and Xclipse GPUs are not judged by it. On a
+refused phone the iOS page shows a **GPU not supported** card with the reason and the main button is off; every
+setup job (download, import, Make iOS image, kernel update, switch) is refused before it starts, and so is the
+automatic update. Report a problem, Report a device test, crash reports (manual and automatic), failure reports and
+profile requests show the explanation instead of sending, with **View logs** and a link to #549. Checking, returning
+to One UI, removing and viewing logs still work.
 
 The **automatic profile** applies only to the iOS card. It never adds an Android ROM choice or
 modifies the user's saved engine. The app checks eligibility again before launch. Both
