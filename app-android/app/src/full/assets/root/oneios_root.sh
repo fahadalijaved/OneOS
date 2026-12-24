@@ -344,9 +344,18 @@ conf_engine_read() {
     for cf in "$STAGE/image/xnuhost.conf" "$STAGE/image/overlay/userland/xnuhost.conf" "$STAGE/config/xnuhost.conf"; do
         [ -f "$cf" ] && [ ! -L "$cf" ] && mine "$cf" && set -- "$@" "$cf"
     done
-    [ $# -gt 0 ] || { echo xnu; return 0; }
-    case "$(conf_engine_from "$@")" in
+    ce=
+    [ $# -eq 0 ] || ce=$(conf_engine_from "$@")
+    case "$ce" in
         ikernel) echo ikernel ;;
+        "")
+            # No engine= anywhere: oneios_switch.sh picks iKernel on every phone whose staged runtime has
+            # bin/ikernel, except the A56's iOS 16.5 image (OneiOS #529, owner decision 2026-12-25).
+            if [ "$(conf "$STAGE/image.conf" build 2>/dev/null)" != "$A56_GPU_BUILD" ] && runtime_bin_present bin/ikernel; then
+                echo ikernel
+            else
+                echo xnu
+            fi ;;
         *) echo xnu ;;
     esac
 }

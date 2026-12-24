@@ -130,7 +130,7 @@ class OneiosSwitchesActivity : EdgeToEdgeActivity() {
         val gpuEngineRow = c.catalog?.let { catalog -> show?.let { OneiosConf.ikernelGpuEngineRow(catalog, it) } }
         var placedGpuEngineTop = false
         if (status?.runtime != null) {
-            val engine = OneiosGunyahPrefs.engine(this, status, show?.let { OneiosConf.engineOf(it) } ?: status.engine)
+            val engine = OneiosGunyahPrefs.engine(this, status, OneiosConf.engineSetIn(show) ?: status.engine)
             val engineCard = PrebootCards.section(column, getString(R.string.oneios_engine_title))
             val engineTitle = when (engine) {
                 OneiosEngine.IKERNEL -> getString(R.string.oneios_engine_ikernel_badge)

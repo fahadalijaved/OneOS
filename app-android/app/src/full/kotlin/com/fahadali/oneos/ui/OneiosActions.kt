@@ -266,7 +266,7 @@ internal object OneiosActions {
             OneiosErrors.show(a, R.string.oneios_error_engine, a.getString(R.string.oneios_error_busy), R.string.oneios_error_engine_hint, allowReport = false)
             return
         }
-        val confEngine = OneiosConfJob.state.show?.let { OneiosConf.engineOf(it) } ?: st?.engine ?: OneiosEngine.XNU
+        val confEngine = OneiosConf.engineSetIn(OneiosConfJob.state.show) ?: st?.engine ?: OneiosEngine.XNU
         val active = current ?: OneiosGunyahPrefs.engine(a, st, confEngine)
         val available = st?.ikernelReady == true
         val xnuTitle = a.getString(R.string.oneios_engine_xnu).let {

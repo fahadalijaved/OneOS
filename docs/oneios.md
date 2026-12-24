@@ -2,8 +2,11 @@
 
 **iKernel (Native)** is the recommended default engine on supported iOS 27 phones (Galaxy S24 Ultra, S25/S25+/S25 Ultra,
 S26/S26 Ultra, S23 series, Z Fold5/6/7, Z Flip5/7, etc.) whenever a runtime with `bin/ikernel` and `bin/ikernel-gpuhost`
-is staged and the user has not explicitly picked another engine. **Hosted XNU (`xnuhost`)** is the compatibility
-fallback (and default on hosted-only devices such as Galaxy A35, A55, A56, and S22+).
+is staged and the user has not explicitly picked another engine. With no `engine=` in any `xnuhost.conf`, the switch
+(`oneios_switch.sh`) now starts iKernel on every phone whose staged runtime has `bin/ikernel`, hosted-only devices
+included (OneiOS #529, owner decision 2026-12-25), and root's `engine` status line reports it, so the app shows
+iKernel. **Hosted XNU (`xnuhost`)** is the compatibility choice: an explicit `engine=xnu`, a runtime without
+`bin/ikernel`, or the Galaxy A56's iOS 16.5 (`20F66`) image.
 
 **Gunyah (native VM)** is very experimental, buggy, and not recommended on most phones. It appears last in **Runtime
 engine** (below iKernel and Hosted XNU), is never selected automatically by default on any phone, and shows a one-time
