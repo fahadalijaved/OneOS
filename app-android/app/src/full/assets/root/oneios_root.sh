@@ -516,6 +516,17 @@ do_status() {
     krb=$(conf "$rc" kernel_build_id 2>/dev/null)
     case "$krb" in ''|none|-*) krb="none"; kxn="none" ;; *) kxn=$(conf "$rc" kernel_xnu) ;; esac
     say "@@RESULT kernel runtime $krb $kxn"
+    # Additional kernels bundled in the staged runtime ($STAGE/runtime/kernel/<BUILD>/xnu.macho + build record):
+    # reported from disk so kernel updates work even if the app's SharedPreferences cache is missing or stale (#525).
+    for d in "$STAGE"/runtime/kernel/*; do
+        [ -d "$d" ] && mine "$d" && [ -f "$d/xnu.macho" ] && [ ! -L "$d/xnu.macho" ] \
+            && [ -f "$d/xnu.macho.build.json" ] && [ ! -L "$d/xnu.macho.build.json" ] || continue
+        rtk_b=${d##*/}
+        case "$rtk_b" in ''|*[!0-9A-Z]*) continue ;; esac
+        rtk_id=$(sed -n 's/.*"build_id"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$d/xnu.macho.build.json" 2>/dev/null | head -n 1)
+        case "$rtk_id" in ''|*[!A-Za-z0-9._-]*) continue ;; esac
+        say "@@RESULT rtkernel $rtk_b kernel/$rtk_b/xnu.macho $rtk_id"
+    done
     kbb=$(conf "$ic" kernel_build_id 2>/dev/null)
     case "$kbb" in ''|-*) kbb="unknown" ;; esac
     if [ -f "$STAGE/image/kernel.kc" ] && mine "$STAGE/image/kernel.kc"; then

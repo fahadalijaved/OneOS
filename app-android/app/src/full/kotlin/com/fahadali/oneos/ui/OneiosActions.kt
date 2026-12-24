@@ -235,7 +235,7 @@ internal object OneiosActions {
 
     fun askPrepareGunyah(a: AppCompatActivity, st: OneiosStatus?) {
         val no = gunyahBlock(st) ?: return withGunyahDisclaimer(a) { confirmPrepareGunyah(a) }
-        OneiosErrors.show(a, R.string.oneios_error_engine, a.getString(no), R.string.oneios_engine_unavailable_toast)
+        OneiosErrors.show(a, R.string.oneios_error_engine, a.getString(no), R.string.oneios_engine_unavailable_toast, allowReport = false)
     }
 
     private fun confirmPrepareGunyah(a: AppCompatActivity) {
@@ -263,7 +263,7 @@ internal object OneiosActions {
     fun askEngine(a: AppCompatActivity, current: OneiosEngine? = null) {
         val st = OneiosJob.state.status
         if (st?.sessionOpen == true || st?.sessionReturning == true || !OneiosConfJob.canWrite()) {
-            OneiosErrors.show(a, R.string.oneios_error_engine, a.getString(R.string.oneios_error_busy), R.string.oneios_error_engine_hint)
+            OneiosErrors.show(a, R.string.oneios_error_engine, a.getString(R.string.oneios_error_busy), R.string.oneios_error_engine_hint, allowReport = false)
             return
         }
         val confEngine = OneiosConfJob.state.show?.let { OneiosConf.engineOf(it) } ?: st?.engine ?: OneiosEngine.XNU
@@ -299,7 +299,7 @@ internal object OneiosActions {
         }
         val ikernelOption = pair(a, ikernelTitle, ikernelLine) to {
             if (!available) {
-                OneiosErrors.show(a, R.string.oneios_error_engine, a.getString(R.string.oneios_engine_ikernel_missing), R.string.oneios_engine_unavailable_toast)
+                OneiosErrors.show(a, R.string.oneios_error_engine, a.getString(R.string.oneios_engine_ikernel_missing), R.string.oneios_engine_unavailable_toast, allowReport = false)
             } else {
                 OneiosGunyahPrefs.pickConfEngine(a)
                 OneiosConfJob.setEngine(a, OneiosEngine.IKERNEL)
@@ -307,7 +307,7 @@ internal object OneiosActions {
         }
         val gunyahOption = pair(a, gunyahTitle, gunyahLine) to {
             if (gunyahNo != null) {
-                OneiosErrors.show(a, R.string.oneios_error_engine, a.getString(gunyahNo), R.string.oneios_engine_unavailable_toast)
+                OneiosErrors.show(a, R.string.oneios_error_engine, a.getString(gunyahNo), R.string.oneios_engine_unavailable_toast, allowReport = false)
             } else {
                 withGunyahDisclaimer(a) {
                     OneiosGunyahPrefs.pickGunyah(a)

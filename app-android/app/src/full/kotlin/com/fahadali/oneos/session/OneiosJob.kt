@@ -161,16 +161,15 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
     /**
      * The other job of the app that runs now, in words; null when none does.
      *
-     * A read-only iOS status check ([readOnly] = true) touches only `/data/local/tmp/oneios`, so it never waits behind
-     * Android's read-only [StageCheck] (the owner, 2026-11-28: "the Android check is waiting, stupid, I don't know what
-     * it waits for"). Mutating jobs still wait so two root jobs never write or switch at the same time.
+     * Read-only Android jobs ([StageCheck], [LogJob], [OldStagesJob.Phase.LISTING]) and read-only iOS storage
+     * measurement ([OneiosStorageJob] when `!saving`) never block iOS storage cleanup or setup actions (#492).
+     * Mutating jobs still wait so two root jobs never write or switch at the same time.
      */
     private fun blocker(readOnly: Boolean = false): String? = when {
-        !readOnly && StageCheck.state.busy -> "An Android system's check"
         PrepareJob.state.busy -> "An Android system's setup"
         LaunchJob.state.busy -> "An Android system's switch"
-        LogJob.state.busy -> "Reading Android logs"
-        OldStagesJob.state.busy -> "Cleaning up old Android stages"
+        OldStagesJob.state.phase == OldStagesJob.Phase.DELETING || OldStagesJob.state.phase == OldStagesJob.Phase.RESTORING ->
+            "Cleaning up old Android stages"
         RemoveJob.state.busy -> "Removing an Android system"
         OneiosChecksJob.state.busy -> "Hardware checks"
         OneiosToolJob.state.busy -> OneiosToolJob.state.let { t ->
@@ -178,8 +177,14 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
             if (what != null) "oneios-tool ($what)" else "An oneios-tool flow"
         }
         OneiosConfJob.state.writing -> "Saving xnuhost.conf (Switches)"
-        OneiosStorageJob.state.busy -> "Managing iOS storage"
+        !readOnly && OneiosStorageJob.state.busy && OneiosStorageJob.state.saving -> "Updating iOS storage limit"
         else -> null
+    }
+
+    /** Exact name of the task currently blocking a new iOS job (including this job's own active step), or null. */
+    internal fun activeBlocker(readOnly: Boolean = false): String? = when {
+        state.busy -> state.message?.takeIf { it.isNotBlank() } ?: "iOS ${state.phase.name.lowercase()}"
+        else -> blocker(readOnly)
     }
 
     private fun othersBusy(readOnly: Boolean = false) = blocker(readOnly) != null
@@ -400,6 +405,7 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
         if (rec != null && rec.matches(st.runtime?.version) && rec.kernelBuildId == runtimeKernel.buildId) {
             rec.kernelFor(kernelBuild)?.let { return it }
         }
+        st.runtimeKernels[kernelBuild]?.let { return it }
         if (kernelBuild in runtimeKernel.buildId || (kernelBuild == OneiosImageChoice.IOS_27.build && rec?.kernels.isNullOrEmpty())) {
             return OneiosStaged.Kernel(kernelBuild, rec?.kernelPath ?: "kernel/xnu.macho", runtimeKernel.buildId)
         }
