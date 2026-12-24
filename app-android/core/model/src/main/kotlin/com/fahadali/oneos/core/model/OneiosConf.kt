@@ -344,6 +344,20 @@ object OneiosConf {
         return Row(sw, show.valueOf(sw))
     }
 
+    /**
+     * Returns the `ikernel-gpu-engine` switch row whenever the staged runtime catalog recognizes the switch
+     * (in `switches` or `keys`), so the Switches UI can surface a prominent Reims vs UniXNU/NativeMetal picker.
+     */
+    fun ikernelGpuEngineRow(catalog: Catalog, show: Show): Row? {
+        val sw = catalog.switches.firstOrNull { it.name == OneiosIkernelGpuEngine.SWITCH_NAME }
+            ?: if (catalog.keys.any { it.name == OneiosIkernelGpuEngine.SWITCH_NAME }) {
+                OneiosIkernelGpuEngine.fallbackSwitch()
+            } else {
+                return null
+            }
+        return Row(sw, show.valueOf(sw))
+    }
+
     /** The rows grouped by the catalog's `group`, in the catalog's order of first appearance. */
     fun groups(catalog: Catalog, show: Show): List<Group> =
         catalog.switches.groupBy { it.group }.map { (g, list) -> Group(g, list.map { Row(it, show.valueOf(it)) }) }
