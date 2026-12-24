@@ -194,6 +194,11 @@ class OneiosConfTest {
         assertEquals(OneiosEngine.IKERNEL, OneiosConf.engineOf(show.copy(set = show.set + ("engine" to "ikernel"))))
         assertEquals(OneiosEngine.IKERNEL, OneiosConf.engineOf(OneiosConf.Show.plain("# comment\nengine=xnu\nengine = ikernel\n")))
         assertEquals(OneiosEngine.XNU, OneiosConf.engineOf(OneiosConf.Show.plain("# engine=ikernel\npen=auto\n")))
+        // OneiOS #529: no engine= is "unset" (the switch then picks iKernel), not XNU; an explicit xnu stays xnu.
+        assertNull(OneiosConf.engineSetIn(null))
+        assertNull(OneiosConf.engineSetIn(OneiosConf.Show.plain("# engine=ikernel\npen=auto\n")))
+        assertEquals(OneiosEngine.XNU, OneiosConf.engineSetIn(OneiosConf.Show.plain("engine=xnu\n")))
+        assertEquals(OneiosEngine.IKERNEL, OneiosConf.engineSetIn(OneiosConf.Show.plain("engine=ikernel\n")))
 
         val ikPlan = OneiosConf.enginePlan(OneiosEngine.IKERNEL)
         assertEquals(

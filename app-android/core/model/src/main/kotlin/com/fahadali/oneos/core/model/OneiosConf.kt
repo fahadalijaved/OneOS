@@ -382,9 +382,17 @@ object OneiosConf {
     fun reset(row: Row): Change = Change.Unset(row.switch.name)
 
     /** The configured runtime engine in [show] (`set["engine"]`, falling back to scanning `text` in plain mode). */
-    fun engineOf(show: Show?): OneiosEngine {
-        if (show == null) return OneiosEngine.XNU
-        show.set["engine"]?.let { return OneiosEngine.of(it) }
+    fun engineOf(show: Show?): OneiosEngine = OneiosEngine.of(engineWordIn(show))
+
+    /**
+     * The engine [show] names, or null when it names none. With none, the switch picks iKernel on every phone whose
+     * runtime has it (OneiOS #529), which root's `engine` status line reports: prefer that over [engineOf]'s XNU.
+     */
+    fun engineSetIn(show: Show?): OneiosEngine? = engineWordIn(show)?.let { OneiosEngine.of(it) }
+
+    private fun engineWordIn(show: Show?): String? {
+        if (show == null) return null
+        show.set["engine"]?.let { return it }
         var found: String? = null
         for (raw in show.text.lineSequence()) {
             val line = raw.trim()
@@ -393,7 +401,7 @@ object OneiosConf {
             if (eq <= 0) continue
             if (line.substring(0, eq).trim() == "engine") found = line.substring(eq + 1).trim()
         }
-        return OneiosEngine.of(found)
+        return found?.takeIf { it.isNotEmpty() }
     }
 
     /**
