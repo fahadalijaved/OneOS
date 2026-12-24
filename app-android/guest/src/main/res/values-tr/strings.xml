@@ -1,0 +1,129 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">OneOS</string>
+
+    <string name="title_in">%1$s sistemindesiniz</string>
+    <string name="title_in_other">Diğer sistemdesiniz</string>
+    <string name="body">OneOS aracılığıyla. One UI değiştirilmeden sizi bekliyor.</string>
+
+    <string name="back">One UI\'ye dön</string>
+    <string name="back_caption">One UI yaklaşık bir dakika içinde, genellikle yeniden başlatma olmadan geri gelir. Burada açık olan uygulamalar kapanır, bu nedenle önce çalışmalarınızı kaydedin.</string>
+
+    <string name="confirm_title">One UI\'ye dön</string>
+    <string name="confirm_message">Şimdi One UI\'ye dönülsün mü? Uygulamalardaki kaydedilmemiş çalışmalar kaybolacak.</string>
+    <string name="confirm_return">Dön</string>
+
+    <string name="status_returning">One UI\'ye dönülüyor…</string>
+    <string name="status_taken">OneOS bu sistemi kapatıyor. One UI birkaç dakika içinde geri gelir; herhangi bir şeye basmanıza gerek yok.</string>
+    <string name="status_no_answer">OneOS henüz yanıt vermedi. Bir dakika içinde hiçbir şey olmazsa Ses Açma ve Ses Kısma tuşlarına birlikte 3 saniye basılı tutun.</string>
+    <string name="status_failed">OneOS\'tan geri dönme istenemedi (%1$s). Ses Açma ve Ses Kısma tuşlarına birlikte 3 saniye basılı tutun.</string>
+
+    <string name="ways_title">Geri dönmenin diğer yolları</string>
+    <string name="way_tile_title">Hızlı Ayarlar kutucuğu</string>
+    <string name="way_tile_summary">Her yerden One UI\'ye dön</string>
+    <string name="add_tile">Ekle</string>
+    <string name="add_tile_description">One UI\'ye dön kutucuğunu Hızlı Ayarlar\'a ekle</string>
+    <string name="tile_added">Eklendi</string>
+    <string name="tile_added_description">One UI\'ye dön kutucuğu Hızlı Ayarlar\'da</string>
+    <string name="way_keys_title">Ses Açma + Ses Kısma</string>
+    <string name="way_keys_summary">İkisini 3 saniye basılı tutun</string>
+
+    <string name="checklist_open">Nasıl gidiyor?</string>
+    <string name="checklist_open_caption">Denerken çalışanları işaretleyin. One UI\'ye döndüğünüzde OneOS bunu günlüklerle birlikte gönderir.</string>
+    <string name="checklist_title">Nasıl gidiyor?</string>
+    <string name="checklist_intro">Denerken çalışan ve sorun çıkaran öğeleri işaretleyin. Buradan hiçbir şey gönderilmez: One UI\'ye döndüğünüzde OneOS, Tekrar hoş geldiniz ekranıyla açılır; orada Rapor gönder\'e dokunun (veya Ayarlar › Son oturum). Yanıtlarınız orada doldurulmuş olarak gelir.</string>
+    <string name="checklist_note">Ekip için not</string>
+    <string name="checklist_note_hint">İsteğe bağlı: birkaç kelimeyle ne olduğunu yazın</string>
+    <string name="checklist_saved">Siz ilerledikçe kaydedilir.</string>
+    <string name="checklist_not_saved">Kaydedilemedi (%1$s)</string>
+    <string name="answer_works">Çalışıyor</string>
+    <string name="answer_problem">Sorunlu</string>
+    <string name="answer_not_tried">Denenmedi</string>
+    <string name="item_screen">Ekran ve dokunmatik</string>
+    <string name="item_wifi">Wi-Fi</string>
+    <string name="item_data">Mobil veri</string>
+    <string name="item_calls">Aramalar</string>
+    <string name="item_sms">SMS</string>
+    <string name="item_bluetooth">Bluetooth</string>
+    <string name="item_sound">Ses</string>
+    <string name="item_camera">Kamera</string>
+    <string name="item_google">Google oturum açma ve Play Store</string>
+    <string name="item_location">Konum</string>
+    <string name="item_heat">Isınma ve pil</string>
+    <string name="item_fold">Her iki ekran, katlama ve açma</string>
+
+    <string name="bring_entry_title">One UI\'den uygulama getir</string>
+    <string name="bring_entry_summary">One UI\'de kullandığınız bir uygulamayı oturum açık şekilde kopyalayın</string>
+    <string name="bring_title">One UI\'den uygulama getir</string>
+    <string name="bring_intro">Oturum bilgileriyle birlikte One UI\'den kopyalamak için bir uygulamaya dokunun. One UI değiştirilmez.</string>
+    <string name="bring_no_catalog">Uygulamalarınızı burada görmek için bu sistemi One UI\'deki OneOS uygulamasından başlatın.</string>
+    <string name="bring_none">OneOS\'un One UI\'den sunduğu tüm uygulamalar burada zaten yüklü.</string>
+    <string name="bring_not_writable">Bu sistem şu anda istek alamıyor: /data/oneos_bring_requests yazılabilir değil.</string>
+    <string name="bring_reading">Uygulama listesi okunuyor…</string>
+    <string name="bring_sent">OneOS\'tan kopyalaması istendi…</string>
+    <string name="bring_copying">One UI\'den kopyalanıyor…</string>
+    <string name="bring_installing">Yükleniyor…</string>
+    <string name="bring_ready">Hazır</string>
+    <string name="bring_failed">Başarısız: %1$s</string>
+    <string name="bring_failed_tap">Başarısız: %1$s. Yeniden denemek için dokunun.</string>
+    <string name="bring_open">Aç</string>
+
+    <string name="tile_label">One UI\'ye dön</string>
+    <string name="tile_subtitle">OneOS</string>
+
+    <string name="logs_title">Günlükler</string>
+    <string name="anim_title">Performans</string>
+    <string name="anim_light_title">Daha hafif animasyonlar</string>
+    <string name="anim_light_off">Kapalı: OPPO\'nun amiral gemilerindeki gibi tüm bulanıklık ve animasyonlar açık. Daha hafif efektler için dokunun (daha akıcı, ancak uygulama açma ve kapama animasyonu olmaz)</string>
+    <string name="anim_light_on">Açık: OPPO\'nun daha hafif orta segment efektleri. Daha akıcı, ancak uygulamalar animasyonsuz açılır ve kapanır. Tam efektler için dokunun</string>
+    <string name="anim_applying">Uygulanıyor… ColorOS kısa süreliğine yeniden başlatılıyor</string>
+    <string name="anim_failed">Animasyonlar değiştirilemedi: %1$s</string>
+    <string name="full_logs_title">Şu andan itibaren tam günlük kaydet</string>
+    <string name="full_logs_off">Bir sorun mu var? Bunu açın, sorunu tekrar oluşturun, ardından One UI\'ye dönüp rapor gönderin</string>
+    <string name="full_logs_starting">Başlatılıyor…</string>
+    <string name="full_logs_on">Tam günlükler kaydediliyor. İşiniz bittiğinde One UI\'ye dönüp rapor gönderin</string>
+    <string name="full_logs_confirm">Şu andan One UI\'ye dönene kadar her şey kaydedilsin mi? Tam günlükler daha fazla pil ve depolama alanı kullanabilir. Raporunuz bunları içerecektir.</string>
+    <string name="full_logs_start">Kaydet</string>
+    <string name="full_logs_failed">Tam günlükler istenemedi: %1$s</string>
+
+    <string name="sound_section_title">Ses</string>
+    <string name="sound_title">Dolby Atmos ve Ekolayzer</string>
+    <string name="sound_card_summary">Dolby Atmos: %1$s · %2$s</string>
+    <string name="sound_off">Kapalı</string>
+    <string name="sound_engine_title">Ses işleme</string>
+    <string name="sound_engine_standby">OneOS Samsung ses altyapısı tarafından yönetiliyor</string>
+    <string name="sound_engine_inactive">Efektler kapalı</string>
+    <string name="sound_engine_dolby">Dolby Atmos</string>
+    <string name="sound_engine_soundalive">SoundAlive EQ</string>
+    <string name="sound_engine_soundbooster">SoundBoosterPlus</string>
+    <string name="sound_dolby_section">Dolby Atmos</string>
+    <string name="sound_dolby_title">Dolby Atmos</string>
+    <string name="sound_dolby_on">Samsung DAX3 işleme etkin</string>
+    <string name="sound_dolby_off">Dolby işleme kapalı</string>
+    <string name="sound_dolby_mode_auto">Otomatik</string>
+    <string name="sound_dolby_mode_movie">Film</string>
+    <string name="sound_dolby_mode_music">Müzik</string>
+    <string name="sound_dolby_mode_voice">Ses</string>
+    <string name="sound_booster_section">Hoparlörler</string>
+    <string name="sound_booster_title">Hoparlör dengesi ve netliği</string>
+    <string name="sound_booster_on">Samsung SoundBoosterPlus ahize ve ana hoparlörü dengeler ve bozulmayı sınırlar</string>
+    <string name="sound_booster_off">Hoparlör kalibrasyonu kapalı (ham hoparlör çıkışı)</string>
+    <string name="sound_eq_section">Ekolayzer</string>
+    <string name="sound_eq_preset_title">Ekolayzer ön ayarı</string>
+    <string name="sound_eq_preset_balanced">Dengeli</string>
+    <string name="sound_eq_preset_pop">Pop</string>
+    <string name="sound_eq_preset_classic">Klasik</string>
+    <string name="sound_eq_preset_jazz">Caz</string>
+    <string name="sound_eq_preset_rock">Rock</string>
+    <string name="sound_eq_preset_bass">Bas güçlendirme</string>
+    <string name="sound_eq_preset_treble">Tiz güçlendirme</string>
+    <string name="sound_eq_preset_clear">Net</string>
+    <string name="sound_eq_preset_custom">Özel</string>
+    <string name="sound_eq_reset">Dengeliye sıfırla</string>
+    <string name="sound_db_pos">+%1$d dB</string>
+    <string name="sound_db_neg">-%1$d dB</string>
+    <string name="sound_db_zero">0 dB</string>
+    <string name="sound_save_failed">Ses ayarları kaydedilemedi: %1$s</string>
+    <string name="guest_hero_line">Tek telefon, iki sistem</string>
+    <string name="guest_hero_other">Diğer sistem</string>
+</resources>
