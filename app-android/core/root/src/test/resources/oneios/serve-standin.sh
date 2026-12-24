@@ -69,8 +69,11 @@ while IFS= read -r line; do
                 say "{\"ev\":\"space\",\"id\":\"$id\",\"path\":\"$D\",\"need\":1000,\"free\":5000000000,\"reserve\":268435456}"
                 say "{\"ev\":\"step\",\"id\":\"$id\",\"step\":\"wait\",\"n\":1,\"of\":2,\"text\":\"Waiting\"}"
                 i=0
-                while [ $i -lt "$n" ]; do
+                # A hold counts until the work is done, after the last tick too: a pause that comes after it holds
+                # the request like a real tool, instead of a paused line followed at once by ok.
+                while :; do
                     if [ -e "$D/held.$id" ]; then sleep 0.1; continue; fi
+                    [ $i -lt "$n" ] || break
                     i=$((i + 1))
                     say "{\"ev\":\"progress\",\"id\":\"$id\",\"step\":\"wait\",\"done\":$i,\"total\":$n,\"unit\":\"seconds\",\"percent\":$((i * 100 / n)).0,\"eta\":$((n - i))}"
                     sleep 0.1
