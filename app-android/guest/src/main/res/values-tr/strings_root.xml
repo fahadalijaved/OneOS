@@ -1,0 +1,22 @@
+<resources>
+    <string name="root_filters">Uygulamaları filtrele</string>
+    <string name="root_permissions_title">Root izinleri</string>
+    <string name="root_search_hint">Ara</string>
+    <string name="root_access_filter">Root erişim filtresi</string>
+    <string name="root_kind_filter">Uygulama türü filtresi</string>
+    <string name="root_retry">Tekrar dene</string>
+    <string name="root_loading">Misafir uygulamaları okunuyor…</string>
+    <string name="root_no_matches">Aramanız veya filtrelerinizle eşleşen uygulama yok.</string>
+    <string name="root_none">Root erişimi için kullanılabilir uygulama yok.</string>
+    <string name="root_allowed">Root izni verildi</string>
+    <string name="root_denied">Root reddedildi</string>
+    <string name="root_saving">Kaydediliyor…</string>
+    <string name="root_toggle">%1$s için root erişimi</string>
+    <string name="root_counts">%1$d gösteriliyor · bu misafirde %2$d izinli</string>
+    <string name="root_shared">Paylaşılan UID · %1$d uygulama</string>
+    <string name="root_shared_details">Bu uygulamalar UID %1$d kimliğini paylaşıyor. Root erişimi tümü için geçerlidir.</string>
+    <string-array name="root_access_options"><item>Tüm erişimler</item><item>İzin verilen</item><item>Reddedilen</item></string-array>
+    <string-array name="root_kind_options"><item>Kullanıcı uygulamaları</item><item>Tüm uygulamalar</item><item>Sistem uygulamaları</item></string-array>
+    <string name="restart_splash_title">%1$s yeniden başlatılıyor</string>
+    <string name="restart_request_failed">Misafir yeniden başlatma isteği gönderilemedi (%1$s).</string>
+</resources>

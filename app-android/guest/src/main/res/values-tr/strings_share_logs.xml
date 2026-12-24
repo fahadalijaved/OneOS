@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="share_logs_title">Günlükleri paylaş</string>
+    <string name="share_logs_short">Kısa (önerilen)</string>
+    <string name="share_logs_short_summary">Bu sistemin başlangıcı ve son 10 dakika. Daha küçük ve daha hızlı</string>
+    <string name="share_logs_full">Tümü</string>
+    <string name="share_logs_full_summary">Şimdiye kadarki tüm oturum. Daha büyük, daha uzun sürer</string>
+    <string name="share_logs_prev">Önceki oturum</string>
+    <string name="share_logs_prev_summary">One UI\'ye son döndüğünüzde OneOS\'un kaydettiği günlükler</string>
+    <string name="share_logs_note">Telegram\'ınızdan OneOS rapor grubuna gönderilir, günde en fazla 5 kez. Kayıtlı Wi-Fi ve Bluetooth adları önce kaldırılır.</string>
+    <string name="share_logs_busy">Günlükler toplanıyor…</string>
+    <string name="share_logs_busy_summary">Takip etmek için dokunun. Hazır olduklarında Telegram açılır</string>
+    <string name="share_logs_ready">Günlükler gönderilmeye hazır</string>
+    <string name="share_logs_ready_summary">%1$s saatinde toplandı. Göndermek için dokunun</string>
+    <string name="share_logs_send_ready">%1$s saatinde toplanan günlükleri gönder</string>
+    <string name="share_logs_waiting">OneOS\'a soruluyor…</string>
+    <string name="share_logs_slow">Hâlâ OneOS bekleniyor…</string>
+    <string name="share_logs_collecting">Günlükler toplanıyor… %1$d / %2$d</string>
+    <string name="share_logs_copying">Dosya hazırlanıyor (%1$s)…</string>
+    <string name="share_logs_hide">Gizle</string>
+    <string name="share_logs_failed">Günlükler toplanamadı: %1$s</string>
+    <string name="share_logs_no_answer">OneOS yanıt vermedi. Günlükleriniz One UI\'ye döndüğünüzde kaydedilir; oradaki OneOS uygulamasından gönderin.</string>
+    <string name="share_logs_unavailable">Bu oturum buradan günlük paylaşamıyor. One UI\'ye dönün ve OneOS uygulamasından rapor gönderin.</string>
+    <string name="share_logs_not_ready">OneOS hâlâ hazırlanıyor. Birkaç saniye sonra tekrar deneyin.</string>
+    <string name="share_logs_request_failed">Günlükler istenemedi: %1$s</string>
+    <string name="share_logs_caption">OneOS günlükleri</string>
+    <string name="share_logs_caption_in">%1$s sisteminden OneOS günlükleri</string>
+    <string name="share_logs_no_telegram_title">Burada Telegram yok</string>
+    <string name="share_logs_no_telegram">OneOS rapor grubu günlükleri Telegram\'ınızdan alır. Telegram\'ı One UI\'den getirin (oturum açık olarak gelir), başka bir yolla paylaşın veya One UI\'ye döndükten sonra gönderin.</string>
+    <string name="share_logs_bring">Telegram\'ı getir</string>
+    <string name="share_logs_other_app">Başka uygulama</string>
+    <string name="share_logs_later">Geri döndükten sonra</string>
+    <string name="share_logs_later_toast">Günlükleriniz One UI\'ye döndüğünüzde kaydedilir. Oradaki OneOS uygulamasından gönderin.</string>
+    <string name="share_logs_no_app">Burada bu dosyayı alabilecek uygulama yok</string>
+    <string name="share_logs_tile_busy">Toplanıyor…</string>
+</resources>

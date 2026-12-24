@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fixes_title">OneOS düzeltmeleri</string>
+    <string name="fixes_check">Düzeltmeleri kontrol et</string>
+    <string name="fixes_off">OneOS düzeltmeleri kapalı</string>
+    <string name="fixes_off_summary">One UI\'deki OneOS uygulamasında \"Yalnızca yerleşik dosyaları kullan\" ayarı açık</string>
+
+    <string name="fixes_card_busy">Bir OneOS düzeltmesi uygulanıyor…</string>
+    <string name="fixes_card_live">OneOS düzeltmesi %1$d çalışırken uygulandı</string>
+    <string name="fixes_card_staged">OneOS düzeltmesi %1$d kullanımda</string>
+    <string name="fixes_card_summary">One UI\'ye dönmeden bu sistem için düzeltmeleri alın</string>
+    <string name="fixes_card_summary_next">Düzeltmeler One UI\'den bir sonraki başlatmanızda eklenir</string>
+
+    <string name="fixes_in_use">Şu anda kullanımda</string>
+    <string name="fixes_entry">OneOS düzeltmesi %1$d</string>
+    <string name="fixes_entry_testing">OneOS test düzeltmesi %1$d</string>
+    <string name="fixes_live_at">Çalışırken uygulandı: %1$s</string>
+    <string name="fixes_live_checking">%1$s saatinde uygulandı. Her şeyin hâlâ çalıştığı kontrol ediliyor…</string>
+    <string name="fixes_staged_summary">Bu sistem başlatıldığında eklendi</string>
+    <string name="fixes_staged_under_live">Bu sistem başlatıldığında eklendi; yukarıdaki düzeltme şimdilik yerini alıyor</string>
+    <string name="fixes_none">Kullanımda düzeltme yok</string>
+    <string name="fixes_none_summary">Bu sistem OneOS\'un yerleşik dosyalarını kullanıyor</string>
+    <string name="fixes_undo">Bu düzeltmeyi geri al</string>
+    <string name="fixes_progress_note">Bu ekrandan çıkabilirsiniz. Nasıl sonuçlandığını görmek için yeniden açın.</string>
+    <string name="fixes_planned">OneOS düzeltmesi %1$d kontrol edildi</string>
+    <string name="fixes_planned_summary">Neleri değiştirdiğini görmek ve uygulamak için dokunun</string>
+    <string name="fixes_last">Son düzeltme</string>
+    <string name="fixes_last_undone">Tekrar kaldırıldı: %1$s</string>
+    <string name="fixes_last_failed">Uygulanamadı: %1$s</string>
+    <string name="fixes_note">Düzeltmeler OneOS tarafından imzalanır ve herhangi bir değişiklik yapılmadan önce One UI tarafında kontrol edilir. Bir düzeltmeden sonra bir şey çalışmayı durdurursa kendiliğinden kaldırılır.</string>
+    <string name="fixes_note_off">Bu oturumda düzeltmeler sistem çalışırken uygulanmaz. One UI\'den bir sonraki başlatmanızda eklenirler.</string>
+
+    <string name="fixes_scope_app">%1$s uygulamasını yeniden başlatır</string>
+    <string name="fixes_scope_app_and_self">%1$s ve bu OneOS uygulamasını yeniden başlatır</string>
+    <string name="fixes_scope_self">Bu OneOS uygulamasını yeniden başlatır. Bu ekran kapanır; sonucu görmek için yeniden açın</string>
+    <string name="fixes_scope_systemui">SystemUI\'yi yeniden başlatır, yaklaşık 2 sn. Ana ekran da yeniden başlar</string>
+    <string name="fixes_scope_soft">Bu sistemin Android\'ini yeniden başlatır, yaklaşık 40 saniye, burada kalırsınız. Açık uygulamalar kapanır</string>
+    <string name="fixes_scope_none">Hiçbir şey yeniden başlatılmaz</string>
+    <string name="fixes_scope_next">One UI\'den bir sonraki başlatmanızda uygulanır</string>
+
+    <string name="fixes_st_looking">Düzeltmeler aranıyor…</string>
+    <string name="fixes_st_downloading">Düzeltme indiriliyor… dosya %1$d / %2$d (%3$s)</string>
+    <string name="fixes_st_asking">OneOS\'a soruluyor…</string>
+    <string name="fixes_st_slow">Hâlâ OneOS bekleniyor…</string>
+    <string name="fixes_st_checking">Düzeltme kontrol ediliyor…</string>
+    <string name="fixes_st_staging">Hazırlanıyor…</string>
+    <string name="fixes_st_applying">Düzeltme yerleştiriliyor… %1$d / %2$d</string>
+    <string name="fixes_st_restarting_app">%1$s yeniden başlatılıyor…</string>
+    <string name="fixes_st_restarting_self">Bu OneOS uygulaması yeniden başlatılıyor…</string>
+    <string name="fixes_st_restarting_systemui">SystemUI yeniden başlatılıyor…</string>
+    <string name="fixes_st_restarting_soft">Bu sistemin Android\'i yeniden başlatılıyor… Burada kalırsınız</string>
+    <string name="fixes_st_watching">Her şeyin hâlâ çalıştığı kontrol ediliyor… %1$d sn</string>
+    <string name="fixes_st_working">Çalışılıyor…</string>
+
+    <string name="fixes_none_published">Bu sürüm için henüz OneOS düzeltmesi yok.</string>
+    <string name="fixes_offline">Düzeltmeler aranamadı (%1$s). İnternet bağlantısını kontrol edip tekrar deneyin.</string>
+    <string name="fixes_already_staged">Bu sistemde OneOS düzeltmesi %1$d zaten var: sistem başlatıldığında eklendi.</string>
+    <string name="fixes_already_live">OneOS düzeltmesi %1$d zaten uygulanmış.</string>
+    <string name="fixes_not_this_system">Bu düzeltme bu sistemde hiçbir şeyi değiştirmez.</string>
+    <string name="fixes_revert">Bu düzeltme OneOS\'un yerleşik dosyalarına geri döner. Bu, One UI\'den bir sonraki başlatmanızda gerçekleşir.</string>
+    <string name="fixes_next_only">One UI\'den bir sonraki başlatmanızda uygulanır. Şimdi hiçbir şey değişmez.</string>
+    <string name="fixes_apply_off">Bu oturumda düzeltmeler sistem çalışırken uygulanmadığı için One UI\'den bir sonraki başlatmanızda uygulanır.</string>
+    <string name="fixes_soft_unavailable">Bu oturum Android\'ini yerinde yeniden başlatamadığı için One UI\'den bir sonraki başlatmanızda uygulanır.</string>
+    <string name="fixes_not_ready">OneOS hâlâ hazırlanıyor. Birkaç saniye sonra tekrar deneyin.</string>
+    <string name="fixes_busy">OneOS şu anda bir düzeltme uyguluyor. Tamamlandığında tekrar deneyin.</string>
+    <string name="fixes_download_failed">Düzeltme indirilemedi (%1$s). Hiçbir şey değiştirilmedi.</string>
+    <string name="fixes_no_space">Düzeltme için yeterli boş alan yok. Hiçbir şey değiştirilmedi.</string>
+    <string name="fixes_request_failed">OneOS\'a sorulamadı: %1$s</string>
+    <string name="fixes_no_answer">OneOS yanıt vermedi. Hiçbir şey değiştirilmedi; düzeltme One UI\'den bir sonraki başlatmanızda eklenir.</string>
+    <string name="fixes_no_answer_undo">OneOS yanıt vermedi. Düzeltme siz One UI\'ye dönene kadar kalır.</string>
+    <string name="fixes_notes_fallback">Uygulamayı güncellemeden aldığınız bir OneOS düzeltmesi.</string>
+
+    <string name="fixes_plan_gone">Kontrol edilen düzeltme artık burada değil. Düzeltmeleri kontrol et\'e tekrar dokunun.</string>
+    <string name="fixes_plan_now">Şimdi: %1$s.</string>
+    <string name="fixes_plan_replaces">Şu anda uygulanan OneOS düzeltmesi %1$d önce kaldırılır.</string>
+    <string name="fixes_plan_next">One UI\'den bir sonraki başlatmanızda uygulanacak parçalar: %1$d.</string>
+    <string name="fixes_apply_now">Şimdi uygula</string>
+    <string name="fixes_at_next_start">Sonraki başlatmada</string>
+    <string name="fixes_at_next_start_toast">Düzeltme One UI\'den bir sonraki başlatmanızda eklenir</string>
+    <string name="fixes_done">Düzeltme uygulandı ve her şey hâlâ çalışıyor.</string>
+    <string name="fixes_undone">Düzeltme tekrar kaldırıldı: %1$s.</string>
+    <string name="fixes_undone_by_you">Düzeltme tekrar kapatıldı. Bu sistem başladığı dosyaları kullanıyor.</string>
+    <string name="fixes_failed">Düzeltme uygulanamadı: %1$s. Hiçbir şey değiştirilmedi.</string>
+    <string name="fixes_undo_failed">Düzeltme kaldırılamadı: %1$s. Uygulalı kalmaya devam ediyor.</string>
+    <string name="fixes_check_failed">Düzeltme burada kontrol edilemedi: %1$s</string>
+    <string name="fixes_undo_q">OneOS düzeltmesi %1$d geri alınsın mı?</string>
+    <string name="fixes_undo_msg">%1$s.</string>
+</resources>
