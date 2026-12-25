@@ -38,6 +38,17 @@ class OneiosGpuSupportTest {
     }
 
     @Test
+    fun galaxyA17IsRefusedForMissingFeatures() {
+        val u = unsupported(Facts("SM-A175F", "a17", "MT6789", "mali", "Mali-G57 MC2", "1.3.0"))
+        assertEquals(Kind.MISSING_FEATURES, u.kind)
+        assertEquals(562, u.issue)
+        assertTrue(u.gpu.contains("Mali-G57 MC2"))
+        assertTracked(u)
+        assertEquals(562, unsupported(Facts(model = "SM-A175F")).issue)
+        assertEquals(562, unsupported(Facts(device = "a17")).issue)
+    }
+
+    @Test
     fun galaxyA33IsRefusedForVulkan11() {
         val u = unsupported(Facts("SM-A336E", "a33x", "s5e8825", "mali", "Mali-G68", "1.1.0"))
         assertEquals(Kind.OLD_VULKAN, u.kind)

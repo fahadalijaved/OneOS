@@ -1199,6 +1199,8 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
                 notes += issue("SAPD kit: ${OneiosFailure.cause(it)}")
             }
         }
+        // On native iKernel installs, also refresh a stale staged sapd-kit (e.g. missing oneios-anisetted).
+        if (!cancelled) nativeKit()?.let(notes::add)
         return notes.ifEmpty { null }?.joinToString("; ")
     }
 
@@ -1208,7 +1210,7 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
      */
     fun fetchSapdKit(ctx: Context) =
         job(ctx, Phase.STAGING, OneiosFlow.Job.SAPD_KIT, "Fetching the SAPD kit…") { app ->
-            val kit = placement(root(app, OneiosRoot.Verb.SAPD_KIT, listOf(OneiosRoot.SAPD_KIT_DIR)))
+            val kit = placement(root(app, OneiosRoot.Verb.SAPD_KIT, listOf(OneiosRoot.SAPD_KIT_DIR, "replace")))
             kit.reply.results.lastOrNull { it.startsWith("kit ") } ?: "The SAPD kit was fetched."
         }
 
@@ -1223,7 +1225,7 @@ object OneiosJob : BackgroundJob<OneiosJob.State>(State(), "oneos-oneios") {
         }
 
     private fun placeSapdRun(app: Context): String {
-        val kit = placement(root(app, OneiosRoot.Verb.SAPD_KIT, listOf(OneiosRoot.SAPD_KIT_DIR)))
+        val kit = placement(root(app, OneiosRoot.Verb.SAPD_KIT, listOf(OneiosRoot.SAPD_KIT_DIR, "replace")))
         val fetched = kit.reply.results.lastOrNull { it.startsWith("kit placed ") }
             ?: throw Failed("The SAPD kit download did not confirm any files.")
         val done = placement(root(app, OneiosRoot.Verb.SAPD_PLACE, listOf(OneiosRoot.SAPD_KIT_DIR)))

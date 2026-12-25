@@ -101,4 +101,30 @@ class OneiosNativeKitTest {
             assertTrue(result.exceptionOrNull() is IOException)
         }
     }
+
+    @Test
+    fun staleKitMissingAnisettedTriggersAtomicReplace() {
+        val stale = OneiosPatches.IDS.map { id ->
+            if (id == "sapd-service") "patch sapd-service missing sapd-kit/oneios-anisetted is missing (refresh the SAPD kit for Apple ID)"
+            else "patch $id applied test"
+        }
+        val calls = mutableListOf<Pair<Verb, List<String>>>()
+        val line = OneiosNativeKit.ensure(installed) { verb, args ->
+            calls += verb to args
+            when (verb) {
+                Verb.PATCHES -> if (calls.size == 1) stale else report()
+                Verb.SAPD_KIT -> listOf("kit placed 15 files in sapd-kit")
+                else -> error("unexpected $verb")
+            }
+        }
+        assertEquals("kit placed 15 files in sapd-kit", line)
+        assertEquals(
+            listOf(
+                Verb.PATCHES to emptyList(),
+                Verb.SAPD_KIT to listOf(OneiosRoot.SAPD_KIT_DIR, "replace"),
+                Verb.PATCHES to emptyList(),
+            ),
+            calls,
+        )
+    }
 }

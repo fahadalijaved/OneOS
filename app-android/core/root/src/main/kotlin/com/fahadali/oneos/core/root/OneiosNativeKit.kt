@@ -30,16 +30,21 @@ object OneiosNativeKit {
         if (before.item("conf")?.state != State.APPLIED) return null
         // With no sidecar the scanner cannot inspect any members. With a GPU-only
         // add-on it sees the two missing components and cannot inspect the assets.
-        // Leave partial installations, disabled services and unreadable add-ons alone.
+        // Also refresh a stale pre-v0.1.115 sapd-kit that has sapd-ios/mescal/assets
+        // but is missing oneios-anisetted (OneiOS #574).
+        val staleAnisette = before.item("sapd-service")?.let {
+            it.state == State.MISSING && it.detail.contains("oneios-anisetted")
+        } == true
         val absent = when (before.item("addon")?.state) {
             State.MISSING -> pieces.all { before.item(it)?.state == State.UNKNOWN }
             State.APPLIED -> before.item("sapd-service")?.state == State.MISSING &&
                 before.item("sapd-mescal")?.state == State.MISSING && before.item("sapd-assets")?.state != State.APPLIED
             else -> false
         }
-        if (!absent) return null
+        if (!absent && !staleAnisette) return null
 
-        val results = root(OneiosRoot.Verb.SAPD_KIT, listOf(OneiosRoot.SAPD_KIT_DIR))
+        val kitArgs = if (staleAnisette) listOf(OneiosRoot.SAPD_KIT_DIR, "replace") else listOf(OneiosRoot.SAPD_KIT_DIR)
+        val results = root(OneiosRoot.Verb.SAPD_KIT, kitArgs)
         val fetched = results.singleOrNull { it.startsWith("kit placed ") }
             ?: throw IOException(OneiosPatches.notPlaced(results) ?: "The service kit download was not confirmed.")
         val after = read()
