@@ -337,8 +337,8 @@ class OneiosActivity : EdgeToEdgeActivity() {
                 chevron = !OneiosJob.automaticProfile,
                 enabled = engineCanChange,
             ) { OneiosActions.askEngine(this) }
-            // macOS has its own page (OneMacOS). Here: the way back to iOS 27 when the next switch starts macOS, else the
-            // way to macOS 27's page on the phones that offer it.
+            // macOS has its own page (OneMacOS, opened from SystemsActivity). On the iOS 27 page, show only the way
+            // back to iOS 27 when the next switch is currently set to start macOS.
             val guestCanChange = idle && !toolBusy && !st.sessionOpen && !st.sessionReturning && !OneiosConfJob.state.busy
             if (st.guestOs == OneiosStatus.GUEST_OS_MACOS) {
                 PrebootCards.row(
@@ -348,10 +348,6 @@ class OneiosActivity : EdgeToEdgeActivity() {
                     chevron = true,
                     enabled = guestCanChange,
                 ) { OneiosConfJob.setGuestOs(this, macos = false) }
-            } else if (OnemacosSystem.supportedHere()) {
-                PrebootCards.row(state, getString(R.string.onemacos_open), getString(R.string.onemacos_open_line), chevron = true) {
-                    startActivity(OnemacosActivity.intent(this))
-                }
             }
             if (activeEngine == OneiosEngine.GUNYAH && st.gunyahPrepareAvailable && !st.gunyahReady) {
                 PrebootCards.row(
