@@ -209,9 +209,9 @@ class OneiosConfTest {
             listOf("ram", "ram-percent", "ram-session-reserve", "ram-giveback").map { OneiosConf.Change.Unset(it) },
             ikPlan.unsets,
         )
-        // OneiOS #529: a Hosted XNU pick is written (engine= unset now means iKernel); Gunyah still unsets it.
+        // OneiOS #529: a Hosted XNU pick is written (engine= unset now means iKernel); Gunyah keeps hosted XNU the same way.
         assertEquals(OneiosConf.EnginePlan(listOf(OneiosConf.Change.Put("engine", "xnu")), emptyList()), OneiosConf.enginePlan(OneiosEngine.XNU))
-        assertEquals(OneiosConf.EnginePlan(emptyList(), listOf(OneiosConf.Change.Unset("engine"))), OneiosConf.enginePlan(OneiosEngine.GUNYAH))
+        assertEquals(OneiosConf.enginePlan(OneiosEngine.XNU), OneiosConf.enginePlan(OneiosEngine.GUNYAH))
         assertEquals(
             OneiosConf.EnginePlan(listOf(OneiosConf.Change.Put("engine", "xnu")), emptyList()),
             OneiosConf.enginePlan(OneiosEngine.XNU, explicitXnu = true),
@@ -234,7 +234,7 @@ class OneiosConfTest {
         )
         val backToXnu = OneiosConf.applyEngine(asIkernel, OneiosEngine.XNU)
         assertEquals("# user overrides\npen=auto\nboot-args-add=oneios-ubt=1\nsession-mode=takeover\nengine=xnu\n", backToXnu)
-        assertEquals("# user overrides\npen=auto\nboot-args-add=oneios-ubt=1\nsession-mode=takeover\n", OneiosConf.applyEngine(asIkernel, OneiosEngine.GUNYAH))
+        assertEquals(backToXnu, OneiosConf.applyEngine(asIkernel, OneiosEngine.GUNYAH))
         val explicitXnu = OneiosConf.applyEngine(asIkernel, OneiosEngine.XNU, explicitXnu = true)
         assertEquals("# user overrides\npen=auto\nboot-args-add=oneios-ubt=1\nsession-mode=takeover\nengine=xnu\n", explicitXnu)
 
