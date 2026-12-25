@@ -109,6 +109,8 @@ object OneiosGpuSupport {
         Known(emptyList(), listOf("lagos"), "Moto G06", "Mali-G52 MC2, MT6769", Kind.NO_DEVICE, 505),
         // OneiOS #514 (tracker report 90): required GPU features and workgroup limits missing.
         Known(listOf("SM-A165"), listOf("a16"), "Galaxy A16", "Mali-G57 MC2, MT6789", Kind.MISSING_FEATURES, 514),
+        // OneiOS #562 / #568 (tracker report 114): Mali-G57 MC2 refused by metal2vulkan-runtime.
+        Known(listOf("SM-A175"), listOf("a17"), "Galaxy A17", "Mali-G57 MC2, MT6789", Kind.MISSING_FEATURES, 562),
         // OneiOS #504 (tracker report 83): Vulkan 1.1.
         Known(listOf("SM-A336"), listOf("a33x"), "Galaxy A33", "Mali-G68, Exynos 1280", Kind.OLD_VULKAN, 504),
     )

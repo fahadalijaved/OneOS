@@ -341,7 +341,17 @@ object OneiosRoot {
             Verb.ADDON_MERGE -> {
                 if (args.size != 0 && args != listOf("replace")) p += "addon-merge takes no arguments or replace, got ${args.size}"
             }
-            Verb.SAPD_PLACE, Verb.SAPD_KIT, Verb.COREFETCH -> {
+            Verb.SAPD_KIT -> {
+                // A folder of the stage (the app's /data/local/tmp/oneios/sapd-kit), optionally followed by `replace`
+                // to atomically refresh an existing kit when a newer runtime requires added members (oneios-anisetted).
+                if (args.size != 1 && !(args.size == 2 && args[1] == "replace")) {
+                    p += "sapd-kit takes 1 argument or <dir> replace, got ${args.size}"
+                }
+                args.getOrNull(0)?.let {
+                    if (!STAGE_DIR.matches(it) || ".." in it) p += "${verb.word}: '${it.take(40)}' is not a plain folder path"
+                }
+            }
+            Verb.SAPD_PLACE, Verb.COREFETCH -> {
                 // A folder of the stage (the app's /data/local/tmp/oneios/sapd-kit or corefp-fetch): a plain
                 // absolute path, never a `..`; root checks that it is inside the stage.
                 need(1)

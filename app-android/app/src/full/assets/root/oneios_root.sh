@@ -202,9 +202,13 @@
 #   sapd-place <kitdir>         the SAPD kit of <kitdir> into the image set
 #                               (`image sapd-place --stage STAGE --out DIR
 #                               --kit KITDIR`): the same three files.
-#   sapd-kit <dir>              the SAPD kit into a folder of the stage
+#   sapd-kit <dir> [replace]    the SAPD kit into a folder of the stage
 #                               (`sapd kit-fetch --out DIR`): root checks every
 #                               `@@KIT file:` line and what the tool wrote.
+#                               `replace` atomically swaps a verified new kit
+#                               over an existing folder (e.g. to refresh a kit
+#                               missing `oneios-anisetted`), keeping the old
+#                               kit intact on any error.
 #                               All four refuse during a session, and a refusal
 #                               leaves the staged set exactly as it was.
 #   corefetch <dir>             the Apple Music packages into a folder of the
@@ -1517,8 +1521,10 @@ EOF2
 #                        manifest.json.
 #   sapd-place <kitdir>  `image sapd-place --stage STAGE --out DIR --kit KITDIR`: the same three names,
 #                        from the kit `sapd-kit` fetched.
-#   sapd-kit <dir>       `sapd kit-fetch --out DIR`: the kit's files into a folder of the stage; root
+#   sapd-kit <dir> [replace]
+#                        `sapd kit-fetch --out DIR`: the kit's files into a folder of the stage; root
 #                        checks every `@@KIT file: PATH SHA256 BYTES` line against what the tool wrote.
+#                        With `replace`, root stages into a sibling temp folder and atomically swaps.
 #
 # The two placing verbs are do_corefp_place's: the tool writes into root's scratch folder (empty, 0700),
 # root checks every word of the placed line (`@@ADDON`/`@@SAPD placed: kernel.kc.gpuaddon SHA BYTES;
@@ -1759,7 +1765,11 @@ do_sapd_place() {
 }
 
 do_sapd_kit() {
-    [ $# -eq 1 ] || usage "sapd-kit <dir>"
+    case $# in
+        1) k_replace=0 ;;
+        2) [ "$2" = replace ] || usage "sapd-kit <dir> [replace]"; k_replace=1 ;;
+        *) usage "sapd-kit <dir> [replace]" ;;
+    esac
     k_dir=$1
     case "$k_dir" in "$STAGE"/*) ;; *) usage "sapd-kit: '$k_dir' is not a folder of the stage" ;; esac
     is_path "${k_dir#$STAGE/}" || usage "sapd-kit: '$k_dir' is not a plain path"
@@ -1768,17 +1778,29 @@ do_sapd_kit() {
     session_open && refuse "an iOS session is running: return to One UI first"
     tool_check
     [ ! -L "$k_dir" ] || refuse "the SAPD kit: $k_dir is a link"
+    k_had=0
     if [ -e "$k_dir" ]; then
         [ -d "$k_dir" ] && mine "$k_dir" || refuse "the SAPD kit: $k_dir is not root's folder"
-        [ -z "$(ls -A "$k_dir")" ] || refuse "the SAPD kit: $k_dir is not empty"
-    else
+        if [ -n "$(ls -A "$k_dir")" ]; then
+            [ "$k_replace" = 1 ] || refuse "the SAPD kit: $k_dir is not empty"
+            k_had=1
+        fi
+    elif [ "$k_replace" = 0 ]; then
         mkdir -p "$k_dir" && own "$k_dir" 0700 || die "could not make $k_dir"
     fi
-    # Root's own folder for the tool's output and its TMPDIR; the kit itself is the tool's --out.
+    # Root's own folder for the tool's output and its TMPDIR; when replacing a live kit, stage into $X/new first.
     X="$STAGE/sapdkit"
     rm -rf "$X" && mkdir "$X" "$X/tmp" && own "$X" 0700 && own "$X/tmp" 0700 || die "could not make $X"
-    kit_clean() { rm -rf "$X" "$k_dir"; }
-    TMPDIR="$X/tmp" nice -n 10 "$TOOL_BIN" sapd kit-fetch --out "$k_dir" </dev/null >"$X/tool.out" 2>"$X/tool.err"
+    if [ "$k_had" = 1 ]; then
+        k_work="$X/new"
+        mkdir "$k_work" && own "$k_work" 0700 || die "could not make $k_work"
+        kit_clean() { rm -rf "$X"; }
+    else
+        k_work="$k_dir"
+        if [ ! -e "$k_work" ]; then mkdir -p "$k_work" && own "$k_work" 0700 || die "could not make $k_work"; fi
+        kit_clean() { rm -rf "$X" "$k_dir"; }
+    fi
+    TMPDIR="$X/tmp" nice -n 10 "$TOOL_BIN" sapd kit-fetch --out "$k_work" </dev/null >"$X/tool.out" 2>"$X/tool.err"
     k_rc=$?
     k_placed=$(grep -F '@@KIT placed: ' "$X/tool.out" 2>/dev/null | tail -n 1)
     k_last=$(tail -n 1 "$X/tool.out" 2>/dev/null)
@@ -1787,7 +1809,7 @@ do_sapd_kit() {
     case "$k_last" in
         "@@KIT none: "*)
             [ $k_rc = 0 ] || { kit_clean; refuse "the SAPD kit: oneios-tool meant to fetch nothing and ended with status $k_rc"; }
-            [ -z "$(ls -A "$k_dir")" ] || { kit_clean; refuse "the SAPD kit: oneios-tool said none and wrote files anyway"; }
+            [ -z "$(ls -A "$k_work")" ] || { kit_clean; refuse "the SAPD kit: oneios-tool said none and wrote files anyway"; }
             kit_clean
             say "@@RESULT kit none $(clean_text "${k_last#@@KIT none: }")"
             say "@@OK sapd-kit"
@@ -1809,15 +1831,15 @@ do_sapd_kit() {
     k_list="$X/files.list"
     true > "$k_list"
     k_n=0
-    [ -z "$(find "$k_dir" -type l 2>/dev/null | head -n 1)" ] || { kit_clean; refuse "the SAPD kit: the tool left a link in the kit"; }
+    [ -z "$(find "$k_work" -type l 2>/dev/null | head -n 1)" ] || { kit_clean; refuse "the SAPD kit: the tool left a link in the kit"; }
     while read -r k_path k_sha k_bytes; do
         [ -n "$k_path" ] && [ -n "$k_sha" ] && [ -n "$k_bytes" ] || continue
         is_path "$k_path" || { kit_clean; refuse "the SAPD kit: an odd path from the tool: $k_path"; }
         is_hex64 "$k_sha" && is_dec "$k_bytes" && [ "$k_bytes" -le $KIT_MAX ] ||
             { kit_clean; refuse "the SAPD kit: $k_path has an odd SHA-256 or size"; }
-        [ -f "$k_dir/$k_path" ] && [ ! -L "$k_dir/$k_path" ] ||
+        [ -f "$k_work/$k_path" ] && [ ! -L "$k_work/$k_path" ] ||
             { kit_clean; refuse "the SAPD kit: the tool named $k_path but wrote no such file"; }
-        [ "$(stat -c %s "$k_dir/$k_path" 2>/dev/null)" = "$k_bytes" ] && [ "$(sha "$k_dir/$k_path")" = "$k_sha" ] ||
+        [ "$(stat -c %s "$k_work/$k_path" 2>/dev/null)" = "$k_bytes" ] && [ "$(sha "$k_work/$k_path")" = "$k_sha" ] ||
             { kit_clean; refuse "the SAPD kit: $k_path is not the file the tool named"; }
         echo "$k_path" >> "$k_list"
         k_n=$((k_n + 1))
@@ -1832,9 +1854,16 @@ EOF
     [ "$k_n" -ge 1 ] && [ "$k_n" = "$k_pn" ] ||
         { kit_clean; refuse "the SAPD kit: the tool named $k_n files, its placed line $k_pn"; }
     # Nothing else: exactly the named files.
-    k_extra=$(cd "$k_dir" && find . ! -type d | sed 's|^\./||' |
+    k_extra=$(cd "$k_work" && find . ! -type d | sed 's|^\./||' |
         awk -v s="$k_list" 'BEGIN { while ((getline l < s) > 0) listed[l] = 1 } !($0 in listed)')
     [ -z "$k_extra" ] || { kit_clean; refuse "the SAPD kit: the tool left other files: $(echo $k_extra | cut -c1-200)"; }
+    if [ "$k_had" = 1 ]; then
+        mv "$k_dir" "$X/old" && mv "$k_work" "$k_dir" || {
+            [ -d "$k_dir" ] || [ ! -d "$X/old" ] || mv "$X/old" "$k_dir" 2>/dev/null
+            kit_clean
+            die "could not replace $k_dir with refreshed SAPD kit"
+        }
+    fi
     rm -rf "$X"
     [ -n "$T" ] || sync
     say "@@RESULT kit placed $k_n files in ${k_dir#$STAGE/}"

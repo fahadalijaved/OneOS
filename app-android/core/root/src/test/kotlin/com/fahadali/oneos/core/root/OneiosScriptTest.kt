@@ -906,8 +906,23 @@ class OneiosScriptTest {
         assertEquals("sapd-kit", k.reply.ok)
         assertEquals(setOf("sapd/sapd-service.bin", "sapd/mescal.bin"), kit.walkTopDown().filter { it.isFile }.map { it.relativeTo(kit).path }.toSet())
         assertFalse(File(f.stage, "sapdkit").exists())
-        // A folder that already holds a kit is not fetched into again.
+        // A folder that already holds a kit is not fetched into again without `replace`.
         assertRefused(f.verb(OneiosRoot.Verb.SAPD_KIT, listOf(kit.path)), "is not empty")
+        // `sapd-kit <dir> replace` atomically swaps a fresh verified kit over an existing one, and keeps the
+        // existing kit intact if the replacement fetch fails.
+        File(kit, "stale.marker").writeText("old")
+        patchesMode(f, "kit", "error")
+        val failReplace = f.verb(OneiosRoot.Verb.SAPD_KIT, listOf(kit.path, "replace"))
+        assertEquals(2, failReplace.exit)
+        assertTrue(File(kit, "stale.marker").isFile)
+        assertFalse(File(f.stage, "sapdkit").exists())
+        patchesMode(f, "kit", "placed")
+        val okReplace = f.verb(OneiosRoot.Verb.SAPD_KIT, listOf(kit.path, "replace"))
+        assertOk(okReplace)
+        assertEquals(listOf("kit placed 2 files in sapd-kit"), okReplace.reply.results)
+        assertFalse(File(kit, "stale.marker").exists())
+        assertEquals(setOf("sapd/sapd-service.bin", "sapd/mescal.bin"), kit.walkTopDown().filter { it.isFile }.map { it.relativeTo(kit).path }.toSet())
+        assertFalse(File(f.stage, "sapdkit").exists())
         // Placed: the same three files as the add-on, the lists rewritten, the set holds.
         val o = f.verb(OneiosRoot.Verb.SAPD_PLACE, listOf(kit.path))
         assertOk(o)
@@ -2424,6 +2439,7 @@ class OneiosScriptTest {
         bad(OneiosRoot.Verb.ADDON_MERGE, "x")
         bad(OneiosRoot.Verb.ADDON_MERGE, "--replace")
         good(OneiosRoot.Verb.SAPD_KIT, "/data/local/tmp/oneios/sapd-kit")
+        good(OneiosRoot.Verb.SAPD_KIT, "/data/local/tmp/oneios/sapd-kit", "replace")
         good(OneiosRoot.Verb.SAPD_PLACE, "/data/local/tmp/oneios/sapd-kit")
         good(OneiosRoot.Verb.COREFETCH, "/data/local/tmp/oneios/corefp-fetch")
         good(OneiosRoot.Verb.COREFP_PLACE, "/data/app/com.apple.android.music/base.apk")
