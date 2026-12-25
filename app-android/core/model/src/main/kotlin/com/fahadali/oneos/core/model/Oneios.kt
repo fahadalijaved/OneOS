@@ -88,6 +88,7 @@ object OneiosSystem {
         Profiles.ID_FOLD7,
         Profiles.ID_A56,
         Profiles.ID_A55,
+        Profiles.ID_S25_FE,
     )
 
     /**
@@ -279,7 +280,7 @@ object OneiosSystem {
         if (offeredOn(profile, devices, model, soc, device)) return Offer.LISTED
         // Do not bypass a rejected variant, an ambiguous match or a narrowly scoped manifest entry.
         if (resolution.mismatches.isNotEmpty() || devices?.any { it.matches(model) } == true ||
-            profile?.id in setOf(Profiles.ID_A35, Profiles.ID_S25_FE, Profiles.ID_S_PLUS_8450, Profiles.ID_S_PLUS_9925)
+            profile?.id in setOf(Profiles.ID_A35, Profiles.ID_S_PLUS_8450, Profiles.ID_S_PLUS_9925)
         ) return Offer.UNAVAILABLE
         if ("arm64-v8a" !in abis64 || listOf(model, device).any { it.isBlank() || it.trim().equals("unknown", true) }) {
             return Offer.UNAVAILABLE
@@ -347,11 +348,12 @@ object OneiosSystem {
     /** The first matching OneiOS host-device row for this phone's model and SoC, or null. */
     fun hostDeviceFor(devices: Set<HostDeviceRow>?, model: String, soc: String, device: String = ""): HostDeviceRow? =
         devices?.firstOrNull {
-            if (it.name == "galaxy-a35") {
-                model.trim().equals("SM-A356B", ignoreCase = true) &&
+            when (it.name) {
+                "galaxy-a35" -> model.trim().equals("SM-A356B", ignoreCase = true) &&
                     device.equals("a35x", ignoreCase = true) && soc.equals("s5e8835", ignoreCase = true)
-            } else {
-                it.matches(model) && it.socs.any { s -> s.equals(soc, ignoreCase = true) }
+                "galaxy-s25-fe" -> it.matches(model) &&
+                    device.equals("r13s", ignoreCase = true) && soc.equals("s5e9945", ignoreCase = true)
+                else -> it.matches(model) && it.socs.any { s -> s.equals(soc, ignoreCase = true) }
             }
         }
 
