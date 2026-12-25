@@ -78,7 +78,7 @@ class OneiosTest {
             Profiles.ID_S_ULTRA_8850, Profiles.ID_S_8850, Profiles.ID_S_8850_JP, Profiles.ID_S_9965,
             Profiles.ID_FLIP5, Profiles.ID_FLIP6, Profiles.ID_FLIP7,
             Profiles.ID_FOLD5, Profiles.ID_FOLD6, Profiles.ID_FOLD7,
-            Profiles.ID_A56, Profiles.ID_A55,
+            Profiles.ID_A56, Profiles.ID_A55, Profiles.ID_S25_FE,
         )
         for (p in Profiles.BUILT_IN) {
             assertEquals(p.id, p.id in offered, OneiosSystem.offeredOn(p))
