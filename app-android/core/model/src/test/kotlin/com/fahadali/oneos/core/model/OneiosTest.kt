@@ -1174,7 +1174,7 @@ class OneiosTest {
         assertEquals(OneiosEngine.IKERNEL, OneiosSystem.engineFor("SM-S931B", OneiosEngine.IKERNEL, false, gunyahReady = true))
         // Gunyah is never written to xnuhost.conf: the conf keeps hosted XNU.
         assertEquals(OneiosConf.enginePlan(OneiosEngine.XNU), OneiosConf.enginePlan(OneiosEngine.GUNYAH))
-        assertEquals("a=1\n", OneiosConf.applyEngine("a=1\nengine=ikernel\n", OneiosEngine.GUNYAH))
+        assertEquals("a=1\nengine=xnu\n", OneiosConf.applyEngine("a=1\nengine=ikernel\n", OneiosEngine.GUNYAH))
 
         // iKernel is recommended on iOS 27 devices (S24U, S25/S25+/S25U, S26/S26U, S23, Fold5) and not on hosted-only devices.
         for (id in listOf(
