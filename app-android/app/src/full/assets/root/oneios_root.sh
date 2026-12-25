@@ -3003,7 +3003,8 @@ do_conf() {
             ' "$CONF_W/engine.prev" > "$CONF_W/engine.new" || die "could not rewrite xnuhost.conf"
             if [ "$c_eng" = ikernel ]; then
                 printf 'engine=ikernel\nsession-mode=takeover\n' >> "$CONF_W/engine.new" || die "could not write engine=ikernel"
-            elif image_engine_is_ikernel; then
+            else
+                # An explicit Hosted XNU pick: with no engine= the switch picks iKernel (OneiOS #529).
                 printf 'engine=xnu\n' >> "$CONF_W/engine.new" || die "could not write engine=xnu"
             fi
             if [ ! -f "$CONF_LIVE" ] && [ ! -s "$CONF_W/engine.new" ]; then

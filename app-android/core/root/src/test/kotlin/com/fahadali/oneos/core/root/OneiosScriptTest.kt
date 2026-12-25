@@ -1932,6 +1932,9 @@ class OneiosScriptTest {
         """.trimIndent()
         runtimeWith(f, mapOf("ikernel" to "exit 0", "ikernel-gpuhost" to "exit 0", "oneios-tool" to tool))
         assertOk(f.image())
+        // OneiOS #529: no engine= now means iKernel; an explicit Hosted XNU pick is what refuses.
+        File(f.stage, "config").mkdirs()
+        File(f.stage, "config/xnuhost.conf").writeText("engine=xnu\n")
         assertRefused(f.verb(verb), "Select iKernel")
         File(f.stage, "ikernel-root").mkdirs()
         File(f.stage, "ikernel-root/.system-volume").writeText("old")
@@ -2098,6 +2101,9 @@ class OneiosScriptTest {
         assertOk(f.image())
         val calls = File(f.stage, "calls")
         val data = File(f.stage, "ikernel-root/private/var/user").apply { parentFile!!.mkdirs(); writeText("keep") }
+        // OneiOS #529: no engine= now means iKernel; an explicit Hosted XNU pick is what refuses.
+        File(f.stage, "config").mkdirs()
+        File(f.stage, "config/xnuhost.conf").writeText("engine=xnu\n")
         assertRefused(f.verb(verb), "select iKernel first")
         File(f.stage, "config").mkdirs()
         File(f.stage, "config/xnuhost.conf").writeText("engine=ikernel\n")
@@ -2220,7 +2226,8 @@ class OneiosScriptTest {
         // Restore previous reverts to hosted config with its original RAM settings.
         assertOk(conf(f, "restore"))
         assertEquals(before, live.readText())
-        assertEquals(OneiosEngine.XNU, f.verb(OneiosRoot.Verb.STATUS).status.engine)
+        // OneiOS #529: the restored config names no engine and the runtime has iKernel, so iKernel is the engine.
+        assertEquals(OneiosEngine.IKERNEL, f.verb(OneiosRoot.Verb.STATUS).status.engine)
         val trial = f.verb(OneiosRoot.Verb.STATUS, statusArgs).status
         assertEquals(OneiosEngine.IKERNEL, trial.engine)
         assertTrue(trial.ready)

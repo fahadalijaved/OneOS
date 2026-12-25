@@ -423,7 +423,9 @@ object OneiosConf {
             unsets = OneiosEngine.IKERNEL_CLEARED_RAM_KEYS.map { Change.Unset(it) },
         )
         // Gunyah is not an xnuhost.conf engine (OneiosSystem.ENGINE_GUNYAH): the conf keeps hosted XNU.
-        OneiosEngine.XNU, OneiosEngine.GUNYAH -> if (explicitXnu) {
+        OneiosEngine.XNU, OneiosEngine.GUNYAH -> if (explicitXnu || engine == OneiosEngine.XNU) {
+            // An explicit Hosted XNU pick is written as engine=xnu: with no engine= the switch now picks iKernel
+            // (OneiOS #529), so removing the line would undo the pick.
             EnginePlan(sets = listOf(Change.Put("engine", OneiosEngine.XNU.word)), unsets = emptyList())
         } else {
             EnginePlan(sets = emptyList(), unsets = listOf(Change.Unset("engine")))
@@ -457,7 +459,7 @@ object OneiosConf {
                 kept += "engine=${OneiosEngine.IKERNEL.word}"
                 kept += "session-mode=${OneiosSystem.MODE_TAKEOVER}"
             }
-            OneiosEngine.XNU, OneiosEngine.GUNYAH -> if (explicitXnu) {
+            OneiosEngine.XNU, OneiosEngine.GUNYAH -> if (explicitXnu || engine == OneiosEngine.XNU) {
                 kept += "engine=${OneiosEngine.XNU.word}"
             }
         }
