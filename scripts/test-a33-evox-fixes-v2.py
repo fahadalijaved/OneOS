@@ -12,6 +12,7 @@ import tempfile
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+START = (ROOT / "switcher/assets/guest_start.sh").read_text()
 PREPARE = (ROOT / "switcher/assets/guest_prepare.sh").read_text()
 SWITCH = (ROOT / "switcher/assets/oneos_switch.sh").read_text()
 COMMANDS = (ROOT / "app-android/app/src/main/assets/probe/commands.list").read_text()
@@ -136,11 +137,11 @@ class RefreshOverlayGuard(unittest.TestCase):
 
 
 class BlLightsLogging(unittest.TestCase):
-    def test_source_is_logged_and_a33_not_added_blind(self):
+    def test_source_is_logged_and_a33_listed(self):
         self.assertIn('echo "Brightness scale: BL_LIGHTS=$BL_LIGHTS ($BL_WHY)"', PREPARE)
         self.assertIn("oneos_bl_usc=false", PREPARE)
         model_list = PREPARE.split("SM-A155*")[1].split(")")[0]
-        self.assertNotIn("SM-A336", model_list)
+        self.assertIn("SM-A336", model_list)  # proven on SM-A336E, 2026-12-25
 
 
 class AudioPolicyFirstFile(unittest.TestCase):
@@ -194,6 +195,20 @@ class PreflightAndGuardsLog(unittest.TestCase):
     def test_autoswitch_locked(self):
         self.assertIn("auto-switch is locked until manual switch", SWITCH)
         self.assertNotIn("BOOT_COMPLETED", SWITCH)
+
+
+class BlurAndBrightnessSessionFixes(unittest.TestCase):
+    def test_evox_systemui_pinned_against_oom(self):
+        self.assertIn("oom_score_adj", SWITCH)
+        self.assertIn("Evolution X SystemUI pinned against OOM kill", SWITCH)
+
+    def test_evox_nfc_crash_loop_disabled_on_a33(self):
+        self.assertIn("pm disable com.android.nfc", SWITCH)
+
+    def test_evox_window_blur_forced_off(self):
+        self.assertIn("disable_window_blurs 1", SWITCH)
+        self.assertIn("Evolution X dialog blur crashes system_server", SWITCH)
+        self.assertIn("! grep -q evox $STAGE/.oneos_stage", SWITCH)
 
 
 if __name__ == "__main__":

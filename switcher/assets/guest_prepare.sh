@@ -2496,7 +2496,7 @@ BL_WHY="no oneos_bl_usc yet and model $(getprop ro.product.model) not in the lig
 case "$(head -n 1 "$STAGE/data/oneos_bl_usc" 2>/dev/null)" in
     false) BL_LIGHTS=1; BL_WHY="oneos_bl_usc=false from an earlier session" ;;
     true) BL_LIGHTS=0; BL_WHY="oneos_bl_usc=true from an earlier session" ;;
-    *) case "$(getprop ro.product.model)" in SM-A155*|SM-A156*|SM-A165*|SM-A166*|SM-A175*|SM-A176*|SM-A245*|SM-A266*|SM-A346*|SM-A356*) BL_LIGHTS=1; BL_WHY="model $(getprop ro.product.model) in the lights-HAL list" ;; esac ;;
+    *) case "$(getprop ro.product.model)" in SM-A155*|SM-A156*|SM-A165*|SM-A166*|SM-A175*|SM-A176*|SM-A245*|SM-A266*|SM-A336*|SM-A346*|SM-A356*) BL_LIGHTS=1; BL_WHY="model $(getprop ro.product.model) in the lights-HAL list" ;; esac ;;
 esac
 case "${ONEOS_GUEST_BL_LIGHTS:-}" in 0|1) BL_LIGHTS=$ONEOS_GUEST_BL_LIGHTS; BL_WHY="ONEOS_GUEST_BL_LIGHTS=$ONEOS_GUEST_BL_LIGHTS override" ;; esac
 echo "Brightness scale: BL_LIGHTS=$BL_LIGHTS ($BL_WHY)"

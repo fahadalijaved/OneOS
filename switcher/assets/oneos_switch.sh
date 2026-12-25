@@ -4425,7 +4425,7 @@ while true; do
                         $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings put system system_material_stroke_enable 1 2>/dev/null &&
                             touch $STAGE/data/oneos_glass_default && echo \"[UI Activator] ColorOS full glass on once (window blur, material blur and edge)\"
                     fi
-                elif [ $GUEST_BLUR = 1 ] && [ ! -e $STAGE/data/oneos_blur_on_default ] && [ ! -L $STAGE/data/oneos_blur_on_default ]; then
+                elif [ $GUEST_BLUR = 1 ] && ! grep -q evox $STAGE/.oneos_stage 2>/dev/null && [ ! -e $STAGE/data/oneos_blur_on_default ] && [ ! -L $STAGE/data/oneos_blur_on_default ]; then
                     # 0.5.66 (owner, A36 PixelOS 17 12-10: even with blur on): every system keeps window blur, as
                     # ColorOS since 0.5.57; the 0.5.62 GPU floor (500 MHz) carries it (A36 PixelOS with blur: launcher
                     # 6 %, SystemUI 9 % janky frames). Once per guest data, so stages that had the 0.5.14 blur-off
@@ -4586,12 +4586,38 @@ while true; do
             # root: it is made with mkdir and checked with -e and -L, never with
             # touch or -f, which follow a link the guest may have left there to
             # a path in One UI's /data (an older marker, a file, still counts).
-            if [ $GUEST_OPLUS = 0 ] && [ -L $STAGE/data/oneos_blur_default ]; then
+            # Evolution X (Galaxy A33 log 2026-12-25): AxDialogBlurController crashes
+            # system_server (CalledFromWrongThreadException via CrossWindowBlurListeners)
+            # once window blur is on, right after boot completes. Keep it off every boot.
+            if [ $GUEST_OPLUS = 0 ] && grep -q evox $STAGE/.oneos_stage 2>/dev/null; then
+                $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings put global disable_window_blurs 1 >/dev/null 2>&1 &&
+                    echo \"[UI Activator] window blur: off (Evolution X dialog blur crashes system_server)\"
+            elif [ $GUEST_OPLUS = 0 ] && [ -L $STAGE/data/oneos_blur_default ]; then
                 echo \"[UI Activator] window blur: data/oneos_blur_default is a link, not made by OneOS; left alone\"
             elif [ $GUEST_OPLUS = 0 ] && [ $GUEST_BLUR = 1 ] && [ ! -e $STAGE/data/oneos_blur_default ]; then
                 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings put global disable_window_blurs 0 >/dev/null 2>&1 &&
                     mkdir $STAGE/data/oneos_blur_default 2>/dev/null &&
                     echo \"[UI Activator] window blur: allowed (disable_window_blurs 0, first boot of this stage)\"
+            fi
+            # Galaxy A33 Evolution X (2026-12-25): SystemUI died with no fatal
+            # exception and restarted, blanking the screen back to the lock
+            # screen, while the host lmkd logged invalid PROCPRIO oomadj packets
+            # for guest processes. Pin guest SystemUI against the OOM killer.
+            if grep -q evox $STAGE/.oneos_stage 2>/dev/null; then
+                ( while :; do
+                    for p in $($BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/pidof com.android.systemui 2>/dev/null); do
+                        echo -900 > /proc/\$p/oom_score_adj 2>/dev/null
+                    done
+                    sleep 5
+                done ) &
+                echo \"[UI Activator] Evolution X SystemUI pinned against OOM kill\"
+                # Galaxy A33 Evolution X (2026-12-25): com.android.nfc crash-looped
+                # (43 deaths) with INTERACT_ACROSS_USERS denied even after the
+                # privapp list gained it. Stop the loop; NFC stays off in this guest.
+                case \"$(getprop ro.product.model)\" in SM-A336*)
+                    $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/pm disable com.android.nfc >/dev/null 2>&1 &&
+                        echo \"[UI Activator] Evolution X NFC disabled on A33 (crash loop, permission denied)\" ;;
+                esac
             fi
             # Cache quotas (S25 Ultra session af6c2b17): installd.setAppQuota is
             # blocked in the container (guest_installd_abi.py; quotas are set on
