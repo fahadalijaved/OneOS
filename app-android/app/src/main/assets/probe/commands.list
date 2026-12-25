@@ -110,6 +110,12 @@ run display.sf 20 display/surfaceflinger.txt 'dumpsys SurfaceFlinger --display-i
 run display.dm 20 display/displaymanager.txt '
 dumpsys display | grep -E "DisplayDeviceInfo|uniqueId|port" | grep -v -E "type (WIFI|VIRTUAL)|(wifi|virtual):"'
 
+#: Whether the composer takes brightness (useSurfaceControl), the panel
+#: brightnessMaximum and its modes: decides the guest brightness scale
+#: (lights HAL or composer) on phones like the Galaxy A33.
+run display.usc 20 display/use_surface_control.txt '
+dumpsys display | grep -E "useSurfaceControl|brightnessMaximum|mSupportedModes|mActiveModeId" | grep -v -E "type (WIFI|VIRTUAL)|(wifi|virtual):"'
+
 #: Camera cutouts and status bar height from One UI's framework resources. Each line
 #: is one read-only resource lookup; a folded Fold shows only the cover screen in the
 #: display dump, and the inner screen's under-display camera is only here.
@@ -204,6 +210,165 @@ ls /vendor/bin/hw'
 run hal.vendorinit 10 hal/vendor_etc_init.txt '
 [ -d /vendor/etc/init ] || exit 3
 ls /vendor/etc/init'
+
+#: VINTF manifests (vendor, odm and framework): which HALs the phone declares, and
+#: whether each is AIDL or HIDL. Decides the fingerprint, Bluetooth audio, camera,
+#: thermal and health paths a guest can use (Galaxy A33: older Samsung services).
+files hal.vintf 20 hal '
+for f in /vendor/etc/vintf/manifest.xml /vendor/etc/vintf/manifest/*.xml /odm/etc/vintf/manifest.xml /odm/etc/vintf/manifest/*.xml /system/etc/vintf/manifest.xml /system_ext/etc/vintf/manifest.xml /product/etc/vintf/manifest.xml; do
+  [ -f "$f" ] && printf "%s\n" "$f"
+done
+true'
+
+#: Sensor nodes the kernel lists (names and types only): whether a physical
+#: or hover proximity sensor exists for a guest session.
+run sensor.list 15 hal/sensors.txt '
+found=0
+for d in /sys/class/sensors/*; do
+  [ -d "$d" ] || continue
+  found=1
+  printf "== %s\n" "$d"
+  ls "$d"
+  for n in name vendor type; do
+    [ -r "$d/$n" ] || continue
+    printf "%s=%s\n" "$n" "$(cat "$d/$n" 2>/dev/null)"
+  done
+done
+for d in /vendor/etc/sensors /odm/etc/sensors; do
+  [ -d "$d" ] || continue
+  found=1
+  printf "== %s\n" "$d"
+  ls "$d"
+done
+[ "$found" = 1 ] || exit 3'
+
+#: Fingerprint feature lines from floating_feature and the fingerprint
+#: sysfs nodes (names only): optical or capacitive, local HBM, position.
+run fp.feature 15 hal/fingerprint.txt '
+found=0
+for f in /system/etc/floating_feature.xml /system_ext/etc/floating_feature.xml /vendor/etc/floating_feature.xml /odm/etc/floating_feature.xml; do
+  [ -f "$f" ] || continue
+  found=1
+  printf "== %s\n" "$f"
+  grep -i -E "fingerprint|udfps|optical|local_hbm|lhbm" "$f"
+done
+for d in /sys/class/fingerprint/* /sys/class/sec/fingerprint/*; do
+  [ -d "$d" ] || continue
+  found=1
+  printf "== %s\n" "$d"
+  ls "$d"
+done
+[ "$found" = 1 ] || exit 3'
+
+#: Audio policy files in vendor, odm and the SKU folder, and the Bluetooth
+#: audio factory the vendor manifest declares (singular AIDL or plural HIDL).
+run audio.policy_ls 15 hal/audio_policy.txt '
+printf "sku=%s\n" "$(getprop ro.boot.product.vendor.sku)"
+found=0
+for f in /vendor/etc/audio_policy_configuration.xml /vendor/etc/audio_policy_configuration_sec.xml /vendor/etc/audio_policy_configuration_le_offload_disabled.xml /vendor/etc/audio_policy_configuration_a2dp_offload_disabled.xml /odm/etc/audio_policy_configuration.xml /vendor/etc/audio/sku_*/audio_policy_configuration.xml /vendor/etc/bluetooth_audio_policy_configuration.xml; do
+  [ -e "$f" ] || [ -L "$f" ] || continue
+  found=1
+  ls -l "$f"
+done
+grep -h -E "ISehBluetoothAudioProviders?Factory|IBluetoothAudioProviderFactory" /vendor/etc/vintf/manifest.xml /vendor/etc/vintf/manifest/*.xml 2>/dev/null
+[ "$found" = 1 ] || exit 3'
+
+#: NFC APEX presence and NFC or secure element feature declarations.
+run nfc.apex 15 hal/nfc.txt '
+found=0
+ls /apex 2>/dev/null | grep -i nfc
+for d in /apex/com.android.nfcservices /apex/com.google.android.nfcservices; do
+  [ -e "$d" ] || continue
+  found=1
+  ls -ld "$d"
+done
+for f in /system/etc/permissions/*.xml /system_ext/etc/permissions/*.xml /product/etc/permissions/*.xml /vendor/etc/permissions/*.xml /odm/etc/permissions/*.xml; do
+  [ -f "$f" ] || continue
+  grep -i -E "android.hardware.nfc|android.hardware.se|omapi" "$f" | head -n 20
+done
+[ "$found" = 1 ] || exit 3'
+
+#: Samsung IMS host files a guest session stages from One UI (existence and
+#: sizes only): whether VoLTE staging can work at all on this phone.
+run ims.files 15 hal/ims_files.txt '
+found=0
+for f in /system/priv-app/imsservice/imsservice.apk /system/framework/framework.jar /system/framework/imsmanager.jar /system/framework/rcsopenapi.jar /system/lib64/libsec-ims.so /system/lib64/libresampler_ims.so /system/lib64/libaresdns.so /system/etc/permissions/secimshttpclient_library.xml /system_ext/etc/permissions/secimshttpclient_library.xml; do
+  [ -e "$f" ] || continue
+  found=1
+  ls -l "$f"
+done
+printf "noril=%s carrier=%s\n" "$(getprop ro.radio.noril)" "$(getprop ro.carrier)"
+[ "$found" = 1 ] || exit 3'
+
+#== Power, panel and thermal
+
+#: Power supplies and the battery nodes OneOS reads (status, charge type, SIOP level,
+#: LCD charging state, current, voltage, temperature). Values only, nothing is written.
+run power.supply 15 power/power_supply.txt '
+found=0
+for d in /sys/class/power_supply/*; do
+  [ -d "$d" ] || continue
+  found=1
+  printf "== %s\n" "$d"
+  ls "$d"
+  for n in type status capacity temp current_now voltage_now charge_type charging_type siop_level lcd online health; do
+    [ -r "$d/$n" ] || continue
+    printf "%s=%s\n" "$n" "$(cat "$d/$n" 2>/dev/null)"
+  done
+done
+[ "$found" = 1 ] || exit 3'
+
+#: Thermal zones (type and current temperature) and cooling devices (names only):
+#: whether the phone names a SKIN sensor, which the guest heat cap reads first.
+run power.thermal 15 power/thermal.txt '
+found=0
+for d in /sys/class/thermal/thermal_zone*; do
+  [ -d "$d" ] || continue
+  found=1
+  printf "%s type=%s temp=%s\n" "$d" "$(cat "$d/type" 2>/dev/null)" "$(cat "$d/temp" 2>/dev/null)"
+done
+ls /sys/class/thermal 2>/dev/null
+[ "$found" = 1 ] || exit 3'
+
+#: CPU frequency policies and GPU devfreq (governor and limits, read only): the
+#: tuning a guest session inherits from the stock kernel.
+run power.cpufreq 15 power/cpufreq.txt '
+found=0
+for d in /sys/devices/system/cpu/cpufreq/policy*; do
+  [ -d "$d" ] || continue
+  found=1
+  printf "== %s\n" "$d"
+  for n in scaling_governor scaling_min_freq scaling_max_freq cpuinfo_min_freq cpuinfo_max_freq affected_cpus; do
+    [ -r "$d/$n" ] || continue
+    printf "%s=%s\n" "$n" "$(cat "$d/$n" 2>/dev/null)"
+  done
+done
+for d in /sys/class/devfreq/*; do
+  [ -d "$d" ] || continue
+  found=1
+  printf "== %s\n" "$d"
+  for n in governor min_freq max_freq cur_freq available_governors; do
+    [ -r "$d/$n" ] || continue
+    printf "%s=%s\n" "$n" "$(cat "$d/$n" 2>/dev/null)"
+  done
+done
+[ "$found" = 1 ] || exit 3'
+
+#: Samsung panel nodes (names, plus the refresh and fingerprint light state):
+#: vrr, local HBM and the fingerprint circle a guest session drives.
+run display.panel 15 display/panel.txt '
+found=0
+for d in /sys/class/lcd/*; do
+  [ -d "$d" ] || continue
+  found=1
+  printf "== %s\n" "$d"
+  ls "$d"
+  for n in vrr local_hbm fp_green_circle alpm screen_mode; do
+    [ -r "$d/$n" ] || continue
+    printf "%s=%s\n" "$n" "$(cat "$d/$n" 2>/dev/null)"
+  done
+done
+[ "$found" = 1 ] || exit 3'
 
 #== SELinux policy
 

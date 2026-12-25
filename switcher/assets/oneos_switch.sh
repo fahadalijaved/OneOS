@@ -403,6 +403,61 @@ if [ -n "$TH_MODS" ]; then
     fi
     echo "Thermal modules on:$TH_MODS (One UI's thermal service did not report HAL Ready: false)"
 fi
+# Battery, temperature, free space and screen lock, read before anything
+# changes. Warnings, not refusals, except a nearly empty battery that is not
+# charging: a node that reads implausibly is reported as unknown and never
+# blocks. ONEOS_PREFLIGHT_POWER=0 skips the battery refusal.
+PF_CAP=$(cat /sys/class/power_supply/battery/capacity 2>/dev/null)
+PF_TEMP=$(cat /sys/class/power_supply/battery/temp 2>/dev/null)
+PF_STAT=$(cat /sys/class/power_supply/battery/status 2>/dev/null)
+case "$PF_CAP" in ''|*[!0-9]*) PF_CAP="" ;; *) [ "$PF_CAP" -gt 100 ] && PF_CAP="" ;; esac
+case "$PF_TEMP" in ''|*[!0-9-]*) PF_TEMP="" ;; esac
+if [ -n "$PF_CAP" ]; then
+    echo "preflight: battery ${PF_CAP}% (${PF_STAT:-status unknown}), temperature ${PF_TEMP:-unknown} (tenths of a degree C)"
+    [ "$PF_CAP" -lt 40 ] && echo "WARNING: battery under 40%: charge before a long guest session"
+    if [ "$PF_CAP" -lt 15 ] && [ "$PF_STAT" != Charging ] && [ "$PF_STAT" != Full ] && [ "${ONEOS_PREFLIGHT_POWER:-1}" = 1 ]; then
+        refuse "battery ${PF_CAP}% and not charging: charge first (ONEOS_PREFLIGHT_POWER=0 overrides)"
+    fi
+else
+    echo "preflight: battery capacity unreadable or implausible; not blocking on it"
+fi
+if [ -n "$PF_TEMP" ] && [ "$PF_TEMP" -gt 420 ] 2>/dev/null; then
+    echo "WARNING: battery temperature over 42 C: let the phone cool before switching"
+fi
+PF_FREE_KB=$(df -k /data 2>/dev/null | awk 'NR == 2 { print $4 }')
+case "$PF_FREE_KB" in ''|*[!0-9]*) echo "preflight: free space on /data unreadable; not blocking on it" ;;
+    *) echo "preflight: free space on /data $((PF_FREE_KB / 1024)) MB"
+       [ "$PF_FREE_KB" -lt 2097152 ] && echo "WARNING: under 2 GB free on /data: guest data and logs may not fit" ;;
+esac
+# Screen lock state, logged only: get-disabled=false also covers swipe with
+# no credential, so this never refuses. The checklist still asks for the
+# One UI screen lock to be removed before switching.
+PF_LOCK=$(timeout 5 cmd locksettings get-disabled --user 0 2>/dev/null | head -n 1)
+echo "preflight: locksettings get-disabled=${PF_LOCK:-unknown} (true: lock screen disabled; false can still be swipe only)"
+[ "$PF_LOCK" = false ] && echo "WARNING: a One UI screen lock may still be set; remove PIN, pattern, password, fingerprint and face before switching"
+# Guest root: the read-only live audit the return depends on, run now while
+# One UI still runs. A failure here means the return would reboot and a
+# temporary root would be lost; it warns instead of refusing, because the
+# baseline audit later is the deciding one.
+if [ -f "$STAGE/data/oneos_root/enabled" ]; then
+    if [ -x "$STAGE/guest_root" ]; then
+        if timeout 10 "$STAGE/guest_root" --host-audit >/dev/null 2>&1; then
+            echo "preflight: guest root host audit answers (read-only)"
+        else
+            echo "WARNING: guest root is on but its read-only host audit does not answer now: the return will reboot into One UI and a temporary root will be lost. Turn guest root off for a first session"
+        fi
+    else
+        echo "WARNING: guest root is on but $STAGE/guest_root is missing or not executable"
+    fi
+fi
+# Auto-switch after a temporary root is not implemented and stays locked:
+# it may only be designed once manual switch and in-place return are proven
+# repeatedly on this phone. The request is logged and ignored; this switch
+# is the manual one the user just started.
+case "${ONEOS_AUTOSWITCH:-0}" in
+    0|"") ;;
+    *) echo "preflight: ONEOS_AUTOSWITCH=$ONEOS_AUTOSWITCH ignored: auto-switch is locked until manual switch and in-place return are proven on this phone" ;;
+esac
 echo "Preflight passed (ONEOS_APP=$APP, profile ${ONEOS_PROFILE:-none}, busybox $BB, resetprop $RP, mount namespace $SELF_NS)"
 
 # Every ColorOS set (pull request #1 began it for the Z Fold8): copy One UI's
@@ -3635,6 +3690,9 @@ esac
 # 0.5.32: rounded first. The S24 FE's One UI lists its 120 Hz mode as fps=120.00001, which the old "<= 120"
 # test dropped: the guest got 60 Hz as its top rate and every swipe ran at 60 (report 44afc238).
 GUEST_REFRESH=120.0
+# Known 90 Hz panel (Galaxy A33): if the host dump is missing or unreadable,
+# fall back to the panel maximum, not an impossible 120 Hz vote.
+case "${ONEOS_PROFILE:-}:$(getprop ro.product.model)" in a33:*|*:SM-A336*) GUEST_REFRESH=90.0 ;; esac
 R=$(awk -F'fps=' '{ for (i = 2; i <= NF; i++) { v = int($i + 0.5); if (v >= 30 && v <= 120 && v > m) m = v } }
     END { if (m) printf "%.1f", m }' "$STAGE/display_host.txt" 2>/dev/null)
 case "$R" in
@@ -3822,8 +3880,18 @@ S=$1; BB=$2
 [ -f "$S/exynos_perf.before" ] && [ ! -L "$S/exynos_perf.before" ] || exit 0
 [ -n "$(cat "$S/exynos_perf.boot" 2>/dev/null)" ] &&
     [ "$(cat "$S/exynos_perf.boot" 2>/dev/null)" = "$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)" ] || exit 0
-timeout 3 service check vendor.oplus.hardware.urcc.IUrcc/default 2>/dev/null | grep -q ': found' ||
-    { [ -f "$S/urcc_bridge_vintf" ] && grep -q '^READY ' "$S/urcc_bridge.log" 2>/dev/null && "$BB" pgrep -f OneOSUrccBridge >/dev/null 2>&1; } || exit 0
+# ColorOS relaxes only while its URCC bridge drives boosts. An AOSP guest
+# (Evolution X, Pixel, LineageOS, Infinity-X) has no URCC: its boot floors
+# are a boot aid only, so relax them once Home is up instead of holding a
+# top-app uclamp floor and latency_sensitive for the whole session (battery
+# and heat on the A33's Exynos 1280). ONEOS_GUEST_EXYNOS_PERF_STEADY=1 above
+# still opts out entirely.
+if grep -qE '^  "image": "(evox|pixel|lineage|infinityx)' "$S/.oneos_stage" 2>/dev/null; then
+    :
+else
+    timeout 3 service check vendor.oplus.hardware.urcc.IUrcc/default 2>/dev/null | grep -q ': found' ||
+        { [ -f "$S/urcc_bridge_vintf" ] && grep -q '^READY ' "$S/urcc_bridge.log" 2>/dev/null && "$BB" pgrep -f OneOSUrccBridge >/dev/null 2>&1; } || exit 0
+fi
 TAB=$(printf '\t')
 ep_relaxed=""
 # Qualcomm GPU floor (see the perf block): again after a soft reboot of the guest, which resets it.
@@ -3852,7 +3920,7 @@ while IFS="$TAB" read -r ep_f ep_v; do
     fi
 done < "$rev"
 rm -f "$rev"
-[ -z "$ep_relaxed" ] || echo "[UI Activator] Exynos perf steady-state (URCC active, relaxed boot floors):$ep_relaxed"
+[ -z "$ep_relaxed" ] || echo "[UI Activator] Exynos perf steady-state (relaxed boot floors):$ep_relaxed"
 EXSTEADY
 chmod 700 "$STAGE/oneos_exynos_steady.sh"
 # 0.5.56 (owner, A36 EvoX: the status bar \"will take its sweet time of 20seconds to apply\"): the overlays OneOS
@@ -4357,7 +4425,7 @@ while true; do
                         $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings put system system_material_stroke_enable 1 2>/dev/null &&
                             touch $STAGE/data/oneos_glass_default && echo \"[UI Activator] ColorOS full glass on once (window blur, material blur and edge)\"
                     fi
-                elif [ $GUEST_BLUR = 1 ] && [ ! -e $STAGE/data/oneos_blur_on_default ] && [ ! -L $STAGE/data/oneos_blur_on_default ]; then
+                elif [ $GUEST_BLUR = 1 ] && ! grep -q evox $STAGE/.oneos_stage 2>/dev/null && [ ! -e $STAGE/data/oneos_blur_on_default ] && [ ! -L $STAGE/data/oneos_blur_on_default ]; then
                     # 0.5.66 (owner, A36 PixelOS 17 12-10: even with blur on): every system keeps window blur, as
                     # ColorOS since 0.5.57; the 0.5.62 GPU floor (500 MHz) carries it (A36 PixelOS with blur: launcher
                     # 6 %, SystemUI 9 % janky frames). Once per guest data, so stages that had the 0.5.14 blur-off
@@ -4518,12 +4586,38 @@ while true; do
             # root: it is made with mkdir and checked with -e and -L, never with
             # touch or -f, which follow a link the guest may have left there to
             # a path in One UI's /data (an older marker, a file, still counts).
-            if [ $GUEST_OPLUS = 0 ] && [ -L $STAGE/data/oneos_blur_default ]; then
+            # Evolution X (Galaxy A33 log 2026-12-25): AxDialogBlurController crashes
+            # system_server (CalledFromWrongThreadException via CrossWindowBlurListeners)
+            # once window blur is on, right after boot completes. Keep it off every boot.
+            if [ $GUEST_OPLUS = 0 ] && grep -q evox $STAGE/.oneos_stage 2>/dev/null; then
+                $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings put global disable_window_blurs 1 >/dev/null 2>&1 &&
+                    echo \"[UI Activator] window blur: off (Evolution X dialog blur crashes system_server)\"
+            elif [ $GUEST_OPLUS = 0 ] && [ -L $STAGE/data/oneos_blur_default ]; then
                 echo \"[UI Activator] window blur: data/oneos_blur_default is a link, not made by OneOS; left alone\"
             elif [ $GUEST_OPLUS = 0 ] && [ $GUEST_BLUR = 1 ] && [ ! -e $STAGE/data/oneos_blur_default ]; then
                 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings put global disable_window_blurs 0 >/dev/null 2>&1 &&
                     mkdir $STAGE/data/oneos_blur_default 2>/dev/null &&
                     echo \"[UI Activator] window blur: allowed (disable_window_blurs 0, first boot of this stage)\"
+            fi
+            # Galaxy A33 Evolution X (2026-12-25): SystemUI died with no fatal
+            # exception and restarted, blanking the screen back to the lock
+            # screen, while the host lmkd logged invalid PROCPRIO oomadj packets
+            # for guest processes. Pin guest SystemUI against the OOM killer.
+            if grep -q evox $STAGE/.oneos_stage 2>/dev/null; then
+                ( while :; do
+                    for p in $($BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/pidof com.android.systemui 2>/dev/null); do
+                        echo -900 > /proc/\$p/oom_score_adj 2>/dev/null
+                    done
+                    sleep 5
+                done ) &
+                echo \"[UI Activator] Evolution X SystemUI pinned against OOM kill\"
+                # Galaxy A33 Evolution X (2026-12-25): com.android.nfc crash-looped
+                # (43 deaths) with INTERACT_ACROSS_USERS denied even after the
+                # privapp list gained it. Stop the loop; NFC stays off in this guest.
+                case \"$(getprop ro.product.model)\" in SM-A336*)
+                    $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/pm disable com.android.nfc >/dev/null 2>&1 &&
+                        echo \"[UI Activator] Evolution X NFC disabled on A33 (crash loop, permission denied)\" ;;
+                esac
             fi
             # Cache quotas (S25 Ultra session af6c2b17): installd.setAppQuota is
             # blocked in the container (guest_installd_abi.py; quotas are set on
@@ -5276,7 +5370,7 @@ while true; do
                     echo \"[UI Activator] depth effect: left alone (SystemUI uid '\$su_uid', \$depth)\"
                 fi
             fi
-            if [ $GUEST_OPLUS = 1 ] && [ -f \"$STAGE/oneos_exynos_steady.sh\" ] && [ ! -L \"$STAGE/oneos_exynos_steady.sh\" ]; then
+            if [ -f \"$STAGE/oneos_exynos_steady.sh\" ] && [ ! -L \"$STAGE/oneos_exynos_steady.sh\" ]; then
                 ONEOS_GUEST_EXYNOS_PERF=\"${ONEOS_GUEST_EXYNOS_PERF:-1}\" ONEOS_GUEST_EXYNOS_PERF_STEADY=\"${ONEOS_GUEST_EXYNOS_PERF_STEADY:-0}\" /system/bin/sh \"$STAGE/oneos_exynos_steady.sh\" \"$STAGE\" \"\$BB\"
             fi
             if [ $GUEST_OPLUS = 1 ] && [ \"${ONEOS_GUEST_ONETRACE:-0}\" != 1 ]; then
@@ -7007,6 +7101,19 @@ GUEST_THERMAL_MAP=0
 # (0..100). Stopping One UI leaves lcd=1 even with screen off and leaves siop_level stuck at any
 # throttled level (30/50/70) set during the switch, causing charging to stall or lose % on warmth.
 CHARGE_BRIDGE=0
+# One owner for battery/lcd: a non-One UI guest's own screen-state reader
+# (guest_start.sh, power_screen_state, AOD counts as sleep) writes it, so the
+# backlight bridge below must not fight it (AOD backlight is on, the guest says
+# sleep, and the bridge used to write lcd=1 back every 10 s: charging stayed in
+# the screen-on limits). The bridge keeps siop_level. A One UI guest writes lcd
+# itself too, but its framework is the writer One UI uses, and the bridge
+# syncing to backlight there is the measured behaviour, so it stays.
+# ONEOS_GUEST_LCD_STATE=0 turns the guest reader off: the bridge owns lcd again.
+CHARGE_BRIDGE_LCD=1
+if [ "${ONEOS_GUEST_LCD_STATE:-1}" = 1 ] &&
+   ! grep -qE '^  "image": "oneui' "$STAGE/.oneos_stage" 2>/dev/null; then
+    CHARGE_BRIDGE_LCD=0
+fi
 if [ "${ONEOS_CHARGE_BRIDGE:-1}" = 1 ] &&
     { [ -w /sys/class/power_supply/battery/siop_level ] || [ -w /sys/class/power_supply/battery/lcd ]; }; then
     CHARGE_BRIDGE=1
@@ -7018,6 +7125,7 @@ if [ $HEAT_CAP = 1 ] || [ $GUEST_THERMAL_MAP = 1 ] || [ $CHARGE_BRIDGE = 1 ]; th
     $BB sh -c "
     : oneos_heat_cap
     echo \$\$ > /sys/fs/cgroup/cgroup.procs 2>/dev/null
+    CHARGE_BRIDGE_LCD=$CHARGE_BRIDGE_LCD
     F=$STAGE/heat_cap.log
     CFL=/sys/devices/system/cpu/cpufreq_limit/cpufreq_max_limit
     OVER=/sys/devices/system/cpu/cpufreq_limit/over_limit
@@ -7029,7 +7137,7 @@ if [ $HEAT_CAP = 1 ] || [ $GUEST_THERMAL_MAP = 1 ] || [ $CHARGE_BRIDGE = 1 ]; th
         echo \"# \$(date) OneOS heat cap off (Cool down when hot): the guest thermal/charging bridge only\" > \$F
     fi
     [ $GUEST_THERMAL_MAP = 1 ] && echo \"# guest thermal status from skin: NONE, LIGHT 47, MODERATE 50, SEVERE 53, the HAL status from 56 C (1 C hysteresis)\" >> \$F
-    [ $CHARGE_BRIDGE = 1 ] && echo \"# sec_battery bridge: lcd synced to backlight, siop_level 100 (<42 C), 70 (42-43.9 C), 50 (44-45.9 C), 30 (>=46 C), 1 C hysteresis\" >> \$F
+    [ $CHARGE_BRIDGE = 1 ] && echo \"# sec_battery bridge: lcd $([ $CHARGE_BRIDGE_LCD = 1 ] && echo synced to backlight || echo owned by the guest screen-state reader), siop_level 100 (<42 C), 70 (42-43.9 C), 50 (44-45.9 C), 30 (>=46 C), 1 C hysteresis\" >> \$F
     full() {
         c=''
         if [ \"$HOST_LOW_POWER\" = 0 ] && [ -w \$CFL ] && [ \"\$(cat \$CFL 2>/dev/null)\" != -1 ]; then
@@ -7073,7 +7181,7 @@ if [ $HEAT_CAP = 1 ] || [ $GUEST_THERMAL_MAP = 1 ] || [ $CHARGE_BRIDGE = 1 ]; th
         bt=\$(cat /sys/class/power_supply/battery/temp 2>/dev/null)
         case \"\$bt\" in ''|*[!0-9-]*) bt=300 ;; esac
         if [ $CHARGE_BRIDGE = 1 ]; then
-            if [ -w \$BLCD ]; then
+            if [ \${CHARGE_BRIDGE_LCD:-1} = 1 ] && [ -w \$BLCD ]; then
                 cur_lcd=\$(cat \$BLCD 2>/dev/null)
                 if [ \"\$cur_lcd\" != \"\$on\" ] || [ \"\$llcd\" != \"\$on\" ]; then
                     echo \$on > \$BLCD 2>/dev/null
