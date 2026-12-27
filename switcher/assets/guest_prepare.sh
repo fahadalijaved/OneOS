@@ -6215,14 +6215,19 @@ fi
 # portrait too, which Nothing OS's SystemUI only has a landscape value for
 # (scripts/make-overlays.sh). Under sw600dp, so the cover keeps the phone
 # shade. ONEOS_GUEST_TABLET_QS=0 leaves the image's own values.
+# PixelOS on a Galaxy Tab (ONEOS_GUEST_FORM=tablet, the Tab S9, 12-28): Pixel SystemUI already splits the shade in
+# landscape on sw600dp, and the split in portrait too put the lock screen's large clock in half the width (owner:
+# "I can only see half the clock"). Left out there; ONEOS_GUEST_TABLET_QS=1 still forces it.
+TQS_DEFAULT=1
+[ "${ONEOS_GUEST_FORM:-fold}" = tablet ] && grep -qE '^  "image": "pixelos[0-9]*-' "$STAGE/.oneos_stage" 2>/dev/null && TQS_DEFAULT=0
 if [ -f "$STAGE/OneOSTabletQs.apk" ]; then
-    if [ "${ONEOS_GUEST_TABLET_QS:-1}" = 1 ]; then
+    if [ "${ONEOS_GUEST_TABLET_QS:-$TQS_DEFAULT}" = 1 ]; then
         mkdir -p "$STAGE/oem/overlay" &&
             cp "$STAGE/OneOSTabletQs.apk" "$STAGE/oem/overlay/" &&
             chmod 755 "$STAGE/oem" "$STAGE/oem/overlay" && chmod 644 "$STAGE/oem/overlay/OneOSTabletQs.apk" &&
             OEM_FILES="$OEM_FILES overlay/OneOSTabletQs.apk"
     else
-        echo "Tablet quick settings overlay left out (ONEOS_GUEST_TABLET_QS=0)"
+        echo "Tablet quick settings overlay left out (ONEOS_GUEST_TABLET_QS=${ONEOS_GUEST_TABLET_QS:-$TQS_DEFAULT})"
     fi
 fi
 # Nothing OS's About phone with this phone's picture, cameras and the cards
