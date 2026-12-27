@@ -334,6 +334,25 @@ add)
                 echo "guest_props: $key could not be set"
             fi
         done
+        # PixelOS on the Galaxy Tab S9 (SM-X710): an AOSP guest on a Galaxy Tab (ONEOS_GUEST_FORM=tablet) takes the
+        # tablet build characteristics for the session. The image is a phone's (POCO F7, "default"); Settings, the
+        # Pixel launcher's taskbar and Google's apps ask ro.build.characteristics for "tablet" besides the
+        # smallest width. One UI's own value goes through the override list, so the return puts it back.
+        # ONEOS_GUEST_TABLET_CHARACTERISTICS=0 leaves it.
+        if [ "${ONEOS_GUEST_FORM:-fold}" = tablet ] && [ "${ONEOS_GUEST_TABLET_CHARACTERISTICS:-1}" = 1 ]; then
+            key=ro.build.characteristics
+            hv=$(getprop "$key")
+            case ",$hv," in
+                *,tablet,*) echo "guest_props: $key is already '$hv' (tablet)" ;;
+                *)
+                    if "$RP" -n "$key" tablet 2>/dev/null; then
+                        echo "$key=$hv" >> "$OVR"
+                        echo "guest_props: $key=tablet for the session (was '${hv}')"
+                    else
+                        echo "guest_props: $key could not be set"
+                    fi ;;
+            esac
+        fi
         # 0.5.63 (Galaxy A56 Exynos 1580, Pixel 18 report 36b60cec, 0.5.62: "locked at 60 Hz, only scaling up to
         # 120"): with content detection off, a still screen goes down to the lower mode when SurfaceFlinger's idle
         # timer runs out, and that timer is the phone's own ro.surface_flinger.set_idle_timer_ms. The A56's is

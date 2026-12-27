@@ -826,6 +826,8 @@ profile_set() {
         "gta9wifi oxygenos17-opd2514") echo oxygen17pad ;;
         "gta11wifi oxygenos17-opd2514") echo oxygen17pad ;;
         "tab-s9 oxygenos17-opd2514") echo oxygen17pad ;;
+        # PixelOS 17 (POCO F7 build) on the Galaxy Tab S9 (SM-X710) as a tablet, untested.
+        "tab-s9 pixelos17-onyx") echo pixelos ;;
         "tab-s10-fe oxygenos17-opd2514") echo oxygen17pad ;;
         "tab-s10-fe-wifi oxygenos17-opd2514") echo oxygen17pad ;;
         "tab-s10-fe-plus-wifi oxygenos17-opd2514") echo oxygen17pad ;;

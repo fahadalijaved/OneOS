@@ -1,5 +1,13 @@
 # Changelog
 
+Unreleased: **PixelOS 17 on the Galaxy Tab S9 (SM-X710, Wi-Fi)**, untested.
+- The Tab S9 offers PixelOS 17 (the POCO F7 build, the image the S23s of the same Snapdragon 8 Gen 2 run)
+  between ColorOS 17 for tablets and One UI 9.5. The Tab S9 Ultra and the Tab A9s keep their two systems.
+- PixelOS runs as a tablet there: an AOSP guest on a Galaxy Tab (ONEOS_GUEST_FORM=tablet) takes
+  ro.build.characteristics=tablet for the session, so Settings, the Pixel launcher's taskbar and Google's apps
+  use their large-screen layouts; One UI's value comes back with the return.
+  ONEOS_GUEST_TABLET_CHARACTERISTICS=0 leaves it.
+
 New in 0.4.33, untested: the Galaxy Z Fold6 (SM-F956, q6q, the S24 Ultra's
 Snapdragon 8 Gen 3) with the Find N6 build and Infinity-X, and the Galaxy A07
 (SM-A075, MediaTek MT6789, One UI 9), the first MediaTek phone, with Infinity-X

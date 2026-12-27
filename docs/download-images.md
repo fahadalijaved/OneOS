@@ -838,6 +838,7 @@ Downloads: each system's own link below (Hugging Face, resumable); all of them a
   - Galaxy S24+ (SM-S926, SM8650), not tested yet
   - Galaxy S26 FE (SM-S741, s5e9955), not tested yet
   - Galaxy S22+ (Snapdragon) (SM-S906, SM8450), not tested yet
+  - Galaxy Tab S9 (SM-X710, SM8550), not tested yet
   - Galaxy S25 (au) (SCG31, SM8750), not tested yet
   - Galaxy S22 (au) (SCG13, SM8450), not tested yet
   - Galaxy S22 (docomo) (SC-51C, SM8450), not tested yet
