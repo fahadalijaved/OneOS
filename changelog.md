@@ -1,6 +1,9 @@
 # Changelog
 
-Unreleased: **PixelOS 17 on the Galaxy Tab S9 (SM-X710, Wi-Fi)**, untested.
+Unreleased: **PixelOS 17 on the Galaxy Tab S9 (SM-X710, Wi-Fi)**, booted on the owner's Tab S9 (2026-12-28).
+- Auto-rotate: the POCO F7 image ships it off (portrait lock), so PixelOS started in portrait and never turned.
+  A Galaxy Tab guest (ONEOS_GUEST_FORM=tablet) now gets auto-rotate turned on once per stage; a later choice in
+  the guest stays. Samsung's orientation sensor works in the guest. ONEOS_GUEST_TABLET_ROTATION=0 leaves it.
 - The Tab S9 offers PixelOS 17 (the POCO F7 build, the image the S23s of the same Snapdragon 8 Gen 2 run)
   between ColorOS 17 for tablets and One UI 9.5. The Tab S9 Ultra and the Tab A9s keep their two systems.
 - PixelOS runs as a tablet there: an AOSP guest on a Galaxy Tab (ONEOS_GUEST_FORM=tablet) takes

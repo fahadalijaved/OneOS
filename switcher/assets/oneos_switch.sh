@@ -4077,6 +4077,15 @@ while true; do
                 fi
             fi
             $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings put system haptic_feedback_enabled 1
+            # A Galaxy Tab (ONEOS_GUEST_FORM=tablet) running a phone image (PixelOS's POCO F7 build: accelerometer_rotation 0,
+            # user_rotation 0) started locked in portrait on the Tab S9 (12-28). Auto-rotate is turned on once per stage
+            # (data/oneos_tablet_rotation); a choice the user makes in the guest afterwards stays. ONEOS_GUEST_TABLET_ROTATION=0 leaves it.
+            if [ \"${ONEOS_GUEST_FORM:-fold}\" = tablet ] && [ \"${ONEOS_GUEST_TABLET_ROTATION:-1}\" = 1 ] && [ ! -e $STAGE/data/oneos_tablet_rotation ]; then
+                if $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings put system accelerometer_rotation 1; then
+                    : > $STAGE/data/oneos_tablet_rotation
+                    echo '[UI Activator] tablet: auto-rotate turned on (once for this stage)'
+                fi
+            fi
             # 0.5.57: optical-sensor phones (oneos_udfps) without OPPO's dynamic_fps_switch feature in the stage's list (the A36)
             # take it too: High with no minimum scrolled at 120 and idled at 60 there live (12-02).
             if [ $GUEST_OPLUS = 1 ] && [ $GUEST_ORR_DYN = 1 ] && { grep -qF 'name=\"oplus.software.display.dynamic_fps_switch\"' $STAGE/oplus_features_config.xml 2>/dev/null || [ -s $STAGE/data/system/oneos_udfps ]; }; then
