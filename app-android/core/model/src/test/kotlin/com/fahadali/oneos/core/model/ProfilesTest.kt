@@ -575,7 +575,17 @@ class ProfilesTest {
         assertEquals(listOf(Profiles.TAB_S11_ULTRA.choices, Profiles.TAB_S11_ULTRA.notes), listOf(Profiles.TAB_S11_ULTRA_5G.choices, Profiles.TAB_S11_ULTRA_5G.notes))
         assertTrue(Profiles.TAB_S11_ULTRA_5G in Profiles.TABLETS)
         assertEquals(listOf(Profiles.TAB_S11.choices, Profiles.TAB_S11.notes), listOf(Profiles.TAB_S11_ULTRA.choices, Profiles.TAB_S11_ULTRA.notes))
-        for (t in Profiles.TABLETS) assertEquals(t.id, listOf(Images.ID_OXYGEN17_PAD, Images.ID_ONEUI95), t.choices.map { it.imageId })
+        for (t in Profiles.TABLETS) {
+            // The Tab S9 (SM-X710) also takes PixelOS 17, between the tablet system and One UI 9.5.
+            val want = if (t == Profiles.TAB_S9) listOf(Images.ID_OXYGEN17_PAD, Images.ID_PIXELOS_ONYX, Images.ID_ONEUI95)
+                else listOf(Images.ID_OXYGEN17_PAD, Images.ID_ONEUI95)
+            assertEquals(t.id, want, t.choices.map { it.imageId })
+        }
+        // Tested on the owner's Tab S9 (2026-12-28).
+        assertEquals(
+            ImageChoice(Images.ID_PIXELOS_ONYX, PackageSets.ID_PIXELOS, tested = true),
+            Profiles.TAB_S9.choices.single { it.imageId == Images.ID_PIXELOS_ONYX },
+        )
         // Owner (2026-11-25): the tablet system and One UI 9.5 only.
         assertEquals(
             listOf(

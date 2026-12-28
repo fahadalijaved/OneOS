@@ -1493,10 +1493,18 @@ object Profiles {
         R_TABLET,
     )
 
+    /**
+     * PixelOS 17 (the POCO F7 build) on the Galaxy Tab S9 (SM-X710), tested on the owner's Tab S9 (2026-12-28): the
+     * Pixel-style system the S23s of the same Snapdragon 8 Gen 2 run, here as a tablet (ONEOS_GUEST_FORM=tablet: guest_props.sh gives an AOSP guest the
+     * tablet build characteristics for the session, so the Pixel launcher, SystemUI and Settings take their large-screen
+     * layouts). The Tab S9's own choice only: the profiles copied from it (Tab A9, Tab S9 Ultra) keep theirs.
+     */
+    private val TAB_S9_PIXELOS_CHOICE = ImageChoice(Images.ID_PIXELOS_ONYX, PackageSets.ID_PIXELOS, tested = true)
+
     /** Galaxy Tab S9 (Wi-Fi), from a probe report of 2026-11-22 (SM-X710, gts9wifi, Snapdragon 8 Gen 2, One UI 9.0). */
     val TAB_S9 = PhoneProfile(
         id = ID_TAB_S9, label = "Galaxy Tab S9", modelPrefix = "SM-X710", codename = "gts9wifi", socModel = "SM8550",
-        form = FormFactor.BAR, choices = listOf(OXYGEN17_PAD_CHOICE, ONEUI95_CHOICE), notes = listOf(TABLET),
+        form = FormFactor.BAR, choices = listOf(OXYGEN17_PAD_CHOICE, TAB_S9_PIXELOS_CHOICE, ONEUI95_CHOICE), notes = listOf(TABLET),
     )
 
     /**
@@ -1506,6 +1514,7 @@ object Profiles {
      */
     val GTA9 = TAB_S9.copy(
         id = ID_GTA9,
+        choices = listOf(OXYGEN17_PAD_CHOICE, ONEUI95_CHOICE),
         label = "Galaxy Tab A9",
         modelPrefix = "SM-X115",
         codename = "gta9",
@@ -1585,7 +1594,8 @@ object Profiles {
     val TAB_S9_FE_5G = TAB_S9_FE.copy(id = ID_TAB_S9_FE_5G, label = "Galaxy Tab S9 FE 5G", modelPrefix = "SM-X516", codename = "gts9fe")
 
     /** Galaxy Tab S9 Ultra (Wi-Fi, SM-X910, gts9uwifi): the Tab S9's chip (findings of 2026-11-11 and 11-12; 0.5.43, testing). */
-    val TAB_S9_ULTRA = TAB_S9.copy(id = ID_TAB_S9_ULTRA, label = "Galaxy Tab S9 Ultra", modelPrefix = "SM-X910", codename = "gts9uwifi")
+    val TAB_S9_ULTRA = TAB_S9.copy(id = ID_TAB_S9_ULTRA, label = "Galaxy Tab S9 Ultra", modelPrefix = "SM-X910", codename = "gts9uwifi",
+        choices = listOf(OXYGEN17_PAD_CHOICE, ONEUI95_CHOICE))
 
     /** Galaxy Tab S11 (Wi-Fi), from a probe report of 2026-11-24 (SM-X730, gts11wifi, Dimensity 9400+ MT6991, One UI 9.0; 0.5.43, testing). */
     val TAB_S11 = PhoneProfile(

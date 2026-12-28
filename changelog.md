@@ -1,5 +1,28 @@
 # Changelog
 
+Unreleased: **PixelOS 17 on the Galaxy Tab S9 (SM-X710, Wi-Fi)**, booted on the owner's Tab S9 (2026-12-28).
+- Auto-rotate: the POCO F7 image ships it off (portrait lock), so PixelOS started in portrait and never turned.
+  A Galaxy Tab guest (ONEOS_GUEST_FORM=tablet) now gets auto-rotate turned on once per stage; a later choice in
+  the guest stays. Samsung's orientation sensor works in the guest. ONEOS_GUEST_TABLET_ROTATION=0 leaves it.
+- Lock screen: only half the large clock showed, its top above the screen in portrait and landscape. The Tab S9's
+  fingerprint sensor is under the screen, and OneOS gives the guest its place from Samsung's sysfs and the panel
+  size in One UI's display line; a panel without a cutout has no size there, so no place was written and SystemUI
+  kept the sensor at 0,0, where the clock is laid out above it. The size now comes from the widest display mode
+  (sensor at 800, 2366, radius 80 px). Also, OneOS's tablet quick settings overlay (made for Nothing OS) forced the
+  split shade in portrait; it is left out for PixelOS on a Galaxy Tab (ONEOS_GUEST_TABLET_QS=1 still adds it).
+  On the tablet (12-28): the clock at y 837-1416 of 1600 in landscape, was -289-291.
+- Lock screen in landscape: the clock then sat low (owner: "too low or off-centre"). SystemUI keeps the sensor's
+  portrait place in landscape too, below the screen there, and centres the large clock above it. A Galaxy Tab now
+  gets landscape-only values (OneOSOverlayDimen takes `<res>@land=<px>`): the clock offset that puts its centre at
+  44.57 % of the short side (-1081 px on the Tab S9; owner, tested live: "its fine now") and the stock margin for
+  the indication line. An overlay that is already as made no longer restarts SystemUI at each session.
+- The Tab S9 offers PixelOS 17 (the POCO F7 build, the image the S23s of the same Snapdragon 8 Gen 2 run)
+  between ColorOS 17 for tablets and One UI 9.5. The Tab S9 Ultra and the Tab A9s keep their two systems.
+- PixelOS runs as a tablet there: an AOSP guest on a Galaxy Tab (ONEOS_GUEST_FORM=tablet) takes
+  ro.build.characteristics=tablet for the session, so Settings, the Pixel launcher's taskbar and Google's apps
+  use their large-screen layouts; One UI's value comes back with the return.
+  ONEOS_GUEST_TABLET_CHARACTERISTICS=0 leaves it.
+
 New in 0.4.33, untested: the Galaxy Z Fold6 (SM-F956, q6q, the S24 Ultra's
 Snapdragon 8 Gen 3) with the Find N6 build and Infinity-X, and the Galaxy A07
 (SM-A075, MediaTek MT6789, One UI 9), the first MediaTek phone, with Infinity-X

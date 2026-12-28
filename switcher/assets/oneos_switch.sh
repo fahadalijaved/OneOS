@@ -4077,6 +4077,15 @@ while true; do
                 fi
             fi
             $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings put system haptic_feedback_enabled 1
+            # A Galaxy Tab (ONEOS_GUEST_FORM=tablet) running a phone image (PixelOS's POCO F7 build: accelerometer_rotation 0,
+            # user_rotation 0) started locked in portrait on the Tab S9 (12-28). Auto-rotate is turned on once per stage
+            # (data/oneos_tablet_rotation); a choice the user makes in the guest afterwards stays. ONEOS_GUEST_TABLET_ROTATION=0 leaves it.
+            if [ \"${ONEOS_GUEST_FORM:-fold}\" = tablet ] && [ \"${ONEOS_GUEST_TABLET_ROTATION:-1}\" = 1 ] && [ ! -e $STAGE/data/oneos_tablet_rotation ]; then
+                if $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings put system accelerometer_rotation 1; then
+                    : > $STAGE/data/oneos_tablet_rotation
+                    echo '[UI Activator] tablet: auto-rotate turned on (once for this stage)'
+                fi
+            fi
             # 0.5.57: optical-sensor phones (oneos_udfps) without OPPO's dynamic_fps_switch feature in the stage's list (the A36)
             # take it too: High with no minimum scrolled at 120 and idled at 60 there live (12-02).
             if [ $GUEST_OPLUS = 1 ] && [ $GUEST_ORR_DYN = 1 ] && { grep -qF 'name=\"oplus.software.display.dynamic_fps_switch\"' $STAGE/oplus_features_config.xml 2>/dev/null || [ -s $STAGE/data/system/oneos_udfps ]; }; then
@@ -5942,6 +5951,7 @@ while true; do
                     DSP=\$(timeout 20 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/dumpsys display 2>/dev/null)
                     # The guest's height and the panel's (a guest run below the panel's size scales the sensor).
                     LH=\$(printf '%s\\n' \"\$DSP\" | sed -n 's/.*mBaseDisplayInfo=.* real [0-9]* x \\([0-9]*\\),.*/\\1/p' | head -n 1)
+                    LW=\$(printf '%s\\n' \"\$DSP\" | sed -n 's/.*mBaseDisplayInfo=.* real \\([0-9]*\\) x [0-9]*,.*/\\1/p' | head -n 1)
                     NH=\$(printf '%s\\n' \"\$DSP\" | sed -n 's/.*DisplayDeviceInfo{\"[^\"]*\": uniqueId=\"[^\"]*\", [0-9]* x \\([0-9]*\\),.*/\\1/p' | head -n 1)
                     DEN=\$(printf '%s\\n' \"\$DSP\" | grep -m 1 'mBaseDisplayInfo=' | grep -oE 'density [0-9]+' | head -n 1 | cut -d' ' -f2)
                     lk() { timeout 20 $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/cmd overlay lookup \"\$1\" \"\$2\" 2>/dev/null | tr -d '\r' | head -n 1; }
@@ -5969,24 +5979,35 @@ while true; do
                                        *) echo \"[UI Activator] fingerprint animation overlay not made: \$r\" ;; esac ;;
                             esac ;;
                     esac
-                    set -- \$(awk -v y=\"\$UY\" -v r=\"\$UR\" -v lh=\"\$LH\" -v nh=\"\$NH\" -v den=\"\$DEN\" -v imb=\"\$IMB\" -v sto=\"\$STO\" -v esh=\"\$ESH\" -v sbh=\"\$SBH\" '
+                    # Galaxy Tab (12-28, PixelOS on the Tab S9: \"too low or off-centre\" in landscape): SystemUI keeps the
+                    # sensor's portrait place in landscape too (circle top 2286 of a 1600 px high screen), so the large
+                    # clock, centred between the smartspace and that place, sat at 70 % of the height. The same 44.57 %
+                    # centre on the short side is a landscape-only value of the offset (@land; owner, tested live at
+                    # -1100 px: \"its fine now\"), and the indication line keeps its own margin there.
+                    set -- \$(awk -v y=\"\$UY\" -v r=\"\$UR\" -v lh=\"\$LH\" -v lw=\"\$LW\" -v form=\"${ONEOS_GUEST_FORM:-fold}\" -v iml=\"\$(sed -n 's/.*indication_margin_bottom@land=\\([0-9-]*\\).*/\\1/p' $STAGE/data/oneos_ovl_state/OneOSIndicationBottom 2>/dev/null)\" -v nh=\"\$NH\" -v den=\"\$DEN\" -v imb=\"\$IMB\" -v sto=\"\$STO\" -v esh=\"\$ESH\" -v sbh=\"\$SBH\" '
                         function px(v) { n = v + 0; if (v ~ /di?p/) n = n * den / 160; return n }
                         BEGIN { if (y + 0 <= 0 || r + 0 <= 0 || lh + 0 < 800 || den + 0 < 100 || esh == \"\" || sbh == \"\" || sto == \"\") { print \"-\"; exit }
                             f = (nh + 0 > 0) ? lh / nh : 1; top = (y - r) * f
                             if (top < lh * 0.6 || top >= lh) { print \"-\"; exit }
                             m = int(lh - top + 10.5); m0 = px(imb)
                             o = int(2 * 0.4457 * lh - top - px(sbh) / 2 - px(esh) + 0.5); o0 = px(sto)
-                            printf \"%s %s %d %d\\n\", (m > m0 + 0.5) ? m : \"-\", (o < o0 - 0.5) ? o : \"-\", top, lh }')
+                            sh = (lw + 0 > 0 && lw + 0 < lh + 0) ? lw + 0 : 0
+                            ol = (form == \"tablet\" && sh >= 800) ? int(2 * 0.4457 * sh - top - px(sbh) / 2 - px(esh) + (2 * 0.4457 * sh - top < 0 ? -0.5 : 0.5)) : \"-\"
+                            # A later session reads the portrait margin OneOS set back (m0 = m): the landscape one made then stays.
+                            ml = (form == \"tablet\" && sh >= 800) ? ((m > m0 + 0.5) ? int(m0 + 0.5) : (iml != \"\" ? iml : \"-\")) : \"-\"
+                            printf \"%s %s %d %d %s %s\\n\", (m > m0 + 0.5 || ml != \"-\") ? m : \"-\", (o < o0 - 0.5 || ol != \"-\") ? o : \"-\", top, lh, ol, ml }')
                     if [ \"\$1\" = - ] && [ \"\${2:--}\" = - ]; then
                         echo \"[UI Activator] lock screen: nothing to move for the sensor (\$(cat $STAGE/data/system/oneos_udfps 2>/dev/null); height \$LH/\$NH, density \$DEN; margin \$IMB, offset \$STO)\"
                     else
                         if [ \"\$1\" != - ]; then
-                            r=\$(gdim OneOSIndicationBottom com.android.systemui com.android.systemui:dimen/keyguard_indication_margin_bottom=\$1)
-                            case \"\$r\" in registered*) gxo enable --user 0 com.android.shell:OneOSIndicationBottom && SUIR=\"\$SUIR lock screen text;\" && echo \"[UI Activator] lock screen: indication line above the sensor circle (bottom margin \$1 px, was \$IMB; circle top \$3 of \$4)\" ;; *) echo \"[UI Activator] lock screen: indication overlay not made: \$r\" ;; esac
+                            ILAND=''; [ \"\${6:--}\" = - ] || ILAND=\"com.android.systemui:dimen/keyguard_indication_margin_bottom@land=\$6\"
+                            r=\$(gdim OneOSIndicationBottom com.android.systemui com.android.systemui:dimen/keyguard_indication_margin_bottom=\$1 \$ILAND)
+                            case \"\$r\" in *unchanged*) ;; registered*) gxo enable --user 0 com.android.shell:OneOSIndicationBottom && SUIR=\"\$SUIR lock screen text;\" && echo \"[UI Activator] lock screen: indication line above the sensor circle (bottom margin \$1 px, was \$IMB; circle top \$3 of \$4)\" ;; *) echo \"[UI Activator] lock screen: indication overlay not made: \$r\" ;; esac
                         fi
                         if [ \"\${2:--}\" != - ]; then
-                            r=\$(gdim OneOSLargeClockRaise com.android.systemui com.android.systemui:dimen/keyguard_smartspace_top_offset=\$2)
-                            case \"\$r\" in registered*) gxo enable --user 0 com.android.shell:OneOSLargeClockRaise && SUIR=\"\$SUIR large clock;\" && echo \"[UI Activator] lock screen: large clock raised (smartspace top offset \$2 px, was \$STO)\" ;; *) echo \"[UI Activator] lock screen: clock overlay not made: \$r\" ;; esac
+                            CLAND=''; [ \"\${5:--}\" = - ] || CLAND=\"com.android.systemui:dimen/keyguard_smartspace_top_offset@land=\$5\"
+                            r=\$(gdim OneOSLargeClockRaise com.android.systemui com.android.systemui:dimen/keyguard_smartspace_top_offset=\$2 \$CLAND)
+                            case \"\$r\" in *unchanged*) ;; registered*) gxo enable --user 0 com.android.shell:OneOSLargeClockRaise && SUIR=\"\$SUIR large clock;\" && echo \"[UI Activator] lock screen: large clock raised (smartspace top offset \$2 px, landscape \${5:--}, was \$STO)\" ;; *) echo \"[UI Activator] lock screen: clock overlay not made: \$r\" ;; esac
                         fi
                     fi
                 fi
