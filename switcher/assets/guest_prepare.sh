@@ -7185,6 +7185,11 @@ if [ "${ONEOS_GUEST_BIOMETRICS:-1}" = 1 ] && grep -q '^# biometric-remove guard'
     UPOS=$(head -n 1 /sys/class/fingerprint/fingerprint/position 2>/dev/null)
     ULINE=$(grep 'type INTERNAL' "$STAGE/display_host.txt" 2>/dev/null | grep 'FLAG_ALLOWED_TO_BE_DEFAULT_DISPLAY' | head -n 1)
     UWH=$(printf '%s\n' "$ULINE" | sed -n 's/.*physicalDisplayWidth=\([0-9]*\) physicalDisplayHeight=\([0-9]*\).*/\1 \2/p')
+    # A panel without a cutout has no physicalDisplayWidth in that line (Galaxy Tab S9, 12-28: no place written, the
+    # guest's SystemUI kept its optical sensor at 0,0, and the lock screen's large clock, laid out above that place,
+    # hung half off the top). The widest of its supported modes is the native size there.
+    [ -z "$UWH" ] && UWH=$(printf '%s\n' "$ULINE" | grep -oE '[ {]width=[0-9]+, height=[0-9]+' |
+        sed 's/.*width=\([0-9]*\), height=\([0-9]*\)/\1 \2/' | sort -n -k1,1 | tail -n 1)
     UDPI=$(printf '%s\n' "$ULINE" | sed -n 's/.*density [0-9]*, \([0-9.]*\) x [0-9.]* dpi.*/\1/p')
     # 0.5.32: the panel's own density, the dpi of its widest mode in One UI's SurfaceFlinger (display_modes_host.log),
     # as the HyperOS glyph has it (guest_props.sh). The display line's dpi is the running mode's: a QHD panel at its

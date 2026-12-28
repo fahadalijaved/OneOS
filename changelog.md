@@ -4,9 +4,13 @@ Unreleased: **PixelOS 17 on the Galaxy Tab S9 (SM-X710, Wi-Fi)**, booted on the 
 - Auto-rotate: the POCO F7 image ships it off (portrait lock), so PixelOS started in portrait and never turned.
   A Galaxy Tab guest (ONEOS_GUEST_FORM=tablet) now gets auto-rotate turned on once per stage; a later choice in
   the guest stays. Samsung's orientation sensor works in the guest. ONEOS_GUEST_TABLET_ROTATION=0 leaves it.
-- Lock screen: only half the large clock showed. OneOS's tablet quick settings overlay (made for Nothing OS)
-  forced the split shade in portrait too; Pixel SystemUI splits it in landscape by itself. It is left out for
-  PixelOS on a Galaxy Tab (ONEOS_GUEST_TABLET_QS=1 still adds it). Not yet checked on the tablet.
+- Lock screen: only half the large clock showed, its top above the screen in portrait and landscape. The Tab S9's
+  fingerprint sensor is under the screen, and OneOS gives the guest its place from Samsung's sysfs and the panel
+  size in One UI's display line; a panel without a cutout has no size there, so no place was written and SystemUI
+  kept the sensor at 0,0, where the clock is laid out above it. The size now comes from the widest display mode
+  (sensor at 800, 2366, radius 80 px). Also, OneOS's tablet quick settings overlay (made for Nothing OS) forced the
+  split shade in portrait; it is left out for PixelOS on a Galaxy Tab (ONEOS_GUEST_TABLET_QS=1 still adds it).
+  Not yet checked on the tablet.
 - The Tab S9 offers PixelOS 17 (the POCO F7 build, the image the S23s of the same Snapdragon 8 Gen 2 run)
   between ColorOS 17 for tablets and One UI 9.5. The Tab S9 Ultra and the Tab A9s keep their two systems.
 - PixelOS runs as a tablet there: an AOSP guest on a Galaxy Tab (ONEOS_GUEST_FORM=tablet) takes
