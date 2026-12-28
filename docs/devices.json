@@ -5931,7 +5931,7 @@
           "image": "pixelos17-onyx",
           "label": "PixelOS 17, POCO F7 build",
           "set": "pixelos",
-          "tested": false
+          "tested": true
         },
         {
           "image": "oneui95-s948b",

@@ -581,8 +581,9 @@ class ProfilesTest {
                 else listOf(Images.ID_OXYGEN17_PAD, Images.ID_ONEUI95)
             assertEquals(t.id, want, t.choices.map { it.imageId })
         }
+        // Tested on the owner's Tab S9 (2026-12-28).
         assertEquals(
-            ImageChoice(Images.ID_PIXELOS_ONYX, PackageSets.ID_PIXELOS, tested = false),
+            ImageChoice(Images.ID_PIXELOS_ONYX, PackageSets.ID_PIXELOS, tested = true),
             Profiles.TAB_S9.choices.single { it.imageId == Images.ID_PIXELOS_ONYX },
         )
         // Owner (2026-11-25): the tablet system and One UI 9.5 only.
