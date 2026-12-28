@@ -45,8 +45,16 @@ public class OneOSOverlayDimen {
         int eq = args[i].lastIndexOf('=');
         if (eq <= 0) throw new IllegalArgumentException("not <res>=<px>: " + args[i]);
         String v = args[i].substring(eq + 1);
-        if (v.startsWith("f:")) floatValue(fo, args[i].substring(0, eq), Float.parseFloat(v.substring(2)));
-        else fo.setResourceValue(args[i].substring(0, eq), Float.parseFloat(v), TypedValue.COMPLEX_UNIT_PX, null);
+        // <res>@<config>=<px>: the value for one configuration only, such as "land" (Galaxy Tab, 12-28: the lock
+        // screen's large clock needs its own offset in landscape, where the sensor place SystemUI keeps is off screen).
+        String res = args[i].substring(0, eq);
+        String config = null;
+        int at = res.indexOf('@');
+        if (at > 0) { config = res.substring(at + 1); res = res.substring(0, at); }
+        if (v.startsWith("f:")) {
+          if (config != null) throw new IllegalArgumentException("no configuration for a float: " + args[i]);
+          floatValue(fo, res, Float.parseFloat(v.substring(2)));
+        } else fo.setResourceValue(res, Float.parseFloat(v), TypedValue.COMPLEX_UNIT_PX, config);
       }
       b.getMethod("registerFabricatedOverlay", FabricatedOverlay.class).invoke(builder, fo);
       commit((OverlayManagerTransaction) b.getMethod("build").invoke(builder));
