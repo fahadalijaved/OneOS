@@ -10,7 +10,7 @@ Unreleased: **PixelOS 17 on the Galaxy Tab S9 (SM-X710, Wi-Fi)**, booted on the 
   kept the sensor at 0,0, where the clock is laid out above it. The size now comes from the widest display mode
   (sensor at 800, 2366, radius 80 px). Also, OneOS's tablet quick settings overlay (made for Nothing OS) forced the
   split shade in portrait; it is left out for PixelOS on a Galaxy Tab (ONEOS_GUEST_TABLET_QS=1 still adds it).
-  Not yet checked on the tablet.
+  On the tablet (12-28): the clock at y 837-1416 of 1600 in landscape, was -289-291.
 - The Tab S9 offers PixelOS 17 (the POCO F7 build, the image the S23s of the same Snapdragon 8 Gen 2 run)
   between ColorOS 17 for tablets and One UI 9.5. The Tab S9 Ultra and the Tab A9s keep their two systems.
 - PixelOS runs as a tablet there: an AOSP guest on a Galaxy Tab (ONEOS_GUEST_FORM=tablet) takes
