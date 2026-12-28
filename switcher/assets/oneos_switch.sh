@@ -5993,7 +5993,7 @@ while true; do
                             o = int(2 * 0.4457 * lh - top - px(sbh) / 2 - px(esh) + 0.5); o0 = px(sto)
                             sh = (lw + 0 > 0 && lw + 0 < lh + 0) ? lw + 0 : 0
                             ol = (form == \"tablet\" && sh >= 800) ? int(2 * 0.4457 * sh - top - px(sbh) / 2 - px(esh) + (2 * 0.4457 * sh - top < 0 ? -0.5 : 0.5)) : \"-\"
-                            # A later session reads OneOS's own portrait margin back (m0 = m): the landscape one made then stays.
+                            # A later session reads the portrait margin OneOS set back (m0 = m): the landscape one made then stays.
                             ml = (form == \"tablet\" && sh >= 800) ? ((m > m0 + 0.5) ? int(m0 + 0.5) : (iml != \"\" ? iml : \"-\")) : \"-\"
                             printf \"%s %s %d %d %s %s\\n\", (m > m0 + 0.5 || ml != \"-\") ? m : \"-\", (o < o0 - 0.5 || ol != \"-\") ? o : \"-\", top, lh, ol, ml }')
                     if [ \"\$1\" = - ] && [ \"\${2:--}\" = - ]; then
