@@ -7177,7 +7177,15 @@ if [ "${ONEOS_GUEST_BIOMETRICS:-1}" = 1 ] && grep -q '^# biometric-remove guard'
     # in mm: margin from the panel's bottom edge, offset from the middle, area width and height, ...; the centre is
     # half the area height above that margin, as One UI's SemUdfpsHelper has it (the margin alone put the A36's
     # circle 69 px under the panel's bright spot); One UI's display line gives the panel's native size and physical dpi. x y radius in native pixels.
-    UPOS=$(head -n 1 /sys/class/fingerprint/fingerprint/position 2>/dev/null)
+    FF=/system/etc/floating_feature.xml
+    # 0.5.80: side-key sensors (capacitive_powerkey_phone, Galaxy M47 5G/F8U) are not in-display;
+    # ignore any position node so no UDFPS/optical marker is left for them.
+    FPF_HW=$(sed -n 's/.*<SEC_FLOATING_FEATURE_BIOAUTH_CONFIG_FINGERPRINT_FEATURES>\([^<]*\)<.*/\1/p' "$FF" 2>/dev/null | head -n 1)
+    UPOS=
+    case "$FPF_HW" in
+        *capacitive*|*powerkey*|*side*) echo "Guest biometrics: side-key sensor ($FPF_HW): no in-display markers" ;;
+        *) UPOS=$(head -n 1 /sys/class/fingerprint/fingerprint/position 2>/dev/null) ;;
+    esac
     ULINE=$(grep 'type INTERNAL' "$STAGE/display_host.txt" 2>/dev/null | grep 'FLAG_ALLOWED_TO_BE_DEFAULT_DISPLAY' | head -n 1)
     UWH=$(printf '%s\n' "$ULINE" | sed -n 's/.*physicalDisplayWidth=\([0-9]*\) physicalDisplayHeight=\([0-9]*\).*/\1 \2/p')
     UDPI=$(printf '%s\n' "$ULINE" | sed -n 's/.*density [0-9]*, \([0-9.]*\) x [0-9.]* dpi.*/\1/p')
@@ -7207,7 +7215,6 @@ if [ "${ONEOS_GUEST_BIOMETRICS:-1}" = 1 ] && grep -q '^# biometric-remove guard'
     # UI does; without both every capture failed (A36). The marker is what it looks for.
     LFILE=$STAGE/data/system/oneos_fp_lhbm
     rm -f "$LFILE" "$STAGE/data/system/oneos_fp_green"
-    FF=/system/etc/floating_feature.xml
     if grep -q '<SEC_FLOATING_FEATURE_LCD_CONFIG_LOCAL_HBM>1</SEC_FLOATING_FEATURE_LCD_CONFIG_LOCAL_HBM>' "$FF" 2>/dev/null &&
        grep -q '<SEC_FLOATING_FEATURE_BIOAUTH_CONFIG_FINGERPRINT_FEATURES>[^<]*optical' "$FF" 2>/dev/null &&
        [ -e /sys/class/lcd/panel/local_hbm ]; then

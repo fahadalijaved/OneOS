@@ -102,6 +102,10 @@ class GuestFingerprintTest(unittest.TestCase):
         self.assertIn('feature name="android.hardware.fingerprint"', PREPARE)
         self.assertIn('feature name="android.hardware.biometrics.face"', PREPARE)
 
+    def test_side_key_sensor_skips_indisplay_markers(self):
+        self.assertIn('*capacitive*|*powerkey*|*side*) echo "Guest biometrics: side-key sensor', PREPARE)
+        self.assertIn('*capacitive*|*powerkey*', (ROOT / "switcher/assets/guest_props.sh").read_text())
+
 
 if __name__ == "__main__":
     unittest.main()
