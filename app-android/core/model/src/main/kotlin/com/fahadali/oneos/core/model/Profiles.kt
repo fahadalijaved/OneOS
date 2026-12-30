@@ -1888,7 +1888,9 @@ object Profiles {
             return ProfileResolution(null, null, listOf("matches ${hits.size} profiles (${hits.joinToString { it.id }})"))
         }
         val m = model.trim().uppercase(Locale.ROOT)
-        val nearest = profiles.firstOrNull { m.startsWith(it.modelPrefix) }
+        val sameModel = profiles.filter { m.startsWith(it.modelPrefix) }
+        val nearest = sameModel.firstOrNull { device.trim().equals(it.codename, ignoreCase = true) }
+            ?: sameModel.firstOrNull()
             ?: profiles.firstOrNull { device.trim().equals(it.codename, ignoreCase = true) }
             ?: return ProfileResolution(null, null, emptyList())
         val diff = mutableListOf<String>()

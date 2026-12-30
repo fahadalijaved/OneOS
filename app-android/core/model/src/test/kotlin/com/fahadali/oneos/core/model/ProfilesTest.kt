@@ -9,6 +9,19 @@ import org.junit.Test
 
 class ProfilesTest {
     @Test
+    fun unknownChipUsesTheMatchingS24VariantForDiagnostics() {
+        val variants = listOf(Profiles.S_8650, Profiles.S_9945)
+        for (profiles in listOf(variants, variants.reversed())) {
+            for (variant in variants) {
+                val result = Profiles.resolve("SM-S921B", variant.codename, "unknown", profiles)
+                assertNull(result.profile)
+                assertEquals(variant.id, result.nearest?.id)
+                assertEquals(listOf("chip unknown (profile: ${variant.socModel})"), result.mismatches)
+            }
+        }
+    }
+
+    @Test
     fun theFourBundlesResolveToTheirProfiles() {
         assertEquals(Profiles.F8U, Profiles.resolve(Bundles.F8U.facts).profile)
         assertEquals(Profiles.S_ULTRA_8850, Profiles.resolve(Bundles.S26U.facts).profile)
