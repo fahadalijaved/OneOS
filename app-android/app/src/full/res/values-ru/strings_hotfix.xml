@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hotfix_category">Исправления OneOS</string>
+    <string name="hotfix_check_now">Проверить исправления OneOS сейчас</string>
+    <string name="hotfix_checking">Проверка исправлений OneOS…</string>
+    <string name="hotfix_opt_out_title">Только встроенные файлы</string>
+    <string name="hotfix_opt_out_summary">Следующий запуск использует файлы, поставляемые с приложением, без исправлений OneOS. Выключите, чтобы снова получать исправления.</string>
+    <string name="hotfix_testing_title">Получать тестовые исправления раньше</string>
+    <string name="hotfix_downloading">Загрузка исправления OneOS…</string>
+    <string name="hotfix_testing_summary">Исправления, которые ещё тестируются, приходят сюда первыми. Страница каждой системы показывает её исправление; если запуск с ним не удаётся, телефон перестаёт его использовать.</string>
+</resources>

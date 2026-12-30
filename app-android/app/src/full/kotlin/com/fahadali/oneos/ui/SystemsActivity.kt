@@ -579,6 +579,7 @@ class SystemsFragment : Fragment() {
         val lineage = image(com.fahadali.oneos.core.model.SystemFamily.LINEAGE, Images.LINEAGE24)
         val oneui = image(com.fahadali.oneos.core.model.SystemFamily.ONEUI, Images.ONEUI95)
         val pixelOs = image(com.fahadali.oneos.core.model.SystemFamily.PIXELOS, Images.PIXELOS_ONYX)
+        val helloUi = Images.HELLOUI17
         // OxygenOS 16 (Android 16, 0.4.67) only where the phone can take it (One UI 8), and first there.
         val entries = listOfNotNull(
             // HyperOS 4 Global (0.5.27, tested on the Galaxy A36) first, with its own artwork, on the phones that offer it.
@@ -598,6 +599,8 @@ class SystemsFragment : Fragment() {
             CatalogEntry(android18.name, android18, R.drawable.os_android18, true).takeIf { available.any { it.id == android18.id } },
             // Android 18 Developer Preview, Pixel 7 build (testing) with its own card (a Pixel wallpaper).
             CatalogEntry(pixel18.name, pixel18, R.drawable.os_pixel18, true).takeIf { available.any { it.id == pixel18.id } },
+            // Hello UI 17 (Motorola, owner's A36 test) with Moto's own boot visual, only on the phones that offer it.
+            CatalogEntry(helloUi.name, helloUi, R.drawable.os_helloui, true).takeIf { available.any { it.id == helloUi.id } },
             // One UI 9.5 (0.5.22, untested) only on the phones on One UI 9 that offer it.
             CatalogEntry(oneui.name, oneui, R.drawable.os_oneui, true).takeIf { available.any { it.id == oneui.id } },
             CatalogEntry(infinity.name, infinity, R.drawable.os_infinity, available.any { it.id == infinity.id }),

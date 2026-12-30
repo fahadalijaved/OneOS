@@ -1759,6 +1759,48 @@ class StageScriptTest {
         assertTrue(RootScript.problems(RootScript.Verb.LAUNCH, base + "31" + "0").isNotEmpty())
     }
 
+    /** 12-20: launch's 14th argument, the fix state for the in-guest agent (guest_agent.sh); root checks the app's pattern. */
+    @Test
+    fun launchFixStateIsTheAppsPattern() {
+        val base = listOf("session", "4", "0123456789abcdef", "0", "1", "0", "0", "0", "1", "0", "1", "0", "31")
+        val longest = "1:s:100:9007199254740992:9007199254740992:" + List(64) { "9007199254740992" }.joinToString(",") + ":0"
+        for (ok in listOf("1:s:1:0:0:-:0", "1:t:100:12:11:3,5,9:1", longest)) {
+            assertTrue(ok.take(40), RootScript.problems(RootScript.Verb.LAUNCH, base + ok).isEmpty())
+        }
+        assertEquals(1131, longest.length)
+        val bad = listOf(
+            "", "0", "1:s:0:0:0:-:0", "1:s:101:0:0:-:0", "1:x:5:0:0:-:0", "1:s:5:01:0:-:0", "1:s:5:0:0::0", "1:s:5:0:0:-:2",
+            "2:s:5:0:0:-:0", "1:s:5:0:0:-:0:", "1:s:5:0:0:,:0", "1:s:5:0:0:1;id:0", "1:s:5:0:0:1 2:0", longest.replace(":0", ",1:0"),
+        )
+        for (b in bad) assertTrue(b.take(40), RootScript.problems(RootScript.Verb.LAUNCH, base + b).isNotEmpty())
+        // One pattern: the app's token (LiveGate, what LaunchJob passes), this check and root's is_fix_state.
+        assertEquals(com.fahadali.oneos.core.model.LiveGate.PATTERN, RootScript.HOTFIX_TOKEN.pattern)
+        val shPattern = RootScript.HOTFIX_TOKEN.pattern.removePrefix("^").removeSuffix("$")
+        assertTrue(Shipped.rootScript.readText().contains("grep -Eqx '$shPattern'"))
+        val rendered = com.fahadali.oneos.core.model.LiveGate(true, 57, 12, 11, (1L..70L).toSet(), false).render()
+        assertTrue(rendered, RootScript.problems(RootScript.Verb.LAUNCH, base + rendered).isEmpty())
+        // Only the 14th argument may have ':' and ','.
+        assertTrue(RootScript.problems(RootScript.Verb.LAUNCH, base.dropLast(1) + "1:s:1:0:0:-:0").isNotEmpty())
+        assertTrue(RootScript.problems(RootScript.Verb.LAUNCH, base + "1:s:1:0:0:-:0" + "0").isNotEmpty())
+    }
+
+    @Test
+    fun launchFixStateIsCheckedByRootToo() = eachShell { fr ->
+        val s = Stager(fr)
+        s.prepare()
+        val base = listOf("session", s.code, "0123456789abcdef", "0", "1", "0", "0", "0", "1", "0", "1", "0", "31")
+        refused(fr.run(RootScript.Verb.LAUNCH, *(base + "1:t:57:12:11:3,5:0").toTypedArray()), "test root: every launch check passed")
+        val good = "1:s:5:0:0:-:0"
+        val text = RootScript.launcher(RootScript.Verb.LAUNCH, base + good, fr.scriptSha, fr.script.size.toLong(), fr.layout)
+        for (bad in listOf("1:s:0:0:0:-:0", "1:s:5:0:0:-:0:", "1:s:5:01:0:-:0", "1:x:5:0:0:-:0")) {
+            val r = fr.sh(text.replace(" $good\n", " $bad\n"))
+            assertEquals("$bad: $r", RootScript.EXIT_USAGE, r.exit)
+        }
+        // Nothing for the agent is written by a launch that stops at a check.
+        assertFalse(File(fr.stage, "session/hotfix.env").exists())
+        assertFalse(File(fr.stage, "session/host_apk").exists())
+    }
+
     @Test
     fun mediaChipChoiceIsScopedToOneUi95() = eachShell { fr ->
         val s = Stager(fr)

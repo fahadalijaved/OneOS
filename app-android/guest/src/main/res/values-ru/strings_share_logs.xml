@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="share_logs_title">Отправить логи</string>
+    <string name="share_logs_short">Кратко (рекомендуется)</string>
+    <string name="share_logs_short_summary">Запуск системы и последние 10 минут. Меньше и быстрее</string>
+    <string name="share_logs_full">Всё</string>
+    <string name="share_logs_full_summary">Весь сеанс до этого момента. Больше, занимает больше времени</string>
+    <string name="share_logs_prev">Прошлый сеанс</string>
+    <string name="share_logs_prev_summary">Логи, которые OneOS сохранил при последнем возврате в OneUI</string>
+    <string name="share_logs_note">Отправляются из вашего Telegram в группу отчётов OneOS, не больше 5 в день. Сохранённые названия сетей Wi-Fi и устройств Bluetooth сначала удаляются.</string>
+    <string name="share_logs_busy">Сбор логов…</string>
+    <string name="share_logs_busy_summary">Нажмите, чтобы следить. Telegram откроется, когда всё будет готово</string>
+    <string name="share_logs_ready">Логи готовы к отправке</string>
+    <string name="share_logs_ready_summary">Собраны в %1$s. Нажмите, чтобы отправить</string>
+    <string name="share_logs_send_ready">Отправить логи, собранные в %1$s</string>
+    <string name="share_logs_waiting">Запрос к OneOS…</string>
+    <string name="share_logs_slow">Всё ещё ждём ответа OneOS…</string>
+    <string name="share_logs_collecting">Сбор логов… %1$d из %2$d</string>
+    <string name="share_logs_copying">Подготовка файла (%1$s)…</string>
+    <string name="share_logs_hide">Скрыть</string>
+    <string name="share_logs_failed">Не удалось собрать логи: %1$s</string>
+    <string name="share_logs_no_answer">OneOS не ответил. Логи сохранятся при возврате в OneUI; отправьте их оттуда из приложения OneOS.</string>
+    <string name="share_logs_unavailable">В этом сеансе логи отсюда отправить нельзя. Вернитесь в OneUI и отправьте отчёт из приложения OneOS.</string>
+    <string name="share_logs_not_ready">OneOS ещё готовится. Повторите через несколько секунд.</string>
+    <string name="share_logs_request_failed">Не удалось запросить логи: %1$s</string>
+    <string name="share_logs_caption">Логи OneOS</string>
+    <string name="share_logs_caption_in">Логи OneOS из %1$s</string>
+    <string name="share_logs_no_telegram_title">Здесь нет Telegram</string>
+    <string name="share_logs_no_telegram">Группа отчётов OneOS принимает логи из вашего Telegram. Перенесите Telegram из OneUI (вход в аккаунт сохранится), отправьте логи другим способом или после возврата в OneUI.</string>
+    <string name="share_logs_bring">Перенести Telegram</string>
+    <string name="share_logs_other_app">Другое приложение</string>
+    <string name="share_logs_later">После возврата</string>
+    <string name="share_logs_later_toast">Логи сохранятся при возврате в OneUI. Отправьте их оттуда из приложения OneOS.</string>
+    <string name="share_logs_no_app">Здесь нет приложения, которое может принять файл</string>
+    <string name="share_logs_tile_busy">Сбор…</string>
+</resources>

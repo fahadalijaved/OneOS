@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- OneOS fixes per system (12-20, owner: fixes belong with the system they fix): the "OneOS fixes" section on a
+         system's page (it opens and closes, one entry per fix: header, the line shown while closed, each entry's
+         title, date, what it touches and state), the Switch confirm's note and the start's own step that adds the
+         fix (LaunchJob, HotfixStart), Home's caption. -->
+    <string name="hotfix_os_section">OneOS fixes</string>
+    <string name="hotfix_os_entry">OneOS fix %1$d</string>
+    <string name="hotfix_os_entry_testing">OneOS testing fix %1$d</string>
+    <string name="hotfix_os_issued">Issued %1$s</string>
+    <string name="hotfix_os_touches_scripts">Start scripts (all systems)</string>
+    <string name="hotfix_os_touches_system">This system\'s files</string>
+    <string name="hotfix_os_touches_both">Start scripts (all systems) and this system\'s files</string>
+    <string name="hotfix_os_state_included">Included in this system.</string>
+    <string name="hotfix_os_state_next_start">Added at your next start. That start takes about 2 minutes longer. Your apps and data stay.</string>
+    <string name="hotfix_os_summary_turned_off">Turned off after a failed start</string>
+    <string name="hotfix_os_summary_check_failed">Turned off: didn\'t pass its check on this phone</string>
+    <string name="hotfix_os_summary_next_start">Added at your next start</string>
+    <plurals name="hotfix_os_summary_included">
+        <item quantity="one">%d included</item>
+        <item quantity="other">%d included</item>
+    </plurals>
+    <string name="hotfix_os_turned_off_line">It was turned off after a failed start, so the files that worked before are used.</string>
+    <string name="hotfix_os_check_failed_line">It didn\'t pass its check on this phone, so the files that worked before are used. Nothing was changed.</string>
+    <string name="hotfix_os_try_again">Try again</string>
+    <string name="hotfix_os_try_again_done">OneOS fix %1$d will be added at your next start</string>
+    <string name="hotfix_os_notes_fallback">Fixes from OneOS without an app update.</string>
+    <string name="hotfix_start_note">OneOS fix %1$d is added first. This start takes about 2 minutes longer; your apps and data stay.</string>
+    <string name="hotfix_start_note_restore">OneOS first puts back the files that worked before. This start takes about 2 minutes longer; your apps and data stay.</string>
+    <string name="hotfix_start_adding_first">Adding the OneOS fix…</string>
+    <string name="hotfix_start_adding">Adding the OneOS fix: %1$s</string>
+    <string name="hotfix_start_not_downloaded">The OneOS fix couldn\'t be downloaded, so this start uses the files set up before.</string>
+    <string name="hotfix_start_not_added">The OneOS fix couldn\'t be added, so this start uses the files set up before.</string>
+    <string name="hotfix_home_caption">Includes a new OneOS fix: this start takes about 2 minutes longer.</string>
+</resources>

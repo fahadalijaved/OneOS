@@ -1,5 +1,6 @@
 # OneOS package set oxygen17pad: sha256sum of out/overlays_oxygen17pad_r4 (scripts/make-overlays.sh on the OnePlus Pad 4 OxygenOS 17 image, CP2A.260605.016, 2026-11-24; vold and SurfaceFlinger pinned for it, oplus-framework_patched.jar appended to guards.txt), minus tethering_payload.img, OneOSWallpapersFoldGrid.apk, OneOSFoldCutout.apk, OneOSTabletQs.apk and oneos-apex-requires.txt. 0.5.65 r2: r1 with samcam.tar (the Galaxy S26 Ultra's Samsung Camera rewritten for this image, build-cached.sh SAMCAM_BAR=1 from a folder pulled with scripts/image-pull.py; OPPO's camera died at start on its camera SDK on the Tab S11 Ultra, report 8237b690daaa7ff2), 2026-12-08.
 # app/build.gradle.kts packs exactly these files into the APK and fails the build when out/overlays_oxygen17pad_r4 differs.
+#  r5 (0.5.79 test 14, 2026-12-19): previous + services_patched.jar with patches/guest_sched_policy_root.py (root audioserver real-time priority)
 86c15a7927c61c75475be7ccbcef3eab56c962cf5c89837fd1e01ddfb90148b6  OneOSGuest.apk
 d3c19c5cd8ec908439f3362a5341889faab22df29977099ddf0308fa94e974f5  OplusGestureUI_patched.apk
 0c4c92964adc4e18e0e3761057dd2215f62d923102b376a78cb07e1ca336ed91  OplusGestureUI_patched.apk.src_sha256
@@ -11,7 +12,7 @@ f8fc69250f59bd83b0d11399c17a4bfa4e63030d7297b2108eb84d9bc7dc94fd  configinfrastr
 2cda6104fa8266d2ee26ca9512532dfed6fef9c8c2a319663f890fd19986c0a0  crashrecovery_payload.img
 dddccf843beb0fb4552d3f0afe1c4f8bb8d7a1c4269f5a787f16ad1b08f8beaf  extservices_payload.img
 14d0cc8d02da324734c05b7944e0c197b6b7840994d892d279c680ba5e9d7f8d  framework_patched.jar
-430ab9cc58d755fa447e9dc3eefe06d42058ed8ad80d8a2c8a484fcf7b861ef3  guards.txt
+9b67ab74dfccefd31db17c46257fae14670c39c9deb8101c8e29df3c5c5e58f1  guards.txt
 8f2a37629ed009b011d33f017714ac3d33caa5ffba838c2ced3a2c4f6a612efc  healthfitness_payload.img
 1750220fbfa2af1611a8ed7b1b3526074953b3a863f0e066a3fede2a4ea7d756  i18n_payload.img
 7f62f057c093548033102de2d9b93d2a7d54a86f9409c6ed8918e2521e192110  ims-ext-common_patched.jar
@@ -27,7 +28,7 @@ f45b10cbc8deb9d2cf32a33df4e778904334cc8cdb0cb628043153029ddf9379  runtime_payloa
 7f8d79e0009e6666481a8435bfc845bc708cb05d282f42f9e54caae9ada805b1  samcam.tar
 448f4909cc27a33be33ea85d3d950d38d285c2964c930c043eb3827c89ff267f  sdkext_payload.img
 e0c49883974c10f5601950c0f54c3da29658dda1ce17c08c5af1364bbd31bdd8  service.incremental_patched.so
-67e84d07f6bcb953b118ef9f29dd3f8e00e0ebb85f70a53ec65b5cd27a8d2145  services_patched.jar
+9fd2a1bc7a371e54c9a650a1c5a80fedfe3e5c57e453bfec3851224b6063fdfa  services_patched.jar
 56ab2c631cc8cfc06aeb4bee0c7cb6987ec6067ebfa1cbb6fa3501f98f240837  surfaceflinger_patched
 19e921d368fafc456472795fbffc8f306734344549bf70fa83bc31c8f011a901  telephony-common_patched.jar
 4914b29ee17919158b66c923ddff5a7995a9244da28f60b6c6fbf70762b0a52b  vold_patched

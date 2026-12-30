@@ -21,6 +21,7 @@
     <string name="image_desc_evox17_garnet">Evolution X (Android 17): Pixel style with deep customization, built for the Galaxy A series\' CPUs.</string>
     <string name="image_desc_android18_gsi">Android 18 Developer Preview: Google\'s own build with Google\'s apps. A preview: expect rough edges.</string>
     <string name="image_desc_pixel18_panther">Android 18 Developer Preview with the full Pixel experience, from the Pixel 7\'s build. A preview: expect rough edges.</string>
+    <string name="image_desc_helloui17_wukong">Motorola\'s Hello UI (Android 17) with Moto\'s own apps and gestures.</string>
     <string name="profile_note_profile_vendor_older_title">Older vendor software</string>
     <string name="profile_note_profile_vendor_older_detail">This phone has vendor API %1$s and kernel %2$s; the other systems\' display path has only run on vendor API 202504 (Snapdragon 8 Elite Gen 5).</string>
     <string name="profile_note_profile_expect_no_start_title">Will most likely not start</string>

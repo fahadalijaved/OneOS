@@ -7,4 +7,12 @@
             <extra android:name="com.fahadali.oneos.guest.REASON" android:value="shortcut" />
         </intent>
     </shortcut>
+    <!-- Share logs while the system runs: asks which logs first (ShareLogsActivity); in a session too old for
+         it, the screen says so. -->
+    <shortcut android:shortcutId="share_logs" android:enabled="true"
+        android:icon="@drawable/ic_logs_tile" android:shortcutShortLabel="@string/share_logs_title"
+        android:shortcutLongLabel="@string/share_logs_title">
+        <intent android:action="android.intent.action.VIEW"
+            android:targetPackage="com.fahadali.oneos.guest" android:targetClass="com.fahadali.oneos.guest.ShareLogsActivity" />
+    </shortcut>
 </shortcuts>

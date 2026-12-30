@@ -44,7 +44,9 @@ internal object ImageMaintenance {
             ctx.getString(R.string.catalog_update), Level.BLOCK,
         )
         val checked = report ?: StageCheck.gates(ctx, result, GatePhase.SWITCH)
-        return checked.find(SwitchGates.ID_IMAGE)?.finding?.let { Plain.of(it, checked, result.facts) }
+        // 12-20: a OneOS fix waiting for this system is no maintenance: Boot adds it (LaunchJob, HotfixStart).
+        return checked.find(SwitchGates.ID_IMAGE)?.finding?.takeIf { it.reason != SwitchGates.R_IMAGE_FIX_READY }
+            ?.let { Plain.of(it, checked, result.facts) }
             ?.takeIf { it.action in actions }
     }
 }

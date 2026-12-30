@@ -620,7 +620,7 @@ class SendReportFragment : PreferenceFragmentCompat() {
         fun intent() = Intent(Intent.ACTION_SEND).setType("application/zip").putExtra(Intent.EXTRA_STREAM, uri)
             .putExtra(Intent.EXTRA_TEXT, text).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             .also { it.clipData = ClipData.newRawUri(out.name, uri) }
-        for (pkg in ReportSender.TELEGRAM_PACKAGES) {
+        for (pkg in Reports.TELEGRAM_PACKAGES) {
             try {
                 startActivity(intent().setPackage(pkg))
                 return true

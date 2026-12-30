@@ -23,7 +23,8 @@ ADD = re.compile(
     r"(    invoke-static \{(v\d+)\}, " + re.escape(GLOBAL) + r"\$DeviceCameraInfo;->-\$\$Nest\$fgetmCameraId\("
     + re.escape(GLOBAL) + r"\$DeviceCameraInfo;\)Ljava/lang/String;\n\n    move-result-object (v\d+)\n\n)"
     r"(    invoke-interface \{v\d+, \3\}, Ljava/util/List;->add\(Ljava/lang/Object;\)Z\n)"
-    r"(\n    :(cond_\d+)\n)")
+    # Motorola Hello UI 17 keeps debug info: .line / .end local lines before the label.
+    r"(\n(?:    \.(?:line|local|end local|restart local) [^\n]*\n)*    :(cond_\d+)\n)")
 
 
 def main(root):

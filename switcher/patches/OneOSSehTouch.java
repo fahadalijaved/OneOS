@@ -87,6 +87,20 @@ public final class OneOSSehTouch implements Runnable {
     private static volatile boolean sBright;
 
     /**
+     * 0.5.79 test 16: the touch's brightness held between touches and given back HOLD_MS after the last lift (or at once
+     * when the fingerprint overlay goes). S23 FE ColorOS (Zeydush R3877, test 15): enrolment failed on every capture
+     * since test 5 made the level-back work; on 0.5.78 the level-back threw on ColorOS's scale, the panel stayed at full
+     * from the first touch, and enrolment worked. From the user's level the panel does not reach full in the 40 ms
+     * before the HAL is told of the finger. Only where a touch sets a brightness (no local HBM: S23 FE, A34, F55, or
+     * persist.oneos.fp_bright); persist.oneos.fp_hold_ms=0: given back at each lift as before.
+     */
+    private static final long HOLD_MS = 2500;
+    private static final int MODE_RELEASE = 3;
+    private static final Object BRIGHT_LOCK = new Object();
+    private static boolean sHeld;
+    private static android.os.Handler sBrightHandler;
+
+    /**
      * 0.5.73: the white circle under the finger. On a Samsung panel with neither local HBM nor a light circle the
      * guest has nothing to light the sensor: One UI draws a bright white circle there (Galaxy A34, R3120: "in One UI
      * pressing the icon shows a bright white circle, in ColorOS there's none"; ColorOS leaves that spot to OPPO's
@@ -134,8 +148,14 @@ public final class OneOSSehTouch implements Runnable {
         // sensor's only light, so full brightness unless persist.oneos.fp_bright says otherwise (0.5.70, A34 ColorOS
         // 47ff7743: with 12-04's "no brightness by default" every enrolment capture was INSUFFICIENT in the dark).
         float lv = level(lit ? 0f : 1f);
-        sBright = lv > 0f;
-        if (sBright) brightness(lv);
+        synchronized (BRIGHT_LOCK) {
+            if (sBrightHandler != null) sBrightHandler.removeCallbacksAndMessages(null);
+            boolean held = sHeld;
+            sHeld = false;
+            sBright = lv > 0f;
+            if (sBright && !held) brightness(lv);
+            else if (!sBright && held) brightness(Float.NaN);
+        }
         try {
             Thread.sleep(40);
         } catch (InterruptedException e) {
@@ -152,7 +172,7 @@ public final class OneOSSehTouch implements Runnable {
         if (sGreenLit) {
             write(GREEN, "0");
             sGreenLit = false;
-            if (sBright) brightness(Float.NaN);
+            if (sBright) releaseLater();
             sBright = false;
             return;
         }
@@ -163,7 +183,7 @@ public final class OneOSSehTouch implements Runnable {
         // left local HBM armed and Samsung's HBM icon on screen in every app (owner, A36 LineageOS, after a
         // fingerprint unlock: "why after call the HBM icon appears").
         write(LHBM, sArmed ? "1" : "0");
-        if (sBright) brightness(Float.NaN);
+        if (sBright) releaseLater();
         sBright = false;
     }
 
@@ -186,6 +206,7 @@ public final class OneOSSehTouch implements Runnable {
     public static void disarm() {
         sArmed = false;
         if (!on()) return;
+        releaseNow();
         state(false);
         circle(false);
         if (green()) {
@@ -211,8 +232,46 @@ public final class OneOSSehTouch implements Runnable {
         }
     }
 
+    /** up(): the touch's brightness stays for HOLD_MS (the next touch takes it over), then goes back. */
+    private static void releaseLater() {
+        long ms = HOLD_MS;
+        try {
+            ms = Long.parseLong(prop("persist.oneos.fp_hold_ms", Long.toString(HOLD_MS)));
+        } catch (NumberFormatException e) {
+            ms = HOLD_MS;
+        }
+        synchronized (BRIGHT_LOCK) {
+            if (ms <= 0) {
+                brightness(Float.NaN);
+                return;
+            }
+            if (sBrightHandler == null) {
+                android.os.HandlerThread t = new android.os.HandlerThread("OneOSFpBright");
+                t.start();
+                sBrightHandler = new android.os.Handler(t.getLooper());
+            }
+            sBrightHandler.removeCallbacksAndMessages(null);
+            sHeld = true;
+            sBrightHandler.postDelayed(new OneOSSehTouch(MODE_RELEASE), ms);
+        }
+    }
+
+    /** A held brightness back now (its delay is over, or the fingerprint overlay went). */
+    private static void releaseNow() {
+        synchronized (BRIGHT_LOCK) {
+            if (sBrightHandler != null) sBrightHandler.removeCallbacksAndMessages(null);
+            if (!sHeld) return;
+            sHeld = false;
+            brightness(Float.NaN);
+        }
+    }
+
     @Override
     public void run() {
+        if (mMode == MODE_RELEASE) {
+            releaseNow();
+            return;
+        }
         if (mMode == MODE_SHOW) {
             showCircle();
         } else if (mMode == MODE_HIDE) {
@@ -456,6 +515,10 @@ public final class OneOSSehTouch implements Runnable {
      */
     private static void composer(Object dm, float value) {
         if (Float.isNaN(value) && !sComposer) return;
+        // 0.5.79 test 5: not where the guest's brightness does not go through the composer (persist.oneos.bl_hwc_auto=1,
+        // MediaTek Galaxies). The A34 (Axryed R3688) and A16 4G took 1.0 at the touch, the level back failed (below), and
+        // the panel stayed on the composer's value, at its lowest, whatever the slider said, from the first unlock on.
+        if (!Float.isNaN(value) && "1".equals(prop("persist.oneos.bl_hwc_auto", ""))) return;
         try {
             Class<?> dc = Class.forName("com.android.server.display.DisplayControl");
             long[] ids = (long[]) dc.getMethod("getPhysicalDisplayIds").invoke(null);
@@ -466,6 +529,19 @@ public final class OneOSSehTouch implements Runnable {
             if (Float.isNaN(v)) {
                 // Back to the level the system has now (it may have changed while the finger was down).
                 v = (Float) dm.getClass().getMethod("getBrightness", int.class).invoke(dm, 0);
+                // ColorOS answers on its own scale (A34 R3688: 7971.0, "displayBrightness must be a number between 0.0f
+                // and 1.0f"): the setDisplayBrightness then threw and the touch's value stayed. The display's own 0..1
+                // level instead; failing that, ColorOS's 8191 steps (its "Brightness [8191.0]" at the slider's top).
+                if (v > 1f) {
+                    float b = Float.NaN;
+                    try {
+                        Object d = dm.getClass().getMethod("getDisplay", int.class).invoke(dm, 0);
+                        Object bi = d.getClass().getMethod("getBrightnessInfo").invoke(d);
+                        b = bi.getClass().getField("brightness").getFloat(bi);
+                    } catch (Throwable ignored) {
+                    }
+                    v = (!Float.isNaN(b) && b >= 0f && b <= 1f) ? b : Math.min(1f, v / 8191f);
+                }
                 if (Float.isNaN(v) || v < 0f) return;
             }
             Object ok = Class.forName("android.view.SurfaceControl").getMethod("setDisplayBrightness", IBinder.class, float.class)

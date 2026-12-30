@@ -179,6 +179,24 @@ BUILDS = [
     # RealServiceManager::getVoldService's adrp + add). Its compressed crashrecovery APEX has AOSP's
     # RescueParty.isDisabled (persist.sys.enable_rescue, the DeviceConfig flag, eng/userdebug). Without it every
     # return from this image rebooted (A36 test 11-19: "vold is not registered now").
+    # Motorola Hello UI 17 (edge 70 fusion, A171WEM-A171-ST4): the binary's only "\0vold\0" at 0xef26, taken by
+    # start() (adrp + add at 0x6497c; its other references are log tags around 0xa3be0); try_start's tbz w19, #0,
+    # +0xd4 at 0x6436c, 0x4c after isDeclared("android.system.vold.IVold/default", adr 0x64320 -> 0x14c1a).
+    # service.incremental.so has its only "\0vold\0" at 0x643d0. The compressed crashrecovery APEX is byte for
+    # byte HyperOS Global's below (AOSP's RescueParty.isDisabled).
+    ("Motorola Hello UI 17 (edge 70 fusion)", {
+        "vold": "1b9d1b252c926c954140514205c1b72d7ad16f23d76e2c46da50a326b32ca4be",
+        "service.incremental.so": "8a5ef34a5b219117111b8b41140f780567ecd7aa7ee5f807d46d1e790a04cc0c",
+        "crashrecovery-google-compressed.apex": "925502907d50a3e37fec22a9219b3b6633a4712ab815c2ef0bbe04d8e67714b4",
+    }, [("vold", 0xef26, NAME), ("vold", 0x6436c, TRY_START), ("service.incremental.so", 0x643d0, NAME)]),
+    # Motorola Hello UI 17 (signature 27, wukong A172CW.36-35-1): "\0vold\0" at 0xef22 (the binary's only one), try_start's
+    # tbz w19, #0 at 0x6436c right after isDeclared("android.system.vold.IVold/default", adr 0x64320 -> 0x14c12), as on the
+    # edge 70 fusion; service.incremental.so is the edge 70's build (0x643d0). Its compressed crashrecovery APEX is newer.
+    ("Motorola Hello UI 17 (signature 27)", {
+        "vold": "40c858042b4e4be6d0d959c35eb660144ef89a7d9120221cf3901a700d6e6d1b",
+        "service.incremental.so": "8a5ef34a5b219117111b8b41140f780567ecd7aa7ee5f807d46d1e790a04cc0c",
+        "crashrecovery-google-compressed.apex": "304784481c167b3d196c9ba8ce8d45ea7b59b04b2c061d0b19ed0a4e93574f50",
+    }, [("vold", 0xef22, NAME), ("vold", 0x6436c, TRY_START), ("service.incremental.so", 0x643d0, NAME)]),
     ("HyperOS OS4.0.5.0 Global (hongkong)", {
         "vold": "5104274bd3e152bceaaf0a2fdf50fff5a9d3c81f47d5bfec8fd3313b0a166887",
         "service.incremental.so": "3b541bd10d4d7553fe31f28de309e3d2566ab1095113abd95ebbfa9cddb02667",
@@ -570,6 +588,10 @@ fi
 # Z Fold's cover becomes display 0 when it folds: no app could use it
 # (patches/qti_builtin_display_public.py; nothing in images without them).
 KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/qti_builtin_display_public.py" "$WORK/services")"
+# Motorola images (Hello UI 17): their services tell Motorola's own fingerprint HAL about every touch, and on a Galaxy
+# each lookup of IMotoFingerPrint waited 5 s on the fingerprint thread before Samsung's HAL got onPointerDown: the lock
+# screen unlocked 5 s late, after 3-4 presses (owner's A36 12-20; patches/moto_fod_hal_absent.py; nothing elsewhere).
+KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/moto_fod_hal_absent.py" "$WORK/services")" || exit 1
 # HyperOS: the launcher's back-gesture edge strips (GestureStubLeft/Right, 20 dp) widened to 30 dp: a Galaxy's
 # panel reports an edge swipe's first position 66 to 85 px in, outside the 73 px strip, so back swipes missed
 # (S26 Ultra, 2026-11-28; patches/hyperos_gesture_edge.py, OneOSGestureEdge.java).
@@ -1453,6 +1475,7 @@ ONEOS_IMAGE_ONEUI="$IMAGE_ONEUI" python3 -I - "$WORK/surfaceflinger" "$OUT/surfa
 import hashlib, os, sys
 src, dst = sys.argv[1], sys.argv[2]
 data = bytearray(open(src, "rb").read())
+src_data = bytes(data)
 # One UI image (0.5.22): Samsung's own SurfaceFlinger on Samsung's composer, the pair One UI itself
 # runs on these phones; its QTI composer client stays.
 if os.environ.get("ONEOS_IMAGE_ONEUI"):
@@ -1477,7 +1500,15 @@ SITES = {"9896c0cba131": 0x470bc8, "a09087821954": 0x471178,
          # OnePlus OxygenOS 17 for the Pad 4 (OPD2514, CP2A.260605.016, 0.5.41 tablets): bl
          # AIBinder_getExtension at 0x470a50, ldr x8, cbz x8 -> +0x4c at 0x470a58, then bl
          # IQtiComposer3Client::fromBinder (code segment 0x1d0000, file offset == vaddr).
-         "57239975c39b": 0x470a58}
+         "57239975c39b": 0x470a58,
+         # Motorola Hello UI 17 (edge 70 fusion, A171WEM-A171-ST4): bl AIBinder_getExtension at 0x469fdc,
+         # the SpAIBinder set at 0x469fe8, ldr x8, cbz x8 -> +0x4c at 0x469ff0, then bl
+         # IQtiComposer3Client::fromBinder at 0x469ffc; +0x4c is the null check that logs "Failed to get
+         # QtiComposer3Client service" (code segment 0x230000, file offset == vaddr).
+         "1ca3755b692e": 0x469ff0,
+         # Motorola Hello UI 17 (signature 27, wukong A172CW.36-35-1): bl AIBinder_getExtension at 0x471afc,
+         # cbz x8 -> +0x4c at 0x471b10, then bl IQtiComposer3Client::fromBinder at 0x471b1c.
+         "492118fbcb25": 0x471b10}
 # vivo OriginOS 17 (MediaTek, X500 Pro Max CP2A.260605.016): after init, main()
 # registers MediaTek's MtkSF_ext as vendor.mediatek.framework.mtksf_ext.IMtkSF_ext/
 # default, a VINTF-stable binder only the guest's own manifest declares. One UI's
@@ -1526,6 +1557,23 @@ old, new = bytes.fromhex("680200b4"), bytes.fromhex("13000014")
 if data[off:off + 4] != old:
     sys.exit("surfaceflinger: unexpected bytes at %#x, not patching" % off)
 data[off:off + 4] = new
+# Motorola (Hello UI): its SurfaceFlinger reads the composer's mode group as Moto's "special idle" flags
+# (group & 0xb8). The A36's composer puts the panel width there (1080 = 0x438), so loadDisplayModes dropped
+# both of its modes as special idle ones and configureLocked() crashed on the empty list ("Failed to hotplug
+# display", SIGSEGV at 0xf8, A36 12-20). Both checks (loadDisplayModes, loadDisplaySpecialIdleModes) become
+# unconditional skips, and RefreshRateSelector::setActiveMode always looks the mode up in the normal list
+# (with the special list empty it asserted "!activeModeOpt"). (offset, old, new), code segment file offset == vaddr.
+MOTO_SITES = {
+    # edge 70 fusion (A171WEM-A171-ST4): cbz w8 at 0x51515c and 0x515b08 -> b; csel x8 (0x60 or 0) at 0x4eb9dc -> mov x8, xzr.
+    "1ca3755b692e": [(0x51515c, "08020034", "10000014"), (0x515b08, "280a0034", "51000014"), (0x4eb9dc, "08119f9a", "e8031faa")],
+    # signature 27 (wukong A172CW.36-35-1): the same code at 0x51d1f0 (and w8, w6, w27), 0x51db9c (and w8, w28, w20), 0x4f3418.
+    "492118fbcb25": [(0x51d1f0, "08020034", "10000014"), (0x51db9c, "280a0034", "51000014"), (0x4f3418, "08119f9a", "e8031faa")],
+}
+for moff, mold, mnew in MOTO_SITES.get(hashlib.sha1(bytes(src_data)).hexdigest()[:12], []):
+    if data[moff:moff + 4] != bytes.fromhex(mold):
+        sys.exit("surfaceflinger: unexpected bytes at %#x (Motorola idle modes), not patching" % moff)
+    data[moff:moff + 4] = bytes.fromhex(mnew)
+    print("surfaceflinger: Motorola idle-mode check at %#x patched" % moff)
 open(dst, "wb").write(data)
 print("built %s (QTI composer client skipped)" % dst)
 PYEOF
@@ -1943,6 +1991,48 @@ else
     echo "SettingsGoogle.apk: not in the image, face enrolment left as it is"
 fi
 
+# Motorola's face enrolment with Samsung's face HAL (patches/moto_face_hal_camera.py): SettingsMoto keeps AOSP's older
+# FaceEnrollPreviewFragment, which opens the front camera for its own preview, and cameraserver then refused Samsung's
+# face HAL as conflicting (onCameraCallback -5001): every enrolment stopped at once (owner's A36, Hello UI 17, 12-20).
+# SettingsMoto has no config_face_enroll_hal_owns_camera for the UI activator's overlay. With the patch the HAL owns the
+# camera (no preview: this HAL build takes no preview surface) and enrolment completed live. guest_prepare.sh binds
+# SettingsMoto_patched.apk over the image's only when that is the APK it was made from (.src_sha256).
+SM_APK=""
+for p in /system/system_ext/priv-app/SettingsMoto/SettingsMoto.apk /system_ext/priv-app/SettingsMoto/SettingsMoto.apk; do
+    in_image "$p" && { SM_APK=$p; break; }
+done
+rm -f "$OUT/SettingsMoto_patched.apk" "$OUT/SettingsMoto_patched.apk.src_sha256"
+if [ -n "$SM_APK" ]; then
+    "$DEBUGFS" -R "dump $SM_APK $WORK/SettingsMoto.apk" "$IMG" 2>/dev/null
+    patch_apk_dex "$WORK/SettingsMoto.apk" "$OUT/SettingsMoto_patched.apk" moto_face_hal_camera.py \
+        'Lcom/android/settings/biometrics/face/FaceEnrollPreviewFragment;' "face enrolment with the face HAL's camera"
+    [ ! -f "$OUT/SettingsMoto_patched.apk" ] ||
+        sha256sum "$WORK/SettingsMoto.apk" | cut -d' ' -f1 > "$OUT/SettingsMoto_patched.apk.src_sha256"
+    rm -f "$WORK/SettingsMoto.apk"
+fi
+
+# Motorola's SystemUI on a Galaxy (patches/moto_systemui.py = moto_kum_stale_cancel.py + moto_msdl_prebaked.py; owner's
+# A36, Hello UI 17, 12-20). Lock screen: KeyguardUpdateMonitor took a replaced fingerprint operation's late CANCELED
+# for its own and stopped listening, so after the first wake the circle and bright spot never came back and a press
+# opened the lock screen's customise menu. Haptics: with no vibrator primitives SystemUI played 10 ms steps the
+# Galaxy motor hardly felt; now the HAL's baked effects (unlock = HEAVY_CLICK). Both tested live before this build.
+# guest_prepare.sh binds SystemUIMoto_patched.apk only over the APK it was made from (.src_sha256).
+MS_APK=""
+if [ -n "$SM_APK" ]; then
+    for p in /system/system_ext/priv-app/SystemUI/SystemUI.apk /system_ext/priv-app/SystemUI/SystemUI.apk; do
+        in_image "$p" && { MS_APK=$p; break; }
+    done
+fi
+rm -f "$OUT/SystemUIMoto_patched.apk" "$OUT/SystemUIMoto_patched.apk.src_sha256"
+if [ -n "$MS_APK" ]; then
+    "$DEBUGFS" -R "dump $MS_APK $WORK/SystemUIMoto.apk" "$IMG" 2>/dev/null
+    patch_apk_dex "$WORK/SystemUIMoto.apk" "$OUT/SystemUIMoto_patched.apk" moto_systemui.py \
+        'Lcom/google/android/msdl/domain/MSDLPlayerImpl;' "Moto lock screen fingerprint state + Galaxy haptics"
+    [ ! -f "$OUT/SystemUIMoto_patched.apk" ] ||
+        sha256sum "$WORK/SystemUIMoto.apk" | cut -d' ' -f1 > "$OUT/SystemUIMoto_patched.apk.src_sha256"
+    rm -f "$WORK/SystemUIMoto.apk"
+fi
+
 # Nothing OS's About phone with the phone's own hardware (switcher/overlays/
 # nothing_about): its own-phone mode, the Fold's cameras and picture. Only for
 # an image with Nothing's Settings; guest_prepare.sh installs it on the F8U.
@@ -2162,6 +2252,23 @@ for name in art i18n runtime sdkext nfcservices tethering crashrecovery cellbroa
     else
         rm -f "$OUT/${name}_payload.img"
         echo "payload $name: not in the image (the host's module stays)"
+    fi
+done
+# Motorola's own modules (Hello UI): com.motorola.enterprise and com.motorola.motosecure put framework-moto-*.jar on the
+# boot class path, and Moto's framework registers their managers in SystemServiceRegistry (MotoServicesInitializer:
+# MotoSecurityManager). Without them the guest zygote died preloading it (A36 12-20, NoClassDefFoundError).
+# guest_prepare.sh mounts each motorola.<name>_payload.img on /apex/com.motorola.<name>.
+rm -f "$OUT"/motorola.*_payload.img
+for f in $("$DEBUGFS" -R "ls -p /system/apex" "$IMG" 2>/dev/null | awk -F/ '$6 ~ /^com\.motorola\.[a-z0-9.]+(-signed)?\.apex$/ { print $6 }'); do
+    name=${f#com.motorola.}; name=${name%.apex}; name=${name%-signed}
+    rm -f "$WORK/m.apex"
+    "$DEBUGFS" -R "dump /system/apex/$f $WORK/m.apex" "$IMG" 2>/dev/null
+    if [ -s "$WORK/m.apex" ] && unzip -p "$WORK/m.apex" apex_payload.img > "$OUT/motorola.${name}_payload.img" &&
+       [ -s "$OUT/motorola.${name}_payload.img" ]; then
+        echo "payload motorola.$name: from /system/apex/$f"
+    else
+        rm -f "$OUT/motorola.${name}_payload.img"
+        echo "payload motorola.$name: could not take it out of /system/apex/$f" >&2
     fi
 done
 

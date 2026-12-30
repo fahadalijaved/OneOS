@@ -1,0 +1,35 @@
+# framework overlays built by scripts/make-overlays.sh with the storage, installd, power, sysrq, weaver, biometric, gatekeeper, pdb, apexd, appid15000, nousers, nativeservices, wipesecrets and ksuappid guards, and the secims carve-out (com.sec.imsservice kept in android.uid.system from /system_ext/priv-app/OneOSSecIms only)
+# installd and IOemNetd codes read on the phone at runtime (OneOSInstalldCodes, OneOSOemNetdCodes): One UI 9.0 and 9.5 phones
+# charger power from Samsung's charging_type in BatteryService (OneOSChargePower)
+# guest vold name: gvld (vold_patched, service.incremental_patched.so and services_patched.jar)
+# framework_patched.jar: the image's framework.jar with One UI's camera transaction codes (patches/pixel_camera_abi.py)
+# telephony-common_patched.jar: the SMS service centre as an international number (patches/guest_smsc_international.py); SEND_SMS error 66 (sent, no result payload) counted as sent (patches/guest_sms_invalid_response.py)
+# libcamera_client_patched.so, libcameracompatbilityinfo_patched.so: the native camera client with One UI's codes (patches/pixel_camera_native.py)
+# vivo: vivo-services_patched.jar (patches/vivo_guards.py: no IOemNetd to One UI's netd, vivo-only HAL extensions; and the storage guards)
+# vivo: vivo-telephony-common-platform-ex_patched.jar (patches/vivo_telephony.py: MtkRIL ready without MediaTek's mtkradioex services)
+# 0.4.95: services_patched.jar + guest_local_lock.py (the guest's own screen lock: a PIN, pattern or password kept and checked in the guest; nothing reaches the phone's gatekeeper, weaver or keystore)
+# 0.5.00: services_patched.jar + guest_pdb_frp_writes_fail.py (with One UI's FRP active a guest PDB write fails as an I/O error instead of killing system_server's main thread: no black screen at the first start)
+# 0.5.01: framework_patched.jar + guest_secims_ready.py (Samsung IMS hears telephony is ready for a call's callbacks once telephony attaches to the session: calls end in the guest)
+da6f0085daff3a9a146d31bee7c0b09db5004c3a0c31861b189b11b93d6cce0e  vivo-services_patched.jar
+d5a4946cb0d4cb0e0c812d778e3abf18cae0b469365a2d097b8128d9cf46e1ab  vivo-telephony-common-platform-ex_patched.jar
+4bb2db56480e1c9a167bdea6537c3acd20c14adcafeee68417f71a080f203a9a  framework-adapter_patched.jar
+67348a66e92606ca95e836bfc9e8377543b8226e967e1d07d30f9c63f963e742  vold_patched
+b4e5634d15f8c0ccd0dab35d89765f97348d7092c9af665cab63d1931636af29  service.incremental_patched.so
+65ac8df891225bdf4f41b10afd7a384c7dc11ed354c70a2d2e5aff3a6f4ac800  libcamera_client_patched.so
+# 0.5.37 (originos_cn_r23): One UI 9.5 phones' camera codes (host_camera_oneui95.txt; guest_prepare.sh binds these when ro.build.version.oneui >= 90500): framework_patched_oneui95.jar libcamera_client_patched_oneui95.so
+# 0.5.49 (originos_cn_r24): framework_patched_oneui95.jar writes One UI 9.5's sixth CameraCompatibilityInfo field (switcher/patches/cci_oneui95.py; HyperOS on the S26 Ultra died on the five-field one)
+# originos_cn_r25: framework_patched.jar and framework_patched_oneui95.jar: vivo's camera keeps the phone's device type (switcher/patches/vivo_camera_phone.py; its fold UI is missing from the PD2609MA build)
+# 0.5.51 (originos_cn_r26): framework_patched_oneui95.jar also reads the sixth CameraCompatibilityInfo field (switcher/patches/cci_oneui95.py; S26 Ultra PixelOS 356d83de: six written, five read, no app started)
+# 0.5.74 originos_cn_r27: framework_patched*.jar + patches/looper_thread_group_guard.py (Looper.getThreadGroup answers -1 when Process.getProcessGroup throws: system_server died on the first slow message, A56 HyperOS 13e7240b, OriginOS 67ab3849)
+# 0.5.77 originos_cn_r28: services_patched.jar + patches/vivo_sensor_null.py (vivo's sensor helper null until its service is up on a Samsung vendor: the first window transition killed system_server, Z Fold5 R3399 and the A36 12-15) + patches/vivo_haptics_map.py (vivo's effect ids and stepless strengths mapped to CLICK/TICK/HEAVY_CLICK and LIGHT/MEDIUM/STRONG: no OriginOS haptic played on a Galaxy)
+# 0.5.77 originos_cn_r29: vivo-framework_patched.jar + patches/vivo_sensor_nolock.py (VivoSensorImpl.getInstance() reads mInstance without the class lock: system_server deadlocked between the helper's build on main and an overlay's window transition on VivoOverlay, watchdog after 63 s, A36 12-15)
+# 0.5.77 originos_cn_r30: services_patched.jar + patches/vivo_ohaptics_wire.py (vivo haptics like O-Haptics): services_patched.jar plays vivo's effect ids and RichTap HE patterns on the Galaxy's vibrator (OneOSVivoLinearHaptics, patches/vivo_ohaptics_wire.py)
+# 0.5.77 originos_cn_r31: services_patched.jar (OneOSVivoLinearHaptics one-shots through IVibrator when the HAL refuses prebaked patterns: A36) + FingerprintUI_patched.apk (patches/vivo_fpui_ext_check.py: Samsung's fingerprint HAL extension not taken for vivo's; persistent com.vivo.biometrics crash loop)
+# 0.5.79 (originos_a16_r1, 2026-12-17): OriginOS 7 on One UI 8 / 8.5 phones (S22 series, S23 FE, A25, A33, A53, M33, M55s, E55, A06, A07; owner 12-17 "Add originOS to S22 series and S23FE and all"): scripts/make-a16-set.sh on originos_cn_r31 with the image's files pulled by scripts/image-pull.py (A16_SKIP=guest_prox_hover.py: vivo's proximity controller has no debounce read to patch)
+cdf02dc8b9e549ed3c42c0e2edd51c2b50366a1d523b72d6438e67c78a261e1e  services_patched.jar
+009008a1c8ce3199810198601cadaaf8f747aa132c3e0d30ea95c2ad70a77ff8  framework_patched.jar
+f2b6a60b101bc4aaee7028120b7e3b1cd90e939ebae4d613aea33510ae81026f  telephony-common_patched.jar
+2472f0ed25b6be6a7bd40129aaf369d89830c4fa6b9b11eb429bf39e207e0f0b  framework_patched_oneui8.jar
+01699875dae2453bdc87b0866e9028a110aa3f4251fa6f0e82c9e429414b981f  framework_patched_oneui85.jar
+# originos_a16_r1: nfcservices_payload.img from lineage_a16_r6 (AOSP, the image has no NFC module; its SystemServiceRegistry calls NfcFrameworkInitializer, as hyper_hk_a16)
+# 0.5.79 test 14 (overlays_originos_a16_r2, 2026-12-19) = overlays_originos_a16_r1 + services_patched.jar with patches/guest_sched_policy_root.py: uid 0 (the guest's root audioserver) gets real-time priority from SchedulingPolicyService (Kadir A26 EvoX R3873: Roblox 3 fps, FMOD's AAudio stream restarted ~1400 times after registerAudioThread was refused)

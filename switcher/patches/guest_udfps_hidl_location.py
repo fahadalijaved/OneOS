@@ -49,7 +49,11 @@ def main(root):
     s = open(auths[0], encoding="utf-8").read()
     m = METHOD.search(s)
     if not m:
-        sys.exit("guest_udfps_hidl_location: no AuthService.getHidlFingerprintSensorProps(II): not patched")
+        # A framework without the HIDL fingerprint path (Moto's Android 17, Hello UI 17 12-20) has nothing to place:
+        # the AIDL provider's place is guest_udfps_location's.
+        print("guest_udfps_hidl_location: no AuthService.getHidlFingerprintSensorProps(II) (no HIDL fingerprint "
+              "path in this framework): nothing to patch", file=sys.stderr)
+        return
     body = m.group(0)
     if HELPER + "->hidlLocation" not in body:
         r = READ.search(body)

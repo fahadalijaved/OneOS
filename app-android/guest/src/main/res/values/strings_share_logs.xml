@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Share logs while the system runs (guest-live-spec 2.2: ShareLogsActivity, LogsTileService, the card). %1$s in
+     share_logs_failed is the session agent's own reason, in English. -->
+<resources>
+    <string name="share_logs_title">Share logs</string>
+    <string name="share_logs_short">Short (recommended)</string>
+    <string name="share_logs_short_summary">This system\'s start and the last 10 minutes. Smaller and quicker</string>
+    <string name="share_logs_full">Everything</string>
+    <string name="share_logs_full_summary">The whole session so far. Bigger, takes longer</string>
+    <string name="share_logs_prev">Previous session</string>
+    <string name="share_logs_prev_summary">The logs OneOS saved when you last went back to One UI</string>
+    <string name="share_logs_note">Sent from your Telegram to the OneOS reports group, up to 5 a day. Saved Wi-Fi and Bluetooth names are removed first.</string>
+    <string name="share_logs_busy">Collecting logs…</string>
+    <string name="share_logs_busy_summary">Tap to follow. Telegram opens when they are ready</string>
+    <string name="share_logs_ready">Logs ready to send</string>
+    <string name="share_logs_ready_summary">Collected at %1$s. Tap to send them</string>
+    <string name="share_logs_send_ready">Send the logs collected at %1$s</string>
+    <string name="share_logs_waiting">Asking OneOS…</string>
+    <string name="share_logs_slow">Still waiting for OneOS…</string>
+    <string name="share_logs_collecting">Collecting logs… %1$d of %2$d</string>
+    <string name="share_logs_copying">Getting the file ready (%1$s)…</string>
+    <string name="share_logs_hide">Hide</string>
+    <string name="share_logs_failed">Could not collect the logs: %1$s</string>
+    <string name="share_logs_no_answer">OneOS did not answer. Your logs are saved when you go back to One UI; send them from the OneOS app there.</string>
+    <string name="share_logs_unavailable">This session can\'t share logs from here. Go back to One UI and send a report from the OneOS app.</string>
+    <string name="share_logs_not_ready">OneOS is still getting ready. Try again in a few seconds.</string>
+    <string name="share_logs_request_failed">Could not ask for the logs: %1$s</string>
+    <string name="share_logs_caption">OneOS logs</string>
+    <string name="share_logs_caption_in">OneOS logs from %1$s</string>
+    <string name="share_logs_no_telegram_title">No Telegram here</string>
+    <string name="share_logs_no_telegram">The OneOS reports group takes logs from your Telegram. Bring Telegram from One UI (it arrives signed in), share them another way, or send them after you go back to One UI.</string>
+    <string name="share_logs_bring">Bring Telegram</string>
+    <string name="share_logs_other_app">Other app</string>
+    <string name="share_logs_later">After going back</string>
+    <string name="share_logs_later_toast">Your logs are saved when you go back to One UI. Send them from the OneOS app there.</string>
+    <string name="share_logs_no_app">No app here can take the file</string>
+    <string name="share_logs_tile_busy">Collecting…</string>
+</resources>

@@ -1,5 +1,7 @@
 #  OneOS package set hyper-hk-a16 (0.5.73): sha256sum of out/overlays_hyperos_hk_a16_r2, HyperOS 4 Global on Android 16 / One UI 8 phones (owner 12-12: "Lets add hyperos for s22 series next"; scripts/make-a16-set.sh on hyper-hk r9 with the image's files pulled by scripts/image-pull.py, A16_SKIP=guest_prox_hover.py; nfcservices_payload.img from lineage-a16 r5), minus tethering_payload.img.
 #  app/build.gradle.kts packs exactly these files into the APK and fails the build when out/overlays_hyperos_hk_a16_r2 differs.
+#  r4 (0.5.79 test 14, 2026-12-19): previous + services_patched.jar with patches/guest_sched_policy_root.py (root audioserver real-time priority)
+#  r5 (0.5.79 test 17, 2026-12-19): previous + services_patched.jar with patches/guest_fp_own_cleanup.py (guest fingerprints deletable on HIDL phones)
 f4a19079be7c4674402369cd74cf828e51c2f2b76f105f641984811e0d867c7d  OneOSCameraProcessingStub.apk
 a2efd9b1170675a011ce4e667dcdd1b277c419617656dd3c1b77ff537f000afd  OneOSFoldCutout.apk
 0b2d8f4c3186789f82b4db3f6e12c09d69796b67f9a2bfe3f595e75942462313  OneOSGuest.apk
@@ -19,7 +21,7 @@ ed64d8a4771644abbc9ded6dca844f2e98f73a8b41bab7a2a54fd9d0d1a067d7  framework_patc
 2e75f79b70cbc9503dd6c57976afa09f221892da2b9fbb7c1f919a82d0934844  framework_patched_oneui8.jar
 dc763bf0221675f90632ec0ca851a80ec09bc6a01f65ec8b7c4c71b63bfcb435  framework_patched_oneui85.jar
 1a5cd6ad67122bb9c249e03f6629aa0eb80be4c2e71848cda211bd53c65d629b  gmssystem_payload.img
-82b58b6e06c0ed7ca31557c9bd4c2491f303c3410fa36cd849bc0c09b0e94130  guards.txt
+be81d62e72db0b029466f8d19950ab578b58295b7045f9747492225b4c118531  guards.txt
 94ac78af4c6ed718e8c709165f809d3ec3bd13645f88f74b7a025c8d333e798b  healthfitness_payload.img
 9c59c058c96891cf30f8a81d6a05083d13b27711446aa6c8b1d12c4ade8c2010  i18n_payload.img
 5af071fcdf06b4d7f38f0ac2f0d01c14359c4e269bd59f5e70d15fb6b4ed44a7  ims-ext-common_patched.jar
@@ -53,7 +55,7 @@ bf9251893d12be16c28f09361409d9e8a936967c83326c55e784e59cf5e03b5f  oneos-telephon
 337a16096d2410e79fa148e580fcfa1401658839c4e13a561b24e4a05a3ca2a0  scheduling_payload.img
 448f4909cc27a33be33ea85d3d950d38d285c2964c930c043eb3827c89ff267f  sdkext_payload.img
 f786400efceda164e04bb85c2ebe9477b6f688aeb06b724af06e95b57de2ebd5  service.incremental_patched.so
-d378704ccacdd3506cf263815836d19177090ca6dfa3eda9cbf8e1f70821dad4  services_patched.jar
+ef960c86afe97b7549a662358f05f4bcd389376891c454738498eb7702754b75  services_patched.jar
 5970952d6399034217bcc56bad6c00a0cb203ea184215ebf46ccd8075bd98482  socket_exec
 d71dc4c89aa28aacfa86283659fbdc63871c0e345032cd3a33b56176aaf5a519  telephony-common_patched.jar
 033c20c04003f61d0f9625213ea92d1b905dccaf6128adcf835277faf5da6ad5  telephonycore_payload.img

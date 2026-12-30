@@ -37,6 +37,20 @@ class ReadOnlyListsTest {
         assertEquals(probe.map { listOf(it.id, it.kind, it.timeoutSec, it.target, it.command) }, cmds.map { listOf(it.id, it.kind, it.timeoutSec, it.target, it.command) })
     }
 
+    /**
+     * 12-20: the auto-revert of a OneOS fix reads only how the session ended (HotfixNotice), the outputs LogJob parses,
+     * and the live-fix agent's journal and state (docs/guest-live-spec.md 3.5).
+     */
+    @Test
+    fun returnListIsReadOnlyAndReadsOnlyTheOutcome() {
+        val cmds = audited("logs/return.list")
+        assertEquals(listOf("boot/reason.txt", "stage/current.json", "stage", "live/journal.txt", "live/state.json"), cmds.map { it.target })
+        val code = cmds.joinToString("\n") { it.command }
+        for (bad in listOf(".mp4", "oneos_rec", ".png", "logcat", "/sdcard", "/storage", "/data/data", "/data/user")) {
+            assertFalse("return.list mentions $bad", code.contains(bad, ignoreCase = true))
+        }
+    }
+
     @Test
     fun collectListIsReadOnlyAndNeverTakesRecordingsOrScreenshots() {
         val cmds = audited("logs/collect.list")

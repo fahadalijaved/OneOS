@@ -32,9 +32,10 @@ IMAGE_SYSTEM = {
     'infinityx41-findx9u': 'infinityx', 'lineage24-infiniti': 'lineage',
     'hyperos-lhasa': 'hyperos', 'hyperos-hongkong': 'hyperos4',
     'oxygenos16-cph2745': 'oxygenos', 'oneui95-s948b': 'oneui',
+    'helloui17-wukong': 'helloui',
 }
 # Card order (the "Featured" sort and the 3D ring). Cards not listed go last.
-ORDER = ['coloros', 'originos', 'nothing', 'pixel', 'pixel18', 'android18', 'evox', 'pixelos', 'infinityx',
+ORDER = ['coloros', 'originos', 'nothing', 'pixel', 'pixel18', 'android18', 'evox', 'pixelos', 'helloui', 'infinityx',
          'lineage', 'hyperos', 'hyperos4', 'oxygenos', 'oneui']
 # Systems the live page did not have. art = os_*.webp in app/src/full/res/drawable-nodpi. Texts come from the
 # Images.kt blurbs and comments and the release notes; ratings are editorial, so new systems carry none.
@@ -64,6 +65,11 @@ NEW_SYSTEMS = {
         base='Android 17', status='Global build · tested on the Galaxy A36',
         best=['Ecosystem look', 'Google apps', 'Animations'],
         feats=['Xiaomi’s HyperOS 4 global build, with Google apps', 'On One UI 9.5 phones: home screen and Recents, Privacy Display on Samsung’s privacy panel, its own PIN, fingerprint and face', 'Gaze alert, call mic modes with a Quick Settings tile, VoIP sound output and wider back-gesture edges']),
+    'helloui': dict(name='Hello UI 17', short='Hello UI', maker='Motorola', kind='OEM skin', color='#7b4fd6', art='os_helloui', py='50%',
+        tag='Motorola’s Hello UI (Android 17) with Moto’s own apps and gestures.',
+        base='Android 17', status='New · tested on the Galaxy A36',
+        best=['Clean Moto style', 'Moto gestures', 'Google apps'],
+        feats=['Motorola’s Hello UI from the signature 27 build (Android 17)', 'Moto’s own apps and gestures, with Google apps', 'Fingerprint, face unlock and Galaxy haptics worked out on the Galaxy A36']),
     'oxygenos': dict(name='OxygenOS 16', short='OxygenOS', maker='OnePlus', kind='OEM skin', color='#a23b72', art='os_oxygenos', py='50%',
         tag='OnePlus’s Android 16 system for phones on One UI 8.',
         base='Android 16', status='Experimental · for phones on One UI 8',

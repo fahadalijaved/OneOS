@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- OneOS fixes while this system runs (guest-live-spec 3.6 and 3.7: GuestFixesActivity, LiveFixes, the card on the
+     main screen). %1$s in fixes_offline, fixes_download_failed, fixes_request_failed, fixes_failed, fixes_undo_failed,
+     fixes_check_failed, fixes_undone, fixes_last_undone and fixes_last_failed is the agent's or the network's own
+     reason, in English. -->
+<resources>
+    <string name="fixes_title">OneOS fixes</string>
+    <string name="fixes_check">Check for fixes</string>
+    <string name="fixes_off">OneOS fixes are off</string>
+    <string name="fixes_off_summary">\"Use built-in files only\" is on in the OneOS app on One UI</string>
+
+    <!-- The main screen's card. -->
+    <string name="fixes_card_busy">Applying a OneOS fix…</string>
+    <string name="fixes_card_live">OneOS fix %1$d applied while running</string>
+    <string name="fixes_card_staged">OneOS fix %1$d in use</string>
+    <string name="fixes_card_summary">Get fixes for this system without going back to One UI</string>
+    <string name="fixes_card_summary_next">Fixes are added at your next start from One UI</string>
+
+    <!-- The page. -->
+    <string name="fixes_in_use">In use now</string>
+    <string name="fixes_entry">OneOS fix %1$d</string>
+    <string name="fixes_entry_testing">OneOS testing fix %1$d</string>
+    <string name="fixes_live_at">Applied while running, at %1$s</string>
+    <string name="fixes_live_checking">Applied at %1$s. Checking that everything still runs…</string>
+    <string name="fixes_staged_summary">Added when this system started</string>
+    <string name="fixes_staged_under_live">Added when this system started; the fix above replaces it for now</string>
+    <string name="fixes_none">No fix in use</string>
+    <string name="fixes_none_summary">This system uses OneOS\'s built-in files</string>
+    <string name="fixes_undo">Undo this fix</string>
+    <string name="fixes_progress_note">You can leave this screen. Open it again to see how it ended.</string>
+    <string name="fixes_planned">OneOS fix %1$d is checked</string>
+    <string name="fixes_planned_summary">Tap to see what it changes and apply it</string>
+    <string name="fixes_last">Last fix</string>
+    <string name="fixes_last_undone">Taken off again: %1$s</string>
+    <string name="fixes_last_failed">Not applied: %1$s</string>
+    <string name="fixes_note">Fixes are signed by OneOS and checked on One UI\'s side before anything changes. If something stops working after a fix, it comes off by itself.</string>
+    <string name="fixes_note_off">In this session fixes are not applied while the system runs. They are added at your next start from One UI.</string>
+
+    <!-- What a fix restarts. -->
+    <string name="fixes_scope_app">Restarts %1$s</string>
+    <string name="fixes_scope_app_and_self">Restarts %1$s and this OneOS app</string>
+    <string name="fixes_scope_self">Restarts this OneOS app. This screen closes; open it again to see the result</string>
+    <string name="fixes_scope_systemui">Restarts SystemUI, about 2 s. The home screen restarts too</string>
+    <string name="fixes_scope_soft">Restarts this system\'s Android, about 40 seconds, you stay here. Open apps close</string>
+    <string name="fixes_scope_none">Nothing restarts</string>
+    <string name="fixes_scope_next">Applies at your next start from One UI</string>
+
+    <!-- Progress. -->
+    <string name="fixes_st_looking">Looking for fixes…</string>
+    <string name="fixes_st_downloading">Downloading the fix… file %1$d of %2$d (%3$s)</string>
+    <string name="fixes_st_asking">Asking OneOS…</string>
+    <string name="fixes_st_slow">Still waiting for OneOS…</string>
+    <string name="fixes_st_checking">Checking the fix…</string>
+    <string name="fixes_st_staging">Getting ready…</string>
+    <string name="fixes_st_applying">Putting the fix in place… %1$d of %2$d</string>
+    <string name="fixes_st_restarting_app">Restarting %1$s…</string>
+    <string name="fixes_st_restarting_self">Restarting this OneOS app…</string>
+    <string name="fixes_st_restarting_systemui">Restarting SystemUI…</string>
+    <string name="fixes_st_restarting_soft">Restarting this system\'s Android… You stay here</string>
+    <string name="fixes_st_watching">Checking that everything still runs… %1$d s</string>
+    <string name="fixes_st_working">Working…</string>
+
+    <!-- The check's answers. -->
+    <string name="fixes_none_published">No OneOS fix for this version yet.</string>
+    <string name="fixes_offline">Couldn\'t look for fixes (%1$s). Check the internet connection and try again.</string>
+    <string name="fixes_already_staged">This system already has OneOS fix %1$d: it was added when the system started.</string>
+    <string name="fixes_already_live">OneOS fix %1$d is already applied.</string>
+    <string name="fixes_not_this_system">This fix changes nothing in this system.</string>
+    <string name="fixes_revert">This fix goes back to OneOS\'s built-in files. That happens at your next start from One UI.</string>
+    <string name="fixes_next_only">It applies at your next start from One UI. Nothing changes now.</string>
+    <string name="fixes_apply_off">In this session fixes are not applied while the system runs, so it applies at your next start from One UI.</string>
+    <string name="fixes_soft_unavailable">This session can\'t restart its Android in place, so it applies at your next start from One UI.</string>
+    <string name="fixes_not_ready">OneOS is still getting ready. Try again in a few seconds.</string>
+    <string name="fixes_busy">OneOS is applying a fix right now. Try again when it is done.</string>
+    <string name="fixes_download_failed">Couldn\'t download the fix (%1$s). Nothing was changed.</string>
+    <string name="fixes_no_space">Not enough free space for the fix. Nothing was changed.</string>
+    <string name="fixes_request_failed">Couldn\'t ask OneOS: %1$s</string>
+    <string name="fixes_no_answer">OneOS did not answer. Nothing was changed; the fix is added at your next start from One UI.</string>
+    <string name="fixes_no_answer_undo">OneOS did not answer. The fix stays until you go back to One UI.</string>
+    <string name="fixes_notes_fallback">A OneOS fix you get without updating the app.</string>
+
+    <!-- The agent's answers. -->
+    <string name="fixes_plan_gone">The checked fix is no longer here. Tap Check for fixes again.</string>
+    <string name="fixes_plan_now">Now: %1$s.</string>
+    <string name="fixes_plan_replaces">OneOS fix %1$d, applied now, comes off first.</string>
+    <string name="fixes_plan_next">Parts that apply at your next start from One UI: %1$d.</string>
+    <string name="fixes_apply_now">Apply now</string>
+    <string name="fixes_at_next_start">At next start</string>
+    <string name="fixes_at_next_start_toast">The fix is added at your next start from One UI</string>
+    <string name="fixes_done">The fix is applied and everything still runs.</string>
+    <string name="fixes_undone">The fix was taken off again: %1$s.</string>
+    <string name="fixes_undone_by_you">The fix is off again. This system uses the files it started with.</string>
+    <string name="fixes_failed">The fix was not applied: %1$s. Nothing was changed.</string>
+    <string name="fixes_undo_failed">Couldn\'t take the fix off: %1$s. It stays applied.</string>
+    <string name="fixes_check_failed">The fix couldn\'t be checked here: %1$s</string>
+    <string name="fixes_undo_q">Undo OneOS fix %1$d?</string>
+    <string name="fixes_undo_msg">%1$s.</string>
+</resources>

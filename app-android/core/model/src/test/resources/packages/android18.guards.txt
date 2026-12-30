@@ -7,7 +7,7 @@
 # framework_patched.jar: the image's framework.jar with One UI's camera transaction codes (patches/pixel_camera_abi.py)
 # telephony-common_patched.jar: the SMS service centre as an international number (patches/guest_smsc_international.py); SEND_SMS error 66 (sent, no result payload) counted as sent (patches/guest_sms_invalid_response.py)
 # libcamera_client_patched.so, libcameracompatbilityinfo_patched.so: the native camera client with One UI's codes (patches/pixel_camera_native.py)
-193f6fc89bcd6b15e5c235c3286b86d0614866ba0eb87b0dc1d84750126f625f  services_patched.jar
+e41e174d68c9567d87673505c0692e426de61387ec63d80d51f296a36a49e4c4  services_patched.jar
 87e87c6ae8445c2746e91468f9e27a1e50b30d6b31682dae395510d9a0b5adf1  vold_patched
 35b71269e787c2f6ae6bf061ec422f41a7263db5158a6d730166c9cfb2929ec1  service.incremental_patched.so
 4421363531a9035594de68fa2bd4a1ddedc97406715b7072dae74198398930cd  framework_patched.jar
@@ -15,3 +15,5 @@
 95234c04fa5dd846cf85f677ad370ada8a4092dcc596d36e150f9f2f3a71f579  libcamera_client_patched.so
 a41af2b14c348ae4d241cdecbbcc66f2aad9a4242e5dc9a983c1da3100782c85  libcameracompatbilityinfo_patched.so
 # 0.5.72 android18 r6: services_patched.jar + patches/guest_seh_touch_refresh.py (OneOSSehTouch: /data/system/oneos_fp_bright while the finger holds the screen bright, A34; HIDL screen status 36) + patches/guest_fp_own_hidl.py (guest's own fingerprints in group 90 on Samsung's HIDL fingerprint HAL: S23 FE, S22s, F55/M55s, A52s; R2988)
+# 0.5.79 test 14 (overlays_android18_r7, 2026-12-19) = overlays_android18_r6 + services_patched.jar with patches/guest_sched_policy_root.py: uid 0 (the guest's root audioserver) gets real-time priority from SchedulingPolicyService (Kadir A26 EvoX R3873: Roblox 3 fps, FMOD's AAudio stream restarted ~1400 times after registerAudioThread was refused)
+# 0.5.79 test 17 (overlays_android18_r8, 2026-12-19) = overlays_android18_r7 + services_patched.jar with patches/guest_fp_own_cleanup.py (removal check own()): Settings deletes the guest's own fingerprints on Samsung's HIDL fingerprint HAL too (group 90; S23 FE ColorOS, Zeydush R3913: removal refused

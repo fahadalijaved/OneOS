@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hotfix_category">OneOS 修正</string>
+    <string name="hotfix_check_now">立即檢查 OneOS 修正</string>
+    <string name="hotfix_checking">正在檢查 OneOS 修正…</string>
+    <string name="hotfix_opt_out_title">僅使用內建的檔案</string>
+    <string name="hotfix_opt_out_summary">下次啟動將使用此應用程式內建的檔案，不含 OneOS 修正。關閉此項可再次取得修正。</string>
+    <string name="hotfix_testing_title">提前取得測試中的修正</string>
+    <string name="hotfix_downloading">正在下載 OneOS 修正…</string>
+    <string name="hotfix_testing_summary">仍在測試中的修正會先傳送到這裡。每個系統的頁面會顯示它取得的修正；如果使用某個修正啟動失敗，此手機將停止使用它。</string>
+</resources>

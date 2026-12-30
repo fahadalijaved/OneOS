@@ -74,6 +74,7 @@ object Experimental {
             (image.id == Images.ID_ONEUI95 || (image.id == Images.ID_FIND_X9U_IN_1105 && setId == PackageSets.ID_X9U_IN_1105_A16) ||
                 (image.id == Images.ID_NOTHING_ASTEROIDS && setId == PackageSets.ID_NOTHING_A_A16) ||
                 (image.id == Images.ID_HYPEROS_HONGKONG && setId == PackageSets.ID_HYPER_HK_A16) ||
+                (image.id == Images.ID_ORIGINOS7 && setId == PackageSets.ID_ORIGINOS_A16) ||
                 (image.id == Images.ID_OXYGEN17_PAD && setId == PackageSets.ID_OXYGEN17_PAD) ||
                 (setId != null && AOSP_A16_SETS[image.id] == setId))
 

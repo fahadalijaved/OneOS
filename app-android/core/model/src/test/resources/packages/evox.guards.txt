@@ -8,7 +8,7 @@
 # framework_patched.jar: the image's framework.jar with One UI's camera transaction codes (patches/pixel_camera_abi.py)
 # telephony-common_patched.jar: the SMS service centre as an international number (patches/guest_smsc_international.py); SEND_SMS error 66 (sent, no result payload) counted as sent (patches/guest_sms_invalid_response.py)
 # libcamera_client_patched.so, libcameracompatbilityinfo_patched.so: the native camera client with One UI's codes (patches/pixel_camera_native.py)
-fd4453f7afa6c31d40be569f5fdab7be290eb9f297e943710282aab2694d5477  services_patched.jar
+d0df89809e04543f0fa14f5f651a627e09729ef0801915e1655b570d0724562f  services_patched.jar
 8b97e24af8ae686dfaf268dfb49c7c0c5ddd26c611a20ac3d8b9f4ed1a068074  vold_patched
 1cd39a6f8dc071c3d935f76a92aa161f964bd7c2d606290c96112dd459da5e4a  service.incremental_patched.so
 2b006f0a64ba0f9b5f7e7ec6a3d07d88bca6bef93ae5c2ecee510b2949fdf756  framework_patched.jar
@@ -25,3 +25,5 @@ fd4453f7afa6c31d40be569f5fdab7be290eb9f297e943710282aab2694d5477  services_patch
 # 0.5.57 evox r5 (owner: Evolution X on the flagships): One UI 9.5 phones' camera codes (host_camera_oneui95.txt, ONEOS_CAMERA_NO_AUX_FILTER=1) with One UI 9.5's sixth CameraCompatibilityInfo field written and read (patches/cci_oneui95.py; cci_oneui95_read_fix.py not needed: this framework keeps the Parcel register); guest_prepare.sh binds them when ro.build.version.oneui >= 90500: framework_patched_oneui95.jar libcamera_client_patched_oneui95.so
 # 0.5.57 evox r6: framework_patched.jar and framework_patched_oneui95.jar + patches/camera_aux_id_filter.py Evolution X shape: CameraManager walks the whole camera status map (no Math.min(size, 2)) and keeps only IDs 0 and 1 (A34 EvoX R1494: SystemUI saved camera 23, the torch tile greyed out)
 # 0.5.72 evox_garnet r7: services_patched.jar + patches/guest_seh_touch_refresh.py (OneOSSehTouch: /data/system/oneos_fp_bright while the finger holds the screen bright, A34; HIDL screen status 36) + patches/guest_fp_own_hidl.py (guest's own fingerprints in group 90 on Samsung's HIDL fingerprint HAL: S23 FE, S22s, F55/M55s, A52s; R2988)
+# 0.5.79 test 14 (overlays_evox_garnet_r8, 2026-12-19) = overlays_evox_garnet_r7 + services_patched.jar with patches/guest_sched_policy_root.py: uid 0 (the guest's root audioserver) gets real-time priority from SchedulingPolicyService (Kadir A26 EvoX R3873: Roblox 3 fps, FMOD's AAudio stream restarted ~1400 times after registerAudioThread was refused)
+# 0.5.79 test 17 (overlays_evox_garnet_r9, 2026-12-19) = overlays_evox_garnet_r8 + services_patched.jar with patches/guest_fp_own_cleanup.py (removal check own()): Settings deletes the guest's own fingerprints on Samsung's HIDL fingerprint HAL too (group 90; S23 FE ColorOS, Zeydush R3913: removal refused

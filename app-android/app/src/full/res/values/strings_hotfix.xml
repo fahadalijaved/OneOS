@@ -1,0 +1,13 @@
+<resources>
+    <!-- Settings > OneOS fixes (12-20): script and set fixes that arrive without a new APK (docs/hotfix-spec.md).
+         Settings keeps the testing switch; Check now and "built-in files only" are on the team's page. -->
+    <string name="hotfix_category">OneOS fixes</string>
+    <string name="hotfix_check_now">Check for OneOS fixes now</string>
+    <string name="hotfix_checking">Checking for OneOS fixes…</string>
+    <string name="hotfix_opt_out_title">Use built-in files only</string>
+    <string name="hotfix_opt_out_summary">The next start uses the files that came with this app, without OneOS fixes. Turn it off to get fixes again.</string>
+    <string name="hotfix_testing_title">Get testing fixes early</string>
+    <!-- Setup: the fix's own files are fetched first; if they cannot be, the setup uses the built-in files. -->
+    <string name="hotfix_downloading">Downloading the OneOS fix…</string>
+    <string name="hotfix_testing_summary">Fixes that are still being tested arrive here first. Each system\'s page shows the fix it gets; if a start fails with one, this phone stops using it.</string>
+</resources>

@@ -5,7 +5,7 @@
 # framework_patched.jar: the image's framework.jar with One UI's camera transaction codes (patches/pixel_camera_abi.py)
 # telephony-common_patched.jar: the SMS service centre as an international number (patches/guest_smsc_international.py); SEND_SMS error 66 (sent, no result payload) counted as sent (patches/guest_sms_invalid_response.py)
 # libcamera_client_patched.so, libcameracompatbilityinfo_patched.so: the native camera client with One UI's codes (patches/pixel_camera_native.py)
-67e84d07f6bcb953b118ef9f29dd3f8e00e0ebb85f70a53ec65b5cd27a8d2145  services_patched.jar
+9fd2a1bc7a371e54c9a650a1c5a80fedfe3e5c57e453bfec3851224b6063fdfa  services_patched.jar
 5d6f073027a5996828262f272599d21c337e8cd42200227477a040ef97288922  oplus-services_patched.jar
 4914b29ee17919158b66c923ddff5a7995a9244da28f60b6c6fbf70762b0a52b  vold_patched
 e0c49883974c10f5601950c0f54c3da29658dda1ce17c08c5af1364bbd31bdd8  service.incremental_patched.so
@@ -16,3 +16,4 @@ fae755c0225bb9cdd3553fc26a11092fd035984c8432adbf22c3c8d70275fa30  libcamera_clie
 84f7fae666eaeb49e6ca13cfc1e8bc5bee012106648dffcfe4eb5ae33a3afa46  oplus-framework_patched.jar
 # 0.5.71 oxygen17pad r3: oplus-framework_patched.jar + patches/coloros_privacy_pass.py (OneOSPrivacyPass answers ColorOS's privacy password commands when OPPO's cryptoeng HAL is missing: App lock looped on 'set password', A36 + A34 12-12; live-tested on the A36)
 # 0.5.74 oxygen17pad_r4: framework_patched.jar + patches/coloros_camera1_package.py (old-API cameras keep the app's package name: WhatsApp/Telegram QR scanners were dropped by One UI's cameraserver, A34 R3219)
+# 0.5.79 test 14 (overlays_oxygen17pad_r5, 2026-12-19) = overlays_oxygen17pad_r4 + services_patched.jar with patches/guest_sched_policy_root.py: uid 0 (the guest's root audioserver) gets real-time priority from SchedulingPolicyService (Kadir A26 EvoX R3873: Roblox 3 fps, FMOD's AAudio stream restarted ~1400 times after registerAudioThread was refused)

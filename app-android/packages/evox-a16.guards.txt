@@ -24,7 +24,7 @@ deed099cbbd2448e5f217a89d3047dc1b50793b1844f897c8c0e4387a3248447  framework_patc
 8ec7c11c23906940d3efb884b7c35ffac7a50de0521ca420ae59e8e57f8c7834  framework_patched_oneui8.jar
 188511332fdbaf24a692710f7464b4269fdc3f5462fd150b8af225d341481242  framework_patched_oneui85.jar
 # evox_a16_r2: services_patched.jar with guest_face_own.py's null_session_guard (a face HAL that gives no session for the throwaway user 90 fails that start instead of killing system_server: S23 SM-S911U LineageOS r19, 12-04, NullPointerException in FaceHandler at every boot)
-80a198d213676224dd7d3f292e667a2a3c47ab56cecbab69182be9e2012df272  services_patched.jar
+f2007c2483a372bb020b954b4dd3c9e5cfd28ec005a8b40e8a888f7a443be227  services_patched.jar
 # 0.5.59 r3: services_patched.jar + patches/guest_face_own.py: the null-session guard waits 5 s before the next try (0.5.58's retried about 4,000 times a second: S23 LineageOS r20 bf53646b)
 # 0.5.59 r4: telephonycore_payload.img with service-telecom.jar + patches/a16_telecom_resources.py (TelecomResourceId takes the resources APK guest_prepare puts in system/priv-app; S22 Ultra 48fc918a: resource #0x0 at TelecomService bind), image grown 8 MiB (resize2fs) for the bigger jar
 # 0.5.59 r5: framework_patched*.jar + patches/evox_dialog_blur_thread.py (AxDialogBlurController's settings observer no longer kills system_server from the wrong thread; S22 Ultra 3f7f4c2c on evoxtest3)
@@ -33,3 +33,5 @@ deed099cbbd2448e5f217a89d3047dc1b50793b1844f897c8c0e4387a3248447  framework_patc
 # 0.5.71 evox_a16 r8: services_patched.jar + patches/guest_seh_touch_refresh.py (OneOSSehTouch: /data/system/oneos_fp_bright while the finger holds the screen bright, for the brightness bridge, A34 R2934; HIDL screen status request 36 at finger down, S23 FE R2962)
 # 0.5.72 evox_a16 r9: services_patched.jar + patches/guest_fp_own_hidl.py (guest's own fingerprints in group 90 on Samsung's HIDL fingerprint HAL: S23 FE, S22s, F55/M55s, A52s; R2988)
 # 0.5.75 evox_a16_r10: services_patched.jar + patches/guest_seh_touch_refresh.py (OneOSSehTouch over Samsung's HIDL HAL sends the finger as One UI does, request 22: works on the F55 in ColorOS, R3321)
+# 0.5.79 test 14 (overlays_evox_a16_r11, 2026-12-19) = overlays_evox_a16_r10 + services_patched.jar with patches/guest_sched_policy_root.py: uid 0 (the guest's root audioserver) gets real-time priority from SchedulingPolicyService (Kadir A26 EvoX R3873: Roblox 3 fps, FMOD's AAudio stream restarted ~1400 times after registerAudioThread was refused)
+# 0.5.79 test 17 (overlays_evox_a16_r12, 2026-12-19) = overlays_evox_a16_r11 + services_patched.jar with patches/guest_fp_own_cleanup.py (removal check own()): Settings deletes the guest's own fingerprints on Samsung's HIDL fingerprint HAL too (group 90; S23 FE ColorOS, Zeydush R3913: removal refused

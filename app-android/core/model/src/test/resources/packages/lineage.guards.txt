@@ -7,7 +7,7 @@
 # libcamera_client_patched.so, libcameracompatbilityinfo_patched.so: the native camera client with One UI's codes (patches/pixel_camera_native.py)
 # 0.5.07 r4: services_patched.jar with patches/guest_sp_migration_tolerant.py (a synthetic password Keystore refuses no longer stops system_server; S26 Ultra b5edb256)
 # 0.5.10 r5: services_patched.jar + patches/guest_local_lock.py (the guest's own screen lock; LineageOS keeps getCredentialType's answer in p0), scripts/patch-built-jar.sh on r4's jar
-10cdf7ce9a169c808be7b83835126e0bae3b03c0a9060c4506c4c5b264491f5a  services_patched.jar
+19a9bec52ee27862fc820af5bb9ad575833fbc39f505fd4768f82f532a85908d  services_patched.jar
 edcf391437b107dc9a86a5c1435c7aba9a572373344aa62d9c972c7ab2d36dc2  vold_patched
 0235d2312e659dfb00b7bab3e6b8189e36ccd2b61d1c298f01347e8d4615bc5d  service.incremental_patched.so
 ba8a2d9e0bb930e84eb9e2a3d4fb8e97788f70e6e4fa317f7512d39a1de6fed0  telephony-common_patched.jar
@@ -30,3 +30,5 @@ ce85e88e52dc7325377f7bb69d37979865f0c869e984410a92e68a4e5b191bb8  framework_patc
 # 0.5.59 r21: services_patched.jar + patches/guest_face_own.py: the null-session guard waits 5 s before the next try (0.5.58's retried about 4,000 times a second: S23 LineageOS r20 bf53646b)
 # 0.5.64 r22: framework_patched.jar and framework_patched_oneui95.jar + patches/camera_aux_id_filter.py LineageOS shape (scripts/patch-built-jar.sh; r21's were built with ONEOS_CAMERA_NO_AUX_FILTER=1): CameraManager no longer breaks out of the camera status map at index 2 and keeps only IDs 0 and 1 for every caller (SystemUI, on the vendor aux allowlist, saved Samsung's camera 23 and the torch tile greyed out, as on the A34 Evolution X build, report 75d807056ff06967-1ff44809)
 # 0.5.72 lineage r23: services_patched.jar + patches/guest_seh_touch_refresh.py (OneOSSehTouch: /data/system/oneos_fp_bright while the finger holds the screen bright, A34; HIDL screen status 36) + patches/guest_fp_own_hidl.py (guest's own fingerprints in group 90 on Samsung's HIDL fingerprint HAL: S23 FE, S22s, F55/M55s, A52s; R2988)
+# 0.5.79 test 14 (overlays_lineage_r24, 2026-12-19) = overlays_lineage_r23 + services_patched.jar with patches/guest_sched_policy_root.py: uid 0 (the guest's root audioserver) gets real-time priority from SchedulingPolicyService (Kadir A26 EvoX R3873: Roblox 3 fps, FMOD's AAudio stream restarted ~1400 times after registerAudioThread was refused)
+# 0.5.79 test 17 (overlays_lineage_r25, 2026-12-19) = overlays_lineage_r24 + services_patched.jar with patches/guest_fp_own_cleanup.py (removal check own()): Settings deletes the guest's own fingerprints on Samsung's HIDL fingerprint HAL too (group 90; S23 FE ColorOS, Zeydush R3913: removal refused

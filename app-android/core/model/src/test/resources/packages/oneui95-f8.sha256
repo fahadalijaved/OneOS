@@ -1,12 +1,14 @@
-# OneOS package set oneui95-f8 (0.5.35): the oneui95 set (out/overlays_oneui95_f8_r14, One UI 9.5 S948BXXU6ZZKN) for the Galaxy Z Fold8 (profile f8) only,
+# OneOS package set oneui95-f8 (0.5.35): the oneui95 set (out/overlays_oneui95_f8_r15, One UI 9.5 S948BXXU6ZZKN) for the Galaxy Z Fold8 (profile f8) only,
 # with Josh's r24 Fold8 files (pull request #328; release thatjoshguy67/OneOS-files fold8-oneui95-r24): Fold8OneUI95*.apk/.jar and his framework_patched.jar, OneOSGuest.apk, guards.txt.
 # r13 (0.5.78): One UI 9.5 beta 3 (S948BXXU7ZZLC): oneui95 r15 + Josh's Fold8 jar changes merged onto beta 3's jars + his SystemUI, Settings and Home ported onto beta 3's apps, 2026-12-15.
 # r14 (0.5.80, 2026-12-17): r13 + patches/guest_vibrator_default_amplitude.py in services_patched.jar and Fold8OneUI95Services.jar + oneui95 r17's SamsungDeviceHealthManagerService_patched.apk.
 #  (0.5.80, 2026-12-17): + all framework jars with patches/guest_csc_spoof.py (Scam detection: another CSC for Google's call service only, sys.oneos.csc_spoof).
+# r15 (0.5.79 test 13, 2026-12-19): r14 + services_patched.jar with patches/guest_fp_own_hidl.py (the guest's own fingerprints in group 90 on Samsung's HIDL fingerprint HAL; One UI 9.5's FingerprintUpdateActiveUserClient remapped), also in Fold8OneUI95Services.jar.
+#  r16 (0.5.79 test 14, 2026-12-19): previous + Fold8OneUI95Services.jar, services_patched.jar with patches/guest_sched_policy_root.py (root audioserver real-time priority)
 8730a7005b2776d357e225c90b78e8f5f0dd37585e2a5a829c607b11e31a6172  F8UOneUI95Framework.apk
 df13d3d4accd6588dd266407aef2fc084e0380b9bf1e1bcb5a1a57fe3970b7b7  Fold8OneUI95Framework.apk
 1b23e169bda1722139c98c2d963ceae04aba6f5cdd4bc80d8eb24190e26ac149  Fold8OneUI95Home.apk
-6f7296017375001abfe04f0c081b299c4428eaf5749aa2012a453425c231a163  Fold8OneUI95Services.jar
+ee13ff421c3965f54c67da398a357615f8bd5f1faf9887327309fe09f74aa8e7  Fold8OneUI95Services.jar
 602b2d6a161e707a5eec5c8c56d1906fb658c7230a28bf2828a7aea7879fce8c  Fold8OneUI95Settings.apk
 beaa15326af9e1b1e09c1ab342e27b554a3a09c6ffcf48e8df21ae14614bba2a  Fold8OneUI95SystemUI.apk
 ec127dfad66a819de7bbec1eadbe3fe08577f366545b8baaabe0c0f6ac1a7dc9  FoldOneUI95SystemUIChips.apk
@@ -25,7 +27,7 @@ a3c8445ef2392a708222c203b84809a3b90af66a5430f597d5c1e950c8ab73f2  art_payload.im
 8d3cee178f0ab38bc8752ad5b175c874baed186a0040f5fe5a02cf0d6a3c7c9a  extservices_payload.img
 53edc650b167027e7d7b016005f43ed2ebdb7923079eec458262a30d5fc4047c  framework_patched.jar
 c6e8cb9a4b1c149296347fccbb060db68d11fd859aaa0e60c26fe3f0ef34d406  gmssystem_payload.img
-8abfcf4baef38d40ed31819e4e286a271622d076229324f5789957cf3128eadd  guards.txt
+b0cacef6437256d64760a41eae8b45f18ef050d756b8fe803e4a34de4a915a0b  guards.txt
 658cbc1523e44d7d20c77dc50553bf296ce1000d93c13672458ff0d3b73a94eb  healthfitness_payload.img
 65df6ffda49d4f7c1c4225f25d0a641941257fc15555c41e6d14181b2c32609c  i18n_payload.img
 fa8e9a30492053683100eb30103c8dc872234b759e113c549ac11abd01fc2476  libcamera_client_patched.so
@@ -45,7 +47,7 @@ ebe75fd4c0835d95e9013d7b0af8d6526c14572c6b8e920a46efff7e294061fe  samcam_a_oneui
 cc2626b84e205d6eebd25b43c2785e9f37a37b2bbaa15c37fe61c6878123a026  samsung.shell_payload.img
 24eac04c93eb7f9c3b2b732691bb7756045f1242bfab8ecba93161270538151a  sdkext_payload.img
 be9e3089a6faf274492688ced75c41ec90f0a5321aacb5344421ee5d95b07981  service.incremental_patched.so
-8c5f705c3a3ecf5f43a5b6f96ead05f1f5f26e46bbf0e94c47d7b001ce2a4489  services_patched.jar
+ec9a6ff89d835b16ba46b164a82f9e4a23775fef2aee07e528f69dafb15296bd  services_patched.jar
 65b2f641bb672276597f8f9ad7afdce31d810fecf0fc3b665565f27e745ba86f  telephony-common_patched.jar
 3d1202cfc36e5eba92b80714856ae43e460be81a5ea8aa92dbd438ba006c8007  telephonycore_payload.img
 620fbaeb0f879d07ef572fcb7d33fa5cb16802e620a0be2c9ad61c079f7343e9  vold_patched

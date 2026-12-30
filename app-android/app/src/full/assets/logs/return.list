@@ -1,0 +1,51 @@
+# OneOS 12-20: how the last session ended, read as root right after the return
+# to One UI, for the auto-revert of a OneOS fix (session/HotfixNotice,
+# docs/hotfix-spec.md). Only for a session that launched with a fix.
+#
+# The same entries collect.list reads for the outcome (boot reason, the session
+# record, the switch and return logs), with the same runner (assets/probe/probe.sh)
+# and the same read-only audit (ProbeAudit): every command only reads, root
+# writes no file. Nothing is kept: the app reads the outcome and deletes the
+# output at once. Separate from the log save so that a fix that stops the
+# start is turned off even when logs are not saved (auto save off, Skip).
+
+#== Session
+
+#: Why the phone last booted (the return reboots with reason oneos-return),
+#: and Samsung's own record of the last reset where the phone keeps one.
+run return.reason 10 boot/reason.txt '
+printf "sys.boot.reason=%s\n" "$(getprop sys.boot.reason)"
+printf "persist.sys.boot.reason.history=%s\n" "$(getprop persist.sys.boot.reason.history)"
+printf "sys.reset_reason=%s\n" "$(getprop sys.reset_reason)"
+for f in /proc/reset_reason /proc/extra /proc/auto_comment; do
+  [ -r "$f" ] && printf "%s: %s\n" "$f" "$(head -c 2000 "$f" | tr -d "\000")"
+done
+true'
+
+#: The session record the app's launch wrote (session/current.json).
+run return.current 10 stage/current.json '
+S=/data/local/tmp/oneos
+f="$S/session/current.json"
+[ -f "$f" ] || exit 3
+cat "$f"'
+
+#: The switch and return logs in the stage (takeover_app.log, auto_return.log).
+files return.stage 60 stage '
+S=/data/local/tmp/oneos
+for f in "$S"/auto_return.log "$S"/takeover_app.log; do [ -f "$f" ] && printf "%s\n" "$f"; done
+true'
+
+#== Fixes applied while the system ran (12-20, docs/guest-live-spec.md 3.5)
+
+#: The live-fix journal guest_agent.sh keeps in the stage (host only): which fix
+#: restarted what and when, so a fix that broke the session is turned off.
+run return.live 10 live/journal.txt '
+f=/data/local/tmp/oneos/live/journal
+[ -f "$f" ] && [ ! -L "$f" ] || exit 3
+tail -c 65536 "$f"'
+
+#: The agent's record of the fixes it turned off or applied in that session.
+run return.livestate 10 live/state.json '
+f=/data/local/tmp/oneos/live/state.json
+[ -f "$f" ] && [ ! -L "$f" ] || exit 3
+head -c 65536 "$f"'

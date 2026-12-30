@@ -1,10 +1,11 @@
-#  OneOS package set oneui95: sha256sum of out/overlays_oneui95_r18 (scripts/make-overlays.sh on the Galaxy S26 Ultra build S948BXXU6ZZKN, One UI 9.5, 2026-11-18), minus tethering_payload.img. r9 (0.5.32): + samcam_a_oneui.tar (the Galaxy A36's Samsung Camera for A and M phones), 2026-11-21. r10 (0.5.33): the guest vold as gvld (vold_patched, service.incremental_patched.so from make-overlays.sh's One UI 9.5 entry; services_patched.jar and framework_patched.jar through patches/guest_own_vold.py, --framework), 2026-11-21.
-#  app/build.gradle.kts packs exactly these files into the APK and fails the build when out/overlays_oneui95_r18 differs.
+#  OneOS package set oneui95: sha256sum of out/overlays_oneui95_r19 (scripts/make-overlays.sh on the Galaxy S26 Ultra build S948BXXU6ZZKN, One UI 9.5, 2026-11-18), minus tethering_payload.img. r9 (0.5.32): + samcam_a_oneui.tar (the Galaxy A36's Samsung Camera for A and M phones), 2026-11-21. r10 (0.5.33): the guest vold as gvld (vold_patched, service.incremental_patched.so from make-overlays.sh's One UI 9.5 entry; services_patched.jar and framework_patched.jar through patches/guest_own_vold.py, --framework), 2026-11-21.
+#  app/build.gradle.kts packs exactly these files into the APK and fails the build when out/overlays_oneui95_r19 differs.
 #  r15 (0.5.78): One UI 9.5 beta 3 (S948BXXU7ZZLC), make-overlays.sh on the beta 3 image; framework_patched_oneui95.jar built from beta 3's framework; the beta 3 Samsung shell module, 2026-12-15.
 #  r16 (0.5.79): r15 + Smart Suggestions' Moneta fallback in both framework jars (patches/oneui_moneta_fallback.py: Now Brief, Now Nudge) and real-time audio threads for the root guest audioserver in services_patched.jar (patches/guest_sched_policy_root.py), 2026-12-16.
 #  r17 (2026-12-17): r16 + SamsungDeviceHealthManagerService_patched.apk (beta 3's SDHMS with switcher/patches/oneui_sdhms_guest.py: Device Care's battery usage on other Galaxies), guards.txt names it.
 #  r18 (0.5.80, 2026-12-17): r17 + services_patched.jar with patches/guest_vibrator_default_amplitude.py (DEFAULT_AMPLITUDE resolved before the vibrator HAL).
 #  (0.5.80, 2026-12-17): + all framework jars with patches/guest_csc_spoof.py (Scam detection: another CSC for Google's call service only, sys.oneos.csc_spoof).
+#  r19 (0.5.79 test 13, 2026-12-19): r18 + services_patched.jar with patches/guest_fp_own_hidl.py (the guest's own fingerprints in group 90 on Samsung's HIDL fingerprint HAL; One UI 9.5's FingerprintUpdateActiveUserClient remapped).
 a2efd9b1170675a011ce4e667dcdd1b277c419617656dd3c1b77ff537f000afd  OneOSFoldCutout.apk
 540c578be20d18acc02f688df163b6577d1d414fe8e0daab971963bf4b579f9e  OneOSGuest.apk
 f6e6cc651468f33182f9190c89c3432c8063d06040376672110fef62a320df52  OneOSPhoneInjection.apk
@@ -21,7 +22,7 @@ a3c8445ef2392a708222c203b84809a3b90af66a5430f597d5c1e950c8ab73f2  art_payload.im
 2f96395a902e90da83d6e2bae7f957b383a33f623ffc86a0661bce3cad6ed16c  framework_patched.jar
 7b5bb48680912275736ef9e7cd3a9850e4777f4547b46acaa964d28cfb38ca64  framework_patched_oneui95.jar
 c6e8cb9a4b1c149296347fccbb060db68d11fd859aaa0e60c26fe3f0ef34d406  gmssystem_payload.img
-1c178102537d9d952437173d02c56775b76418ac728a2eb8f64c8051cdcb4bf6  guards.txt
+069f6a108a31abce8ad498b8e41294cd7e0c5930416a129aac63296d16928909  guards.txt
 658cbc1523e44d7d20c77dc50553bf296ce1000d93c13672458ff0d3b73a94eb  healthfitness_payload.img
 65df6ffda49d4f7c1c4225f25d0a641941257fc15555c41e6d14181b2c32609c  i18n_payload.img
 fa8e9a30492053683100eb30103c8dc872234b759e113c549ac11abd01fc2476  libcamera_client_patched.so
@@ -41,7 +42,7 @@ ebe75fd4c0835d95e9013d7b0af8d6526c14572c6b8e920a46efff7e294061fe  samcam_a_oneui
 cc2626b84e205d6eebd25b43c2785e9f37a37b2bbaa15c37fe61c6878123a026  samsung.shell_payload.img
 24eac04c93eb7f9c3b2b732691bb7756045f1242bfab8ecba93161270538151a  sdkext_payload.img
 be9e3089a6faf274492688ced75c41ec90f0a5321aacb5344421ee5d95b07981  service.incremental_patched.so
-21e95d27fe00a5cf88b1d3c238923ece11fe8167c9c93080819bdea16e26a337  services_patched.jar
+25f296316189e954ad37c13619c5b47903ceb9ad49d3c38dec4302ba8d8da44a  services_patched.jar
 65b2f641bb672276597f8f9ad7afdce31d810fecf0fc3b665565f27e745ba86f  telephony-common_patched.jar
 3d1202cfc36e5eba92b80714856ae43e460be81a5ea8aa92dbd438ba006c8007  telephonycore_payload.img
 620fbaeb0f879d07ef572fcb7d33fa5cb16802e620a0be2c9ad61c079f7343e9  vold_patched

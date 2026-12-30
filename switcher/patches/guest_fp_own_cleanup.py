@@ -12,7 +12,13 @@ When OneOSGuestFp.on():
   * InternalCleanupClient.startCleanupUnknownHalTemplates skips the guard for the AIDL FingerprintInternalCleanupClient
     only (the face cleanup client shares the method and its session is still One UI's user 0: still guarded);
   * FingerprintRemovalClient.startHalOperation (AIDL) skips the guard, so Settings can delete a guest fingerprint.
-Otherwise both guards run exactly as before. Runs after those two patches and guest_fp_own.py. A jar that already has
+Otherwise both guards run exactly as before.
+
+0.5.79 test 17: the removal check is OneOSGuestFp.own(), not on(): also on Samsung's HIDL fingerprint HAL (S23 FE, S22s,
+F55, A52s; guest_fp_own_hidl.py), where the AIDL removal client reaches the HAL through HidlToAidlSessionAdapter, whose
+mUserId reads go through mapUser (own() -> group 90). R3913 (S23 FE ColorOS): setActiveGroup(90, .../User_90),
+enroll(gid=90), and "removal refused" on Delete. The start-up cleanup stays on on() (AIDL only): on HIDL phones it
+stays guarded (R2988 was that cleanup). A jar patched before (on() in the removal check) is moved to own(). Runs after those two patches and guest_fp_own.py. A jar that already has
 this is left as it is.
 
 Usage: guest_fp_own_cleanup.py <smali root dir>
@@ -64,7 +70,17 @@ def _is_stripped_guard_span(lines, s, e, mark):
 
 def patch(path, mark, pre, tag, method):
     lines = open(path, encoding="utf-8").read().split("\n")
-    if any(f"{FP}->on()Z" in l for l in lines):
+    if tag == "r":
+        # A removal check from before test 17 (on(): AIDL only) becomes own() (AIDL and HIDL).
+        for k in range(len(lines) - 4):
+            if lines[k].strip() == f"invoke-static {{}}, {FP}->on()Z" and \
+                    any(l.strip() == "if-nez v0, :oneos_fp_own_r_skip" for l in lines[k + 1:k + 5]):
+                lines[k] = lines[k].replace("->on()Z", "->own()Z")
+                open(path, "w", encoding="utf-8", newline="\n").write("\n".join(lines))
+                return True
+        if any(f"{FP}->own()Z" in l for l in lines):
+            return False
+    elif any(f"{FP}->on()Z" in l for l in lines):
         return False
     # The guard's comment in a fresh build; its first instruction in a rebuilt + re-decoded jar (comments are gone).
     idx = [k for k, l in enumerate(lines) if l == mark[0]]
@@ -110,7 +126,7 @@ def main(root):
     pre_r = [
         "    # OneOS fp-own: this session is the throwaway user 90; a guest fingerprint may be deleted",
         "    # (patches/guest_fp_own_cleanup.py).",
-        f"    invoke-static {{}}, {FP}->on()Z",
+        f"    invoke-static {{}}, {FP}->own()Z",
         "",
         "    move-result v0",
         "",

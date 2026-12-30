@@ -23,6 +23,9 @@ object ArtworkFraming {
         // 0.5.35: Google's Pixel "Iris" wallpaper (PixelWallpapers2025 premium_iris_dark, in the PixelOS image) with "PixelOS / 17" in Google Sans Flex (from the
         // image), in the top 40% so the Set up card never covers it.
         SystemFamily.PIXELOS -> if (wide) Heading(.07f, .108f, .751f, .488f) else Heading(.067f, .099f, .751f, .379f)
+        // Hello UI 17: Moto's own boot visual (bootanimation 01_moto.mp4 at 1 s), the "hello moto" script wordmark over the
+        // red stairwells, ThinkShield's mark cropped off below.
+        SystemFamily.MOTOROLA -> if (wide) Heading(0f, .31f, .98f, .79f) else Heading(0f, .42f, 1f, .73f)
         else -> Heading(.1f, .2f, .9f, .6f)
     }
     /**

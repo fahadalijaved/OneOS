@@ -5,7 +5,7 @@
 # framework_patched.jar: the image's framework.jar with One UI's camera transaction codes (patches/pixel_camera_abi.py)
 # telephony-common_patched.jar: the SMS service centre as an international number (patches/guest_smsc_international.py); SEND_SMS error 66 (sent, no result payload) counted as sent (patches/guest_sms_invalid_response.py)
 # libcamera_client_patched.so, libcameracompatbilityinfo_patched.so: the native camera client with One UI's codes (patches/pixel_camera_native.py)
-21e95d27fe00a5cf88b1d3c238923ece11fe8167c9c93080819bdea16e26a337  services_patched.jar
+25f296316189e954ad37c13619c5b47903ceb9ad49d3c38dec4302ba8d8da44a  services_patched.jar
 620fbaeb0f879d07ef572fcb7d33fa5cb16802e620a0be2c9ad61c079f7343e9  vold_patched
 be9e3089a6faf274492688ced75c41ec90f0a5321aacb5344421ee5d95b07981  service.incremental_patched.so
 2f96395a902e90da83d6e2bae7f957b383a33f623ffc86a0661bce3cad6ed16c  framework_patched.jar
@@ -24,3 +24,4 @@ fa8e9a30492053683100eb30103c8dc872234b759e113c549ac11abd01fc2476  libcamera_clie
 7e28a03d4985df51a36270a66d6657da5782c914b219e8258f0376a93ab49b22  SamsungDeviceHealthManagerService_patched.apk
 # oneui95 r18 (2026-12-17) = r17 + services_patched.jar with patches/guest_vibrator_default_amplitude.py (VibrationEffect.DEFAULT_AMPLITUDE resolved to the configured default before IVibrator.setAmplitude; the phones' vibrator HALs refused -1)
 # oneui95_r18 (2026-12-17, 0.5.80) framework jars + patches/guest_csc_spoof.py: sys.oneos.csc_spoof gives Google's call service (Scam detection) another ro.csc.sales_code/country_code; every other app keeps the phone's.
+# 0.5.79 test 13 (oneui95 r19, 2026-12-19) = r18 + services_patched.jar + patches/guest_fp_own_hidl.py: the guest's own fingerprints in group 90 (User_90) on Samsung's HIDL fingerprint HAL (S22s, S23 FE, F55/M55s, A52s): One UI 9.5's FingerprintUpdateActiveUserClient setActiveGroup and the HIDL adapter's user reads remapped (S22 Ultra R3856: the guest could not enrol)

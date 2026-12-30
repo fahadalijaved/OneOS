@@ -66,6 +66,12 @@
           "tested": false
         },
         {
+          "image": "helloui17-wukong",
+          "label": "Hello UI 17, motorola signature 27 build",
+          "set": "helloui17",
+          "tested": false
+        },
+        {
           "image": "oneui95-s948b",
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95-f8",
@@ -147,6 +153,12 @@
           "image": "pixel18-panther",
           "label": "Pixel 18 (Android 18 Developer Preview, Pixel 7 build)",
           "set": "pixel18",
+          "tested": false
+        },
+        {
+          "image": "helloui17-wukong",
+          "label": "Hello UI 17, motorola signature 27 build",
+          "set": "helloui17",
           "tested": false
         },
         {
@@ -234,6 +246,12 @@
           "tested": false
         },
         {
+          "image": "helloui17-wukong",
+          "label": "Hello UI 17, motorola signature 27 build",
+          "set": "helloui17",
+          "tested": false
+        },
+        {
           "image": "oneui95-s948b",
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95-a16",
@@ -318,6 +336,12 @@
           "tested": false
         },
         {
+          "image": "helloui17-wukong",
+          "label": "Hello UI 17, motorola signature 27 build",
+          "set": "helloui17",
+          "tested": false
+        },
+        {
           "image": "oneui95-s948b",
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95-a16",
@@ -381,6 +405,12 @@
           "image": "evox17-garnet",
           "label": "Evolution X 17, Redmi Note 13 Pro build",
           "set": "evox",
+          "tested": false
+        },
+        {
+          "image": "helloui17-wukong",
+          "label": "Hello UI 17, motorola signature 27 build",
+          "set": "helloui17",
           "tested": false
         },
         {
@@ -468,6 +498,12 @@
           "tested": false
         },
         {
+          "image": "helloui17-wukong",
+          "label": "Hello UI 17, motorola signature 27 build",
+          "set": "helloui17",
+          "tested": false
+        },
+        {
           "image": "oneui95-s948b",
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95-a16",
@@ -537,6 +573,12 @@
           "image": "evox17-garnet",
           "label": "Evolution X 17, Redmi Note 13 Pro build",
           "set": "evox",
+          "tested": false
+        },
+        {
+          "image": "helloui17-wukong",
+          "label": "Hello UI 17, motorola signature 27 build",
+          "set": "helloui17",
           "tested": false
         },
         {
@@ -624,6 +666,12 @@
           "tested": false
         },
         {
+          "image": "helloui17-wukong",
+          "label": "Hello UI 17, motorola signature 27 build",
+          "set": "helloui17",
+          "tested": false
+        },
+        {
           "image": "oneui95-s948b",
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95-a16",
@@ -705,6 +753,12 @@
           "image": "pixel18-panther",
           "label": "Pixel 18 (Android 18 Developer Preview, Pixel 7 build)",
           "set": "pixel18",
+          "tested": false
+        },
+        {
+          "image": "helloui17-wukong",
+          "label": "Hello UI 17, motorola signature 27 build",
+          "set": "helloui17",
           "tested": false
         },
         {
@@ -792,6 +846,12 @@
           "tested": false
         },
         {
+          "image": "helloui17-wukong",
+          "label": "Hello UI 17, motorola signature 27 build",
+          "set": "helloui17",
+          "tested": false
+        },
+        {
           "image": "oneui95-s948b",
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95-a16",
@@ -873,6 +933,12 @@
           "image": "pixel18-panther",
           "label": "Pixel 18 (Android 18 Developer Preview, Pixel 7 build)",
           "set": "pixel18",
+          "tested": false
+        },
+        {
+          "image": "helloui17-wukong",
+          "label": "Hello UI 17, motorola signature 27 build",
+          "set": "helloui17",
           "tested": false
         },
         {
@@ -966,6 +1032,12 @@
           "tested": false
         },
         {
+          "image": "helloui17-wukong",
+          "label": "Hello UI 17, motorola signature 27 build",
+          "set": "helloui17",
+          "tested": false
+        },
+        {
           "image": "oneui95-s948b",
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95-a16",
@@ -1056,6 +1128,12 @@
           "tested": false
         },
         {
+          "image": "helloui17-wukong",
+          "label": "Hello UI 17, motorola signature 27 build",
+          "set": "helloui17",
+          "tested": false
+        },
+        {
           "image": "oneui95-s948b",
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95-a16",
@@ -1137,6 +1215,12 @@
           "image": "pixel18-panther",
           "label": "Pixel 18 (Android 18 Developer Preview, Pixel 7 build)",
           "set": "pixel18",
+          "tested": false
+        },
+        {
+          "image": "helloui17-wukong",
+          "label": "Hello UI 17, motorola signature 27 build",
+          "set": "helloui17",
           "tested": false
         },
         {
@@ -1224,6 +1308,12 @@
           "tested": false
         },
         {
+          "image": "helloui17-wukong",
+          "label": "Hello UI 17, motorola signature 27 build",
+          "set": "helloui17",
+          "tested": false
+        },
+        {
           "image": "oneui95-s948b",
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95-a16",
@@ -1281,6 +1371,12 @@
           "image": "evox17-garnet",
           "label": "Evolution X 17, Redmi Note 13 Pro build",
           "set": "evox",
+          "tested": false
+        },
+        {
+          "image": "helloui17-wukong",
+          "label": "Hello UI 17, motorola signature 27 build",
+          "set": "helloui17",
           "tested": false
         },
         {
@@ -1344,6 +1440,12 @@
           "tested": false
         },
         {
+          "image": "originos7-pd2609ma",
+          "label": "OriginOS 7, vivo PD2609MA build",
+          "set": "originos",
+          "tested": false
+        },
+        {
           "image": "pixelos17-onyx",
           "label": "PixelOS 17, POCO F7 build",
           "set": "pixelos",
@@ -1359,6 +1461,12 @@
           "image": "pixel18-panther",
           "label": "Pixel 18 (Android 18 Developer Preview, Pixel 7 build)",
           "set": "pixel18",
+          "tested": false
+        },
+        {
+          "image": "helloui17-wukong",
+          "label": "Hello UI 17, motorola signature 27 build",
+          "set": "helloui17",
           "tested": false
         },
         {
@@ -1437,6 +1545,12 @@
           "image": "pixel18-panther",
           "label": "Pixel 18 (Android 18 Developer Preview, Pixel 7 build)",
           "set": "pixel18",
+          "tested": false
+        },
+        {
+          "image": "helloui17-wukong",
+          "label": "Hello UI 17, motorola signature 27 build",
+          "set": "helloui17",
           "tested": false
         },
         {
@@ -1524,6 +1638,12 @@
           "tested": false
         },
         {
+          "image": "helloui17-wukong",
+          "label": "Hello UI 17, motorola signature 27 build",
+          "set": "helloui17",
+          "tested": false
+        },
+        {
           "image": "oneui95-s948b",
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95-a16",
@@ -1569,6 +1689,12 @@
           "image": "evox17-garnet",
           "label": "Evolution X 17, Redmi Note 13 Pro build",
           "set": "evox",
+          "tested": false
+        },
+        {
+          "image": "helloui17-wukong",
+          "label": "Hello UI 17, motorola signature 27 build",
+          "set": "helloui17",
           "tested": false
         },
         {
@@ -1650,6 +1776,12 @@
           "tested": false
         },
         {
+          "image": "helloui17-wukong",
+          "label": "Hello UI 17, motorola signature 27 build",
+          "set": "helloui17",
+          "tested": false
+        },
+        {
           "image": "oneui95-s948b",
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95-a16",
@@ -1713,6 +1845,12 @@
           "image": "evox17-garnet",
           "label": "Evolution X 17, Redmi Note 13 Pro build",
           "set": "evox",
+          "tested": false
+        },
+        {
+          "image": "helloui17-wukong",
+          "label": "Hello UI 17, motorola signature 27 build",
+          "set": "helloui17",
           "tested": false
         },
         {
@@ -1800,6 +1938,12 @@
           "tested": false
         },
         {
+          "image": "helloui17-wukong",
+          "label": "Hello UI 17, motorola signature 27 build",
+          "set": "helloui17",
+          "tested": false
+        },
+        {
           "image": "oneui95-s948b",
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95-a16",
@@ -1863,6 +2007,12 @@
           "image": "evox17-garnet",
           "label": "Evolution X 17, Redmi Note 13 Pro build",
           "set": "evox",
+          "tested": false
+        },
+        {
+          "image": "helloui17-wukong",
+          "label": "Hello UI 17, motorola signature 27 build",
+          "set": "helloui17",
           "tested": false
         },
         {
@@ -1980,6 +2130,12 @@
           "tested": false
         },
         {
+          "image": "helloui17-wukong",
+          "label": "Hello UI 17, motorola signature 27 build",
+          "set": "helloui17",
+          "tested": false
+        },
+        {
           "image": "oneui95-s948b",
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95-a16",
@@ -2025,6 +2181,12 @@
           "image": "evox17-garnet",
           "label": "Evolution X 17, Redmi Note 13 Pro build",
           "set": "evox",
+          "tested": false
+        },
+        {
+          "image": "helloui17-wukong",
+          "label": "Hello UI 17, motorola signature 27 build",
+          "set": "helloui17",
           "tested": false
         },
         {
@@ -2112,6 +2274,12 @@
           "tested": false
         },
         {
+          "image": "helloui17-wukong",
+          "label": "Hello UI 17, motorola signature 27 build",
+          "set": "helloui17",
+          "tested": false
+        },
+        {
           "image": "oneui95-s948b",
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95-a16",
@@ -2196,6 +2364,12 @@
           "tested": false
         },
         {
+          "image": "helloui17-wukong",
+          "label": "Hello UI 17, motorola signature 27 build",
+          "set": "helloui17",
+          "tested": false
+        },
+        {
           "image": "oneui95-s948b",
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95-a16",
@@ -2265,6 +2439,12 @@
           "image": "pixel18-panther",
           "label": "Pixel 18 (Android 18 Developer Preview, Pixel 7 build)",
           "set": "pixel18",
+          "tested": false
+        },
+        {
+          "image": "helloui17-wukong",
+          "label": "Hello UI 17, motorola signature 27 build",
+          "set": "helloui17",
           "tested": false
         },
         {
@@ -2346,6 +2526,12 @@
           "tested": false
         },
         {
+          "image": "helloui17-wukong",
+          "label": "Hello UI 17, motorola signature 27 build",
+          "set": "helloui17",
+          "tested": false
+        },
+        {
           "image": "oneui95-s948b",
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95-a16",
@@ -2424,6 +2610,12 @@
           "tested": false
         },
         {
+          "image": "helloui17-wukong",
+          "label": "Hello UI 17, motorola signature 27 build",
+          "set": "helloui17",
+          "tested": false
+        },
+        {
           "image": "oneui95-s948b",
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95-a16",
@@ -2499,6 +2691,12 @@
           "image": "pixel18-panther",
           "label": "Pixel 18 (Android 18 Developer Preview, Pixel 7 build)",
           "set": "pixel18",
+          "tested": false
+        },
+        {
+          "image": "helloui17-wukong",
+          "label": "Hello UI 17, motorola signature 27 build",
+          "set": "helloui17",
           "tested": false
         },
         {
@@ -2586,6 +2784,12 @@
           "tested": false
         },
         {
+          "image": "helloui17-wukong",
+          "label": "Hello UI 17, motorola signature 27 build",
+          "set": "helloui17",
+          "tested": false
+        },
+        {
           "image": "oneui95-s948b",
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95-a16",
@@ -2661,6 +2865,12 @@
           "image": "pixel18-panther",
           "label": "Pixel 18 (Android 18 Developer Preview, Pixel 7 build)",
           "set": "pixel18",
+          "tested": false
+        },
+        {
+          "image": "helloui17-wukong",
+          "label": "Hello UI 17, motorola signature 27 build",
+          "set": "helloui17",
           "tested": false
         },
         {
@@ -2742,6 +2952,12 @@
           "tested": false
         },
         {
+          "image": "helloui17-wukong",
+          "label": "Hello UI 17, motorola signature 27 build",
+          "set": "helloui17",
+          "tested": false
+        },
+        {
           "image": "oneui95-s948b",
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95-a16",
@@ -2817,6 +3033,12 @@
           "image": "pixel18-panther",
           "label": "Pixel 18 (Android 18 Developer Preview, Pixel 7 build)",
           "set": "pixel18",
+          "tested": false
+        },
+        {
+          "image": "helloui17-wukong",
+          "label": "Hello UI 17, motorola signature 27 build",
+          "set": "helloui17",
           "tested": false
         },
         {
@@ -2898,6 +3120,12 @@
           "tested": false
         },
         {
+          "image": "helloui17-wukong",
+          "label": "Hello UI 17, motorola signature 27 build",
+          "set": "helloui17",
+          "tested": false
+        },
+        {
           "image": "oneui95-s948b",
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95-a16",
@@ -2973,6 +3201,12 @@
           "image": "pixel18-panther",
           "label": "Pixel 18 (Android 18 Developer Preview, Pixel 7 build)",
           "set": "pixel18",
+          "tested": false
+        },
+        {
+          "image": "helloui17-wukong",
+          "label": "Hello UI 17, motorola signature 27 build",
+          "set": "helloui17",
           "tested": false
         },
         {
@@ -3054,6 +3288,12 @@
           "tested": false
         },
         {
+          "image": "helloui17-wukong",
+          "label": "Hello UI 17, motorola signature 27 build",
+          "set": "helloui17",
+          "tested": false
+        },
+        {
           "image": "oneui95-s948b",
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95-a16",
@@ -3132,6 +3372,12 @@
           "tested": false
         },
         {
+          "image": "helloui17-wukong",
+          "label": "Hello UI 17, motorola signature 27 build",
+          "set": "helloui17",
+          "tested": false
+        },
+        {
           "image": "oneui95-s948b",
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95-a16",
@@ -3189,6 +3435,12 @@
           "image": "evox17-garnet",
           "label": "Evolution X 17, Redmi Note 13 Pro build",
           "set": "evox",
+          "tested": false
+        },
+        {
+          "image": "helloui17-wukong",
+          "label": "Hello UI 17, motorola signature 27 build",
+          "set": "helloui17",
           "tested": false
         },
         {
@@ -3256,6 +3508,12 @@
           "label": "Pixel 18 (Android 18 Developer Preview, Pixel 7 build)",
           "set": "pixel18-a16",
           "tested": false
+        },
+        {
+          "image": "originos7-pd2609ma",
+          "label": "OriginOS 7, vivo PD2609MA build",
+          "set": "originos-a16",
+          "tested": false
         }
       ]
     },
@@ -3315,6 +3573,12 @@
           "image": "pixel18-panther",
           "label": "Pixel 18 (Android 18 Developer Preview, Pixel 7 build)",
           "set": "pixel18-a16",
+          "tested": false
+        },
+        {
+          "image": "originos7-pd2609ma",
+          "label": "OriginOS 7, vivo PD2609MA build",
+          "set": "originos-a16",
           "tested": false
         }
       ]
@@ -3390,6 +3654,12 @@
           "tested": false
         },
         {
+          "image": "helloui17-wukong",
+          "label": "Hello UI 17, motorola signature 27 build",
+          "set": "helloui17",
+          "tested": false
+        },
+        {
           "image": "oneui95-s948b",
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95-a16",
@@ -3462,6 +3732,12 @@
           "tested": false
         },
         {
+          "image": "originos7-pd2609ma",
+          "label": "OriginOS 7, vivo PD2609MA build",
+          "set": "originos-a16",
+          "tested": false
+        },
+        {
           "image": "pixel18-panther",
           "label": "Pixel 18 (Android 18 Developer Preview, Pixel 7 build)",
           "set": "pixel18-a16",
@@ -3526,6 +3802,12 @@
           "label": "Pixel 18 (Android 18 Developer Preview, Pixel 7 build)",
           "set": "pixel18-a16",
           "tested": false
+        },
+        {
+          "image": "originos7-pd2609ma",
+          "label": "OriginOS 7, vivo PD2609MA build",
+          "set": "originos-a16",
+          "tested": false
         }
       ]
     },
@@ -3586,6 +3868,12 @@
           "label": "Pixel 18 (Android 18 Developer Preview, Pixel 7 build)",
           "set": "pixel18-a16",
           "tested": false
+        },
+        {
+          "image": "originos7-pd2609ma",
+          "label": "OriginOS 7, vivo PD2609MA build",
+          "set": "originos-a16",
+          "tested": false
         }
       ]
     },
@@ -3645,6 +3933,12 @@
           "image": "pixel18-panther",
           "label": "Pixel 18 (Android 18 Developer Preview, Pixel 7 build)",
           "set": "pixel18-a16",
+          "tested": false
+        },
+        {
+          "image": "originos7-pd2609ma",
+          "label": "OriginOS 7, vivo PD2609MA build",
+          "set": "originos-a16",
           "tested": false
         }
       ]
@@ -3720,6 +4014,12 @@
           "tested": false
         },
         {
+          "image": "helloui17-wukong",
+          "label": "Hello UI 17, motorola signature 27 build",
+          "set": "helloui17",
+          "tested": false
+        },
+        {
           "image": "oneui95-s948b",
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95-a16",
@@ -3784,6 +4084,12 @@
           "label": "Pixel 18 (Android 18 Developer Preview, Pixel 7 build)",
           "set": "pixel18-a16",
           "tested": false
+        },
+        {
+          "image": "originos7-pd2609ma",
+          "label": "OriginOS 7, vivo PD2609MA build",
+          "set": "originos-a16",
+          "tested": false
         }
       ]
     },
@@ -3843,6 +4149,12 @@
           "image": "pixel18-panther",
           "label": "Pixel 18 (Android 18 Developer Preview, Pixel 7 build)",
           "set": "pixel18-a16",
+          "tested": false
+        },
+        {
+          "image": "originos7-pd2609ma",
+          "label": "OriginOS 7, vivo PD2609MA build",
+          "set": "originos-a16",
           "tested": false
         }
       ]
@@ -3910,6 +4222,12 @@
           "label": "HyperOS 4 Global",
           "set": "hyper-hk-a16",
           "tested": false
+        },
+        {
+          "image": "originos7-pd2609ma",
+          "label": "OriginOS 7, vivo PD2609MA build",
+          "set": "originos-a16",
+          "tested": false
         }
       ]
     },
@@ -3976,6 +4294,12 @@
           "label": "HyperOS 4 Global",
           "set": "hyper-hk-a16",
           "tested": false
+        },
+        {
+          "image": "originos7-pd2609ma",
+          "label": "OriginOS 7, vivo PD2609MA build",
+          "set": "originos-a16",
+          "tested": false
         }
       ]
     },
@@ -4041,6 +4365,12 @@
           "image": "hyperos-hongkong",
           "label": "HyperOS 4 Global",
           "set": "hyper-hk-a16",
+          "tested": false
+        },
+        {
+          "image": "originos7-pd2609ma",
+          "label": "OriginOS 7, vivo PD2609MA build",
+          "set": "originos-a16",
           "tested": false
         },
         {
@@ -4116,6 +4446,12 @@
           "tested": false
         },
         {
+          "image": "originos7-pd2609ma",
+          "label": "OriginOS 7, vivo PD2609MA build",
+          "set": "originos-a16",
+          "tested": false
+        },
+        {
           "image": "pixel18-panther",
           "label": "Pixel 18 (Android 18 Developer Preview, Pixel 7 build)",
           "set": "pixel18-a16",
@@ -4185,6 +4521,12 @@
           "image": "hyperos-hongkong",
           "label": "HyperOS 4 Global",
           "set": "hyper-hk-a16",
+          "tested": false
+        },
+        {
+          "image": "originos7-pd2609ma",
+          "label": "OriginOS 7, vivo PD2609MA build",
+          "set": "originos-a16",
           "tested": false
         },
         {
@@ -4266,6 +4608,12 @@
           "tested": false
         },
         {
+          "image": "helloui17-wukong",
+          "label": "Hello UI 17, motorola signature 27 build",
+          "set": "helloui17",
+          "tested": false
+        },
+        {
           "image": "oneui95-s948b",
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95-a16",
@@ -4344,6 +4692,12 @@
           "tested": false
         },
         {
+          "image": "helloui17-wukong",
+          "label": "Hello UI 17, motorola signature 27 build",
+          "set": "helloui17",
+          "tested": false
+        },
+        {
           "image": "oneui95-s948b",
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95-a16",
@@ -4413,6 +4767,12 @@
           "image": "pixel18-panther",
           "label": "Pixel 18 (Android 18 Developer Preview, Pixel 7 build)",
           "set": "pixel18",
+          "tested": false
+        },
+        {
+          "image": "helloui17-wukong",
+          "label": "Hello UI 17, motorola signature 27 build",
+          "set": "helloui17",
           "tested": false
         },
         {
@@ -4488,6 +4848,12 @@
           "tested": false
         },
         {
+          "image": "originos7-pd2609ma",
+          "label": "OriginOS 7, vivo PD2609MA build",
+          "set": "originos-a16",
+          "tested": false
+        },
+        {
           "image": "pixel18-panther",
           "label": "Pixel 18 (Android 18 Developer Preview, Pixel 7 build)",
           "set": "pixel18-a16",
@@ -4551,6 +4917,12 @@
           "image": "pixel18-panther",
           "label": "Pixel 18 (Android 18 Developer Preview, Pixel 7 build)",
           "set": "pixel18-a16",
+          "tested": false
+        },
+        {
+          "image": "originos7-pd2609ma",
+          "label": "OriginOS 7, vivo PD2609MA build",
+          "set": "originos-a16",
           "tested": false
         }
       ]
@@ -4617,6 +4989,12 @@
           "image": "hyperos-hongkong",
           "label": "HyperOS 4 Global",
           "set": "hyper-hk-a16",
+          "tested": false
+        },
+        {
+          "image": "originos7-pd2609ma",
+          "label": "OriginOS 7, vivo PD2609MA build",
+          "set": "originos-a16",
           "tested": false
         },
         {
@@ -4701,6 +5079,12 @@
           "image": "pixel18-panther",
           "label": "Pixel 18 (Android 18 Developer Preview, Pixel 7 build)",
           "set": "pixel18",
+          "tested": false
+        },
+        {
+          "image": "helloui17-wukong",
+          "label": "Hello UI 17, motorola signature 27 build",
+          "set": "helloui17",
           "tested": false
         },
         {
@@ -4794,6 +5178,12 @@
           "tested": false
         },
         {
+          "image": "helloui17-wukong",
+          "label": "Hello UI 17, motorola signature 27 build",
+          "set": "helloui17",
+          "tested": false
+        },
+        {
           "image": "oneui95-s948b",
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95-a16",
@@ -4863,6 +5253,12 @@
           "image": "hyperos-hongkong",
           "label": "HyperOS 4 Global",
           "set": "hyper-hk-a16",
+          "tested": false
+        },
+        {
+          "image": "originos7-pd2609ma",
+          "label": "OriginOS 7, vivo PD2609MA build",
+          "set": "originos-a16",
           "tested": false
         },
         {
@@ -4980,6 +5376,12 @@
           "tested": false
         },
         {
+          "image": "helloui17-wukong",
+          "label": "Hello UI 17, motorola signature 27 build",
+          "set": "helloui17",
+          "tested": false
+        },
+        {
           "image": "oneui95-s948b",
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95-a16",
@@ -5055,6 +5457,12 @@
           "image": "pixel18-panther",
           "label": "Pixel 18 (Android 18 Developer Preview, Pixel 7 build)",
           "set": "pixel18",
+          "tested": false
+        },
+        {
+          "image": "helloui17-wukong",
+          "label": "Hello UI 17, motorola signature 27 build",
+          "set": "helloui17",
           "tested": false
         },
         {
@@ -5136,6 +5544,12 @@
           "tested": false
         },
         {
+          "image": "helloui17-wukong",
+          "label": "Hello UI 17, motorola signature 27 build",
+          "set": "helloui17",
+          "tested": false
+        },
+        {
           "image": "oneui95-s948b",
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95-a16",
@@ -5211,6 +5625,12 @@
           "image": "pixel18-panther",
           "label": "Pixel 18 (Android 18 Developer Preview, Pixel 7 build)",
           "set": "pixel18",
+          "tested": false
+        },
+        {
+          "image": "helloui17-wukong",
+          "label": "Hello UI 17, motorola signature 27 build",
+          "set": "helloui17",
           "tested": false
         },
         {
@@ -5322,6 +5742,12 @@
           "tested": false
         },
         {
+          "image": "helloui17-wukong",
+          "label": "Hello UI 17, motorola signature 27 build",
+          "set": "helloui17",
+          "tested": false
+        },
+        {
           "image": "oneui95-s948b",
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95-a16",
@@ -5385,6 +5811,12 @@
           "image": "pixel18-panther",
           "label": "Pixel 18 (Android 18 Developer Preview, Pixel 7 build)",
           "set": "pixel18",
+          "tested": false
+        },
+        {
+          "image": "helloui17-wukong",
+          "label": "Hello UI 17, motorola signature 27 build",
+          "set": "helloui17",
           "tested": false
         },
         {
@@ -5463,6 +5895,12 @@
           "image": "hyperos-hongkong",
           "label": "HyperOS 4 Global",
           "set": "hyper-hk-a16",
+          "tested": false
+        },
+        {
+          "image": "originos7-pd2609ma",
+          "label": "OriginOS 7, vivo PD2609MA build",
+          "set": "originos-a16",
           "tested": false
         },
         {
@@ -5982,6 +6420,12 @@
           "tested": false
         },
         {
+          "image": "helloui17-wukong",
+          "label": "Hello UI 17, motorola signature 27 build",
+          "set": "helloui17",
+          "tested": false
+        },
+        {
           "image": "oneui95-s948b",
           "label": "One UI 9.5, Galaxy S26 Ultra build",
           "set": "oneui95-a16",
@@ -6051,6 +6495,12 @@
           "image": "hyperos-hongkong",
           "label": "HyperOS 4 Global",
           "set": "hyper-hk-a16",
+          "tested": false
+        },
+        {
+          "image": "originos7-pd2609ma",
+          "label": "OriginOS 7, vivo PD2609MA build",
+          "set": "originos-a16",
           "tested": false
         },
         {
@@ -6126,6 +6576,12 @@
           "tested": false
         },
         {
+          "image": "originos7-pd2609ma",
+          "label": "OriginOS 7, vivo PD2609MA build",
+          "set": "originos-a16",
+          "tested": false
+        },
+        {
           "image": "pixel18-panther",
           "label": "Pixel 18 (Android 18 Developer Preview, Pixel 7 build)",
           "set": "pixel18-a16",
@@ -6195,6 +6651,12 @@
           "image": "hyperos-hongkong",
           "label": "HyperOS 4 Global",
           "set": "hyper-hk-a16",
+          "tested": false
+        },
+        {
+          "image": "originos7-pd2609ma",
+          "label": "OriginOS 7, vivo PD2609MA build",
+          "set": "originos-a16",
           "tested": false
         },
         {
@@ -6285,6 +6747,12 @@
           "image": "pixel18-panther",
           "label": "Pixel 18 (Android 18 Developer Preview, Pixel 7 build)",
           "set": "pixel18",
+          "tested": false
+        },
+        {
+          "image": "helloui17-wukong",
+          "label": "Hello UI 17, motorola signature 27 build",
+          "set": "helloui17",
           "tested": false
         },
         {

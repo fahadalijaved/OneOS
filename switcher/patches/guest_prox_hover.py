@@ -88,8 +88,16 @@ def patch_controller(path):
     lines = text.split("\n")
     s, e = method_span(lines, " loadProximitySensor()V")
     hits = [i for i in range(s, e) if "Lcom/android/server/display/utils/SensorUtils;->findSensor(" in lines[i]]
+    if len(hits) > 1:
+        # Moto's Android 17 (Hello UI 17, 12-20) looks the sensor up twice: the display config's sensor first, then
+        # the one it keeps. The call whose result goes into mProximitySensor is the one to fall back from.
+        def kept(i):
+            k = next((j for j in range(i + 1, e) if lines[j].strip()), None)
+            k2 = next((j for j in range(k + 1, e) if lines[j].strip() and not lines[j].strip().startswith(".line")), None) if k else None
+            return k2 is not None and "->mProximitySensor:Landroid/hardware/Sensor;" in lines[k2] and "iput-object" in lines[k2]
+        hits = [i for i in hits if kept(i)]
     if len(hits) != 1:
-        sys.exit(f"{path}: expected one SensorUtils.findSensor in loadProximitySensor, found {len(hits)}")
+        sys.exit(f"{path}: expected one SensorUtils.findSensor kept as mProximitySensor in loadProximitySensor, found {len(hits)}")
     mr = next((i for i in range(hits[0] + 1, e) if lines[i].strip()), None)
     m = re.match(r"\s*move-result-object ([vp]\d+)$", lines[mr] or "")
     regs = re.match(r"\s*invoke-static \{([vp]\d+), ([vp]\d+), ([vp]\d+)\}", lines[hits[0]])
@@ -107,6 +115,23 @@ def patch_controller(path):
     ]
     s, e = method_span(lines, " handleProximitySensorEvent(JZ)V")
     hits = [i for i in range(s, e) if re.match(r"\s*const-wide/16 [vp]\d+, 0xfa$", lines[i])]
+    if not hits:
+        # Moto's Android 17 (12-20): the far debounce is a config field, read as an int and widened.
+        cfg = [i for i in range(s, e)
+               if "->mProximityNegativeDebounceDelayConfig:I" in lines[i] and lines[i].strip().startswith("iget ")]
+        if len(cfg) == 1:
+            src = lines[cfg[0]].split()[1].rstrip(",")
+            w = next((j for j in range(cfg[0] + 1, e) if lines[j].strip()), None)
+            m2 = re.match(r"\s*int-to-long ([vp]\d+), " + re.escape(src) + r"$", lines[w] or "")
+            if m2:
+                lines[w:w + 1] = [
+                    "    # OneOS: far debounce from OneOSProx (a second for Samsung's hover sensor, 250 ms otherwise).",
+                    f"    invoke-static {{}}, {HELPER}->negativeDelay()J",
+                    "",
+                    f"    move-result-wide {m2.group(1)}",
+                ]
+                open(path, "w").write("\n".join(lines))
+                return
     if len(hits) != 1:
         sys.exit(f"{path}: expected one 250 ms debounce in handleProximitySensorEvent, found {len(hits)}")
     reg = lines[hits[0]].split()[1].rstrip(",")

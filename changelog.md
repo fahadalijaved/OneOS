@@ -1441,3 +1441,8 @@ Snapdragon chip as the A36), testing required. **VPNs** that allow bypassing no 
 pull request). **Host apps** in the systems on phones with KernelSU modules (Ravanbro). **Heat limiter** in the
 systems no longer fails when the system's process is not up yet (S24 FE ColorOS). Smoother display threads in the
 AOSP systems on 120 Hz Snapdragon phones (digoxi).
+
+New in 0.5.79 (testers): **OriginOS 7 on One UI 8 phones** (owner 12-17): the Galaxy S22 series, the S23 FE and the other
+One UI 8 / 8.5 bar phones (A25, A33, A53, M33, M55s, E55, A06, A07 5G), with its own One UI 8 set, testing required.
+**Internet calls** in the Android systems on Snapdragon Galaxy phones (S23/S24 family): the call's echo cancelling and noise
+suppression now apply (the systems' audio layout lacked Samsung's VoIP paths), and Voice Focus is on in every system's calls.

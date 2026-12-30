@@ -2,6 +2,8 @@
 #  app/build.gradle.kts packs exactly these files into the APK and fails the build when out/overlays_lineage_r23 differs.
 #  0.5.14 r6: r5 with the current OneOSGuest.apk and Samsung Camera (samcam_a.tar for A/M phones, samcam_bar.tar for bar phones).
 #  0.5.15 r7: framework_patched.jar with Samsung slow motion's three-output high-speed session; samcam_a.tar without libmediaresourcehelper (A-series video).
+#  r24 (0.5.79 test 14, 2026-12-19): previous + services_patched.jar with patches/guest_sched_policy_root.py (root audioserver real-time priority)
+#  r25 (0.5.79 test 17, 2026-12-19): previous + services_patched.jar with patches/guest_fp_own_cleanup.py (guest fingerprints deletable on HIDL phones)
 a2efd9b1170675a011ce4e667dcdd1b277c419617656dd3c1b77ff537f000afd  OneOSFoldCutout.apk
 fab32e6817804b30f982d93a96e3a33f13ff2c16f0e84ef3f05fe59eff8e8229  OneOSGuest.apk
 f6e6cc651468f33182f9190c89c3432c8063d06040376672110fef62a320df52  OneOSPhoneInjection.apk
@@ -16,7 +18,7 @@ b13193e04f1d0cdd4a56050f407ba3c7462f3a67ed4afacdee621b19ac569779  conscrypt_payl
 9fa45636eda370af4330b21c0152d9911ac187a77cae974d3a542f282cc07dc5  crashrecovery_payload.img
 bfaf436768693e7c70062d19a2b61657f1392b8962dc924d8a665c626a0cb912  extservices_payload.img
 f764be99d5aa74a849e37b8de8481d2d5c1f72a2a2d5371bbdbc042ca9efb047  framework_patched.jar
-7106d5e5681056e90239fcf189e037413a5dd03098411f3666ab406bbf2b2000  guards.txt
+2210bd83ef2437698f2f814a59c408ca50b665467124b83345d3910c0fecfad9  guards.txt
 28622e1658232edfbc3c05dd90be6d44e140593a7c06343268b2791fc6aa0102  healthfitness_payload.img
 adcf96e676fa1307eceea2f6c069a4c4a52f4fedf3713293d145a0cd12f25613  i18n_payload.img
 67dd101873bafdf90336fcf07e4576655cbd0c404f076a4f41608a40fc9cef50  ims-ext-common_patched.jar
@@ -33,7 +35,7 @@ b41e93245094fed4ef3f8122923573f41e72dfa9fe1defffd0feccb0b89cfa2b  permission_pay
 bdfa0709054f5b23b1a80d064e4cf3fc32f751d81fd7fe11f53878da7426e856  runtime_payload.img
 d373a66a2b56c4ffcd2f62a6c9542dd7e7436d40f902ae02760aa8d6377ceb8c  sdkext_payload.img
 0235d2312e659dfb00b7bab3e6b8189e36ccd2b61d1c298f01347e8d4615bc5d  service.incremental_patched.so
-10cdf7ce9a169c808be7b83835126e0bae3b03c0a9060c4506c4c5b264491f5a  services_patched.jar
+19a9bec52ee27862fc820af5bb9ad575833fbc39f505fd4768f82f532a85908d  services_patched.jar
 ba8a2d9e0bb930e84eb9e2a3d4fb8e97788f70e6e4fa317f7512d39a1de6fed0  telephony-common_patched.jar
 e47bdd2692863f919b63b1e995d581a32714058558c68473bbc44136724dd7f7  telephonycore_payload.img
 edcf391437b107dc9a86a5c1435c7aba9a572373344aa62d9c972c7ab2d36dc2  vold_patched

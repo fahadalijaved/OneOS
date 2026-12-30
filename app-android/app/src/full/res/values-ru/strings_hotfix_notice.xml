@@ -1,0 +1,5 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<resources>
+    <string name="hotfix_notice_title">Исправление OneOS отключено</string>
+    <string name="hotfix_notice_message">Последнее исправление OneOS отключено после неудачного запуска, поэтому следующий запуск использует файлы, которые работали раньше. Его можно попробовать снова на странице системы.</string>
+</resources>

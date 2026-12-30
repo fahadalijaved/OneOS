@@ -3,26 +3,16 @@ package com.fahadali.oneos.session
 import com.fahadali.oneos.AppText
 import com.fahadali.oneos.R
 import android.content.Context
-import com.fahadali.oneos.core.model.ProbeStatus
-import com.fahadali.oneos.core.model.Redactor
 import com.fahadali.oneos.core.model.SuState
 import com.fahadali.oneos.core.root.LogBundle
-import com.fahadali.oneos.core.root.LogBundleInput
-import com.fahadali.oneos.core.root.LogRules
-import com.fahadali.oneos.core.root.LogStats
-import com.fahadali.oneos.core.root.RedactingOutputStream
 import com.fahadali.oneos.core.root.ReturnOutcome
-import com.fahadali.oneos.core.root.ReturnOutcomes
+import com.fahadali.oneos.core.root.RootProbeRunner
 import com.fahadali.oneos.core.root.RootScript
 import com.fahadali.oneos.core.root.StageStatus
 import com.fahadali.oneos.core.root.SuProbe
 import com.fahadali.oneos.probe.ProbeSession
 import com.fahadali.oneos.ui.FindingsActivity
-import java.io.ByteArrayOutputStream
 import java.io.File
-import java.io.OutputStream
-import java.time.OffsetDateTime
-import java.time.format.DateTimeFormatter
 
 /**
  * Last session (AA19, AA20): Collect logs runs the read-only list
@@ -159,91 +149,36 @@ object LogJob : BackgroundJob<LogJob.State>(State(), "oneos-logs") {
         // folder: Send and the log preview read report.json and the checklist from it.
         root.listFiles { f -> f.name.startsWith("oneos-logs-") && f.name != name && f.name != "$name.zip" }
             ?.forEach { it.deleteRecursively() }
-        val folder = File(root, name).apply {
-            deleteRecursively()
-            mkdirs()
-        }
+        val folder = File(root, name)
         File(root, "$name.zip").delete()
-        val redactor = Redactor.forBundle()
-        val stats = LogStats()
-        val salt = RedactingOutputStream.newFileSalt()
-        val base = folder.canonicalPath + File.separator
-        var learned = 0
-        val sink: (String) -> OutputStream = { path ->
-            when {
-                // The names to remove: learned when the entry ends, before any log
-                // is read, and never written anywhere.
-                path.startsWith("memory/") -> object : ByteArrayOutputStream() {
-                    override fun close() {
-                        val t = toString(Charsets.UTF_8.name())
-                        reset()
-                        when (path) {
-                            "memory/ssids.txt" -> learned = LogBundle.learn(redactor, t, null)
-                            "memory/input_devices.txt" -> LogBundle.learn(redactor, null, t)
-                        }
-                    }
-                }
-                // Never kept, whatever a list prints (recordings, screenshots).
-                LogRules.neverCollected(path) -> object : OutputStream() {
-                    override fun write(b: Int) = Unit
-
-                    override fun write(b: ByteArray, off: Int, len: Int) = Unit
-                }
-                else -> {
-                    val f = File(folder, path)
-                    check(f.canonicalPath.startsWith(base)) { "output outside the folder: $path" }
-                    f.parentFile?.mkdirs()
-                    RedactingOutputStream(f.outputStream().buffered(1 shl 16), path, redactor, stats, salt)
-                }
-            }
-        }
         val b = collect.bundled(app)
-        var done = 0
-        // Skip tapped while root was checked or the old bundle removed: there is no run to stop yet,
-        // and before 0.4.76 the whole list then ran to its end (the tap looked dead for minutes).
-        if (skipping) {
-            skipped(app)
-            return
-        }
-        val out = collect.run(
-            app, sink,
-            onStarted = { id ->
-                change { if (it.stopping) it else it.copy(detail = AppText.get(R.string.job_logs_collecting, done + 1, b.commands.size, id)) }
+        // 12-20: the collection itself is LogCollect (no Context), shared with the host CLI that shares logs from
+        // inside the running system; this keeps the app's parts: Skip, the progress line, the fix's hotfix.txt.
+        val result = LogCollect.run(
+            b.listText, b.runnerText, File(app.filesDir, "log-lists"), folder,
+            LogCollect.Meta(ProbeSession.appInfo(app), sid, launch?.profileId, launch?.imageId, launch?.dryRun == true),
+            RootProbeRunner.SU,
+            onProgress = { n, total, id ->
+                change { if (it.stopping) it else it.copy(detail = AppText.get(R.string.job_logs_collecting, n, total, id)) }
             },
-            onFinished = { done++ },
             cancelled = { skipping },
+            runner = collect,
+            extra = { sink, outcome ->
+                // 12-20, OneOS fixes (docs/hotfix-spec.md): a session that launched with a fix and failed to start turns
+                // that fix off for this phone (HotfixNotice; mostly decided already by Readiness from the return logs
+                // alone, then this only reads that decision). Then hotfix.txt: the fix state, through the same
+                // redaction as every entry.
+                val turnedOff = HotfixNotice.afterSession(app, launch, outcome, LogCollect.text(folder, "stage/", "_auto_return.log"))
+                runCatching { sink("hotfix.txt").use { it.write(HotfixNotice.logText(app, turnedOff).toByteArray(Charsets.UTF_8)) } }
+                emptyList()
+            },
         )
-        if (skipping) {
+        if (result == null || skipping) {
             skipped(app)
             return
         }
-        fun text(prefix: String, suffix: String): String? = folder.walkTopDown()
-            .firstOrNull { it.isFile && it.relativeTo(folder).invariantSeparatorsPath.let { p -> p.startsWith(prefix) && p.endsWith(suffix) } }
-            ?.readText()
-        val bootReason = ReturnOutcomes.currentBootReason(text("boot/", "reason.txt"), text("stage/", "current.json"))
-        val outcome = ReturnOutcomes.parse(
-            text("stage/", "_auto_return.log"),
-            text("stage/", "_takeover_app.log"),
-            bootReason,
-        )
-        val incomplete = out.stream.results.filter { it.status != ProbeStatus.OK && it.status != ProbeStatus.NOT_PRESENT }.map { "${it.id} ${it.status.label}" }
-        val zip = LogBundle.build(
-            LogBundleInput(
-                app = ProbeSession.appInfo(app),
-                sessionId = sid,
-                generatedAt = OffsetDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssXXX")),
-                profileId = launch?.profileId,
-                imageId = launch?.imageId,
-                tableSha256 = text("stage/", "current.json")?.let { Regex("\"table\": \"([0-9a-f]{64})\"").find(it)?.groupValues?.get(1) },
-                dryRun = launch?.dryRun == true,
-                outcome = outcome,
-                listSha256 = b.listSha256,
-                runnerSha256 = b.runnerSha256,
-                incomplete = incomplete + listOfNotNull(if (out.stopped) "the collection stopped early" else null),
-                learnedNames = learned,
-            ),
-            folder, redactor, stats,
-        )
+        val zip = result.zip
+        val outcome = result.outcome
         if (launch != null) SessionPrefs.setLogsCollected(app, launch.sessionId, outcome.kind.name, outcome.afterSeconds)
         update(state.copy(detail = AppText.get(R.string.job_logs_reading_stage)))
         val status = runCatching { StageCheck.readStatus(app) }.getOrNull()
@@ -251,7 +186,7 @@ object LogJob : BackgroundJob<LogJob.State>(State(), "oneos-logs") {
         update(
             State(
                 Phase.DONE, outcome = outcome, zip = zip, status = status, auto = state.auto, sessionId = sid,
-                message = AppText.get(R.string.job_logs_done, redactor.log.total, stats.droppedLines),
+                message = AppText.get(R.string.job_logs_done, result.redactions, result.droppedLines),
             ),
         )
     }

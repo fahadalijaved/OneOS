@@ -756,8 +756,13 @@ def main(root, helper):
         new = {
             LSS_REL: patch_lss(text[LSS_REL].split("\n"), LSS_REL, pkg_text),
             TMS_REL: patch_tms(text[TMS_REL].split("\n"), TMS_REL),
-            PRE_REL: patch_pre(text[PRE_REL].split("\n"), PRE_REL),
         }
+        # ONEOS_GUEST_LOCK_PROMPT=1: change 6 left out, so an app's BiometricPrompt offers the guest lock (SystemUI's
+        # credential view gets its token from changes 2 and 7). Google Play services' pre-add-account check (12-20)
+        # asks for one on a secure device and cancels the sign-in on "no credential" (error 11): Hello UI 17 on the A36
+        # with a guest pattern; with no lock it went through.
+        if os.environ.get("ONEOS_GUEST_LOCK_PROMPT", "0") != "1":
+            new[PRE_REL] = patch_pre(text[PRE_REL].split("\n"), PRE_REL)
     except Skip as why:
         print(f"guest_local_lock: {why}; this framework gets no guest screen lock",
               file=sys.stderr)
@@ -770,7 +775,7 @@ def main(root, helper):
     print("guest_local_lock: LockSettingsService set, verify, credential type and FRP check; "
           "TrustManagerService keystore report; PreAuthInfo device credential; OneOSGuestLock",
           file=sys.stderr)
-    for d in sorted({dirs[LSS_REL], dirs[TMS_REL], dirs[PRE_REL]}):
+    for d in sorted({dirs[rel] for rel in new}):
         print(d)
 
 

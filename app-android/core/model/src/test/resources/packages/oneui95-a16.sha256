@@ -3,6 +3,8 @@
 #  r12 (0.5.78): One UI 9.5 beta 3 (S948BXXU7ZZLC): oneui95 r15's jars with r10's a16 patches, One UI 8 / 8.5 camera jars and the image-only modules from beta 3, service-bluetooth_patched.jar from beta 3's, 2026-12-15.
 #  r13 (0.5.80, 2026-12-17): r12 + services_patched.jar with patches/guest_vibrator_default_amplitude.py + oneui95 r17's SamsungDeviceHealthManagerService_patched.apk.
 #  (0.5.80, 2026-12-17): + all framework jars with patches/guest_csc_spoof.py (Scam detection: another CSC for Google's call service only, sys.oneos.csc_spoof).
+#  r14 (0.5.79 test 13, 2026-12-19): r13 + services_patched.jar with patches/guest_fp_own_hidl.py (the guest's own fingerprints in group 90 on Samsung's HIDL fingerprint HAL; One UI 9.5's FingerprintUpdateActiveUserClient remapped).
+#  r15 (0.5.79 test 14, 2026-12-19): previous + services_patched.jar with patches/guest_sched_policy_root.py (root audioserver real-time priority)
 a2efd9b1170675a011ce4e667dcdd1b277c419617656dd3c1b77ff537f000afd  OneOSFoldCutout.apk
 540c578be20d18acc02f688df163b6577d1d414fe8e0daab971963bf4b579f9e  OneOSGuest.apk
 f6e6cc651468f33182f9190c89c3432c8063d06040376672110fef62a320df52  OneOSPhoneInjection.apk
@@ -17,7 +19,7 @@ a3c8445ef2392a708222c203b84809a3b90af66a5430f597d5c1e950c8ab73f2  art_payload.im
 8d3cee178f0ab38bc8752ad5b175c874baed186a0040f5fe5a02cf0d6a3c7c9a  extservices_payload.img
 94948d439fa1bd97395591b315311736a55083717e226115dcf932efd1582f29  framework_patched.jar
 c6e8cb9a4b1c149296347fccbb060db68d11fd859aaa0e60c26fe3f0ef34d406  gmssystem_payload.img
-292312d0a705b34bd27b4de613a1af9023eeaa81fd321c025658386ba5c4ba08  guards.txt
+1b66352c56fe22b7f7b92b472654672cd043bb8f353d83659b78f0f210c4e324  guards.txt
 658cbc1523e44d7d20c77dc50553bf296ce1000d93c13672458ff0d3b73a94eb  healthfitness_payload.img
 65df6ffda49d4f7c1c4225f25d0a641941257fc15555c41e6d14181b2c32609c  i18n_payload.img
 fa8e9a30492053683100eb30103c8dc872234b759e113c549ac11abd01fc2476  libcamera_client_patched.so
@@ -34,7 +36,7 @@ eb15e3d90f3265658b4752df3847cef3591ded874e8b43d9941cc6e8e11e7c91  oneui_floating
 bf1a0a91fba10add9c2bd9592f534980f1dcabc30ee7e55786b8563f3d4b336c  rkpd_payload.img
 82175c939757a53b58d641f848963ec9d0ac101c68183d249defef1a1ef22a1c  runtime_payload.img
 24eac04c93eb7f9c3b2b732691bb7756045f1242bfab8ecba93161270538151a  sdkext_payload.img
-9775733668a1a07be431ac3227e3ba54c63d10f1376b2be2e5824526ad6a68cb  services_patched.jar
+856c224436a7134ebf08a1f1f44f42d71dc50ed3aaed5c4f45079bc623457280  services_patched.jar
 1261ee4d7ec19ef29743f39d9b68b2d4cd63b14e9b12b50e9323d2f401b8d228  telephony-common_patched.jar
 3d1202cfc36e5eba92b80714856ae43e460be81a5ea8aa92dbd438ba006c8007  telephonycore_payload.img
 8df22e64f8ed15a11978e68267ff2fdde55989c309a3b99132d0673cdc9ab89e  webapp_payload.img

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- OneOS fixes (12-20, docs/hotfix-spec.md), HotfixStore: the result of a check (Settings' toast, logs) and the
+         fix in use as one line (Settings' row). -->
+    <string name="hotfix_store_busy">A check for OneOS fixes is already running</string>
+    <string name="hotfix_store_none_for_version">No OneOS fix for this version</string>
+    <string name="hotfix_store_check_failed">Couldn\'t check for OneOS fixes (%1$s)</string>
+    <string name="hotfix_store_new">OneOS fix %1$d is ready; the next start adds it</string>
+    <string name="hotfix_store_reverted">The OneOS fix was withdrawn; the next start uses the built-in files</string>
+    <string name="hotfix_store_unchanged">No new OneOS fix since the last check (newest: fix %1$d)</string>
+    <string name="hotfix_store_up_to_date">OneOS fixes are up to date</string>
+    <string name="hotfix_store_line_none">None</string>
+    <string name="hotfix_store_line_opt_out">Built-in files only</string>
+    <string name="hotfix_store_line_fix">Fix %1$d from %2$s: %3$s</string>
+    <string name="hotfix_store_line_turned_off">None (fix %1$d was turned off after a failed start)</string>
+    <!-- Setup stopped before writing anything: the fix's guards.txt does not pin its guard files. -->
+    <string name="hotfix_store_guards_failed">OneOS fix %1$d did not pass its check, so this phone now uses the built-in files. Nothing was changed: tap Try again.</string>
+</resources>

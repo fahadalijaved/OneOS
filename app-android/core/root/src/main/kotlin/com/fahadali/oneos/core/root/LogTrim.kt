@@ -36,6 +36,12 @@ object LogTrim {
     const val BEFORE_START = 30L
     const val AFTER_START = 5 * 60L
     const val BEFORE_END = 2 * 60L
+
+    /**
+     * The end window of a share made while the other system runs (12-20, docs/guest-live-spec.md 2.2): no return
+     * line yet, so the end is the newest captured line, and what the user wants to show happened in the last minutes.
+     */
+    const val LIVE_BEFORE_END = 10 * 60L
     const val AFTER_END = 30L
     const val TRIM_NOTE = "trim.txt"
 
@@ -45,7 +51,9 @@ object LogTrim {
 
     private val HEADER = Regex("""^=== OneOS session (\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})""")
     private val CLOCK = Regex("""\b(\d{2}):(\d{2}):(\d{2})\b""")
-    private val RETURN_LINE = Regex("""returning to One UI|Volume Up \+ Volume Down held|Back to One UI asked|guest requested""")
+    // `guest requested '<req>'` only: the watcher's soft reboot line ("guest requested a soft reboot (...)") is not an
+    // end, and read as one it put the end window at the soft restart instead of the return (or, live, the newest line).
+    private val RETURN_LINE = Regex("""returning to One UI|Volume Up \+ Volume Down held|Back to One UI asked|guest requested '""")
     private val LOGCAT_TIME = Regex("""^(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})""")
 
     /** The capture files (logcat, rotated): the only ones cut. */
@@ -56,27 +64,35 @@ object LogTrim {
      * newest logcat time in the capture, the end when no return was logged.
      * Null when the log has no session header (keep everything then).
      */
-    fun windows(autoReturn: String, lastLogged: LocalDateTime?): List<Window>? {
+    fun windows(autoReturn: String, lastLogged: LocalDateTime?, beforeEndSec: Long = BEFORE_END): List<Window>? {
+        val (start, returnAt) = startAndReturn(autoReturn) ?: return null
+        val endAt = returnAt ?: lastLogged ?: return listOf(Window(start.minusSeconds(BEFORE_START), start.plusSeconds(AFTER_START)))
+        val stop = endAt.plusSeconds(AFTER_END)
+        return listOf(
+            Window(start.minusSeconds(BEFORE_START), minOf(start.plusSeconds(AFTER_START), stop)),
+            Window(endAt.minusSeconds(beforeEndSec), stop),
+        )
+    }
+
+    /**
+     * The last session's header time in [autoReturn] and the time of its first return line (null: none logged), both
+     * phone time; null when there is no session header.
+     */
+    fun startAndReturn(autoReturn: String): Pair<LocalDateTime, LocalDateTime?>? {
         val block = ReturnOutcomes.lastBlock(autoReturn, "=== OneOS session ")
         val head = block.firstOrNull()?.let(HEADER::find) ?: return null
         val start = LocalDateTime.of(LocalDate.parse(head.groupValues[1]), LocalTime.parse(head.groupValues[2]))
         // Each line's clock time, on the header's day or later (midnight).
         var day = start.toLocalDate()
         var prev = start.toLocalTime()
-        var returnAt: LocalDateTime? = null
         for (l in block.drop(1)) {
             val m = CLOCK.find(l) ?: continue
             val t = LocalTime.of(m.groupValues[1].toInt(), m.groupValues[2].toInt(), m.groupValues[3].toInt())
             if (t.toSecondOfDay() < prev.toSecondOfDay() - 3600) day = day.plusDays(1)
             prev = t
-            if (returnAt == null && RETURN_LINE.containsMatchIn(l)) returnAt = LocalDateTime.of(day, t)
+            if (RETURN_LINE.containsMatchIn(l)) return start to LocalDateTime.of(day, t)
         }
-        val endAt = returnAt ?: lastLogged ?: return listOf(Window(start.minusSeconds(BEFORE_START), start.plusSeconds(AFTER_START)))
-        val stop = endAt.plusSeconds(AFTER_END)
-        return listOf(
-            Window(start.minusSeconds(BEFORE_START), minOf(start.plusSeconds(AFTER_START), stop)),
-            Window(endAt.minusSeconds(BEFORE_END), stop),
-        )
+        return start to null
     }
 
     /** A logcat line's time, in the year of [near] (logcat prints no year; December/January is handled). */
@@ -102,7 +118,7 @@ object LogTrim {
      * the capture, everything else whole. Returns false (and writes nothing)
      * when the bundle has no session header to cut by: send the whole one.
      */
-    fun shorten(full: File, out: File): Boolean {
+    fun shorten(full: File, out: File, beforeEndSec: Long = BEFORE_END): Boolean {
         ZipFile(full).use { z ->
             val entries = z.entries().toList().filter { !it.isDirectory }
             val auto = entries.firstOrNull { it.name.endsWith("_auto_return.log") }?.let { e -> z.getInputStream(e).bufferedReader().readText() } ?: return false
@@ -116,7 +132,7 @@ object LogTrim {
                     lines.forEach { l -> lineTime(l, near)?.let { t -> if (newest == null || t.isAfter(newest)) newest = t } }
                 }
             }
-            val windows = windows(auto, newest) ?: return false
+            val windows = windows(auto, newest, beforeEndSec) ?: return false
             out.delete()
             val note = StringBuilder("Short log: the capture/ files keep only the lines in these windows (phone time); every other file is whole.\n")
             windows.forEach { note.append("  ${it.from} to ${it.to}\n") }

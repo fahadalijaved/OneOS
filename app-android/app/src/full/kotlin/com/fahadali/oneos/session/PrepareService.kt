@@ -11,6 +11,7 @@ import android.content.pm.ServiceInfo
 import android.os.IBinder
 import android.os.SystemClock
 import com.fahadali.oneos.R
+import com.fahadali.oneos.ui.BootProgressActivity
 import com.fahadali.oneos.ui.SetupProgressActivity
 
 /**
@@ -72,8 +73,15 @@ class PrepareService : Service() {
     }
 
     private fun notification(s: PrepareJob.State): Notification {
+        // A start's fix step (12-20, PrepareJob.runForStart) belongs to the start: its notification opens the start's own
+        // screen (Cancel there only before `begin`), never Setting up with its Stop and its end leading elsewhere.
+        val target = if (s.forStart) {
+            (LaunchJob.state.image ?: s.image)?.let { BootProgressActivity.intent(this, it) } ?: Intent(this, BootProgressActivity::class.java)
+        } else {
+            Intent(this, SetupProgressActivity::class.java)
+        }
         val open = PendingIntent.getActivity(
-            this, 0, Intent(this, SetupProgressActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            this, if (s.forStart) 1 else 0, target.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val title = s.image?.let { getString(R.string.setup_notification_title, it.shortName) } ?: getString(R.string.setup_label)

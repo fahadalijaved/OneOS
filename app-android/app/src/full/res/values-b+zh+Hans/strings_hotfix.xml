@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hotfix_category">OneOS 修复</string>
+    <string name="hotfix_check_now">立即检查 OneOS 修复</string>
+    <string name="hotfix_checking">正在检查 OneOS 修复…</string>
+    <string name="hotfix_opt_out_title">仅使用自带的文件</string>
+    <string name="hotfix_opt_out_summary">下次启动将使用此应用自带的文件，不含 OneOS 修复。关闭此项可再次获取修复。</string>
+    <string name="hotfix_testing_title">提前获取测试中的修复</string>
+    <string name="hotfix_downloading">正在下载 OneOS 修复…</string>
+    <string name="hotfix_testing_summary">仍在测试中的修复会先发送到这里。每个系统的页面会显示它获得的修复；如果使用某个修复启动失败，此手机将停止使用它。</string>
+</resources>

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hotfix_os_section">Исправления OneOS</string>
+    <string name="hotfix_os_entry">Исправление OneOS %1$d</string>
+    <string name="hotfix_os_entry_testing">Тестовое исправление OneOS %1$d</string>
+    <string name="hotfix_os_issued">Выпущено %1$s</string>
+    <string name="hotfix_os_touches_scripts">Скрипты запуска (все системы)</string>
+    <string name="hotfix_os_touches_system">Файлы этой системы</string>
+    <string name="hotfix_os_touches_both">Скрипты запуска (все системы) и файлы этой системы</string>
+    <string name="hotfix_os_state_included">Входит в эту систему.</string>
+    <string name="hotfix_os_state_next_start">Будет добавлено при следующем запуске. Следующий запуск займёт примерно на 2 минуты дольше. Ваши приложения и данные сохранятся.</string>
+    <string name="hotfix_os_summary_turned_off">Отключено после неудачного запуска</string>
+    <string name="hotfix_os_summary_check_failed">Отключено: не прошло проверку на этом телефоне</string>
+    <string name="hotfix_os_summary_next_start">Будет добавлено при следующем запуске</string>
+    <plurals name="hotfix_os_summary_included">
+        <item quantity="one">Включено: %d</item>
+        <item quantity="few">Включено: %d</item>
+        <item quantity="many">Включено: %d</item>
+        <item quantity="other">Включено: %d</item>
+    </plurals>
+    <string name="hotfix_os_turned_off_line">Оно отключено после неудачного запуска, поэтому используются файлы, которые работали раньше.</string>
+    <string name="hotfix_os_check_failed_line">Оно не прошло проверку на этом телефоне, поэтому используются файлы, которые работали раньше. Ничего не изменено.</string>
+    <string name="hotfix_os_try_again">Повторить</string>
+    <string name="hotfix_os_try_again_done">Исправление OneOS %1$d будет добавлено при следующем запуске</string>
+    <string name="hotfix_os_notes_fallback">Исправления от OneOS без обновления приложения.</string>
+    <string name="hotfix_start_note">Сначала будет добавлено исправление OneOS %1$d. Этот запуск займёт примерно на 2 минуты дольше; ваши приложения и данные сохранятся.</string>
+    <string name="hotfix_start_note_restore">Сначала OneOS вернёт файлы, которые работали раньше. Этот запуск займёт примерно на 2 минуты дольше; ваши приложения и данные сохранятся.</string>
+    <string name="hotfix_start_adding_first">Добавление исправления OneOS…</string>
+    <string name="hotfix_start_adding">Добавление исправления OneOS: %1$s</string>
+    <string name="hotfix_start_not_downloaded">Не удалось загрузить исправление OneOS, поэтому этот запуск использует ранее установленные файлы.</string>
+    <string name="hotfix_start_not_added">Не удалось добавить исправление OneOS, поэтому этот запуск использует ранее установленные файлы.</string>
+    <string name="hotfix_home_caption">Включает новое исправление OneOS: этот запуск займёт примерно на 2 минуты дольше.</string>
+</resources>

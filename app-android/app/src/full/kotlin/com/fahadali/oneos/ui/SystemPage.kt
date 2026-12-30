@@ -320,8 +320,12 @@ internal object SystemPage {
         }
     }
 
-    /** A tinted note inside a card (for a warning that is not a setting). */
-    fun note(card: LinearLayout, @DrawableRes icon: Int, title: CharSequence, line: CharSequence, color: Int) {
+    /**
+     * A tinted note inside a card (for a warning that is not a setting): icon, bold title and a line. [action] (12-20, the OneOS fix's Try again): a small text button in
+     * the note's colour under the line, at least 48dp tall; off when [onAction] is null.
+     */
+    fun note(card: LinearLayout, @DrawableRes icon: Int, title: CharSequence, line: CharSequence, color: Int,
+        action: CharSequence? = null, onAction: (() -> Unit)? = null) {
         val ctx = card.context
         val box = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -346,6 +350,27 @@ internal object SystemPage {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             setTextColor(ctx.getColor(R.color.preboot_secondary))
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(ctx, 2f) })
+        if (action != null) {
+            texts.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+            texts.getChildAt(0).importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            texts.getChildAt(1).importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            texts.addView(TextView(ctx).apply {
+                text = action
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(color)
+                gravity = Gravity.CENTER_VERTICAL
+                minHeight = dp(ctx, 48f)
+                setPadding(0, 0, dp(ctx, 16f), 0)
+                isEnabled = onAction != null
+                alpha = if (onAction != null) 1f else 0.4f
+                isClickable = onAction != null
+                isFocusable = onAction != null
+                background = ctx.obtainStyledAttributes(intArrayOf(android.R.attr.selectableItemBackground)).let { a -> val d = a.getDrawable(0); a.recycle(); d }
+                contentDescription = action
+                onAction?.let { run -> setOnClickListener { run() } }
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
         box.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(ctx, 12f) })
         card.addView(box, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             setMargins(dp(ctx, 14f), dp(ctx, 8f), dp(ctx, 14f), dp(ctx, 10f))

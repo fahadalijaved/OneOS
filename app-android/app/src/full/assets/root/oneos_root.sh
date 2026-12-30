@@ -164,7 +164,7 @@ INSTALLD_OK_36="a7c17883707d9b0b85e3f75f6d83cb4522ba1d120026d29308b69da968945977
 INSTALLD_SHA_95=86a30991dbd5d91aeda1726ec860b12a2d057dd7b9ca3872f32376478078a23c
 RUNTIME_CODES="# installd and IOemNetd codes read on the phone at runtime (OneOSInstalldCodes, OneOSOemNetdCodes): One UI 9.0 and 9.5 phones"
 # Session scripts from switcher/assets plus the expected installd table.
-SCRIPTS="guest_runtime.sh guest_root guest_zygiskd guest_zygisk_ptrace guest_zygisk.so guest_vector.bundle guest_manager.apk oneos_switch.sh boot_status.sh OneOSBootStatus.dex oneos_boot_icon.png guest_prepare.sh guest_start.sh guest_props.sh return_to_oneui.sh libsec-ril-patch.sh check_host_apex.sh bridges.sh fold8_coloros.sh OneOSFold8Geometry.dex fold8_pixel.sh guest_google.sh zygote_exec OneOSEdmStub.dex oneos_btaudio oneos_essential_key oneos_bpf_ringbuf OneOSOverlayDimen.dex OneOSAmbientTrigger.dex OneOSCsc.dex OneOSPixelCorners.apk OneOSEvoxCorners.apk OneOSPixel18Corners.apk OneOSGsi18Corners.apk OneOSPixel18Display.apk OneOSDefaultRefresh.apk OneOSJackInput.apk OneOSNoHidlBiometrics.apk OneOSPowerProfile.apk OneOSHyperDoze.apk OneOSMicTile.apk oneos_devices.tsv oneos_devpics.tar OneOSGalleryStub.apk oneos_c2nrect.so liboneos_sbaidl.so OneOSRcdCorners.apk OneOSTabS9FeBrightness.apk OneOSTabS9FeCamCompat.jar samcam_oneui_compat.txt OneOSCamOneUiCompat-e5.m.jar OneOSCamOneUiCompat-f5.k.jar host_installd.txt"
+SCRIPTS="guest_runtime.sh guest_root guest_zygiskd guest_zygisk_ptrace guest_zygisk.so guest_vector.bundle guest_manager.apk oneos_switch.sh boot_status.sh OneOSBootStatus.dex oneos_boot_icon.png guest_prepare.sh guest_agent.sh guest_start.sh guest_props.sh return_to_oneui.sh libsec-ril-patch.sh check_host_apex.sh bridges.sh fold8_coloros.sh OneOSFold8Geometry.dex fold8_pixel.sh guest_google.sh zygote_exec OneOSEdmStub.dex oneos_btaudio oneos_essential_key oneos_bpf_ringbuf OneOSOverlayDimen.dex OneOSAmbientTrigger.dex OneOSCsc.dex OneOSPixelCorners.apk OneOSEvoxCorners.apk OneOSPixel18Corners.apk OneOSGsi18Corners.apk OneOSMotoCorners.apk OneOSPixel18Display.apk OneOSDefaultRefresh.apk OneOSJackInput.apk OneOSNoHidlBiometrics.apk OneOSPowerProfile.apk OneOSHyperDoze.apk OneOSMicTile.apk oneos_devices.tsv oneos_devpics.tar OneOSGalleryStub.apk oneos_c2nrect.so liboneos_sbaidl.so OneOSRcdCorners.apk OneOSTabS9FeBrightness.apk OneOSTabS9FeCamCompat.jar samcam_oneui_compat.txt OneOSCamOneUiCompat-e5.m.jar OneOSCamOneUiCompat-f5.k.jar host_installd.txt"
 SET_COMMON="services_patched.jar oplus-services_patched.jar vold_patched service.incremental_patched.so OneOSGuest.apk ims-ext-common_patched.jar oplus-telephony-common_patched.jar surfaceflinger_patched guards.txt art_payload.img i18n_payload.img runtime_payload.img sdkext_payload.img crashrecovery_payload.img extservices_payload.img permission_payload.img wifi_payload.img appsearch_payload.img mediaprovider_payload.img adservices_payload.img rkpd_payload.img healthfitness_payload.img ondevicepersonalization_payload.img configinfrastructure_payload.img"
 # The Pixel sets (the Fold's 0.3.7, the S26 Ultra's 0.4.10, the Pixel 9 Pro XL's 0.4.22): services.jar with the guest vold as gvld, the signal
 # poll, Pixel's status bar RRO, the in-guest OneOS app and its own payloads.
@@ -203,6 +203,8 @@ SET_OXYGENPAD="services_patched.jar oplus-services_patched.jar vold_patched serv
 # OriginOS 7 (0.4.73): vivo's own jars, libraries, launcher and feature list, the signal poll, the fold
 # cutout overlay and the image's payloads (set r17).
 SET_ORIGINOS="BBKLauncher2_patched.apk BBKLauncher2_patched.apk.src_sha256 OneOSFoldCutout.apk OneOSGuest.apk OneOSPhoneInjection.apk adservices_payload.img appsearch_payload.img art_payload.img bt_payload.img configinfrastructure_payload.img conscrypt_payload.img crashrecovery_payload.img extservices_payload.img framework-adapter_patched.jar framework-wifi_patched.jar framework_patched.jar gmssystem_payload.img guards.txt healthfitness_payload.img i18n_payload.img libandroid_servers_patched.so libbluetooth_jni_patched.so libcamera_client_patched.so libcomposer_ext_patched.so libinputflinger_patched.so libinputservice_patched.so libsensorservice_patched.so mediaprovider_payload.img ondevicepersonalization_payload.img oneos-apex-requires.txt oneos-telephony.jar oneos-telephony.sha256 oneos-vivo-features.txt permission_payload.img profiling_payload.img rkpd_payload.img runtime_payload.img sdkext_payload.img service.incremental_patched.so services_patched.jar surfaceflinger_patched telephony-common_patched.jar telephonycore_payload.img tethering_payload.img vivo-framework_patched.jar vivo-service-wifi-ex-impl_patched.jar vivo-service-wifi_patched.jar vivo-services_patched.jar vivo-telephony-common-platform-ex_patched.jar vold_patched wifi_payload.img FingerprintUI_patched.apk FingerprintUI_patched.apk.src_sha256"
+# 0.5.79: OriginOS 7 on One UI 8 (originos-a16): SET_ORIGINOS without the tethering module (One UI's stays).
+SET_ORIGINOSEIGHT="BBKLauncher2_patched.apk BBKLauncher2_patched.apk.src_sha256 OneOSFoldCutout.apk OneOSGuest.apk OneOSPhoneInjection.apk adservices_payload.img appsearch_payload.img art_payload.img bt_payload.img configinfrastructure_payload.img conscrypt_payload.img crashrecovery_payload.img extservices_payload.img framework-adapter_patched.jar framework-wifi_patched.jar framework_patched.jar gmssystem_payload.img guards.txt healthfitness_payload.img i18n_payload.img libandroid_servers_patched.so libbluetooth_jni_patched.so libcamera_client_patched.so libcomposer_ext_patched.so libinputflinger_patched.so libinputservice_patched.so libsensorservice_patched.so mediaprovider_payload.img ondevicepersonalization_payload.img oneos-apex-requires.txt oneos-telephony.jar oneos-telephony.sha256 oneos-vivo-features.txt permission_payload.img profiling_payload.img rkpd_payload.img runtime_payload.img sdkext_payload.img service.incremental_patched.so services_patched.jar surfaceflinger_patched telephony-common_patched.jar telephonycore_payload.img vivo-framework_patched.jar vivo-service-wifi-ex-impl_patched.jar vivo-service-wifi_patched.jar vivo-services_patched.jar vivo-telephony-common-platform-ex_patched.jar vold_patched wifi_payload.img FingerprintUI_patched.apk FingerprintUI_patched.apk.src_sha256"
 # Host /data trees of switcher/assets/bridges.sh (relative to /data).
 BRIDGE_HOSTS="app app-staging user user_de dalvik-cache misc/profiles data media misc/user misc_ce/0/sdksandbox misc_de/0/sdksandbox misc_ce/0/rollback misc_de/0/rollback resource-cache"
 ENV_KEYS="ONEOS_APP ONEOS_PROFILE ONEOS_SPLASH_COMPONENT ONEOS_WALLPAPER_PROBE ONEOS_RECORD ONEOS_LOGCAT ONEOS_GUEST_FORM ONEOS_GUEST_FOLD ONEOS_COVER_TSP ONEOS_GUEST_FOLD_CONTINUE ONEOS_GUEST_UNFOLD_PORTRAIT ONEOS_GUEST_COMPACT_WINDOW ONEOS_GUEST_WALLPAPER_GRID ONEOS_GUEST_HIDE_GMS ONEOS_HEAT_CAP ONEOS_GUEST_SEC_IMS ONEOS_GUEST_EDM_STUB ONEOS_VERBOSE_BOOT ONEOS_FULL_LOGS ONEOS_SHARE_FILES ONEOS_RETURN_MODE"
@@ -360,6 +362,7 @@ profile_set() {
         "a36 evox17-garnet") echo evox ;;
         "a36 android18-gsi") echo android18 ;;
         "a36 pixel18-panther") echo pixel18 ;;
+        "a36 helloui17-wukong") echo helloui17 ;;
         "a36 oneui95-s948b") echo oneui95 ;;
         "a36 hyperos-lhasa") echo hyper-f8u ;;
         "a36 hyperos-hongkong") echo hyper-hk ;;
@@ -371,6 +374,7 @@ profile_set() {
         "a27 pixelos17-onyx") echo pixelos ;;
         "a27 evox17-garnet") echo evox ;;
         "a27 android18-gsi") echo android18 ;;
+        "a27 helloui17-wukong") echo helloui17 ;;
         "a27 pixel18-panther") echo pixel18 ;;
         # 0.5.35: PixelOS on every bar phone on One UI 9 (owner), untested beyond the A36. 0.5.61: Pixel 18 too (owner 12-06).
         "s-ultra-8850 pixelos17-onyx") echo pixelos ;;
@@ -435,6 +439,7 @@ profile_set() {
         "flip7 evox17-garnet") echo evox ;;
         "flip7-fe evox17-garnet") echo evox ;;
         "flip8 evox17-garnet") echo evox ;;
+        "flip8 helloui17-wukong") echo helloui17 ;;
         "s-9945 pixelos17-onyx") echo pixelos ;;
         "s-9945 evox17-garnet") echo evox ;;
         "s-9945 pixel18-panther") echo pixel18 ;;
@@ -663,6 +668,7 @@ profile_set() {
         "flip7 oneui95-s948b") echo oneui95 ;;
         "flip7 hyperos-lhasa") echo hyper-f8u ;;
         "flip7 hyperos-hongkong") echo hyper-hk ;;
+        "flip7 helloui17-wukong") echo helloui17 ;;
         "a56 infinityx41-findx9u") echo infinityx ;;
         "a56 lineage24-infiniti") echo lineage ;;
         "a56 oneui95-s948b") echo oneui95 ;;
@@ -671,14 +677,19 @@ profile_set() {
         "a57 oneui95-s948b") echo oneui95 ;;
         "a56 hyperos-lhasa") echo hyper-f8u ;;
         "a56 hyperos-hongkong") echo hyper-hk ;;
+        # 0.5.79 test 8 (owner 12-18): OriginOS on the A56 (test 7 offered it without this row).
+        "a56 originos7-pd2609ma") echo originos ;;
+        "a56 helloui17-wukong") echo helloui17 ;;
         "a57 hyperos-lhasa") echo hyper-f8u ;;
         "a57 hyperos-hongkong") echo hyper-hk ;;
+        "a57 helloui17-wukong") echo helloui17 ;;
         "s-ultra-8550 infinityx41-findx9u") echo infinityx ;;
         "s-ultra-8550 lineage24-infiniti") echo lineage ;;
         "s-ultra-8550 oneui95-s948b") echo oneui95 ;;
         "flip6 infinityx41-findx9u") echo infinityx ;;
         "flip6 lineage24-infiniti") echo lineage ;;
         "flip6 oneui95-s948b") echo oneui95 ;;
+        "flip6 helloui17-wukong") echo helloui17 ;;
         "s-9945 infinityx41-findx9u") echo infinityx ;;
         "s-9945 lineage24-infiniti") echo lineage ;;
         "s-9945 oneui95-s948b") echo oneui95 ;;
@@ -696,11 +707,13 @@ profile_set() {
         "f6 infinityx41-findx9u") echo infinityx ;;
         "f6 lineage24-infiniti") echo lineage ;;
         "f6 oneui95-s948b") echo oneui95 ;;
+        "f6 helloui17-wukong") echo helloui17 ;;
         "f5 coloros17-findn6") echo n6-f8u ;;
         "f5 infinityx41-findx9u") echo infinityx ;;
         "f5 lineage24-infiniti") echo lineage ;;
         "f5 originos7-pd2609ma") echo originos ;;
         "f5 oneui95-s948b") echo oneui95 ;;
+        "f5 helloui17-wukong") echo helloui17 ;;
         "a07 infinityx41-findx9u") echo infinityx ;;
         "a07 lineage24-infiniti") echo lineage ;;
         "a07 oneui95-s948b") echo oneui95 ;;
@@ -720,6 +733,7 @@ profile_set() {
         "s-fe-9945 oneui95-s948b") echo oneui95 ;;
         "s-fe-9945 hyperos-lhasa") echo hyper-f8u ;;
         "s-fe-9945 hyperos-hongkong") echo hyper-hk ;;
+        "s-fe-9945 helloui17-wukong") echo helloui17 ;;
         "a26 coloros17-findx9u-in-1105") echo x9u-in-1105-sultra ;;
         "a26 infinityx41-findx9u") echo infinityx ;;
         "a26 lineage24-infiniti") echo lineage ;;
@@ -769,22 +783,39 @@ profile_set() {
         "a15 nothingos5-asteroids") echo nothing-a ;;
         "a07 coloros17-findx9u-in-1105") echo x9u-in-1105-sultra ;;
         "f8u originos7-pd2609ma") echo originos ;;
+        "f8u helloui17-wukong") echo helloui17 ;;
         "f8 originos7-pd2609ma") echo originos ;;
+        "f8 helloui17-wukong") echo helloui17 ;;
         "f7 originos7-pd2609ma") echo originos ;;
+        "f7 helloui17-wukong") echo helloui17 ;;
         "s-8850 originos7-pd2609ma") echo originos ;;
+        "s-8850 helloui17-wukong") echo helloui17 ;;
         "s-8850-jp originos7-pd2609ma") echo originos ;;
+        "s-8850-jp helloui17-wukong") echo helloui17 ;;
         "s-plus-8850 originos7-pd2609ma") echo originos ;;
+        "s-plus-8850 helloui17-wukong") echo helloui17 ;;
         "s-plus-9965 originos7-pd2609ma") echo originos ;;
+        "s-plus-9965 helloui17-wukong") echo helloui17 ;;
         "s-9965 originos7-pd2609ma") echo originos ;;
+        "s-9965 helloui17-wukong") echo helloui17 ;;
         "s-ultra-8850 originos7-pd2609ma") echo originos ;;
+        "s-ultra-8850 helloui17-wukong") echo helloui17 ;;
         "s-8750 originos7-pd2609ma") echo originos ;;
+        "s-8750 helloui17-wukong") echo helloui17 ;;
         "s-8750-jp originos7-pd2609ma") echo originos ;;
+        "s-8750-jp helloui17-wukong") echo helloui17 ;;
         "s-plus-8750 originos7-pd2609ma") echo originos ;;
+        "s-plus-8750 helloui17-wukong") echo helloui17 ;;
         "s-ultra-8750 originos7-pd2609ma") echo originos ;;
+        "s-ultra-8750 helloui17-wukong") echo helloui17 ;;
         "s-edge-8750 originos7-pd2609ma") echo originos ;;
+        "s-edge-8750 helloui17-wukong") echo helloui17 ;;
         "s-ultra-8650 originos7-pd2609ma") echo originos ;;
+        "s-ultra-8650 helloui17-wukong") echo helloui17 ;;
         "s-8650 originos7-pd2609ma") echo originos ;;
+        "s-8650 helloui17-wukong") echo helloui17 ;;
         "s-plus-8650 originos7-pd2609ma") echo originos ;;
+        "s-plus-8650 helloui17-wukong") echo helloui17 ;;
         "s-8550 originos7-pd2609ma") echo originos ;;
         "s-plus-8550 originos7-pd2609ma") echo originos ;;
         "s-ultra-8550 originos7-pd2609ma") echo originos ;;
@@ -874,30 +905,43 @@ profile_set() {
         "flip7-fe oneui95-s948b") echo oneui95 ;;
         "flip7-fe hyperos-lhasa") echo hyper-f8u ;;
         "flip7-fe hyperos-hongkong") echo hyper-hk ;;
+        "flip7-fe helloui17-wukong") echo helloui17 ;;
         "a26 hyperos-lhasa") echo hyper-f8u ;;
         "a26 hyperos-hongkong") echo hyper-hk ;;
+        "a26 helloui17-wukong") echo helloui17 ;;
         "a35 hyperos-lhasa") echo hyper-f8u ;;
         "a35 hyperos-hongkong") echo hyper-hk ;;
+        "a35 helloui17-wukong") echo helloui17 ;;
         "a54 hyperos-lhasa") echo hyper-f8u ;;
         "a54 hyperos-hongkong") echo hyper-hk ;;
+        "a54 helloui17-wukong") echo helloui17 ;;
         "a07 hyperos-lhasa") echo hyper-f8u ;;
         "a07 hyperos-hongkong") echo hyper-hk ;;
+        "a07 helloui17-wukong") echo helloui17 ;;
         "a17 hyperos-lhasa") echo hyper-f8u ;;
         "a17 hyperos-hongkong") echo hyper-hk ;;
+        "a17 helloui17-wukong") echo helloui17 ;;
         "a16-4g hyperos-lhasa") echo hyper-f8u ;;
         "a16-4g hyperos-hongkong") echo hyper-hk ;;
+        "a16-4g helloui17-wukong") echo helloui17 ;;
         "a16 hyperos-lhasa") echo hyper-f8u ;;
         "a16 hyperos-hongkong") echo hyper-hk ;;
+        "a16 helloui17-wukong") echo helloui17 ;;
         "a16-s166 hyperos-lhasa") echo hyper-f8u ;;
         "a16-s166 hyperos-hongkong") echo hyper-hk ;;
+        "a16-s166 helloui17-wukong") echo helloui17 ;;
         "a17-5g hyperos-lhasa") echo hyper-f8u ;;
         "m17-5g hyperos-lhasa") echo hyper-f8u ;;
         "a17-5g hyperos-hongkong") echo hyper-hk ;;
+        "a17-5g helloui17-wukong") echo helloui17 ;;
         "m17-5g hyperos-hongkong") echo hyper-hk ;;
+        "m17-5g helloui17-wukong") echo helloui17 ;;
         "a34 hyperos-lhasa") echo hyper-f8u ;;
         "a34 hyperos-hongkong") echo hyper-hk ;;
+        "a34 helloui17-wukong") echo helloui17 ;;
         "a15 hyperos-lhasa") echo hyper-f8u ;;
         "a15 hyperos-hongkong") echo hyper-hk ;;
+        "a15 helloui17-wukong") echo helloui17 ;;
         "a55 coloros17-findx9u-in-1105") echo x9u-in-1105-sultra ;;
         "a55 infinityx41-findx9u") echo infinityx ;;
         "a55 lineage24-infiniti") echo lineage ;;
@@ -906,6 +950,7 @@ profile_set() {
         "a55 hyperos-hongkong") echo hyper-hk ;;
         "a55 oxygenos16-cph2745") echo oxygen16 ;;
         "a55 nothingos5-asteroids") echo nothing-a ;;
+        "a55 helloui17-wukong") echo helloui17 ;;
         "a37 coloros17-findx9u-in-1105") echo x9u-in-1105-sultra ;;
         "a37 infinityx41-findx9u") echo infinityx ;;
         "a37 lineage24-infiniti") echo lineage ;;
@@ -914,6 +959,7 @@ profile_set() {
         "a37 hyperos-hongkong") echo hyper-hk ;;
         "a37 oxygenos16-cph2745") echo oxygen16 ;;
         "a37 nothingos5-asteroids") echo nothing-a ;;
+        "a37 helloui17-wukong") echo helloui17 ;;
         "s25-fe coloros17-findx9u-in-1105") echo x9u-in-1105-sultra ;;
         "s25-fe pixel9proxl-komodo") echo pixel9-sultra ;;
         "s25-fe infinityx41-findx9u") echo infinityx ;;
@@ -921,6 +967,7 @@ profile_set() {
         "s25-fe oneui95-s948b") echo oneui95 ;;
         "s25-fe hyperos-lhasa") echo hyper-f8u ;;
         "s25-fe hyperos-hongkong") echo hyper-hk ;;
+        "s25-fe helloui17-wukong") echo helloui17 ;;
         "s26-fe coloros17-findx9u-in-1105") echo x9u-in-1105-sultra ;;
         "s26-fe pixel9proxl-komodo") echo pixel9-sultra ;;
         "s26-fe infinityx41-findx9u") echo infinityx ;;
@@ -928,11 +975,13 @@ profile_set() {
         "s26-fe oneui95-s948b") echo oneui95 ;;
         "s26-fe hyperos-lhasa") echo hyper-f8u ;;
         "s26-fe hyperos-hongkong") echo hyper-hk ;;
+        "s26-fe helloui17-wukong") echo helloui17 ;;
         "s-8450 oxygenos16-cph2745") echo oxygen16 ;;
         "s-plus-8450 oxygenos16-cph2745") echo oxygen16 ;;
         "m55s oxygenos16-cph2745") echo oxygen16 ;;
         "s-9945 nothingos5-metroid") echo nothing-f8u ;;
         "s-9945 originos7-pd2609ma") echo originos ;;
+        "s-9945 helloui17-wukong") echo helloui17 ;;
         "s-plus-9945 coloros17-findx9u-in-1105") echo x9u-in-1105-sultra ;;
         "s-plus-9945 pixel9proxl-komodo") echo pixel9-sultra ;;
         "s-plus-9945 infinityx41-findx9u") echo infinityx ;;
@@ -943,13 +992,18 @@ profile_set() {
         "s-plus-9945 nothingos5-metroid") echo nothing-f8u ;;
         # 0.5.19: Nothing OS on the S23, S23+ and S23 Ultra (owner, untested).
         "s-8550 nothingos5-metroid") echo nothing-f8u ;;
+        "s-8550 helloui17-wukong") echo helloui17 ;;
         "s-plus-8550 nothingos5-metroid") echo nothing-f8u ;;
+        "s-plus-8550 helloui17-wukong") echo helloui17 ;;
         "s-ultra-8550 nothingos5-metroid") echo nothing-f8u ;;
+        "s-ultra-8550 helloui17-wukong") echo helloui17 ;;
         "flip5 nothingos5-metroid") echo nothing-f8u ;;
+        "flip5 helloui17-wukong") echo helloui17 ;;
         "s-ultra-8550-jp nothingos5-metroid") echo nothing-f8u ;;
         "s-8550-jp nothingos5-metroid") echo nothing-f8u ;;
         "s-8550-dcm nothingos5-metroid") echo nothing-f8u ;;
         "s-plus-9945 originos7-pd2609ma") echo originos ;;
+        "s-plus-9945 helloui17-wukong") echo helloui17 ;;
         # 0.4.92: the au Galaxy S23 Ultra (SCG20): the S23 Ultra's rows, untested.
         "s-ultra-8550-jp coloros17-findx9u-in-1105") echo x9u-in-1105-sultra ;;
         "s-ultra-8550-jp pixel9proxl-komodo") echo pixel9-sultra ;;
@@ -960,6 +1014,7 @@ profile_set() {
         "s-ultra-8550-jp hyperos-hongkong") echo hyper-hk ;;
         "s-ultra-8550-jp oxygenos16-cph2745") echo oxygen16 ;;
         "s-ultra-8550-jp originos7-pd2609ma") echo originos ;;
+        "s-ultra-8550-jp helloui17-wukong") echo helloui17 ;;
         "s-9925 oxygenos16-cph2745") echo oxygen16 ;;
         "a16-mtk oxygenos16-cph2745") echo oxygen16 ;;
         # 0.4.93: the au Galaxy S23 (SCG19): the S23's rows, untested.
@@ -980,7 +1035,9 @@ profile_set() {
         "s-8550-jp oxygenos16-cph2745") echo oxygen16 ;;
         "s-8550-dcm oxygenos16-cph2745") echo oxygen16 ;;
         "s-8550-jp originos7-pd2609ma") echo originos ;;
+        "s-8550-jp helloui17-wukong") echo helloui17 ;;
         "s-8550-dcm originos7-pd2609ma") echo originos ;;
+        "s-8550-dcm helloui17-wukong") echo helloui17 ;;
         # 0.4.95: the Galaxy M35 5G (the A35's rows) and the Galaxy A15 5G with MediaTek (OxygenOS 16 only), untested.
         "m35 coloros17-findx9u-in-1105") echo x9u-in-1105-sultra ;;
         "m35 infinityx41-findx9u") echo infinityx ;;
@@ -990,6 +1047,7 @@ profile_set() {
         "m35 hyperos-lhasa") echo hyper-f8u ;;
         "m35 hyperos-hongkong") echo hyper-hk ;;
         "m35 nothingos5-asteroids") echo nothing-a ;;
+        "m35 helloui17-wukong") echo helloui17 ;;
         # 0.5.35 (PR #327): the Galaxy M36 5G, the M35's rows, untested.
         "m36 coloros17-findx9u-in-1105") echo x9u-in-1105-sultra ;;
         "m36 infinityx41-findx9u") echo infinityx ;;
@@ -999,6 +1057,7 @@ profile_set() {
         "m36 hyperos-lhasa") echo hyper-f8u ;;
         "m36 hyperos-hongkong") echo hyper-hk ;;
         "m36 nothingos5-asteroids") echo nothing-a ;;
+        "m36 helloui17-wukong") echo helloui17 ;;
         # 0.5.77 (PR #531): the Galaxy M47 5G (SM-M476, m47xq, SM6475), the A27's rows (the A36's but OriginOS), untested.
         "m47 coloros17-findx9u-in-1105") echo x9u-in-1105-sultra ;;
         "m47 infinityx41-findx9u") echo infinityx ;;
@@ -1006,6 +1065,7 @@ profile_set() {
         "m47 pixelos17-onyx") echo pixelos ;;
         "m47 evox17-garnet") echo evox ;;
         "m47 android18-gsi") echo android18 ;;
+        "m47 helloui17-wukong") echo helloui17 ;;
         "m47 pixel18-panther") echo pixel18 ;;
         "m47 oneui95-s948b") echo oneui95 ;;
         "m47 hyperos-lhasa") echo hyper-f8u ;;
@@ -1063,6 +1123,11 @@ a17_on_a16_set() { # <profile> <image>
     if [ "$ONEOS_A17_ON_A16" = 1 ] && [ "$2" = hyperos-hongkong ] && in_list "$1" "$HYPEROS_A16_PROFILES"; then
         echo hyper-hk-a16; return 0
     fi
+    # 0.5.79 (owner 12-17: "Add originOS to S22 series and S23FE and all"): OriginOS 7 with its One UI 8 set on every
+    # One UI 8 bar phone (Profiles.withOriginOsOnA16, AOSP_A16_PROFILES).
+    if [ "$ONEOS_A17_ON_A16" = 1 ] && [ "$2" = originos7-pd2609ma ] && in_list "$1" "$AOSP_A16_PROFILES"; then
+        echo originos-a16; return 0
+    fi
     [ "$ONEOS_A17_ON_A16" = 1 ] && [ "$2" = oneui95-s948b ] && in_list "$1" "$A17_ON_A16_PROFILES" || return 1
     # 0.5.57 (One UI 9.5 beta 2): only on a One UI 8 phone (SDK 36), as Profiles.withOneUi95OnA16 with the app's
     # Experimental.hostSdk. A One UI 9 phone keeps the plain oneui95 set: the One UI 8 set's jars are still beta 1
@@ -1098,6 +1163,7 @@ image_raw() {
         evox17-garnet) echo "6170165248 1e6b04abd7bfcc6b5bc56171cc17f5f98f70db016f96eaa7118060ece3b8845b" ;;
         android18-gsi) echo "4274835456 276649ea4a7af0c2dc8bf540dc5c59eb130592601ae244eda170a5b4fdcbfa22" ;;
         pixel18-panther) echo "6322204672 8c3185baffaba2844286de8d9c8a1aaf5d7da3685b48abfb3a4bc866d68bc0e1" ;;
+        helloui17-wukong) echo "17787023360 678135b00a9e708f9e688b1358214d486cad0466dfa094c236669a496e785416" ;;
         oxygenos16-cph2745) echo "12273344512 dafbb026f97692b7d59b8f4ae2f46773e88e0d5bf0e1fee46b3636ff56b06e90" ;;
         oxygenos17-opd2514) echo "11920068608 3fd6ea6021333e942c985067e8d2fdf4ce6f28494cdfb182b07a76b07233c81c" ;;
         originos7-pd2609ma) echo "15998222336 9eab3c6de0938a8f31a96be0bfdc9d2c511198aa40704e0206bd633becfdd8ee" ;;
@@ -1136,6 +1202,7 @@ set_files() {
         pixelos) echo "$SET_PIXELOS framework_patched_oneui95.jar libcamera_client_patched_oneui95.so" ;;
         evox) echo "$SET_EVOX framework_patched_oneui95.jar libcamera_client_patched_oneui95.so" ;;
         android18) echo "$SET_ANDROIDPREVIEW" ;;
+        helloui17) echo "$SET_PIXELOS framework_patched_oneui95.jar libcamera_client_patched_oneui95.so surfaceflinger_patched cellbroadcast_payload.img motorola.enterprise_payload.img motorola.motosecure_payload.img SettingsMoto_patched.apk SettingsMoto_patched.apk.src_sha256 SystemUIMoto_patched.apk SystemUIMoto_patched.apk.src_sha256" ;;
         pixel18) echo "$SET_ANDROIDPREVIEW gmssystem_payload.img OneOSPixelSystemUI.apk OneOSPixelLauncher.apk SettingsGoogle_patched.apk SettingsGoogle_patched.apk.src_sha256 framework_patched_oneui95.jar libcamera_client_patched_oneui95.so" ;;
         pixel18-a16) echo "$SET_ANDROIDPREVIEW gmssystem_payload.img OneOSPixelSystemUI.apk OneOSPixelLauncher.apk SettingsGoogle_patched.apk SettingsGoogle_patched.apk.src_sha256 media_payload.img media.swcodec_payload.img resolv_payload.img ipsec_payload.img uwb_payload.img devicelock_payload.img scheduling_payload.img neuralnetworks_payload.img tzdata_payload.img npumanager_payload.img webapp_payload.img tethering_connectivity_native_a17.so framework_patched_oneui8.jar framework_patched_oneui85.jar service-telecom_patched.jar service-telecom_patched.jar.src_sha256" ;;
         # 0.5.57 testing APK: Evolution X on One UI 8 (the S22s): the evox files without the One UI 9.5 camera, the image's
@@ -1147,6 +1214,9 @@ set_files() {
         oxygen16) echo "$SET_OXYGENOS" ;;
         oxygen17pad) echo "$SET_OXYGENPAD" ;;
         originos) echo "$SET_ORIGINOS framework_patched_oneui95.jar libcamera_client_patched_oneui95.so" ;;
+        # 0.5.79: OriginOS 7 on One UI 8: without the One UI 9.5 camera, with the image's Android 17 modules One UI 8 cannot
+        # lend, its connectivity_native and the One UI 8 / 8.5 camera jars; no tethering module (One UI's stays).
+        originos-a16) echo "$SET_ORIGINOSEIGHT devicelock_payload.img ipsec_payload.img media.swcodec_payload.img media_payload.img neuralnetworks_payload.img nfcservices_payload.img npumanager_payload.img os.statsd_payload.img resolv_payload.img scheduling_payload.img tzdata_payload.img uprobestats_payload.img uwb_payload.img webapp_payload.img tethering_connectivity_native_a17.so framework_patched_oneui8.jar framework_patched_oneui85.jar" ;;
         *) return 1 ;;
     esac
 }
@@ -1176,6 +1246,7 @@ set_image() {
         evox) echo evox17-garnet ;;
         android18) echo android18-gsi ;;
         pixel18) echo pixel18-panther ;;
+        helloui17) echo helloui17-wukong ;;
         evox-a16) echo evox17-garnet ;;
         lineage-a16) echo lineage24-infiniti ;;
         pixelos-a16) echo pixelos17-onyx ;;
@@ -1184,6 +1255,7 @@ set_image() {
         oxygen16) echo oxygenos16-cph2745 ;;
         oxygen17pad) echo oxygenos17-opd2514 ;;
         originos) echo originos7-pd2609ma ;;
+        originos-a16) echo originos7-pd2609ma ;;
         *) return 1 ;;
     esac
 }
@@ -1207,6 +1279,7 @@ image_family() {
         oxygenos16-cph2745|oxygenos17-opd2514) echo oxygenos ;;
         originos7-pd2609ma) echo originos ;;
         oneui95-s948b) echo oneui ;;
+        helloui17-wukong) echo motorola ;;
         *) return 1 ;;
     esac
 }
@@ -1219,6 +1292,9 @@ data_family() {
     # Evolution X (0.5.56): LineageOS-based with Pixel's launcher; its updater tells it (the Pixel family for the A36 test).
     if grep -q -s -F "org.evolution.updater" "$pk"; then
         echo pixel
+    # Hello UI 17 (Motorola): its packages; its data has Google's apps but not Pixel's launcher.
+    elif grep -q -s -F "com.motorola." "$pk"; then
+        echo motorola
     elif grep -q -s -F "net.pixelos.ota" "$pk"; then
         echo pixelos
     elif grep -q -s -F "com.infinity.updater" "$pk"; then
@@ -1278,6 +1354,13 @@ is_id() {
 in_list() {
     for x in $2; do [ "$x" = "$1" ] && return 0; done
     return 1
+}
+# Launch's fix state (RootScript.HOTFIX_TOKEN, the same pattern):
+# 1:<s|t>:<bucket 1..100>:<highest>:<staged serial|0>:<bad csv, 64 at most|->:<opt-out 0|1>.
+is_fix_state() {
+    case "$1" in ''|*[!0-9a-z:,-]*) return 1 ;; esac
+    [ ${#1} -le 1131 ] || return 1
+    printf '%s\n' "$1" | grep -Eqx '1:[st]:(100|[1-9][0-9]?):(0|[1-9][0-9]{0,15}):(0|[1-9][0-9]{0,15}):(-|[1-9][0-9]{0,15}(,[1-9][0-9]{0,15}){0,63}):[01]'
 }
 sha() { sha256sum "$1" 2>/dev/null | cut -d' ' -f1; }
 # Owned by root, not a link, writable by root only (stat %A: group w is the
@@ -1512,6 +1595,8 @@ a17_on_a16() {
         nothingos5-asteroids) in_list "${M_PROFILE:-${P_PROFILE:-}}" "$S22_A16_PROFILES" ;;
         # 0.5.73: HyperOS 4 Global with its One UI 8 set (hyper-hk-a16) on the same S22s; it reads the codes at runtime too.
         hyperos-hongkong) in_list "${M_PROFILE:-${P_PROFILE:-}}" "$HYPEROS_A16_PROFILES" ;;
+        # 0.5.79: OriginOS 7 with its One UI 8 set (originos-a16) on AOSP_A16_PROFILES; its set reads the codes at runtime too.
+        originos7-pd2609ma) in_list "${M_PROFILE:-${P_PROFILE:-}}" "$AOSP_A16_PROFILES" ;;
         *) return 1 ;;
     esac
 }
@@ -1903,8 +1988,8 @@ switch_verdict() {
 }
 
 do_launch() {
-    [ $# -ge 7 ] && [ $# -le 13 ] || usage "launch <session|dry> <versionCode> <sessionId> <hideGms> <heatCap> <secIms> <edmStub> [verboseBoot [fullLogs [shareFiles [mediaChip [nowPlaying [cscFeatures]]]]]]"
-    mode=$1 code=$2 sid=$3 gms=$4 heat=$5 secims=$6 edmstub=$7 verbose=${8:-0} fulllogs=${9:-1} sharefiles=${10:-0} mediachip=${11:-1} nowplaying=${12:-0} cscmask=${13:-31}
+    [ $# -ge 7 ] && [ $# -le 14 ] || usage "launch <session|dry> <versionCode> <sessionId> <hideGms> <heatCap> <secIms> <edmStub> [verboseBoot [fullLogs [shareFiles [mediaChip [nowPlaying [cscFeatures [fixState]]]]]]]"
+    mode=$1 code=$2 sid=$3 gms=$4 heat=$5 secims=$6 edmstub=$7 verbose=${8:-0} fulllogs=${9:-1} sharefiles=${10:-0} mediachip=${11:-1} nowplaying=${12:-0} cscmask=${13:-31} fixstate=${14:-}
     case "$mode" in session|dry) ;; *) usage "launch mode $mode" ;; esac
     is_dec "$code" || usage "launch versionCode $code"
     case "$sid" in *[!0-9a-f]*|'') usage "launch session id" ;; esac
@@ -1921,6 +2006,8 @@ do_launch() {
     # One UI guests' CSC features (guest_prepare.sh): 1 recording, 2 Scam detection, 4 Live Translate, 8 Bixby text call,
     # 16 Messages categories; 31, all on, without the argument.
     is_dec "$cscmask" && [ "$cscmask" -le 31 ] || usage "launch cscFeatures $cscmask"
+    # 12-20: the app's OneOS fix state for the in-guest agent (guest_agent.sh); none when the app passes none.
+    [ -z "$fixstate" ] || is_fix_state "$fixstate" || usage "launch fixState"
     [ -n "$T" ] || [ "$(id -u)" = 0 ] || refuse "not root"
     step "checks"
     [ ! -e "$STAGE/.oneos_update" ] || refuse "the installed system update did not finish: retry the update"
@@ -2030,6 +2117,26 @@ do_launch() {
         echo "}"
     } > "$STAGE/session/current.json.tmp" && own "$STAGE/session/current.json.tmp" 0644 &&
         mv -f "$STAGE/session/current.json.tmp" "$STAGE/session/current.json" || die "could not write session/current.json"
+    # 12-20: what the in-guest agent (guest_agent.sh, started by guest_prepare.sh) needs and cannot learn in the
+    # guest, root's alone next to current.json: hotfix.env, this launch's fix state as the app passed it, and
+    # host_apk, "<path> <sha256>" of the installed OneOS APK whose headless helper (OneOSLive) collects logs while
+    # the guest runs. Read now, while One UI's package manager still answers; the agent hashes the file again
+    # before every run and refuses another one. Neither is needed to start: on any failure they are left out,
+    # and the guest's Share logs then waits for the return as before.
+    rm -f "$STAGE/session/hotfix.env" "$STAGE/session/hotfix.env.tmp" "$STAGE/session/host_apk" "$STAGE/session/host_apk.tmp"
+    if [ -n "$fixstate" ]; then
+        printf '%s\n' "$fixstate" > "$STAGE/session/hotfix.env.tmp" && own "$STAGE/session/hotfix.env.tmp" 0600 &&
+            mv -f "$STAGE/session/hotfix.env.tmp" "$STAGE/session/hotfix.env" || rm -f "$STAGE/session/hotfix.env.tmp"
+    fi
+    hapk=$(pm path "$APP_PACKAGE" 2>/dev/null | sed -n 's/^package://p' | grep '/base[.]apk$' | head -n 1)
+    case "$hapk" in /*.apk) ;; *) hapk="" ;; esac
+    case "$hapk" in *[!A-Za-z0-9._~=+/-]*|*..*) hapk="" ;; esac
+    if [ -n "$hapk" ] && [ -f "$hapk" ] && [ ! -L "$hapk" ]; then
+        hsum=$(sha "$hapk")
+        is_hex64 "$hsum" && printf '%s %s\n' "$hapk" "$hsum" > "$STAGE/session/host_apk.tmp" &&
+            own "$STAGE/session/host_apk.tmp" 0600 && mv -f "$STAGE/session/host_apk.tmp" "$STAGE/session/host_apk" ||
+            rm -f "$STAGE/session/host_apk.tmp"
+    fi
     echo "=== OneOS app launch $sid $mode $(date '+%F %T') epoch $(date +%s) profile $M_PROFILE image $M_IMAGE set $M_SET hide-gms $gms sec-ims $secims edm-stub $edmstub ===" >> "$STAGE/takeover_app.log"
     # Out of the app's cgroup: ActivityManager kills an app's whole cgroup when
     # the app dies, and the app dies when One UI's framework stops.

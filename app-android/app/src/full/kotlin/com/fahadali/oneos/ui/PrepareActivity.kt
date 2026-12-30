@@ -24,6 +24,7 @@ import com.fahadali.oneos.core.root.RootScript
 import com.fahadali.oneos.core.root.RootScript.BeginMode
 import com.fahadali.oneos.core.root.StageKind
 import com.fahadali.oneos.core.root.StageStatus
+import com.fahadali.oneos.session.LaunchJob
 import com.fahadali.oneos.session.PrepareJob
 import com.fahadali.oneos.session.SessionPrefs
 import com.fahadali.oneos.session.StageCheck
@@ -285,8 +286,11 @@ class PrepareFragment : CardsFragment() {
                     if (level == null) Cards.row(card, OuiIcons.drawable.ic_oui_checkbox_unchecked, s.label, detail) else CardRows.status(card, level, s.label, detail)
                 }
             }
-            if (job.busy) {
-                Cards.row(card, OuiIcons.drawable.ic_oui_close, getString(R.string.tests_stop_title), getString(R.string.prepare_stop_summary)) { PrepareJob.cancel() }
+            // A start's fix step (PrepareJob.runForStart) stops only through the start, before `begin`; after it, no Stop.
+            if (job.busy && !(job.forStart && job.stageTouched)) {
+                Cards.row(card, OuiIcons.drawable.ic_oui_close, getString(R.string.tests_stop_title), getString(R.string.prepare_stop_summary)) {
+                    if (PrepareJob.state.forStart) LaunchJob.cancel() else PrepareJob.cancel()
+                }
             }
             job.message?.let { Cards.row(card, 0, getString(if (job.phase == PrepareJob.Phase.DONE) R.string.prepare_done else R.string.prepare_not_done), it) }
             // 0.5.18 (owner): the first session after an update compiles every app (guest_prepare.sh), say so.

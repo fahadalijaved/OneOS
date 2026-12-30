@@ -73,6 +73,26 @@ class GatesTest {
         assertEquals(r.gates.size, r.gates.map { it.id }.toSet().size)
     }
 
+    /** 12-20: a stage that differs only by a OneOS fix: a WARN while the staged files are still trusted, else a block. */
+    @Test
+    fun fixReadyWarnsWhenOptionalAndBlocksOtherwise() {
+        val i = input(Bundles.F8U)
+        val changed = i.copy(stage = i.stage!!.copy(filesVerified = false))
+        fun image(x: GateInput) = eval(GatePhase.SWITCH, x).find(SwitchGates.ID_IMAGE)!!.finding
+        val warn = image(changed.copy(hotfixReady = true, hotfixOptional = true))
+        assertEquals(Level.WARN, warn.level)
+        assertEquals(SwitchGates.R_IMAGE_FIX_READY, warn.reason)
+        assertFalse(eval(GatePhase.SWITCH, changed.copy(hotfixReady = true, hotfixOptional = true)).blocked)
+        val block = image(changed.copy(hotfixReady = true, hotfixOptional = false))
+        assertEquals(Level.BLOCK, block.level)
+        assertEquals(SwitchGates.R_IMAGE_FIX_READY, block.reason)
+        // Not a fix: the stage changed, Update as before. A verified stage is fine whatever the fix flags say.
+        assertEquals(SwitchGates.R_IMAGE_FILES_CHANGED, image(changed).reason)
+        assertEquals(Level.OK, image(i.copy(hotfixReady = true, hotfixOptional = true)).level)
+        // The start adds the fix: no "Update" in either text.
+        for (f in listOf(warn, block)) assertFalse(f.detail, f.detail.contains("Update"))
+    }
+
     @Test
     fun f8uSwitchHasNothingToTick() {
         val r = eval(GatePhase.SWITCH, input(Bundles.F8U))
@@ -576,7 +596,7 @@ class GatesTest {
             // 0.4.22: the SM8750 phones the Pixel 9 Pro XL image (no SVE needed).
             val usual = listOf(Images.FIND_X9U_IN_1105)
             // 0.4.27: Infinity-X, on every phone; 0.5.06: LineageOS 24 after it; 0.4.31: HyperOS; then Nothing OS.
-            val last = listOf(Images.NOTHING_METROID, Images.ORIGINOS7, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.PIXEL18_PANTHER, Images.ONEUI95) // 0.4.35 the S26 Ultra, 0.4.36 the S25s too; 0.4.73 OriginOS 7; 0.5.22 One UI 9.5; 0.5.61 Pixel 18
+            val last = listOf(Images.NOTHING_METROID, Images.ORIGINOS7, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.PIXEL18_PANTHER, Images.HELLOUI17, Images.ONEUI95) // 0.4.35 the S26 Ultra, 0.4.36 the S25s too; 0.4.73 OriginOS 7; 0.5.22 One UI 9.5; 0.5.61 Pixel 18
             assertEquals(
                 usual + (if (p == Profiles.S_ULTRA_8850) Images.PIXEL_KODIAK else Images.PIXEL_KOMODO) + Images.INFINITYX + Images.LINEAGE24 + Images.HYPEROS_LHASA + Images.HYPEROS_HONGKONG + last,
                 p.images(),

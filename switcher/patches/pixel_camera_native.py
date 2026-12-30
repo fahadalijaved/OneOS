@@ -57,7 +57,10 @@ GUEST_ONLY_VOID = {
 # One UI 8.0/8.5 hosts lack Android 17's ICameraDeviceUser.configureStreams, whose Bp branches on cbnz w0 to Status::setFromStatusT before reading a reply).
 # The Android 18 preview adds ICameraService.isFallbackRotateAndCropEnabled (28); the Java side answers it with a
 # RemoteException (pixel_camera_abi.py), here the transact error comes back as the status.
-GUEST_ONLY_STATUS = {"addFaceListener", "removeFaceListener", "setVersionName", "configureStreams", "isFallbackRotateAndCropEnabled"}
+# Motorola Hello UI 17 adds ICameraService.queryDeviceState (23, returns long): its only caller, CameraManager.
+# getCameraCharacteristics, calls it for com.android.cts.verifier on "blanc" only (pixel_camera_abi.py: RemoteException).
+GUEST_ONLY_STATUS = {"addFaceListener", "removeFaceListener", "setVersionName", "configureStreams", "isFallbackRotateAndCropEnabled",
+                     "queryDeviceState"}
 # One UI 9.5: same signature as One UI 9.0's, contents its cameraserver crashes on (pixel_camera_abi.py).
 NOT_TO_HOST = {"notifyPkgListParamChange"}
 # A One UI 9.5 host (0.5.37, ONEOS_CAMERA_KEEP_COMPAT=1 builds) parses One UI 9.5's lists itself.

@@ -40,7 +40,7 @@ def pic_for(code):
 # Not in SamDecryptor's catalog (Japanese carrier codes) or named there for another market: name, picture key.
 MANUAL = {
     "SC51G": ("Galaxy S26", "s942"), "SCG14": ("Galaxy S22 Ultra", "s908"), "SCG19": ("Galaxy S23", "s911"), "SC51D": ("Galaxy S23", "s911"),
-    "SCG20": ("Galaxy S23 Ultra", "s918"), "SCG31": ("Galaxy S25", "s931"), "M366": ("Galaxy M36 5G", None),
+    "SCG20": ("Galaxy S23 Ultra", "s918"), "SCG31": ("Galaxy S25", "s931"), "M366": ("Galaxy M36 5G", None), "M476": ("Galaxy M47 5G", "a366"),
     "SCG13": ("Galaxy S22", "s901"), "SC51C": ("Galaxy S22", "s901"), "SC52C": ("Galaxy S22 Ultra", "s908"),
 }
 out, used = [], {}

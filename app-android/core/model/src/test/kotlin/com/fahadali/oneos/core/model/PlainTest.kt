@@ -39,6 +39,9 @@ class PlainTest {
             ImageIdentifier.R_NOT_CHECKED, ImageIdentifier.R_DAMAGED, ImageIdentifier.R_NO_RAW, ImageIdentifier.R_RAW_NOT_OURS,
             ImageIdentifier.R_RAW_WRONG_PHONE, ImageIdentifier.R_RAW_DAMAGED, ImageIdentifier.R_RETIRED,
         )
+        // 12-20: a OneOS fix the start adds (WARN) or the files it puts back (BLOCK).
+        add(SwitchGates.ID_IMAGE, Level.WARN, SwitchGates.R_IMAGE_FIX_READY)
+        add(SwitchGates.ID_IMAGE, Level.BLOCK, SwitchGates.R_IMAGE_FIX_READY)
         add(SwitchGates.ID_INSTALLD, Level.BLOCK, SwitchGates.R_INSTALLD_DIFFERS)
         add(SwitchGates.ID_OLD_SWITCHER, Level.BLOCK, SwitchGates.R_OLD_SWITCHER_INSTALLED, SwitchGates.R_OLD_SWITCHER_UNKNOWN)
         add(

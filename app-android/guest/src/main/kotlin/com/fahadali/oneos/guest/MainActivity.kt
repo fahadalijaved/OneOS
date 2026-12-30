@@ -35,7 +35,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         applyEdgeToEdge()
         setContentView(R.layout.activity_main)
-        ensureReturnShortcut()
+        ensureShortcuts()
         for (id in listOf(R.id.add_tile, R.id.checklist)) {
             findViewById<dev.oneuiproject.oneui.widget.CardItemView>(id).showTopDivider = false
         }
@@ -126,6 +126,8 @@ class MainActivity : AppCompatActivity() {
         soundEffectsCard(list)
         animLevelCard(list)
         fullLogsCard(list)
+        shareLogsCard(list)
+        fixesCard(list)
         val root = cards.section(list, getString(R.string.gm_main_root), getColor(R.color.preboot_card))
         cards.row(root, getString(R.string.gm_main_root_status), if (state.root) getString(R.string.gm_main_root_active) else state.error ?: getString(R.string.gm_main_inactive))
         cards.row(root, getString(R.string.gm_main_root_permissions), getString(R.string.gm_main_root_permissions_hint)) {
@@ -208,6 +210,51 @@ class MainActivity : AppCompatActivity() {
         }.isEnabled = status == FullLogs.Status.OFF
     }
 
+    /**
+     * Share logs while the system runs (guest-live-spec 2.2): only where the session's agent answers
+     * (agent.info), like the full logs card. A job under way, or logs collected and not sent yet, comes first.
+     */
+    private fun shareLogsCard(list: android.widget.LinearLayout) {
+        if (!GuestAgent.logsOffered()) return
+        val cards = com.fahadali.oneos.shared.NativeCards
+        val card = cards.section(list, getString(R.string.share_logs_title), getColor(R.color.preboot_card))
+        val follow = { startActivity(Intent(this, ShareLogsActivity::class.java).putExtra(ShareLogsActivity.EXTRA_FOLLOW, true)) }
+        val ready = ShareLogs.unshared(this)
+        when {
+            ShareLogs.job(this).running -> cards.row(card, getString(R.string.share_logs_busy), getString(R.string.share_logs_busy_summary), follow)
+            ready != null -> cards.row(card, getString(R.string.share_logs_ready),
+                getString(R.string.share_logs_ready_summary, java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(ready.at))), follow)
+        }
+        for ((mode, title, summary) in listOf(
+            Triple(GuestAgent.Mode.SHORT, R.string.share_logs_short, R.string.share_logs_short_summary),
+            Triple(GuestAgent.Mode.FULL, R.string.share_logs_full, R.string.share_logs_full_summary),
+            Triple(GuestAgent.Mode.PREV, R.string.share_logs_prev, R.string.share_logs_prev_summary),
+        )) {
+            cards.row(card, getString(title), getString(summary)) { startActivity(ShareLogsActivity.intent(this, mode)) }
+        }
+        cards.row(card, getString(R.string.share_logs_note))
+    }
+
+    /**
+     * OneOS fixes while the system runs (guest-live-spec 3.6): only where the session's agent says fixes are on for
+     * this phone (agent.info `fix=on`; "Use built-in files only" turns it off). It says what is in use or under way.
+     */
+    private fun fixesCard(list: android.widget.LinearLayout) {
+        val info = GuestAgent.fixInfo()?.takeIf { it.on } ?: return
+        val cards = com.fahadali.oneos.shared.NativeCards
+        val card = cards.section(list, getString(R.string.fixes_title), getColor(R.color.preboot_card))
+        val live = GuestAgent.fixLive()
+        val title = when {
+            LiveFixes.busy(this) -> getString(R.string.fixes_card_busy)
+            live != null -> getString(R.string.fixes_card_live, live.serial)
+            info.staged > 0 -> getString(R.string.fixes_card_staged, info.staged)
+            else -> getString(R.string.fixes_check)
+        }
+        cards.row(card, title, getString(if (info.apply) R.string.fixes_card_summary else R.string.fixes_card_summary_next)) {
+            startActivity(Intent(this, GuestFixesActivity::class.java))
+        }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -234,13 +281,17 @@ class MainActivity : AppCompatActivity() {
         if (reason == ReturnRequest.REASON_TILE || reason == REASON_SHORTCUT) ask(reason)
     }
 
-    /** Existing staged system apps can retain an older manifest-shortcut cache. */
-    private fun ensureReturnShortcut() {
+    /**
+     * Existing staged system apps can retain an older manifest-shortcut cache: the shortcuts it lacks are added
+     * as dynamic ones (Share logs only where the session's agent answers).
+     */
+    private fun ensureShortcuts() {
         val shortcuts = getSystemService(ShortcutManager::class.java) ?: return
         runCatching {
-            if (shortcuts.manifestShortcuts.any { it.id == "return_to_oneui" }) return
-            shortcuts.addDynamicShortcuts(listOf(
-                ShortcutInfo.Builder(this, "return_to_oneui")
+            val have = shortcuts.manifestShortcuts.map { it.id }.toSet()
+            val add = mutableListOf<ShortcutInfo>()
+            if ("return_to_oneui" !in have) {
+                add += ShortcutInfo.Builder(this, "return_to_oneui")
                     .setShortLabel(getString(R.string.return_shortcut))
                     .setLongLabel(getString(R.string.return_shortcut))
                     .setIcon(Icon.createWithResource(this, R.drawable.ic_tile))
@@ -248,8 +299,18 @@ class MainActivity : AppCompatActivity() {
                     .setIntent(Intent(this, MainActivity::class.java)
                         .setAction(Intent.ACTION_VIEW).putExtra(EXTRA_REASON, REASON_SHORTCUT))
                     .build()
-            ))
-        }.onFailure { android.util.Log.w("OneOSGuest", "Could not refresh return shortcut", it) }
+            }
+            if ("share_logs" !in have && GuestAgent.logsOffered()) {
+                add += ShortcutInfo.Builder(this, "share_logs")
+                    .setShortLabel(getString(R.string.share_logs_title))
+                    .setLongLabel(getString(R.string.share_logs_title))
+                    .setIcon(Icon.createWithResource(this, R.drawable.ic_logs_tile))
+                    .setActivity(ComponentName(this, MainActivity::class.java))
+                    .setIntent(Intent(this, ShareLogsActivity::class.java).setAction(Intent.ACTION_VIEW))
+                    .build()
+            }
+            if (add.isNotEmpty()) shortcuts.addDynamicShortcuts(add)
+        }.onFailure { android.util.Log.w("OneOSGuest", "Could not refresh the shortcuts", it) }
     }
 
     /** "Return to One UI now? Unsaved work in apps will be lost." Cancel from the tile closes the screen again. */

@@ -18,7 +18,7 @@
 # 0.5.56 r9: patches/guest_power_guards.py also rebootCustom, shutdownInner, beginShutdownSequence (the power menu's Restart via StatusBarManagerService.reboot -> rebootCustom ran the whole shutdown sequence on the phone: modem down, One UI failed after the return, kernel panic; A36 Evolution X 11-30); the ParanoidSense FaceRemovalClient (sensors/face/sense) unguarded: its faces are the guest's own (S24U c49b334d)
 # 0.5.57 pixelos r10: services_patched.jar + patches/guest_seh_arm.py, patches/guest_fp_own.py and patches/guest_fp_own_cleanup.py: the guest's own fingerprints under a throwaway secure user (uid 90, as Evolution X), One UI's never touched (owner 12-03: "bring fp in guest to pixelos n lineageos too")
 # 0.5.69 pixelos_a16_r1: PixelOS 17 on Android 16 / One UI 8 phones (owner 12-11), scripts/make-a16-set.sh on pixelos_onyx_r10 and its image
-3d4790b4b53d20247e417c7de4a4918d06d03a6888c9bda4acb4e7df23da82d1  services_patched.jar
+3507c25553bd5cefd1fe9b8ffbcf9b81013b13efe6cec411b75ac9eb27f193e1  services_patched.jar
 08939e10f9fcf4576d41f55209e60a2d478699763b6239164ceda3df8e0d1d58  framework_patched.jar
 0bcd46d9fb1f25f48f48c0827bcb1ebbedf94e1f05883e884e8b511d95594542  telephony-common_patched.jar
 df9bd7e891efb861881ff909b9d282f60ba40081d0e051d6f9bc41258c539c47  framework_patched_oneui8.jar
@@ -28,3 +28,5 @@ df9bd7e891efb861881ff909b9d282f60ba40081d0e051d6f9bc41258c539c47  framework_patc
 # 0.5.71 pixelos_a16 r4: services_patched.jar + patches/guest_seh_touch_refresh.py (OneOSSehTouch: /data/system/oneos_fp_bright while the finger holds the screen bright, for the brightness bridge, A34 R2934; HIDL screen status request 36 at finger down, S23 FE R2962)
 # 0.5.72 pixelos_a16 r5: services_patched.jar + patches/guest_fp_own_hidl.py (guest's own fingerprints in group 90 on Samsung's HIDL fingerprint HAL: S23 FE, S22s, F55/M55s, A52s; R2988)
 # 0.5.75 pixelos_a16_r6: services_patched.jar + patches/guest_seh_touch_refresh.py (OneOSSehTouch over Samsung's HIDL HAL sends the finger as One UI does, request 22: works on the F55 in ColorOS, R3321)
+# 0.5.79 test 14 (overlays_pixelos_a16_r7, 2026-12-19) = overlays_pixelos_a16_r6 + services_patched.jar with patches/guest_sched_policy_root.py: uid 0 (the guest's root audioserver) gets real-time priority from SchedulingPolicyService (Kadir A26 EvoX R3873: Roblox 3 fps, FMOD's AAudio stream restarted ~1400 times after registerAudioThread was refused)
+# 0.5.79 test 17 (overlays_pixelos_a16_r8, 2026-12-19) = overlays_pixelos_a16_r7 + services_patched.jar with patches/guest_fp_own_cleanup.py (removal check own()): Settings deletes the guest's own fingerprints on Samsung's HIDL fingerprint HAL too (group 90; S23 FE ColorOS, Zeydush R3913: removal refused

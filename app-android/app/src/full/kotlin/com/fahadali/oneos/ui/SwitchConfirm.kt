@@ -15,8 +15,10 @@ import com.fahadali.oneos.R
 import com.fahadali.oneos.core.device.FactProbe
 import com.fahadali.oneos.core.model.CarrierRules
 import com.fahadali.oneos.core.model.GatePhase
+import com.fahadali.oneos.core.model.HotfixStart
 import com.fahadali.oneos.core.model.Level
 import com.fahadali.oneos.core.model.SwitchGates
+import com.fahadali.oneos.session.HotfixStore
 import com.fahadali.oneos.session.LaunchJob
 import com.fahadali.oneos.session.Readiness
 import com.fahadali.oneos.session.SessionPrefs
@@ -39,8 +41,10 @@ internal object SwitchConfirm {
         val r = StageCheck.state.result?.takeIf { it.installd != null } ?: return Readiness.tick(a, force = true)
         val facts = FactProbe(a).refresh(r.facts)
         val report = StageCheck.gates(a, r, GatePhase.SWITCH, screenLock = facts.screenLockSet, facts = facts)
-        // Home offers Switch only when nothing blocks; if that changed since, Home shows why.
-        if (report.blocked) {
+        // Home offers Switch only when nothing blocks; if that changed since, Home shows why. A OneOS fix waiting for
+        // this system is no block (12-20): the start adds it first (LaunchJob, HotfixStart), as the notes below say.
+        val path = HotfixStart.path(report)
+        if (path == HotfixStart.Path.BLOCKED) {
             android.widget.Toast.makeText(a, a.getString(R.string.switch_blocked_now), android.widget.Toast.LENGTH_LONG).show()
             return
         }
@@ -54,6 +58,9 @@ internal object SwitchConfirm {
         val hideGms = SessionPrefs.hideGms(a) && image.gmsHideable
         val secIms = SessionPrefs.secIms(a)
         val edmStub = SessionPrefs.edmStub(a)
+        // A fix published in the last minutes reaches this start too: a short check when the last one is older than
+        // 5 minutes (it does not wait; LaunchJob's gates and its fix step see what it brought).
+        HotfixStore.refreshIfStale(a, maxAgeMs = 5 * 60_000L)
 
         val inflater = LayoutInflater.from(a)
         val view = inflater.inflate(R.layout.dialog_switch, null)
@@ -62,6 +69,11 @@ internal object SwitchConfirm {
         view.accessibilityPaneTitle = title
         view.findViewById<TextView>(R.id.switch_message).text = a.getString(R.string.confirm_switch_msg, system)
         val notes = buildList {
+            // 12-20: this start adds the OneOS fix first (or puts back the files that worked before).
+            if (HotfixStart.stages(path)) {
+                val fix = HotfixStore.current(a, profile.id)?.takeIf { !it.empty }
+                add(if (fix != null) a.getString(R.string.hotfix_start_note, fix.serial) else a.getString(R.string.hotfix_start_note_restore))
+            }
             // Calls over 2G or 3G (a carrier with neither needs the tick below instead).
             // 0.5.15: only without One UI's calling service; with it calls use VoLTE, and both lines contradicted.
             report.find(SwitchGates.ID_CARRIER)?.finding?.takeIf { !secIms && it.level == Level.INFO && it.reason == CarrierRules.R_2G_3G }?.let {
