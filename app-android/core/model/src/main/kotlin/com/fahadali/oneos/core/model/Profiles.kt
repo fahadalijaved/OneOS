@@ -1443,7 +1443,9 @@ object Profiles {
      * Galaxy M47 5G, from 0.5.77 (pull request #531): probe findings of 2026-12-07 (SM-M476B, ro.product.device
      * m47xq); Snapdragon SM6475 like the [A36] and [A27] (Samsung's "xq" Qualcomm codename). Launched on One UI 8.5
      * (Android 16, M476BXXU1AZEA, 2026-06), One UI 9.0 (Android 17) from M476BXXU3BZJ1 (2026-10-23; FUS history,
-     * INS). The A27's choices and notes (the A36's without OriginOS, tried on the A36 only); untested.
+     * INS). A 2026-12-30 probe on M476BXXS5BZL1 (Android 17, One UI 9.0) found an AIDL fingerprint HAL with a
+     * capacitive side-key sensor (capacitive_powerkey_phone, not in-display), plus face unlock, NFC, eSIM and the
+     * Samsung camera. The A27's choices and notes (the A36's without OriginOS, tried on the A36 only); untested.
      */
     val M47 = withPixelOs(A36.copy(id = ID_M47, label = "Galaxy M47 5G", modelPrefix = "SM-M476", codename = "m47xq",
         choices = A36.choices - ORIGINOS_CHOICE))
