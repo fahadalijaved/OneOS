@@ -1994,7 +1994,7 @@ ro.miui.backdrop_sampling_enabled=true"
     FB_F=$(sed -n 's/.*<SEC_FLOATING_FEATURE_BIOAUTH_CONFIG_FINGERPRINT_FEATURES>\([^<]*\)<.*/\1/p' /system/etc/floating_feature.xml 2>/dev/null | head -n 1)
     drop_new persist.oneos.fp_bright
     if [ "${ONEOS_GUEST_FP_BRIGHT:-1}" = 1 ] && [ -n "$(head -n 1 /sys/class/fingerprint/fingerprint/position 2>/dev/null)" ] &&
-       case "$FB_F" in *ultrasonic*|*side*) false ;; *) true ;; esac &&
+       case "$FB_F" in *ultrasonic*|*side*|*capacitive*|*powerkey*) false ;; *) true ;; esac &&
        ! grep -q '<SEC_FLOATING_FEATURE_LCD_CONFIG_LOCAL_HBM>1</SEC_FLOATING_FEATURE_LCD_CONFIG_LOCAL_HBM>' /system/etc/floating_feature.xml 2>/dev/null; then
         echo "persist.oneos.fp_bright=1" >> "$NEW"
         echo "guest_props: persist.oneos.fp_bright=1 (in-display sensor without local HBM: full brightness while the finger is down)"
