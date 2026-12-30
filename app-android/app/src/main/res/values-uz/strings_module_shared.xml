@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- shared-guest-ui kodi tomonidan foydalaniladi (ilova va guest menejeriga kompilyatsiya qilingan): ikkala nusxani bir xil saqlang. -->
+    <string name="module_version">Versiya: %1$s</string>
+    <string name="module_author">Muallif: %1$s</string>
+    <string name="module_uninstall">%1$s ni o\'chirish</string>
+    <string name="module_cancel_uninstall">O\'chirishni bekor qilish</string>
+    <string name="module_uninstall_q">%1$s o\'chirilsinmi?</string>
+    <string name="module_cancel_uninstall_q">O\'chirish bekor qilinsinmi?</string>
+    <string name="module_check_updates">Yangilanishlarni tekshirish</string>
+    <string name="module_zip_unreadable">Ushbu ZIP faylni o\'qib bo\'lmaydi</string>
+    <string name="module_zip_too_big">Modul ZIP fayli 512 MiB dan oshib ketdi</string>
+    <string name="module_update_title">Modul yangilanishi</string>
+    <string name="module_update_failed">Yangilash muvaffaqiyatsiz tugadi</string>
+    <string name="module_up_to_date">Ushbu modul eng so\'nggi versiyada.</string>
+    <string name="module_update_https_zip">Modul yangilanishlari uchun HTTPS ZIP URL manzili talab qilinadi</string>
+    <string name="module_update_bad_sha">Yaroqsiz yangilanish SHA-256 qiymati</string>
+    <string name="module_update_q">%1$s yangilansinmi?</string>
+    <string name="module_update_msg">%1$s\n\nYangilanish %2$s manzilidan yuklab olinadi va keyingi guest (mehmon) qayta ishga tushishiga tayyorlanadi.</string>
+    <string name="module_changelog">O\'zgarishlar jurnali</string>
+    <string name="module_details">Tafsilotlar</string>
+    <string name="module_no_browser">O\'zgarishlar jurnalini ochish uchun brauzer topilmadi</string>
+    <string name="module_download_update">Yangilanishni yuklab olish</string>
+    <string name="module_update_sha_mismatch">Yangilanish SHA-256 mos kelmaydi</string>
+    <string name="module_update_no_prop">module.prop fayli yo\'q</string>
+    <string name="module_update_bad_prop">Yaroqsiz yangilanish module.prop fayli</string>
+    <string name="module_update_other_module">Yangilanish boshqa modulga tegishli</string>
+    <string name="module_update_version_mismatch">Yangilanish versiyasi metama\'lumotlarga mos kelmaydi</string>
+</resources>

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- core/model dagi matnlarning inglizcha nusxalari (Images.blurb, telefonlar haqida eslatmalar). ModelText orqali qidiriladi;
+         ModelStringsTest ularni model bilan bir xil saqlaydi. values-<lang>/strings_model.xml da tarjima qiling. -->
+    <string name="image_desc_coloros17_findn6">Find N6 dan olingan OPPO ning global tizimi, Google Play, Live Alerts va Dynamic Island bilan.</string>
+    <string name="image_desc_coloros17_findx9u_in_1105">Find X9 Ultra dan olingan OPPO ning yangiroq global yig'indisi, OPPO ning eng so\'nggi tuzatishlari bilan. Sinovdan o\'tmagan: sinab ko\'ring va hisobot yuboring.</string>
+    <string name="image_desc_pixel11fold_yogi">Pixel 11 Fold dan olingan Google tizimi, Google Play va Google ilovalari bilan.</string>
+    <string name="image_desc_pixel11pro_kodiak">Pixel 11 Pro dan olingan Google tizimi, Google Play va Google ilovalari bilan.</string>
+    <string name="image_desc_pixel9proxl_komodo">Pixel 9 Pro XL dan olingan Google tizimi, Google Play va Google ilovalari bilan.</string>
+    <string name="image_desc_infinityx41_findx9u">Find X9 Ultra uchun maxsus yaratilgan Android 17 tizimi, Google Play va Google ilovalari bilan.</string>
+    <string name="image_desc_hyperos_lhasa">Xiaomi 18 Fold dan olingan Xiaomi tizimi. Google ilovalari yo\'q.</string>
+    <string name="image_desc_hyperos_hongkong">Xiaomi ning HyperOS 4 global yig\'indisi. Google ilovalari bilan.</string>
+    <string name="image_desc_nothingos5_metroid">A024 (Metroid) dan olingan Nothing tizimi. Google ilovalari bilan.</string>
+    <string name="image_desc_nothingos5_asteroids">Phone (3a) dan olingan Nothing tizimi, Galaxy A seriyasi uchun. Google ilovalari bilan.</string>
+    <string name="image_desc_oxygenos16_cph2745">One UI 8 dagi telefonlar uchun OnePlus ning Android 16 tizimi. Eksperimental. Google ilovalari bilan.</string>
+    <string name="image_desc_oxygenos17_opd2514">One UI 9 dagi Galaxy Tablar uchun OnePlus ning Android 17 planshet tizimi. Sinov bosqichida. Google ilovalari bilan.</string>
+    <string name="image_desc_originos7_pd2609ma">S23 dan S26 gacha bo\'lgan seriyalar va Z Fold7 hamda Fold8 telefonlari uchun vivo ning Android 17 tizimi. Eksperimental. Google ilovalari bilan.</string>
+    <string name="image_desc_lineage24_infiniti">OnePlus 15 dan olingan LineageOS 24 (Android 17). Eksperimental. Google ilovalari One UI dan olinadi.</string>
+    <string name="image_desc_oneui95_s948b">One UI 9 dagi telefonlar uchun Galaxy S26 Ultra dan olingan Samsung ning One UI 9.5 (Android 17) tizimi. Google ilovalari bilan.</string>
+    <string name="image_desc_pixelos17_onyx">PixelOS (Android 17): Galaxy A seriyasi protsessorlari uchun yaratilgan, Google ilovalari bilan to\'liq Pixel tajribasi.</string>
+    <string name="image_desc_evox17_garnet">Evolution X (Android 17): Galaxy A seriyasi protsessorlari uchun yaratilgan, chuqur sozlash imkoniyatiga ega Pixel uslubi.</string>
+    <string name="image_desc_android18_gsi">Android 18 Dasturchilar uchun sinov versiyasi (Developer Preview): Google ilovalari bilan Google ning o\'z yig\'indisi. Sinov versiyasi: ba\'zi kamchiliklar bo\'lishi mumkin.</string>
+    <string name="image_desc_pixel18_panther">Pixel 7 yig\'indisidan olingan, to\'liq Pixel tajribasiga ega Android 18 Dasturchilar uchun sinov versiyasi. Sinov versiyasi: ba\'zi kamchiliklar bo\'lishi mumkin.</string>
+    <string name="image_desc_helloui17_wukong">Moto ning o\'z ilovalari va imo-ishoralari bilan Motorola ning Hello UI (Android 17) tizimi.</string>
+    <string name="profile_note_profile_vendor_older_title">Eskiroq vendor dasturiy ta\'minoti</string>
+    <string name="profile_note_profile_vendor_older_detail">Ushbu telefonda vendor API %1$s va yadro (kernel) %2$s mavjud; boshqa tizimlarning displey yo\'li faqat vendor API 202504 (Snapdragon 8 Elite Gen 5) da ishlagan.</string>
+    <string name="profile_note_profile_expect_no_start_title">Katta ehtimol bilan ishga tushmaydi</string>
+    <string name="profile_note_profile_expect_no_start_detail">Ushbu telefonda vendor API 33 (Android 13) va yadro (kernel) 5.15 mavjud; boshqa tizimlar faqat vendor API 202404 va undan yangilarida ishlagan. Agar ekran qora bo\'lib qolsa, OneOS o\'zi One UI ga qaytadi; undan keyin sessiya jurnallarini ulashing.</string>
+    <string name="profile_note_profile_exynos_title">Exynos da birinchi ishga tushirish</string>
+    <string name="profile_note_profile_exynos_detail">Exynos telefonlarida hozirgacha faqat bir nechta sinov sessiyalari bo\'lgan. Ekran, qo\'ng\'iroqlar, Wi-Fi yoki ovoz ishlamasligi mumkin; agar ekran qora bo\'lib qolsa, OneOS o\'zi One UI ga qaytadi. Undan keyin sessiya jurnallarini ulashing.</string>
+    <string name="profile_note_profile_mediatek_title">MediaTek da birinchi ishga tushirish</string>
+    <string name="profile_note_profile_mediatek_detail">MediaTek telefonlarida oldin OneOS ishga tushmagan. Ekran, yorug\'lik, qo\'ng\'iroqlar, Wi-Fi yoki ovoz ishlamasligi mumkin; agar ekran qora bo\'lib qolsa, OneOS o\'zi One UI ga qaytadi. Undan keyin sessiya jurnallarini ulashing.</string>
+    <string name="profile_note_profile_fold4_issues_title">Fold4 da ma\'lum muammolar</string>
+    <string name="profile_note_profile_fold4_issues_detail">OxygenOS 16 Galaxy Z Fold4 da ma\'lum cheklovlar bilan yuklanadi: kamera ishlamaydi, tashqi ekran xira va yorug\'lik darajasi o\'zgarmas, hamda telefon qizib ishlaydi.</string>
+    <string name="profile_note_profile_tablet_title">Galaxy Tab da birinchi ishga tushirish</string>
+    <string name="profile_note_profile_tablet_detail">Galaxy Tablar OneOS uchun yangi (sinov bosqichida): planshetlar uchun ColorOS 17 hali ularda ishga tushmagan. Ekran, ovoz, S Pen yoki klaviatura qopqog\'i ishlamasligi mumkin; agar ekran qora bo\'lib qolsa, OneOS o\'zi One UI ga qaytadi. Undan keyin sessiya jurnallarini ulashing.</string>
+    <string name="profile_note_expect_no_start_ack">Men %1$s ushbu telefonda katta ehtimol bilan ishga tushmasligini tushunaman va undan keyin sessiya jurnallarini ulashaman</string>
+</resources>
