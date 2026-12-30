@@ -1,0 +1,197 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ikkala nashr ham foydalanadigan satrlar (OneOS va OneOS Probe). Har bir nashrning o'z matnlari, jumladan app_name, src/full va src/probe da joylashgan; src/probe shuningdek, root so'rovlarini va natijalar qayerda saqlanishi haqidagi matnlarni bekor qiladi, shuning uchun ular OneOS Probe deb nomlanadi (EditionsTest buni tekshiradi). -->
+<resources>
+    <string name="tested_scope">Z Fold (F8U), S26 Ultra, S25 Ultra va S25 da sinovdan o'tkazilgan.</string>
+
+    <!-- Boshlashdan oldin (birinchi ishga tushirishdan tasdiqlanguncha; yana Bosh sahifa va Haqida bo'limidan) -->
+    <string name="before_title">Boshlashdan oldin</string>
+    <string name="before_continue">Davom etish</string>
+
+    <!-- Bosh sahifa -->
+    <string name="home_cat_phone">Ushbu telefon</string>
+    <string name="home_check_title">Ushbu telefonni tekshirish</string>
+    <string name="home_check_summary">Model, chip, One UI, ekranlar, root va bo'sh joy, hamda OneOS bu yerda ishlashi mumkinligi</string>
+    <string name="home_tests_title">Sinovlarni ishga tushirish</string>
+    <string name="home_tests_summary">OneOS jamoasi uchun root huquqi bilan faqat o'qish rejimidagi sinovlar. Telefonda hech narsa o'zgarmaydi.</string>
+    <string name="home_send_title">Natijalarni OneOS jamoasiga yuborish</string>
+    <string name="home_send_summary">Sinovlarni ishga tushirgandan so'ng, jamoa ushbu telefonda OneOS ishlashini tekshirishi uchun natijalar zip faylini ularga yuboring.</string>
+    <string name="home_cat_app">OneOS</string>
+    <string name="home_about_summary">Ushbu versiya nima qilishi, xavfsizlik va mualliflar haqida</string>
+
+    <!-- Qurilma hisoboti -->
+    <string name="report_title">Ushbu telefon</string>
+    <string name="report_reading">Ushbu telefon o'qilmoqda…</string>
+    <string name="report_failed">Ushbu telefonni o'qib bo'lmadi</string>
+    <string name="report_cat_summary">Xulosa</string>
+    <string name="report_cat_phone">Telefon</string>
+    <string name="report_cat_chip">Chip (Protsessor)</string>
+    <string name="report_cat_software">Dasturiy ta'minot</string>
+    <string name="report_cat_root">Root</string>
+    <string name="report_cat_storage">Xotira va batareya</string>
+    <string name="report_cat_boot">Yuklash va ekran qulfi</string>
+    <string name="report_readonly_title">Faqat o'qish rejimidagi tekshiruv</string>
+    <string name="report_readonly_summary">Ushbu ma'lumotlar Android API va tizim xususiyatlaridan olingan. OneOS hech narsa yozmadi va root huquqi bilan hech narsa ishga tushirmadi, faqat "Root ni tekshirish" ni bosgan bo'lsangiz, su -c id ishga tushiriladi.</string>
+    <string name="check_root_title">Root ni tekshirish</string>
+    <string name="check_root_summary">Root javob berishini ko'rish uchun bir marta su -c id ni ishga tushiradi. Boshqa hech narsa root huquqi bilan ishlamaydi.</string>
+    <string name="check_root_running">Root kutilmoqda… agar root menejeringiz so'rasa, OneOS ga ruxsat bering.</string>
+    <string name="check_root_dialog_title">Root tekshirilsinmi?</string>
+    <string name="check_root_dialog_message">OneOS bir marta "su -c id" ni ishga tushiradi. Bu faqat qaysi foydalanuvchi nomi ostida ishlayotganini ko'rsatadi va hech narsani o'zgartirmaydi.\n\nMagisk sizdan OneOS ga ruxsat berishni so'rashi mumkin. KernelSU yoki APatch da avval superuser ro'yxatida OneOS ga ruxsat bering.</string>
+    <string name="check_root_run">Ishga tushirish</string>
+
+    <!-- Sinovlarni ishga tushirish (Friend build 1, probe) -->
+    <string name="tests_title">Sinovlarni ishga tushirish</string>
+    <string name="tests_subtitle">Faqat o'qish, root huquqi bilan</string>
+    <string name="tests_cat_about">Ushbu sinovlar haqida</string>
+    <string name="tests_what_title">Bu nima qiladi</string>
+    <string name="tests_what_summary">Ushbu telefon haqidagi ma'lumotlarni root huquqi bilan o'qiydi: build xususiyatlari, CPU imkoniyatlari, One UI ning installd interfeysi, ekranlar, sensor, yorug'lik, xizmatlar, SELinux siyosati, xotira va root menejeri. OneOS jamoasi almashtirilishi mumkin bo'lgan har qanday build ulashilishidan oldin natijalarni tekshiradi.</string>
+    <string name="tests_readonly_title">Telefonda hech narsa o'zgarmaydi</string>
+    <string name="tests_readonly_summary">Har bir buyruq faqat o'qiydi. Root hech qanday fayl yozmaydi, hech qanday xususiyat yoki sozlamani o'rnatmaydi va hech narsani ishga tushirmaydi yoki to'xtatmaydi. Natijalar quvur (pipe) orqali OneOS ga o'tadi va siz ulashmaguningizcha uning o'z xotirasida saqlanadi. Aniq buyruqni ko'rish uchun quyidagi sinovni bosing.</string>
+    <string name="tests_privacy_title">Shaxsiy ma'lumotlar avval olib tashlanadi</string>
+    <string name="tests_privacy_summary">Hech narsa ulashilishidan oldin, OneOS IMEI va MEID, seriya raqamlari va qurilma ID larini, MAC manzillarini, SIM raqamlarini (ICCID, IMSI), telefon raqamlarini, elektron pochtalarni, Wi-Fi nomlarini, hisob nomlarini va joylashuvlarni olib tashlaydi. Hech qanday jurnallar, xabarlar, kontaktlar, rasmlar yoki fayllar o'qilmaydi. Ulashishdan oldin har bir faylni ochib ko'rishingiz mumkin.</string>
+    <string name="tests_cat_run">Ishga tushirish</string>
+    <string name="tests_run_summary">Root (KernelSU, Magisk yoki APatch) talab qilinadi. Taxminan bir daqiqa vaqt oladi.</string>
+    <string name="tests_run_again">Qayta ishga tushirish</string>
+    <string name="tests_stop_title">To'xtatish</string>
+    <string name="tests_stop_summary">Sinovlarni to'xtatadi. Tugallanmagan jarayondan hech narsa saqlanib qolmaydi.</string>
+    <string name="tests_view_title">Natijalarni ko'rish va ulashish</string>
+    <string name="tests_view_summary">Natijalarni OneOS jamoasiga yuborish</string>
+    <string name="tests_view_none">Hali natijalar yo'q. Avval sinovlarni ishga tushiring.</string>
+    <string name="tests_checking_root">Root tekshirilmoqda… agar root menejeringiz so'rasa, OneOS ga ruxsat bering.</string>
+    <string name="tests_building">Shaxsiy ma'lumotlar olib tashlanmoqda va natijalar jamlanmoqda…</string>
+    <string name="tests_dialog_title">Root huquqi bilan faqat o'qish rejimidagi sinovlar ishga tushirilsinmi?</string>
+    <string name="tests_dialog_message">OneOS "su -c id" ni, so'ngra ushbu ekranda ko'rsatilgan faqat o'qish rejimidagi buyruqlarni ishga tushiradi. Telefonda hech narsa o'zgarmaydi. Natijalar siz ularni ulashmaguningizcha OneOS da saqlanadi va undan oldin shaxsiy ma'lumotlar olib tashlanadi.\n\nMagisk sizdan OneOS ga ruxsat berishni so'rashi mumkin. KernelSU yoki APatch da avval superuser ro'yxatida OneOS ga ruxsat bering.</string>
+    <string name="tests_run">Ishga tushirish</string>
+    <string name="tests_list_broken_title">Sinovlarni ishga tushirib bo'lmaydi</string>
+
+    <!-- Natijalarni oldindan ko'rish -->
+    <string name="findings_title">Natijalar</string>
+    <string name="findings_share">Ulashish</string>
+    <string name="findings_save">Yuklamalarga (Downloads) saqlash</string>
+    <string name="findings_share_chooser">Natijalarni OneOS jamoasiga yuborish</string>
+    <string name="findings_share_subject">OneOS natijalari</string>
+    <string name="findings_cat_bundle">Natijalar to'plami</string>
+    <string name="findings_send_title">Natijalarni OneOS jamoasiga yuborish</string>
+    <string name="findings_send_summary">Shu yerni bosing: Telegram hisobot bilan ochiladi, OneOSReports ni tanlang va yuboring. Shaxsiy ma'lumotlar olib tashlandi; ichida nima borligini ko'rish uchun quyidagi har qanday faylni bosing.</string>
+    <string name="findings_cat_summary">Xulosa</string>
+    <string name="findings_cat_privacy">Shaxsiy ma'lumotlar olib tashlandi</string>
+    <string name="findings_cat_files">Fayllar</string>
+    <string name="findings_delete_title">Natijalarni ushbu telefondan o'chirish</string>
+    <string name="findings_delete_summary">Zip fayli va natijalar papkasini OneOS xotirasidan olib tashlaydi.</string>
+    <string name="findings_delete_confirm">Natijalar o'chirilsinmi?</string>
+    <string name="findings_none">Hali natijalar yo'q. Avval sinovlarni ishga tushiring.</string>
+    <string name="findings_saved">Saqlandi</string>
+    <string name="findings_save_failed">Natijalarni saqlab bo'lmadi</string>
+    <string name="findings_no_share_app">Natijalarni ulashish uchun ilova topilmadi</string>
+    <string name="findings_binary">Tizim fayli, o'zgarishsiz nusxalandi (shaxsiy ma'lumotlar yo'q)</string>
+    <string name="delete">O'chirish</string>
+
+    <!-- Sessiya jurnallari (natijalarni oldindan ko'rish jurnal to'plami bilan) -->
+    <string name="logs_title">Sessiya jurnallari</string>
+    <string name="logs_share_subject">OneOS sessiya jurnallari</string>
+    <string name="logs_share_chooser">Sessiya jurnallarini OneOS jamoasiga yuborish</string>
+    <string name="logs_cat_bundle">Sessiya jurnallari</string>
+    <string name="logs_send_title">Jurnallarni OneOS jamoasiga yuborish</string>
+    <string name="logs_send_summary">Shu yerni bosing: Telegram hisobot bilan ochiladi, OneOSReports ni tanlang va yuboring. Shaxsiy ma'lumotlar olib tashlandi; ichida nima borligini ko'rish uchun quyidagi har qanday faylni bosing.</string>
+    <string name="logs_delete_title">Ushbu jurnallarni ushbu telefondan o'chirish</string>
+    <string name="logs_delete_summary">Zip fayli va uning papkasini OneOS xotirasidan olib tashlaydi. Telefonning o'zidagi stage papkasidagi nusxalari saqlanib qoladi.</string>
+    <string name="logs_delete_confirm">Sessiya jurnallari o'chirilsinmi?</string>
+
+    <!-- Haqida -->
+    <string name="about_cat_app">OneOS</string>
+    <string name="about_version_title">Versiya</string>
+    <string name="about_what_title">OneOS nima</string>
+    <string name="about_what_summary">Root qilingan Samsung flagmanida One UI yonida, OneOS serverida OEM yangilanishidan yaratilgan boshqa Android OS ni ishga tushiradi va odatda qayta ishga tushirmasdan One UI ga qaytadi. Hech narsa flash qilinmaydi.</string>
+    <string name="about_version_scope_title">Ushbu versiya</string>
+    <string name="about_tested_title">Sinovdan o'tgan</string>
+    <string name="about_tested_summary">Z Fold (F8U), S26 Ultra, S25 Ultra va S25 da sinovdan o'tkazilgan. Boshqa telefonlar sinovdan o'tmagan.</string>
+    <string name="about_safety_title">Xavfsizlik</string>
+    <string name="about_cat_credits">Mualliflar (Credits)</string>
+    <string name="about_credit_oneos_title">OneOS</string>
+    <string name="about_credit_oneos_summary">Ilova, framework patchlari va server yig'indisi. Sessiya skriptlari quyida ko'rsatilgan loyihadan boshlangan.</string>
+    <string name="about_credit_onelineage_title">OneLineage</string>
+    <string name="about_credit_fold8_title">Galaxy Z Fold8 qo'llab-quvvatlash</string>
+    <string name="about_credit_fold8_summary">Josh Skinner (thatjoshguy67): Fold8 to'plamlari va menteşasi, Fold8 va Fold8 Ultra da ColorOS va Pixel da yarim buklangan ilovalar va buklash animatsiyalari bilan.</string>
+    <string name="about_no_browser">Havolani ochish uchun brauzer topilmadi</string>
+    <string name="about_credit_infinityx_title">Project Infinity-X</string>
+    <string name="about_credit_infinityx_summary">Infinity-X tizimi va uning Find X9 Ultra yig'indisi (X9UInfinityX), OneOS buni o'zining framework patchlari bilan ishga tushiradi.</string>
+    <string name="about_credit_lineageos_title">LineageOS</string>
+    <string name="about_credit_lineageos_summary">LineageOS 24 tizimi va uning OnePlus 15 yig'indisi (infiniti), OneOS buni o'zining framework patchlari bilan ishga tushiradi.</string>
+    <string name="about_credit_oneui_title">One UI Design va SESL kutubxonalari</string>
+    <string name="about_credit_oneui_summary">OneUIProject, MIT License.</string>
+    <string name="about_cat_legal">Huquqiy ma'lumot</string>
+    <string name="about_legal_title">Aloqador emas</string>
+    <string name="about_legal_summary">Samsung, OPPO, Google, Project Infinity-X yoki LineageOS bilan hech qanday aloqasi yo'q. Galaxy, One UI, ColorOS, Pixel va Android o'z egalari savdo belgilaridir.</string>
+
+    <!-- OneOS jamoasiga yuborish (0.4.29): SendReportActivity. -->
+    <string name="send_title">OneOS jamoasiga yuborish</string>
+    <string name="send_unavailable">Ushbu yig'indida yuborish mavjud emas. Buning o'rniga "Ulashish" dan foydalaning.</string>
+    <string name="send_cat_session">Sessiya hisoboti</string>
+    <string name="send_cat_probe">Telefon hisoboti</string>
+    <string name="send_session_summary">Sessiya %1$s</string>
+    <string name="send_session_summary_full">%1$s · OneOS %2$s da ishga tushirilgan · sessiya %3$s</string>
+    <string name="send_session_old_title">Bu eski sessiya</string>
+    <string name="send_session_old_summary">U OneOS %1$s da ishga tushirilgan va ushbu telefonda hozir %2$s mavjud. Uni yuborish yaxshi, lekin u sizda hozir qaysi versiya borligi haqida hech narsa aytmaydi. Buning uchun yana almashtiring va yangi sessiyani yuboring.</string>
+    <string name="send_full_logs_off_title">To'liq sessiya jurnallari o'chirilgan edi</string>
+    <string name="send_full_logs_off_summary">Ushbu sessiya uchun to'liq sessiya jurnallari o'chirilgan edi; hisobotda faqat qisqa jurnallar mavjud.</string>
+    <string name="send_probe_summary">OneOS Probe natijalari</string>
+    <string name="send_cat_how">Qanday o'tdi?</string>
+    <string name="send_start_title">Ishga tushdimi?</string>
+    <string name="send_choose">Bittasini tanlang</string>
+    <string name="send_works_title">Nima ishadi</string>
+    <string name="send_problems_title">Nimada muammolar bo'ldi</string>
+    <string name="send_none_ticked">Hech narsa belgilanmadi (sinab ko'rilmadi)</string>
+    <string name="send_cat_more">Yana biror narsa</string>
+    <string name="send_note_title">Jamoa uchun eslatma</string>
+    <string name="send_note_hint">Ixtiyoriy: nima bo'lgani, bir necha so'z bilan</string>
+    <string name="send_contact_title">Telegram nomingiz</string>
+    <string name="send_contact_hint">Majburiy: Telegram @username ingiz, shunda jamoa sizdan ko'proq so'rashi mumkin</string>
+    <string name="send_contact_invalid">%1$s Telegram foydalanuvchi nomi emas. Telegram Sozlamalaridan o'z @username ingizdan foydalaning (5 dan 32 gacha harf, raqam yoki _).</string>
+    <string name="send_contact_needed">Jamoa ushbu hisobot bo'yicha siz bilan bog'lana olishi uchun avval Telegram @username ingizni qo'shing.</string>
+    <string name="send_cat_what">Nima yuboriladi</string>
+    <string name="send_attach_logs">Jurnallarni biriktirish</string>
+    <string name="send_attach_findings">Natijalarni biriktirish</string>
+    <string name="send_attach_findings_summary">Natijalar zip fayli, %1$s</string>
+    <string name="send_short_summary">Qisqa jurnal: almashtirishdan keyingi dastlabki daqiqalar va tugashidan oldingi oxirgi 2 daqiqa, odatda 2 MB dan kam</string>
+    <string name="send_full_summary">Butun sessiya jurnali, %1$s</string>
+    <string name="send_full_title">Butun sessiya jurnalini yuborish</string>
+    <string name="send_full_auto">Muammo belgilangani uchun yoqilgan: jamoa uni topishi uchun butun sessiya kerak</string>
+    <string name="send_full_hint">Siz buni yoqmaguningizcha faqat qisqa jurnal yuboriladi</string>
+    <string name="usage_count_title">Anonim foydalanish soni</string>
+    <string name="usage_count_summary">Kuniga bir marta, tasodifiy ID, telefon modelingiz, OneOS versiyasi va o'rnatgan tizimlaringiz, shunda biz faol telefonlarni sanay olamiz. Hisob, raqam, joylashuv yoki fayllar yo'q.</string>
+    <string name="send_privacy_title">Jamoa nima ko'radi</string>
+    <string name="send_privacy_summary">Ulashish (Share) yaratadigan xuddi shu fayl, shaxsiy ma'lumotlar allaqachon olib tashlangan, plyus sizning javoblaringiz, OneOS jamoasi va uning a'zolari uchun xususiy OneOSReports guruhida joylanadi. Ommaviy moslik jadvali faqat javoblarni sanaydi: hech qachon sizning eslatmangiz, ismingiz yoki telefon tafsilotlaringizni emas.</string>
+    <string name="send_button">OneOSReports ga joylash</string>
+    <string name="send_button_summary">Hisobot bilan Telegramni ochadi: OneOSReports guruhini tanlang va yuboring</string>
+    <string name="send_preparing">Tayyorlanmoqda…</string>
+    <string name="send_progress">Yuborilmoqda… %2$s ning %1$d%%</string>
+    <string name="send_sending">Yuborilmoqda</string>
+    <string name="send_from_guest">"Qanday o'tdi?" dan to'ldirilgan</string>
+    <string name="send_from_guest_summary">Boshqa tizimda nima belgilaganingiz. Yuborishdan oldin quyidagi istalgan narsani o'zgartiring.</string>
+    <string name="send_need_start">Avval ishga tushgan yoki tushmaganligini tanlang</string>
+    <string name="send_too_big">Fayl yuborish uchun juda katta (%1$s). Buning o'rniga "Ulashish" dan foydalaning.</string>
+    <string name="send_done_title">Telegram da tayyor</string>
+    <string name="send_done_summary">Hisobot kodi %1$s. U OneOSReports ga joylangandan so'ng, bot uning ostida javob beradi. Kodni nusxalash uchun bosing.</string>
+    <string name="send_copied">Hisobot kodi nusxalandi</string>
+    <string name="send_again">Qayta joylash</string>
+    <string name="send_failed_title">Yuborib bo'lmadi</string>
+    <string name="send_share_instead">Buning o'rniga ulashish</string>
+    <string name="send_share_instead_summary">Faylni o'zingiz yuboring, masalan, Telegram guruhida</string>
+    <string name="findings_send_team">OneOS jamoasiga yuborish</string>
+    <string name="last_send_summary">Qanday o'tgani va jurnallar, to'g'ridan-to'g'ri jamoaga</string>
+    <string name="last_send_sent">Yuborildi, hisobot kodi %1$s. Qayta yuborish uchun bosing.</string>
+    <!-- 0.5.16 (owner): faqat guruh a'zolaridan hisobotlar -->
+    <string name="send_cat_telegram">Telegram</string>
+    <string name="send_tg_sign_in">Telegram orqali kirish</string>
+    <string name="send_tg_sign_in_summary">Hisobotlar faqat OneOS guruhi a'zolari uchun</string>
+    <string name="send_tg_waiting_title">Telegram kutilmoqda</string>
+    <string name="send_tg_waiting_summary">Ochilgan Telegram chatida "Start" ni bosing, so'ngra shu yerga qayting. Uni yana ochish uchun bosing.</string>
+    <string name="send_tg_signed_in_as">@%1$s sifatida kirilgan</string>
+    <string name="send_tg_signed_in">Telegram orqali kirildi</string>
+    <string name="send_tg_sign_out">Chiqish</string>
+    <string name="send_tg_expired">Kirish muddati tugadi. Qaytadan urinib ko'ring.</string>
+    <string name="send_tg_reports_join_title">OneOSReports ga qo'shiling (bir marta)</string>
+    <string name="send_tg_reports_join_summary">Hisobotlar ushbu xususiy guruhga yuboriladi. OneOS guruhi a'zolari avtomatik ravishda kiritiladi.</string>
+    <string name="send_tg_join_title">OneOS guruhiga qo'shiling</string>
+    <string name="send_tg_join_summary">Hisobotlar faqat OneOS guruhi a'zolari uchun. Qo'shiling, so'ngra qayta yuboring.</string>
+    <string name="send_tg_no_app">Havolani ocha oladigan ilova topilmadi</string>
+</resources>
