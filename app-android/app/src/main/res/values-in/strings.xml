@@ -1,0 +1,204 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Strings both editions use (OneOS and OneOS Probe). Each edition's own
+     texts, app_name among them, are in src/full and src/probe; src/probe also
+     overrides the root prompts and the texts that say where the results are
+     kept, so they name OneOS Probe (EditionsTest checks it). -->
+<resources>
+    <string name="tested_scope">Telah diuji di Z Fold (F8U), S26 Ultra, S25 Ultra, dan S25.</string>
+
+    <!-- Before you start (first launch until acknowledged; again from Home and About) -->
+    <string name="before_title">Sebelum memulai</string>
+    <string name="before_continue">Lanjutkan</string>
+
+    <!-- Home -->
+    <string name="home_cat_phone">Ponsel ini</string>
+    <string name="home_check_title">Periksa ponsel ini</string>
+    <string name="home_check_summary">Model, chip, One UI, layar, root dan ruang kosong, serta apakah OneOS dapat berjalan di sini</string>
+    <string name="home_tests_title">Jalankan pengujian</string>
+    <string name="home_tests_summary">Pengujian read-only sebagai root untuk tim OneOS. Tidak ada yang berubah di ponsel.</string>
+    <string name="home_send_title">Kirim temuan ke tim OneOS</string>
+    <string name="home_send_summary">Setelah menjalankan pengujian, bagikan zip temuan ke tim agar mereka dapat memeriksa apakah OneOS dapat berjalan di ponsel ini.</string>
+    <string name="home_cat_app">OneOS</string>
+    <string name="home_about_summary">Fungsi versi ini, keamanan, dan kredit</string>
+
+    <!-- Device report -->
+    <string name="report_title">Ponsel ini</string>
+    <string name="report_reading">Membaca info ponsel ini…</string>
+    <string name="report_failed">Tidak dapat membaca info ponsel ini</string>
+    <string name="report_cat_summary">Ringkasan</string>
+    <string name="report_cat_phone">Ponsel</string>
+    <string name="report_cat_chip">Chip</string>
+    <string name="report_cat_software">Perangkat lunak</string>
+    <string name="report_cat_root">Root</string>
+    <string name="report_cat_storage">Penyimpanan dan baterai</string>
+    <string name="report_cat_boot">Boot dan kunci layar</string>
+    <string name="report_readonly_title">Pemeriksaan read-only</string>
+    <string name="report_readonly_summary">Data ini berasal dari API Android dan properti sistem. OneOS tidak menulis atau menjalankan apa pun sebagai root, kecuali su -c id jika Anda mengetuk Periksa root.</string>
+    <string name="check_root_title">Periksa root</string>
+    <string name="check_root_summary">Menjalankan su -c id sekali untuk melihat apakah root merespons. Tidak ada hal lain yang dijalankan sebagai root.</string>
+    <string name="check_root_running">Menunggu root… izinkan OneOS jika pengelola root Anda memintanya.</string>
+    <string name="check_root_dialog_title">Periksa root?</string>
+    <string name="check_root_dialog_message">OneOS akan menjalankan \"su -c id\" sekali. Perintah ini hanya mencetak pengguna yang menjalankannya dan tidak mengubah apa pun.\n\nMagisk mungkin meminta Anda mengizinkan OneOS. Di KernelSU atau APatch, izinkan OneOS di daftar superuser terlebih dahulu.</string>
+    <string name="check_root_run">Jalankan</string>
+
+    <!-- Run tests (Friend build 1, probe) -->
+    <string name="tests_title">Jalankan pengujian</string>
+    <string name="tests_subtitle">Read-only, sebagai root</string>
+    <string name="tests_cat_about">Tentang pengujian ini</string>
+    <string name="tests_what_title">Apa yang dilakukan</string>
+    <string name="tests_what_summary">Membaca informasi ponsel ini sebagai root: properti build, fitur CPU, antarmuka installd One UI, layar, sentuhan, backlight, layanan, kebijakan SELinux, penyimpanan, dan pengelola root. Tim OneOS memeriksa temuan tersebut sebelum build yang dapat beralih sistem dibagikan.</string>
+    <string name="tests_readonly_title">Tidak ada yang berubah di ponsel</string>
+    <string name="tests_readonly_summary">Setiap perintah hanya membaca. Root tidak menulis berkas, tidak mengubah properti atau pengaturan, serta tidak memulai atau menghentikan apa pun. Hasilnya dikirim ke OneOS melalui pipe dan tetap berada di penyimpanannya sendiri hingga Anda membagikannya. Ketuk pengujian di bawah untuk melihat perintah pastinya.</string>
+    <string name="tests_privacy_title">Data pribadi dihapus terlebih dahulu</string>
+    <string name="tests_privacy_summary">Sebelum apa pun dapat dibagikan, OneOS menghapus IMEI dan MEID, nomor seri dan ID perangkat, alamat MAC, nomor SIM (ICCID, IMSI), nomor telepon, email, nama Wi-Fi, nama akun, serta lokasi. Tidak ada log, pesan, kontak, foto, atau berkas yang dibaca. Anda dapat membuka setiap berkas sebelum membagikannya.</string>
+    <string name="tests_cat_run">Jalankan</string>
+    <string name="tests_run_summary">Memerlukan root (KernelSU, Magisk, atau APatch). Memakan waktu sekitar satu menit.</string>
+    <string name="tests_run_again">Jalankan lagi</string>
+    <string name="tests_stop_title">Hentikan</string>
+    <string name="tests_stop_summary">Menghentikan pengujian. Tidak ada hasil yang disimpan dari proses yang belum selesai.</string>
+    <string name="tests_view_title">Lihat dan bagikan temuan</string>
+    <string name="tests_view_summary">Kirim temuan ke tim OneOS</string>
+    <string name="tests_view_none">Belum ada temuan. Jalankan pengujian terlebih dahulu.</string>
+    <string name="tests_checking_root">Memeriksa root… izinkan OneOS jika pengelola root Anda memintanya.</string>
+    <string name="tests_building">Menghapus data pribadi dan mengemas temuan…</string>
+    <string name="tests_dialog_title">Jalankan pengujian read-only sebagai root?</string>
+    <string name="tests_dialog_message">OneOS akan menjalankan \"su -c id\" lalu perintah read-only yang tercantum di layar ini. Tidak ada yang berubah di ponsel. Hasilnya tetap di OneOS hingga Anda membagikannya, dan data pribadi dihapus sebelumnya.\n\nMagisk mungkin meminta Anda mengizinkan OneOS. Di KernelSU atau APatch, izinkan OneOS di daftar superuser terlebih dahulu.</string>
+    <string name="tests_run">Jalankan</string>
+    <string name="tests_list_broken_title">Pengujian tidak dapat dijalankan</string>
+
+    <!-- Findings preview -->
+    <string name="findings_title">Temuan</string>
+    <string name="findings_share">Bagikan</string>
+    <string name="findings_save">Simpan ke Unduhan</string>
+    <string name="findings_share_chooser">Kirim temuan ke tim OneOS</string>
+    <string name="findings_share_subject">Temuan OneOS</string>
+    <string name="findings_cat_bundle">Temuan</string>
+    <string name="findings_send_title">Kirim temuan ke tim OneOS</string>
+    <string name="findings_send_summary">Ketuk di sini: Telegram akan terbuka dengan laporan, pilih OneOSReports lalu kirim. Data pribadi telah dihapus; ketuk berkas mana pun di bawah untuk melihat isinya.</string>
+    <string name="findings_cat_summary">Ringkasan</string>
+    <string name="findings_cat_privacy">Data pribadi yang dihapus</string>
+    <string name="findings_cat_files">Berkas</string>
+    <string name="findings_delete_title">Hapus temuan dari ponsel ini</string>
+    <string name="findings_delete_summary">Menghapus zip dan folder temuan dari penyimpanan OneOS.</string>
+    <string name="findings_delete_confirm">Hapus temuan?</string>
+    <string name="findings_none">Belum ada temuan. Jalankan pengujian terlebih dahulu.</string>
+    <string name="findings_saved">Tersimpan</string>
+    <string name="findings_save_failed">Tidak dapat menyimpan temuan</string>
+    <string name="findings_no_share_app">Tidak ada aplikasi untuk membagikan temuan</string>
+    <string name="findings_binary">Berkas sistem, disalin tanpa perubahan (tanpa data pribadi)</string>
+    <string name="delete">Hapus</string>
+
+    <!-- Session logs (the findings preview with a log bundle) -->
+    <string name="logs_title">Log sesi</string>
+    <string name="logs_share_subject">Log sesi OneOS</string>
+    <string name="logs_share_chooser">Kirim log sesi ke tim OneOS</string>
+    <string name="logs_cat_bundle">Log sesi</string>
+    <string name="logs_send_title">Kirim log ke tim OneOS</string>
+    <string name="logs_send_summary">Ketuk di sini: Telegram akan terbuka dengan laporan, pilih OneOSReports lalu kirim. Data pribadi telah dihapus; ketuk berkas mana pun di bawah untuk melihat isinya.</string>
+    <string name="logs_delete_title">Hapus log ini dari ponsel ini</string>
+    <string name="logs_delete_summary">Menghapus zip dan foldernya dari penyimpanan OneOS. Salinan milik ponsel di folder stage tetap disimpan.</string>
+    <string name="logs_delete_confirm">Hapus log sesi?</string>
+
+    <!-- About -->
+    <string name="about_cat_app">OneOS</string>
+    <string name="about_version_title">Versi</string>
+    <string name="about_what_title">Apa itu OneOS</string>
+    <string name="about_what_summary">Menjalankan OS Android lain, yang dibuat di server OneOS dari pembaruan OEM, berdampingan dengan One UI di ponsel flagship Samsung yang di-root, lalu kembali ke One UI, biasanya tanpa restart. Tidak ada yang di-flash.</string>
+    <string name="about_version_scope_title">Versi ini</string>
+    <string name="about_tested_title">Telah diuji</string>
+    <string name="about_tested_summary">Telah diuji di Z Fold (F8U), S26 Ultra, S25 Ultra, dan S25. Ponsel lain belum diuji.</string>
+    <string name="about_safety_title">Keamanan</string>
+    <string name="about_cat_credits">Kredit</string>
+    <string name="about_credit_oneos_title">OneOS</string>
+    <string name="about_credit_oneos_summary">Aplikasi, patch framework, dan build server. Skrip sesi bermula dari proyek yang tercantum di bawah.</string>
+    <string name="about_credit_onelineage_title">OneLineage</string>
+    <string name="about_credit_onelineage_url" translatable="false">https://github.com/WeWaffles/OneLineage</string>
+    <string name="about_credit_fold8_title">Dukungan Galaxy Z Fold8</string>
+    <string name="about_credit_fold8_summary">Josh Skinner (thatjoshguy67): set Fold8 dan engsel, termasuk aplikasi setengah terlipat serta animasi lipatan di ColorOS dan Pixel pada Fold8 dan Fold8 Ultra.</string>
+    <string name="about_credit_fold8_url" translatable="false">https://github.com/fahadalijaved/OneOS/pull/1</string>
+    <string name="about_no_browser">Tidak ada browser untuk membuka tautan</string>
+    <string name="about_credit_infinityx_title">Project Infinity-X</string>
+    <string name="about_credit_infinityx_summary">Sistem Infinity-X dan build Find X9 Ultra-nya (X9UInfinityX), yang dijalankan OneOS dengan patch framework miliknya sendiri.</string>
+    <string name="about_credit_infinityx_url" translatable="false">https://github.com/ProjectInfinity-X</string>
+    <string name="about_credit_lineageos_title">LineageOS</string>
+    <string name="about_credit_lineageos_summary">Sistem LineageOS 24 dan build OnePlus 15-nya (infiniti), yang dijalankan OneOS dengan patch framework miliknya sendiri.</string>
+    <string name="about_credit_lineageos_url" translatable="false">https://lineageos.org</string>
+    <string name="about_credit_oneui_title">One UI Design dan pustaka SESL</string>
+    <string name="about_credit_oneui_summary">OneUIProject, Lisensi MIT.</string>
+    <string name="about_cat_legal">Hukum</string>
+    <string name="about_legal_title">Tidak berafiliasi</string>
+    <string name="about_legal_summary">Tidak berafiliasi dengan Samsung, OPPO, Google, Project Infinity-X, atau LineageOS. Galaxy, One UI, ColorOS, Pixel, dan Android adalah merek dagang dari masing-masing pemiliknya.</string>
+
+    <!-- Send to the OneOS team (0.4.29): SendReportActivity. -->
+    <string name="send_title">Kirim ke tim OneOS</string>
+    <string name="send_unavailable">Pengiriman tidak tersedia di build ini. Gunakan Bagikan sebagai gantinya.</string>
+    <string name="send_cat_session">Laporan sesi</string>
+    <string name="send_cat_probe">Laporan ponsel</string>
+    <string name="send_session_summary">Sesi %1$s</string>
+    <string name="send_session_summary_full">%1$s · dijalankan di OneOS %2$s · sesi %3$s</string>
+    <string name="send_session_old_title">Ini adalah sesi lama</string>
+    <string name="send_session_old_summary">Sesi ini dijalankan di OneOS %1$s, dan ponsel ini sekarang menggunakan %2$s. Mengirimkannya tidak masalah, tetapi tidak menunjukkan apa pun tentang versi yang Anda gunakan saat ini. Untuk itu, beralih lagi dan kirimkan sesi yang baru.</string>
+    <string name="send_full_logs_off_title">Log sesi lengkap nonaktif</string>
+    <string name="send_full_logs_off_summary">Log sesi lengkap dinonaktifkan untuk sesi ini; laporan hanya berisi log singkat.</string>
+    <string name="send_probe_summary">Temuan dari OneOS Probe</string>
+    <string name="send_cat_how">Bagaimana hasilnya?</string>
+    <string name="send_start_title">Apakah berhasil dimulai?</string>
+    <string name="send_choose">Pilih satu</string>
+    <string name="send_works_title">Yang berfungsi</string>
+    <string name="send_problems_title">Yang bermasalah</string>
+    <string name="send_none_ticked">Tidak ada yang dicentang (belum dicoba)</string>
+    <string name="send_cat_more">Ada lagi?</string>
+    <string name="send_note_title">Catatan untuk tim</string>
+    <string name="send_note_hint">Opsional: ceritakan apa yang terjadi secara singkat</string>
+    <string name="send_contact_title">Nama Telegram Anda</string>
+    <string name="send_contact_hint">Wajib: @username Telegram Anda agar tim dapat bertanya lebih lanjut</string>
+    <string name="send_contact_invalid">%1$s bukan nama pengguna Telegram. Gunakan @username Anda (5 hingga 32 huruf, angka, atau _), dari Pengaturan Telegram.</string>
+    <string name="send_contact_needed">Tambahkan @username Telegram Anda terlebih dahulu agar tim dapat menghubungi Anda terkait laporan ini.</string>
+    <string name="send_cat_what">Yang dikirim</string>
+    <string name="send_attach_logs">Lampirkan log</string>
+    <string name="send_attach_findings">Lampirkan temuan</string>
+    <string name="send_attach_findings_summary">Zip temuan, %1$s</string>
+    <string name="send_short_summary">Log singkat: menit-menit pertama setelah beralih dan 2 menit terakhir sebelum berakhir, biasanya di bawah 2 MB</string>
+    <string name="send_full_summary">Seluruh log sesi, %1$s</string>
+    <string name="send_full_title">Kirim seluruh log sesi</string>
+    <string name="send_full_auto">Aktif karena ada masalah yang dicentang: tim memerlukan seluruh log sesi untuk menemukannya</string>
+    <string name="send_full_hint">Hanya log singkat yang dikirim kecuali Anda mengaktifkannya</string>
+    <string name="usage_count_title">Hitungan penggunaan anonim</string>
+    <string name="usage_count_summary">Sekali sehari, mengirimkan ID acak, model ponsel, versi OneOS, dan sistem yang Anda siapkan agar kami dapat menghitung ponsel aktif. Tanpa akun, nomor, lokasi, atau berkas.</string>
+    <string name="send_privacy_title">Yang dilihat oleh tim</string>
+    <string name="send_privacy_summary">Berkas yang sama dengan yang dibuat oleh Bagikan (dengan data pribadi yang sudah dihapus), ditambah jawaban Anda, diposting ke grup privat OneOSReports untuk tim OneOS dan anggotanya. Tabel kompatibilitas publik hanya menghitung jawaban: tidak pernah catatan, nama, atau detail ponsel Anda.</string>
+    <string name="send_button">Posting ke OneOSReports</string>
+    <string name="send_button_summary">Membuka Telegram dengan laporan: pilih grup OneOSReports lalu kirim</string>
+    <string name="send_preparing">Menyiapkan…</string>
+    <string name="send_progress">Mengirim… %1$d%% dari %2$s</string>
+    <string name="send_sending">Mengirim</string>
+    <string name="send_from_guest">Diisi dari Bagaimana hasilnya?</string>
+    <string name="send_from_guest_summary">Apa yang Anda centang di sistem lain. Ubah apa pun di bawah sebelum mengirim.</string>
+    <string name="send_need_start">Pilih apakah berhasil dimulai terlebih dahulu</string>
+    <string name="send_too_big">Berkas terlalu besar untuk dikirim (%1$s). Gunakan Bagikan sebagai gantinya.</string>
+    <string name="send_done_title">Siap di Telegram</string>
+    <string name="send_done_summary">Kode laporan %1$s. Setelah diposting di OneOSReports, bot akan membalas di bawahnya. Ketuk untuk menyalin kode.</string>
+    <string name="send_copied">Kode laporan disalin</string>
+    <string name="send_again">Posting lagi</string>
+    <string name="send_failed_title">Tidak dapat mengirim</string>
+    <string name="send_share_instead">Bagikan sebagai gantinya</string>
+    <string name="send_share_instead_summary">Kirim berkasnya sendiri, misalnya di grup Telegram</string>
+    <string name="findings_send_team">Kirim ke tim OneOS</string>
+    <string name="last_send_summary">Bagaimana hasilnya dan log, langsung ke tim</string>
+    <string name="last_send_sent">Terkirim, kode laporan %1$s. Ketuk untuk mengirim lagi.</string>
+    <!-- 0.5.16 (owner): reports only from group members -->
+    <string name="send_cat_telegram">Telegram</string>
+    <string name="send_tg_sign_in">Masuk dengan Telegram</string>
+    <string name="send_tg_sign_in_summary">Laporan hanya untuk anggota grup OneOS</string>
+    <string name="send_tg_waiting_title">Menunggu Telegram</string>
+    <string name="send_tg_waiting_summary">Ketuk Mulai di obrolan Telegram yang terbuka, lalu kembali ke sini. Ketuk untuk membukanya lagi.</string>
+    <string name="send_tg_signed_in_as">Masuk sebagai @%1$s</string>
+    <string name="send_tg_signed_in">Masuk dengan Telegram</string>
+    <string name="send_tg_sign_out">Keluar</string>
+    <string name="send_tg_expired">Sesi masuk telah berakhir. Coba lagi.</string>
+    <string name="send_tg_reports_join_title">Gabung ke OneOSReports (sekali saja)</string>
+    <string name="send_tg_reports_join_summary">Laporan dikirim ke grup privat ini. Anggota grup OneOS akan diizinkan masuk secara otomatis.</string>
+    <string name="send_tg_join_title">Gabung ke grup OneOS</string>
+    <string name="send_tg_join_summary">Laporan hanya untuk anggota grup OneOS. Gabung, lalu kirim lagi.</string>
+    <string name="send_tg_no_app">Tidak ada aplikasi yang dapat membuka tautan</string>
+</resources>

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- English copies of the texts in core/model (Images.blurb, the phones' notes). Looked up by ModelText;
+         ModelStringsTest keeps them equal to the model. Translate in values-<lang>/strings_model.xml. -->
+    <string name="image_desc_coloros17_findn6">Sistem global OPPO dari Find N6, dengan Google Play, Live Alerts, dan Dynamic Island.</string>
+    <string name="image_desc_coloros17_findx9u_in_1105">Build global OPPO yang lebih baru dari Find X9 Ultra, dengan perbaikan terbaru dari OPPO. Belum diuji: coba dan kirimkan laporan.</string>
+    <string name="image_desc_pixel11fold_yogi">Sistem Google dari Pixel 11 Fold, dengan Google Play dan aplikasi Google.</string>
+    <string name="image_desc_pixel11pro_kodiak">Sistem Google dari Pixel 11 Pro, dengan Google Play dan aplikasi Google.</string>
+    <string name="image_desc_pixel9proxl_komodo">Sistem Google dari Pixel 9 Pro XL, dengan Google Play dan aplikasi Google.</string>
+    <string name="image_desc_infinityx41_findx9u">Sistem kustom Android 17 yang dibuat untuk Find X9 Ultra, dengan Google Play dan aplikasi Google.</string>
+    <string name="image_desc_hyperos_lhasa">Sistem Xiaomi dari Xiaomi 18 Fold. Tanpa aplikasi Google.</string>
+    <string name="image_desc_hyperos_hongkong">Build global HyperOS 4 dari Xiaomi. Dengan aplikasi Google.</string>
+    <string name="image_desc_nothingos5_metroid">Sistem Nothing dari A024 (Metroid). Dengan aplikasi Google.</string>
+    <string name="image_desc_nothingos5_asteroids">Sistem Nothing dari Phone (3a), untuk seri Galaxy A. Dengan aplikasi Google.</string>
+    <string name="image_desc_oxygenos16_cph2745">Sistem Android 16 dari OnePlus, untuk ponsel dengan One UI 8. Eksperimental. Dengan aplikasi Google.</string>
+    <string name="image_desc_oxygenos17_opd2514">Sistem tablet Android 17 dari OnePlus, untuk Galaxy Tab dengan One UI 9. Pengujian. Dengan aplikasi Google.</string>
+    <string name="image_desc_originos7_pd2609ma">Sistem Android 17 dari vivo, untuk seri S23 hingga S26 serta ponsel Z Fold7 dan Fold8. Eksperimental. Dengan aplikasi Google.</string>
+    <string name="image_desc_lineage24_infiniti">LineageOS 24 (Android 17) dari OnePlus 15. Eksperimental. Aplikasi Google berasal dari One UI.</string>
+    <string name="image_desc_oneui95_s948b">One UI 9.5 (Android 17) milik Samsung dari Galaxy S26 Ultra, untuk ponsel dengan One UI 9. Dengan aplikasi Google.</string>
+    <string name="image_desc_pixelos17_onyx">PixelOS (Android 17): pengalaman Pixel dengan aplikasi Google, dibuat untuk CPU seri Galaxy A.</string>
+    <string name="image_desc_evox17_garnet">Evolution X (Android 17): gaya Pixel dengan kustomisasi mendalam, dibuat untuk CPU seri Galaxy A.</string>
+    <string name="image_desc_android18_gsi">Android 18 Developer Preview: build asli Google dengan aplikasi Google. Versi pratinjau: mungkin masih ada beberapa ketidaksempurnaan.</string>
+    <string name="image_desc_pixel18_panther">Android 18 Developer Preview dengan pengalaman Pixel lengkap, dari build Pixel 7. Versi pratinjau: mungkin masih ada beberapa ketidaksempurnaan.</string>
+    <string name="image_desc_helloui17_wukong">Hello UI (Android 17) dari Motorola dengan aplikasi dan gestur bawaan Moto.</string>
+    <string name="profile_note_profile_vendor_older_title">Perangkat lunak vendor lebih lama</string>
+    <string name="profile_note_profile_vendor_older_detail">Ponsel ini menggunakan vendor API %1$s dan kernel %2$s; jalur tampilan sistem lain hanya berjalan pada vendor API 202504 (Snapdragon 8 Elite Gen 5).</string>
+    <string name="profile_note_profile_expect_no_start_title">Kemungkinan besar tidak dapat dimulai</string>
+    <string name="profile_note_profile_expect_no_start_detail">Ponsel ini menggunakan vendor API 33 (Android 13) dan kernel 5.15; sistem lain hanya berjalan pada vendor API 202404 dan yang lebih baru. Jika layar tetap hitam, OneOS akan kembali ke One UI secara otomatis; bagikan log sesi setelahnya.</string>
+    <string name="profile_note_profile_exynos_title">Percobaan pertama di Exynos</string>
+    <string name="profile_note_profile_exynos_detail">Ponsel Exynos baru menjalani beberapa sesi pengujian sejauh ini. Layar, panggilan telepon, Wi-Fi, atau suara mungkin tidak berfungsi; jika layar tetap hitam, OneOS akan kembali ke One UI secara otomatis. Bagikan log sesi setelahnya.</string>
+    <string name="profile_note_profile_mediatek_title">Percobaan pertama di MediaTek</string>
+    <string name="profile_note_profile_mediatek_detail">Ponsel MediaTek belum pernah menjalankan OneOS sebelumnya. Layar, kecerahan, panggilan telepon, Wi-Fi, atau suara mungkin tidak berfungsi; jika layar tetap hitam, OneOS akan kembali ke One UI secara otomatis. Bagikan log sesi setelahnya.</string>
+    <string name="profile_note_profile_fold4_issues_title">Masalah yang diketahui di Fold4</string>
+    <string name="profile_note_profile_fold4_issues_detail">OxygenOS 16 dapat melakukan boot di Galaxy Z Fold4 dengan keterbatasan yang diketahui: kamera tidak berfungsi, layar cover redup dengan kecerahan tetap, dan ponsel terasa hangat.</string>
+    <string name="profile_note_profile_tablet_title">Percobaan pertama di Galaxy Tab</string>
+    <string name="profile_note_profile_tablet_detail">Galaxy Tab masih baru bagi OneOS (tahap pengujian): ColorOS 17 untuk tablet belum pernah dijalankan pada perangkat tersebut. Layar, suara, S Pen, atau keyboard cover mungkin tidak berfungsi; jika layar tetap hitam, OneOS akan kembali ke One UI secara otomatis. Bagikan log sesi setelahnya.</string>
+    <string name="profile_note_expect_no_start_ack">Saya memahami %1$s kemungkinan besar tidak dapat dimulai di ponsel ini, dan saya akan membagikan log sesi setelahnya</string>
+</resources>
