@@ -4538,6 +4538,72 @@
       ]
     },
     {
+      "id": "s21-ultra-8350",
+      "label": "Galaxy S21 Ultra (Snapdragon)",
+      "model": "SM-G998",
+      "codename": "p3q",
+      "chip": "SM8350",
+      "form": "bar",
+      "enabled": true,
+      "disabledReason": null,
+      "systems": [
+        {
+          "image": "oxygenos16-cph2745",
+          "label": "OxygenOS 16, OnePlus CPH2745 build",
+          "set": "oxygen16",
+          "tested": false
+        },
+        {
+          "image": "oneui95-s948b",
+          "label": "One UI 9.5, Galaxy S26 Ultra build",
+          "set": "oneui95-a16",
+          "tested": true
+        },
+        {
+          "image": "coloros17-findx9u-in-1105",
+          "label": "ColorOS 17, Find X9 Ultra IN build (November update)",
+          "set": "x9u-in-1105-a16",
+          "tested": false
+        },
+        {
+          "image": "evox17-garnet",
+          "label": "Evolution X 17, Redmi Note 13 Pro build",
+          "set": "evox-a16",
+          "tested": false
+        },
+        {
+          "image": "pixelos17-onyx",
+          "label": "PixelOS 17, POCO F7 build",
+          "set": "pixelos-a16",
+          "tested": false
+        },
+        {
+          "image": "infinityx41-findx9u",
+          "label": "Infinity-X 4.1, Find X9 Ultra build",
+          "set": "infinityx-a16",
+          "tested": false
+        },
+        {
+          "image": "lineage24-infiniti",
+          "label": "LineageOS 24, OnePlus 15 build",
+          "set": "lineage-a16",
+          "tested": false
+        },
+        {
+          "image": "pixel18-panther",
+          "label": "Pixel 18 (Android 18 Developer Preview, Pixel 7 build)",
+          "set": "pixel18-a16",
+          "tested": false
+        },
+        {
+          "image": "originos7-pd2609ma",
+          "label": "OriginOS 7, vivo PD2609MA build",
+          "set": "originos-a16",
+          "tested": false
+        }
+      ]
+    },
+    {
       "id": "a55",
       "label": "Galaxy A55 5G",
       "model": "SM-A556",

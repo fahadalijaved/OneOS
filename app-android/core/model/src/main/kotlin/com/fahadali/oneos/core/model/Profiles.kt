@@ -113,6 +113,7 @@ object Profiles {
     const val ID_S_PLUS_9925 = "s-plus-9925"
     const val ID_S_ULTRA_9925 = "s-ultra-9925"
     const val ID_S_ULTRA_8450 = "s-ultra-8450"
+    const val ID_S21_ULTRA_8350 = "s21-ultra-8350"
     const val ID_S_ULTRA_8450_JP = "s-ultra-8450-jp"
     const val ID_S_8450_JP = "s-8450-jp"
     const val ID_S_8450_DCM = "s-8450-dcm"
@@ -1303,6 +1304,20 @@ object Profiles {
     ))
 
     /**
+     * Galaxy S21 Ultra (Snapdragon 888, SM-G998U1, p3q, SM8350): One UI 7.0 (Android 15, SDK 35),
+     * vendor API 30, kernel 5.4.274 with erofs+overlay, 72-method installd (1..69 matches One UI 8.0).
+     */
+    val S21_ULTRA_8350 = PhoneProfile(
+        id = ID_S21_ULTRA_8350,
+        label = "Galaxy S21 Ultra (Snapdragon)",
+        modelPrefix = "SM-G998",
+        codename = "p3q",
+        socModel = "SM8350",
+        form = FormFactor.BAR,
+        choices = listOf(OXYGEN16_CHOICE),
+    )
+
+    /**
      * Galaxy A55 5G, from 0.4.68: findings of 2026-11-08 (SM-A556B, a55x, s5e8845 Exynos 1480, One UI
      * 9.0, Android 17 build CP2A.260605.016, vendor API 34 and kernel 6.1, one 1080 x 2340 panel on port
      * 131 at density 450, backlight panel (max 761), sec_touchscreen, composer3, Cortex-A55/A78 with no
@@ -1629,7 +1644,7 @@ object Profiles {
         S_8850, S_8850_JP, S_ULTRA_8650, S_8650, S_8550, S_PLUS_8550, S_PLUS_8850,
         S_PLUS_9965, FLIP7, A56, A57, FLIP5, FOLD6, A07, FLIP8, A36, FOLD5, FOLD4,
         S_ULTRA_8550, FLIP6, S_9945, S_EDGE_8750, S_FE_9945, A26, A17, A16, S_9965, A16_4G, A16_S166, A35, A54, A27, A17_5G, M17_5G, FLIP7_FE,
-        A06, A07_5G, A15, A24, A25, A33, M33_5G, A34, A53, E55, S_FE_9925, S_FE_8450, S_PLUS_9925, S_ULTRA_9925, S_ULTRA_8450,
+        A06, A07_5G, A15, A24, A25, A33, M33_5G, A34, A53, E55, S_FE_9925, S_FE_8450, S_PLUS_9925, S_ULTRA_9925, S_ULTRA_8450, S21_ULTRA_8350,
         A55, A37, S25_FE, S_8450, M55S, S_ULTRA_8450_JP, S_PLUS_9945, S_ULTRA_8550_JP, S_9925, A16_MTK, S_8550_JP, M35, M36, M47, A15_5G, S_PLUS_8650,
         S26_FE, S_PLUS_8450, TAB_S9, GTA9, GTA9_WIFI, GTA11_WIFI, TAB_S10_FE, TAB_S10_FE_WIFI, TAB_S10_FE_PLUS_WIFI, TAB_S12_ULTRA, TAB_S9_FE_PLUS, TAB_S9_FE, TAB_S9_FE_5G, TAB_S9_ULTRA, TAB_S11, TAB_S11_ULTRA, TAB_S11_ULTRA_5G, TAB_S10_LITE, TAB_S10_LITE_5G,
         S_8750_JP, S_8450_JP, S_8450_DCM, S_ULTRA_8450_DCM,
@@ -1671,7 +1686,7 @@ object Profiles {
      * devices too like S23FE and all") every other bar phone whose only own system is OxygenOS 16: S23 FE, A06, A07 5G, A25,
      * A33, A53 and F55/E55, and from 0.5.70 the Galaxy M55s (the E55's hardware on One UI 8.5; left out until R 139612). The Z Fold4 (Android 12 vendor, no hinge handling in those systems) keeps OxygenOS 16 only.
      */
-    val COLOROS_A16_PROFILES: Set<String> = S22_A16_PROFILES + setOf(ID_S_FE_9925, ID_S_FE_8450, ID_A06, ID_A07_5G, ID_A25, ID_A33, ID_M33_5G, ID_A53, ID_E55, ID_M55S, ID_GTA9, ID_GTA9_WIFI)
+    val COLOROS_A16_PROFILES: Set<String> = S22_A16_PROFILES + setOf(ID_S21_ULTRA_8350, ID_S_FE_9925, ID_S_FE_8450, ID_A06, ID_A07_5G, ID_A25, ID_A33, ID_M33_5G, ID_A53, ID_E55, ID_M55S, ID_GTA9, ID_GTA9_WIFI)
 
     /**
      * 0.5.69 (owner 12-11: "pixelOS, evoX and infinityX for OneUI 8 devices"): the AOSP-family systems with their One UI 8
@@ -1875,6 +1890,9 @@ object Profiles {
 
     /** One UI versions whose installd tables the app carries for Android 16 systems (One UI 8.0 and 8.5, [InstalldExpected.accepted]). */
     val ONE_UI_SEEN_A16: Set<Int> = setOf(80000, 80500)
+
+    /** One UI 7.0 (Android 15, SDK 35) for profiles running SDK 36 guests via [Experimental.a16OnA15Offered]. */
+    val ONE_UI_SEEN_A15: Set<Int> = setOf(70000)
 
     fun byId(id: String, profiles: List<PhoneProfile> = BUILT_IN): PhoneProfile? = profiles.firstOrNull { it.id == id }
 

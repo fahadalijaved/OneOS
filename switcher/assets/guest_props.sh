@@ -729,6 +729,17 @@ add)
                 fi ;;
         esac
     fi
+    # S21 Ultra (SM8350) in hardware FHD+ (1080x2400 @ 450 DPI): ColorOS SystemUI (Control Center)
+    # pins its layout to ro.oplus.density.qhd_default (640) / persist.sys.display.density (640) /
+    # .fhd_default (480), making Control Center zoomed on 1080px. Match 450 DPI (384 dp) for the session.
+    if [ "$GUEST_OPLUS" = 1 ] && [ "${ONEOS_PROFILE:-}" = "s21-ultra-8350" ] && [ "${ONEOS_GUEST_RES_FHD:-1}" = 1 ]; then
+        for k in ro.oplus.density.qhd_default ro.oplus.density.fhd_default persist.sys.display.density; do
+            grep -qxF "$k" "$HOST" && continue
+            sed -i "/^$(echo "$k" | sed 's/\./\\./g')=/d" "$NEW"
+            echo "$k=450" >> "$NEW"
+        done
+        echo "guest_props: S21 Ultra FHD+ Oplus densities set to 450 for the session (Control Center & Launcher at 384 dp)"
+    fi
     # ColorOS's records of its last boot's kind, when One UI's own property store holds one
     # (owner's Fold, 11-10: persist.sys.oplus.my_carrier.data_utc_backup with a date of August,
     # written there by a session from before the store was kept apart (0.4.81); every One UI
@@ -2450,12 +2461,17 @@ ro.miui.backdrop_sampling_enabled=true"
        { [ -e "$ROOTFS/system/framework/oplus-services.jar" ] || [ -L "$ROOTFS/system/framework/oplus-services.jar" ] ||
          { [ -f "$ROOTFS/system/framework/vivo-services.jar" ] && [ "${ONEOS_GUEST_VIVO_SF_LOW_LATENCY:-1}" = 1 ]; } ||
          { grep -q '^  "image": "helloui17-' "$STAGE/.oneos_stage" 2>/dev/null && [ "${ONEOS_GUEST_MOTO_SF_LOW_LATENCY:-1}" = 1 ]; }; }; then
+        SF_LATE_SF=6000000
+        SF_EARLY_SF=8000000
+        # S21 Ultra (SM8350, Command-mode panel): 7.5ms late / 9.5ms early keeps HWC inside
+        # 8.33ms 120Hz vsync period cleanly at FHD+ (1080x2400).
+        [ "${ONEOS_PROFILE:-}" = "s21-ultra-8350" ] && { SF_LATE_SF=7500000; SF_EARLY_SF=9500000; }
         for kv in \
             debug.sf.use_phase_offsets_as_durations=1 \
             debug.sf.late.app.duration=10500000 \
-            debug.sf.late.sf.duration=6000000 \
+            debug.sf.late.sf.duration=$SF_LATE_SF \
             debug.sf.early.app.duration=14500000 \
-            debug.sf.early.sf.duration=8000000 \
+            debug.sf.early.sf.duration=$SF_EARLY_SF \
             debug.sf.earlyGl.app.duration=13500000 \
             debug.sf.earlyGl.sf.duration=11000000 \
             debug.sf.hwc.min.duration=0 \
@@ -2474,7 +2490,7 @@ ro.miui.backdrop_sampling_enabled=true"
             fi
             "$RP" -n "$key" "$val" 2>/dev/null
         done
-        echo "guest_props: SurfaceFlinger 120Hz durations (10.5/6.0ms late, 14.5/8.0ms early, 13.5/11.0ms earlyGl), hwc.min=0, adpf=false, display_trace=0, and uclamp.min=384 enabled"
+        echo "guest_props: SurfaceFlinger 120Hz durations (10.5/$((SF_LATE_SF/1000000)).$(((SF_LATE_SF%1000000)/100000))ms late, 14.5/$((SF_EARLY_SF/1000000)).$(((SF_EARLY_SF%1000000)/100000))ms early, 13.5/11.0ms earlyGl), hwc.min=0, adpf=false, display_trace=0, and uclamp.min=384 enabled"
     fi
     # 0.5.77 OriginOS: its image tunes SurfaceFlinger for a MediaTek flagship. One UI holds the frame durations
     # (13.7/10.5 ms on the A36), so those stay One UI's, but One UI has no debug.sf.hwc.min.duration and the image's
@@ -2623,9 +2639,28 @@ ro.miui.backdrop_sampling_enabled=true"
     fi
     a17_host=$(getprop ro.build.version.sdk)
     a17_guest=$(sed -n 's/^ro.build.version.sdk=//p' "$ROOTFS/system/build.prop" 2>/dev/null | tail -n 1)
+    # Experimental SDK 36 guest on One UI 7.0 (SDK 35, Galaxy S21 Ultra p3q): expose guest Android 16 props
+    # for the session and keep camera service disabled until One UI 7 camera codes are mapped.
+    if [ "$a17_host" = 35 ] && [ "$a17_guest" = 36 ]; then
+        for key in ro.build.version.sdk ro.build.version.sdk_full ro.build.version.release \
+                   ro.build.version.release_or_codename ro.build.version.release_or_preview_display ro.build.version.codename; do
+            g=$(sed -n "s/^$key=//p" "$ROOTFS/system/build.prop" 2>/dev/null | tail -n 1)
+            h=$(getprop "$key")
+            case "$g" in ""|*[!A-Za-z0-9._-]*) continue ;; esac
+            [ -n "$h" ] && [ "$g" != "$h" ] || continue
+            echo "$key=$h" >> "$OVR" && "$RP" -n "$key" "$g" 2>/dev/null &&
+                echo "guest_props: $key=$g for the session (experimental SDK 36 on One UI 7; One UI: $h)"
+        done
+        if [ "${ONEOS_A16_CAMERA_SERVICE:-0}" != 1 ]; then
+            key=config.disable_cameraservice
+            h=$(getprop "$key")
+            echo "$key=$h" >> "$OVR" && "$RP" -n "$key" 1 2>/dev/null &&
+                echo "guest_props: $key=1 for the session (experimental SDK 36 on One UI 7)"
+        fi
+    fi
     # 0.5.51: also another Android 17 image whose set brings its Android 17 modules for One UI 8 (ColorOS 17 on the
     # S22s: uprobestats_payload.img staged), as guest_prepare.sh's A17_ON_A16; OxygenOS 17 Pad on tablets unchanged.
-    if [ "$a17_host" = 36 ] && [ "$a17_guest" = 37 ] &&
+    if { [ "$a17_host" = 36 ] || [ "$a17_host" = 35 ]; } && [ "$a17_guest" = 37 ] &&
        { grep -q '^ro.build.version.oneui=' "$ROOTFS/system/build.prop" 2>/dev/null || [ -f "$STAGE/uprobestats_payload.img" ]; }; then
         for key in ro.build.version.sdk ro.build.version.sdk_full ro.build.version.release \
                    ro.build.version.release_or_codename ro.build.version.release_or_preview_display ro.build.version.codename; do
@@ -2638,6 +2673,15 @@ ro.miui.backdrop_sampling_enabled=true"
                 echo "guest_props: $key=$g for the session (experimental One UI 9.5 on One UI 8; One UI: $h)"
         done
         echo "guest_props: experimental One UI 9.5 on One UI 8 (SDK $a17_host): the guest's Android version is now $(getprop ro.build.version.sdk)"
+        # ColorOS 17 on One UI 7 (SDK 35): Build.isBuildConsistent() skips VintfObject.verifyBuildAtBoot()
+        # when persist.sys.agingtest=1, suppressing the "There's an internal problem with your device" popup
+        # caused by S21 Ultra's Android 11 vendor FCM target-level=5 vs Android 17 framework matrix.
+        if [ "$a17_host" = 35 ] && { [ -e "$ROOTFS/system/framework/oplus-services.jar" ] || [ -L "$ROOTFS/system/framework/oplus-services.jar" ]; }; then
+            _ag_h=$(getprop persist.sys.agingtest)
+            if [ -n "$_ag_h" ]; then echo "persist.sys.agingtest=$_ag_h" >> "$OVR"; else echo "persist.sys.agingtest" >> "$ADDED"; fi
+            "$RP" -n persist.sys.agingtest 1 2>/dev/null &&
+                echo "guest_props: persist.sys.agingtest=1 for the session (suppresses ColorOS 17 VINTF boot popup on SDK 35)"
+        fi
         # The camera is off in this session (guest_prepare.sh): the set's framework_patched.jar carries One UI
         # 9.0's ICameraService codes, and One UI 8's cameraserver numbers its methods its own way, so a call from
         # SystemUI's torch tile or any app's CameraManager would reach another method there. AOSP's

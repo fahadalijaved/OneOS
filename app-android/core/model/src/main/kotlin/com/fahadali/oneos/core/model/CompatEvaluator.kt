@@ -68,6 +68,7 @@ object CompatEvaluator {
         val offered = profile?.choices.orEmpty().mapNotNull { c -> Images.byId(c.imageId, images)?.let { c to it } }
         val choice = offered.firstOrNull { it.second.sdk == f.sdk }?.first
             ?: offered.firstOrNull { Experimental.a17OnA16Pair(f.sdk, it.second, a17OnA16, it.first.packageSetId) }?.first // tester build
+            ?: offered.firstOrNull { Experimental.a16OnA15Pair(f.sdk, it.second) }?.first
             ?: profile?.choices?.firstOrNull()
         val image = choice?.let { Images.byId(it.imageId, images) }
         val set = choice?.let { PackageSets.byId(it.packageSetId, sets) }
@@ -193,7 +194,8 @@ object CompatEvaluator {
             // One UI 8.0 and 8.5 are known where the phone has an Android 16 system (0.4.85).
             !(oneUi.raw in Profiles.ONE_UI_SEEN_A16 && offered.any { it.second.sdk == f.sdk }) &&
             // Tester build: One UI 8.0/8.5 under its One UI 9.5 (the Android version finding below says so).
-            !(oneUi.raw in Profiles.ONE_UI_SEEN_A16 && Experimental.a17OnA16Offered(f.sdk, profile, a17OnA16, images))
+            !(oneUi.raw in Profiles.ONE_UI_SEEN_A16 && Experimental.a17OnA16Offered(f.sdk, profile, a17OnA16, images)) &&
+            !(oneUi.raw in Profiles.ONE_UI_SEEN_A15 && Experimental.a16OnA15Offered(f.sdk, profile, images))
         ) {
             val seen = Profiles.ONE_UI_SEEN.sorted().mapNotNull { OneUiVersion.parse(it.toString()) }
             out += Finding(
@@ -208,7 +210,9 @@ object CompatEvaluator {
         // Galaxy A56 on One UI 8.5 read "Packages for Android SDK 36" with no system it can use).
         val candidates = offered.map { it.second }.ifEmpty { images }
         val matching = candidates.filter { it.sdk == f.sdk }
-        if (matching.isEmpty() && Experimental.a17OnA16Offered(f.sdk, profile, a17OnA16, images)) {
+        if (matching.isEmpty() && (Experimental.a17OnA16Offered(f.sdk, profile, a17OnA16, images) ||
+                Experimental.a16OnA15Offered(f.sdk, profile, images))
+        ) {
             // One UI 9.5 (and on the S22s ColorOS 17), Android 17, next to this phone's One UI 8 (Android 16): stable
             // from 0.5.57 (owner: "bring COS and OneUI 9.5 to S22 series and others on OneUI 8/8.5 to ... Stable").
             out += Finding(

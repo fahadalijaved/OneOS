@@ -238,6 +238,7 @@ val sessionScripts: Map<String, File> = linkedMapOf(
     "oneos_c2nrect.so" to File(repoRoot, "switcher/assets/oneos_c2nrect.so"),
     // 0.5.62: Samsung SoundBoosterPlus as an AIDL effect for guests on Qualcomm Galaxies (switcher/native/sbaidl).
     "liboneos_sbaidl.so" to File(repoRoot, "switcher/assets/liboneos_sbaidl.so"),
+    "liboneos_bl_hook.so" to File(repoRoot, "switcher/assets/liboneos_bl_hook.so"),
     "OneOSRcdCorners.apk" to File(repoRoot, "switcher/assets/OneOSRcdCorners.apk"),
     // Tab S9 FE (SM-X510) One UI 9.5 LCD brightness floor (switcher/overlays/tab_s9_fe_brightness).
     "OneOSTabS9FeBrightness.apk" to File(repoRoot, "switcher/assets/OneOSTabS9FeBrightness.apk"),

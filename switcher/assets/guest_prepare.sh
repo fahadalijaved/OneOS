@@ -474,6 +474,20 @@ if ! mount | grep -q "$ROOTFS/sys "; then
     $BB mount --rbind /sys "$ROOTFS/sys"
     $BB mount --make-rslave "$ROOTFS/sys"
 fi
+# Android 16/17 libprocessgroup places system/app process groups under
+# /sys/fs/cgroup/system/uid_* and /sys/fs/cgroup/apps/uid_*. One UI 7 (Android 15)
+# init.rc does not create those two subdirs, causing nativeForkSystemServer
+# createProcessGroup(1000, 0) to abort with ENOENT.
+if [ -d /sys/fs/cgroup ]; then
+    for _cgd in system apps; do
+        [ -d "/sys/fs/cgroup/$_cgd" ] || mkdir -p "/sys/fs/cgroup/$_cgd" 2>/dev/null || true
+        if [ -d "/sys/fs/cgroup/$_cgd" ]; then
+            chown 1000:1000 "/sys/fs/cgroup/$_cgd" "/sys/fs/cgroup/$_cgd/cgroup.procs" 2>/dev/null || true
+            chmod 0775 "/sys/fs/cgroup/$_cgd" 2>/dev/null || true
+            chmod 0664 "/sys/fs/cgroup/$_cgd/cgroup.procs" 2>/dev/null || true
+        fi
+    done
+fi
 
 if [ ! -e /dev/binderfs/binder ]; then
     mount -t binder binder /dev/binderfs 2>/dev/null || true
@@ -599,7 +613,7 @@ rm -f "$STAGE/a16_camera_on"
 # Android 17 modules for a One UI 8 phone (x9u-in-1105-a16: uprobestats_payload.img and the rest, the
 # connectivity library, One UI 8's camera codes). Other Android 17 images on Android 16 phones (OxygenOS 17 Pad
 # on the tablets) keep their own way, unchanged.
-if [ "$(getprop ro.build.version.sdk)" = 36 ] &&
+if { [ "$(getprop ro.build.version.sdk)" = 36 ] || [ "$(getprop ro.build.version.sdk)" = 35 ]; } &&
    { grep -q '^ro.build.version.oneui=' "$ROOTFS/system/build.prop" 2>/dev/null || [ -f "$STAGE/uprobestats_payload.img" ]; } &&
    [ "$(sed -n 's/^ro.build.version.sdk=//p' "$ROOTFS/system/build.prop" 2>/dev/null | tail -n 1)" = 37 ]; then
     A17_ON_A16=1
@@ -614,7 +628,7 @@ if [ "$(getprop ro.build.version.sdk)" = 36 ] &&
     A16_OUI=$(getprop ro.build.version.oneui); case "$A16_OUI" in ''|*[!0-9]*) A16_OUI=0 ;; esac
     A16_JAR=framework_patched_oneui8.jar; A16_NAME="One UI 8"
     [ "$A16_OUI" -ge 80500 ] && A16_JAR=framework_patched_oneui85.jar && A16_NAME="One UI 8.5"
-    if [ -f "$STAGE/$A16_JAR" ] && [ "${ONEOS_A16_CAMERA:-1}" = 1 ] &&
+    if [ "$A16_OUI" -ge 80000 ] && [ -f "$STAGE/$A16_JAR" ] && [ "${ONEOS_A16_CAMERA:-1}" = 1 ] &&
        awk -v j="$A16_JAR" '/^#/ { next } $2 == j { f = 1 } END { exit !f }' "$STAGE/guards.txt"; then
         A16_CAMERA=1
         CAM_FW=$A16_JAR
@@ -2215,7 +2229,10 @@ if { [ -d /system_ext/apex ] && [ -d "$GUEST_SYSTEM_EXT" ]; } || [ $INJ = 1 ] ||
         fi
         if [ $INJ = 0 ] && { [ ! -d "$GUEST_SYSTEM_EXT/apex" ] || [ $HWSM = 1 ] || [ $SEC_IMS = 1 ] || [ $SAMCAM = 1 ] || [ $TAB_CAM_COMPAT = 1 ]; }; then
             mkdir -p "$OV/work"
-            if $BB mount -t overlay overlay \
+            # Samsung kernel 5.4 (SM-G998U1 lahaina): read-write overlayfs with tmpfs upperdir over
+            # loop ext4 deadlocks the kernel (TZBSP_ERR_FATAL_NON_SECURE_WDT); skip straight to fallback.
+            if case "$(uname -r)" in 5.4.*) false ;; *) true ;; esac &&
+               $BB mount -t overlay overlay \
                 -o "lowerdir=$GUEST_SYSTEM_EXT,upperdir=$OV/up,workdir=$OV/work" \
                 "$GUEST_SYSTEM_EXT"; then
                 echo "Overlay on $GUEST_SYSTEM_EXT for the apex mount point$([ $HWSM = 1 ] && echo ' and bin/hwservicemanager')"
@@ -11321,6 +11338,35 @@ if [ "$GMS_WANT" = 1 ]; then
     mount_payload "gmssystem" "com.google.android.gmssystem"
 fi
 
+# Android 17 (ColorOS 17) on One UI 7 (Android 15, SDK 35): One UI 7's com.android.tethering
+# lacks framework-connectivity-b.jar (ConnectivityFrameworkInitializerBaklava) and libhttpengine.so
+# (HttpEngine.preload). Extract javalib/, lib64/ (+ lib/ if present, keeping host libnetd_updatable.so),
+# and etc/classpaths/ from the guest image's tethering apex BEFORE /system/apex is overlaid with host apexes.
+if [ "$(getprop ro.build.version.sdk)" = 35 ] && [ -f "$ROOTFS/system/apex/com.google.android.tethering_compressed.apex" ]; then
+    TJ="$STAGE/tethering_a17_java"
+    if [ ! -f "$TJ/javalib/framework-connectivity-b.jar" ] || [ ! -f "$TJ/lib64/libhttpengine.so" ] || [ ! -f "$TJ/etc/classpaths/bootclasspath.pb" ] || [ ! -d "$TJ/priv-app" ]; then
+        rm -rf "$TJ.tmp" && mkdir -p "$TJ.tmp/mp" "$TJ.tmp/out/javalib" "$TJ.tmp/out/lib64" "$TJ.tmp/out/etc" "$TJ.tmp/out/priv-app" &&
+        if $BB unzip -p "$ROOTFS/system/apex/com.google.android.tethering_compressed.apex" original_apex > "$TJ.tmp/orig.apex" &&
+           $BB unzip -p "$TJ.tmp/orig.apex" apex_payload.img > "$TJ.tmp/payload.img"; then
+            TL=$($BB losetup -f)
+            if [ -n "$TL" ] && $BB losetup -r "$TL" "$TJ.tmp/payload.img" &&
+               { $BB mount -t ext4 -o ro "$TL" "$TJ.tmp/mp" 2>/dev/null || $BB mount -t erofs -o ro "$TL" "$TJ.tmp/mp" 2>/dev/null; }; then
+                cp -a "$TJ.tmp/mp/javalib/." "$TJ.tmp/out/javalib/" &&
+                cp -a "$TJ.tmp/mp/lib64/." "$TJ.tmp/out/lib64/" &&
+                cp -a "$TJ.tmp/mp/etc/classpaths" "$TJ.tmp/out/etc/" &&
+                { [ ! -d "$TJ.tmp/mp/etc/permissions" ] || cp -a "$TJ.tmp/mp/etc/permissions" "$TJ.tmp/out/etc/"; } &&
+                { [ ! -d "$TJ.tmp/mp/priv-app" ] || cp -a "$TJ.tmp/mp/priv-app/." "$TJ.tmp/out/priv-app/"; } &&
+                { [ ! -d "$TJ.tmp/mp/lib" ] || { mkdir -p "$TJ.tmp/out/lib" && cp -a "$TJ.tmp/mp/lib/." "$TJ.tmp/out/lib/"; }; } &&
+                { [ ! -f /apex/com.android.tethering/lib64/libnetd_updatable.so ] || cp -a /apex/com.android.tethering/lib64/libnetd_updatable.so "$TJ.tmp/out/lib64/libnetd_updatable.so"; } &&
+                rm -rf "$TJ" && mv "$TJ.tmp/out" "$TJ"
+                $BB umount "$TJ.tmp/mp" 2>/dev/null || true
+            fi
+            [ -n "$TL" ] && $BB losetup -d "$TL" 2>/dev/null || true
+        fi
+        rm -rf "$TJ.tmp"
+    fi
+fi
+
 # Payload extractions above used the GSI's own /system/apex files. Now that the
 # images are cached, present the HOST's /system/apex to the container so the
 # preinstalled paths reported by host apexd all resolve (see the note above
@@ -11423,7 +11469,7 @@ fi
 # ONEOS_GUEST_NETD_K510=0 leaves the library alone.
 rm -f "$STAGE"/netd_updatable_k510_*.so "$STAGE/netd_k510_host.binds"
 KV=$(uname -r); KMAJ=${KV%%.*}; KMIN=${KV#*.}; KMIN=${KMIN%%[!0-9]*}
-if [ "${ONEOS_GUEST_NETD_K510:-1}" = 1 ] && [ "${KMAJ:-0}" -eq 5 ] && [ "${KMIN:-0}" -ge 10 ] && [ "${KMIN:-0}" -lt 15 ]; then
+if [ "${ONEOS_GUEST_NETD_K510:-1}" = 1 ] && [ "${KMAJ:-0}" -eq 5 ] && [ "${KMIN:-0}" -ge 4 ] && [ "${KMIN:-0}" -lt 15 ]; then
     KN=0
     for d in "$ROOTFS/apex/com.android.tethering" "$ROOTFS/apex/com.android.tethering"@*; do
         LNU="$d/lib64/libnetd_updatable.so"
@@ -11441,7 +11487,8 @@ if [ "${ONEOS_GUEST_NETD_K510:-1}" = 1 ] && [ "${KMAJ:-0}" -eq 5 ] && [ "${KMIN:
             echo "!!! netd kernel check: the 5.15 comparison was not found once in $LNU (${hits:-none}); left alone, the guest's netd will abort on kernel $KV"
             continue
         fi
-        off=${hits%% *}; w=${hits#* }; nw=$(( 0x$w - 0x1400 ))
+        off=${hits%% *}; w=${hits#* }
+        if [ "${KMIN:-0}" -lt 10 ]; then nw=$(( 0x$w - 0x2c00 )); else nw=$(( 0x$w - 0x1400 )); fi
         if cp "$LNU" "$PC" &&
            printf "\\$(printf %o $((nw & 255)))\\$(printf %o $(((nw >> 8) & 255)))\\$(printf %o $(((nw >> 16) & 255)))\\$(printf %o $(((nw >> 24) & 255)))" |
                $BB dd of="$PC" bs=1 seek="$off" conv=notrunc 2>/dev/null &&
@@ -11490,6 +11537,65 @@ fi
 # bpf_ringbuf.created, one per line. Where no new map is allowed, a One UI ring buffer that nothing writes
 # during the session is preferred as the alias (packet trace, test) before the others.
 rm -f "$STAGE/bpf_ringbuf.created"
+# Bind ColorOS 17's tethering javalib + lib64 (+ lib) + etc/classpaths (extracted before /system/apex
+# overlay) onto One UI 7's com.android.tethering so Zygote sees framework-connectivity-b.jar and
+# libhttpengine.so while host netd keeps One UI 7's libnetd_updatable.so and etc/bpf/.
+if [ "$(getprop ro.build.version.sdk)" = 35 ]; then
+    TJ="$STAGE/tethering_a17_java"
+    if [ -f "$TJ/javalib/framework-connectivity-b.jar" ] && [ -f "$TJ/lib64/libhttpengine.so" ] && [ -f "$TJ/etc/classpaths/bootclasspath.pb" ]; then
+        chmod -R a+rX "$TJ/javalib" "$TJ/lib64" "$TJ/etc" 2>/dev/null || true
+        [ -d "$TJ/lib" ] && chmod -R a+rX "$TJ/lib" 2>/dev/null || true
+        [ -d "$TJ/priv-app" ] && chmod -R a+rX "$TJ/priv-app" 2>/dev/null || true
+        $BB chcon -R u:object_r:system_file:s0 "$TJ/javalib" "$TJ/lib64" "$TJ/etc" 2>/dev/null || true
+        [ -d "$TJ/lib" ] && $BB chcon -R u:object_r:system_file:s0 "$TJ/lib" 2>/dev/null || true
+        [ -d "$TJ/priv-app" ] && $BB chcon -R u:object_r:system_file:s0 "$TJ/priv-app" 2>/dev/null || true
+        # Android 17 jniClatCoordinator asserts /apex/com.android.tethering/bin/for-system is
+        # uid=1029 (AID_CLAT) gid=1000 (AID_SYSTEM) mode=0750 (One UI 7 ships it as 0:1000).
+        if [ -f /apex/com.android.tethering/bin/for-system/clatd ]; then
+            mkdir -p "$TJ/bin/for-system" &&
+            cp -a /apex/com.android.tethering/bin/for-system/clatd "$TJ/bin/for-system/clatd" &&
+            chown 0:2000 "$TJ/bin" && chmod 0755 "$TJ/bin" &&
+            chown 1029:1000 "$TJ/bin/for-system" && chmod 0750 "$TJ/bin/for-system" &&
+            chown 1029:1029 "$TJ/bin/for-system/clatd" && chmod 06755 "$TJ/bin/for-system/clatd" &&
+            $BB chcon u:object_r:system_file:s0 "$TJ/bin" "$TJ/bin/for-system" 2>/dev/null || true
+            $BB chcon u:object_r:clatd_exec:s0 "$TJ/bin/for-system/clatd" 2>/dev/null || true
+        fi
+        # Kernel < 5.8 lacks BPF_MAP_TYPE_RINGBUF: patch Android 17 libservice-connectivity.so
+        # so nativeGetLocalNetAccessRingbufFd returns a quiet eventfd2(0, EFD_CLOEXEC|EFD_NONBLOCK)
+        # and LoopbackEventHandler::Start/Stop are no-ops instead of aborting system_server.
+        LSC_F="$TJ/lib64/libservice-connectivity.so"
+        LSC_IN="7e23e345bb832ccda5ff0b1b2dfe6d5bab243e82b1451d5285f8806a11159382"
+        LSC_OK="bcee9019f97758f0e8c68347a0573641cc54cfd7ed4e793f0065dd79a241b01f"
+        if [ "$($BB sha256sum "$LSC_F" 2>/dev/null | cut -d' ' -f1)" = "$LSC_IN" ]; then
+            cp "$LSC_F" "$LSC_F.tmp" &&
+            for pair in \
+                0xdf18:0xd2800000 0xdf1c:0x52810001 0xdf20:0x72a00101 0xdf24:0xd2800268 0xdf28:0xd4000001 \
+                0x12110:0xd65f03c0 0x12394:0xd65f03c0; do
+                off=$(( ${pair%%:*} )); nw=$(( ${pair#*:} ))
+                printf "\\$(printf %o $((nw & 255)))\\$(printf %o $(((nw >> 8) & 255)))\\$(printf %o $(((nw >> 16) & 255)))\\$(printf %o $(((nw >> 24) & 255)))" |
+                    $BB dd of="$LSC_F.tmp" bs=1 seek="$off" conv=notrunc 2>/dev/null || break
+            done
+            if [ "$($BB sha256sum "$LSC_F.tmp" 2>/dev/null | cut -d' ' -f1)" = "$LSC_OK" ]; then
+                chmod 644 "$LSC_F.tmp" && mv -f "$LSC_F.tmp" "$LSC_F"
+                $BB chcon u:object_r:system_file:s0 "$LSC_F" 2>/dev/null || true
+                echo "tethering A17: patched libservice-connectivity.so for kernel < 5.8 (no BPF ringbuf)"
+            else
+                rm -f "$LSC_F.tmp"
+            fi
+        fi
+        for d in "$ROOTFS/apex/com.android.tethering" "$ROOTFS/apex/com.android.tethering"@*; do
+            [ -d "$d/javalib" ] && [ ! -L "$d" ] || continue
+            $BB mount --bind "$TJ/javalib" "$d/javalib" &&
+            [ -d "$d/lib64" ] && $BB mount --bind "$TJ/lib64" "$d/lib64" &&
+            { [ ! -d "$TJ/lib" ] || [ ! -d "$d/lib" ] || $BB mount --bind "$TJ/lib" "$d/lib"; } &&
+            [ -d "$d/etc/classpaths" ] && $BB mount --bind "$TJ/etc/classpaths" "$d/etc/classpaths" &&
+            { [ ! -d "$TJ/etc/permissions" ] || [ ! -d "$d/etc/permissions" ] || $BB mount --bind "$TJ/etc/permissions" "$d/etc/permissions"; } &&
+            { [ ! -d "$TJ/priv-app" ] || [ ! -d "$d/priv-app" ] || $BB mount --bind "$TJ/priv-app" "$d/priv-app"; } &&
+            { [ ! -d "$TJ/bin/for-system" ] || [ ! -d "$d/bin/for-system" ] || $BB mount --bind "$TJ/bin/for-system" "$d/bin/for-system"; } &&
+                echo "tethering A17: bound javalib + lib64 + etc/classpaths + priv-app + bin/for-system(1029:1000) onto $d"
+        done
+    fi
+fi
 if [ "$A17_ON_A16" = 1 ]; then
     LSC="$ROOTFS/apex/com.android.tethering/lib64/libservice-connectivity.so"
     LSJ="$ROOTFS/apex/com.android.tethering/javalib/service-connectivity.jar"
@@ -11579,6 +11685,32 @@ if [ "$A17_ON_A16" = 1 ]; then
     else
         echo "!!! L4S map: could not pin $L4S; the guest's NetworkStatsService may die on 'Cannot open l4s_accecn_ map'"
     fi
+fi
+# Android 17 (ColorOS 17) on One UI 7 (Android 15, SDK 35): pin additional netd_shared BPF maps
+# required by Android 17 BpfNetMaps.initBpfMaps when missing on host.
+if [ "$(getprop ro.build.version.sdk)" = 35 ] && [ -d /sys/fs/bpf/netd_shared ] && [ -x "$STAGE/oneos_bpf_ringbuf" ]; then
+    for _spec in \
+        "lpm-create:map_netd_local_net_access_map:28:1:1000" \
+        "hash-create:map_netd_local_net_blocked_uid_map:4:1:1000" \
+        "array-create:map_netd_local_net_cache_generation_id_map:4:8:1" \
+        "array-create:map_netd_local_net_note_op_enabled_map:4:1:1" \
+        "lpm-create:map_netd_local_net_uid_host_allowlist_map:28:1:1000" \
+        "array-create:map_netd_loopback_access_metrics_enabled_map:4:1:1" \
+        "array-create:map_netd_loopback_checks_enabled_map:4:1:1" \
+        "array-create:map_netd_permission_propagation_enabled_map:4:1:1" \
+        "array-create:map_netd_uid_migration_enabled_map:4:1:1" \
+        "hash-create:map_netd_uid_permission_chunk_map:4:1024:1000" \
+    ; do
+        _cmd=${_spec%%:*}; _rest=${_spec#*:}
+        _name=${_rest%%:*}; _rest=${_rest#*:}
+        _k=${_rest%%:*}; _rest=${_rest#*:}
+        _v=${_rest%%:*}; _e=${_rest#*:}
+        _p="/sys/fs/bpf/netd_shared/$_name"
+        if [ ! -e "$_p" ]; then
+            "$STAGE/oneos_bpf_ringbuf" "$_cmd" "$_p" "$_k" "$_v" "$_e" >/dev/null 2>&1 &&
+                echo "A17 BPF map: pinned $_p"
+        fi
+    done
 fi
 # oneui8test13: Bluetooth stuck turning on (S22 Ultra test11 8ba80911: State BLE_TURNING_ON all session,
 # "Waited one second for vendor.samsung.hardware.security.vaultkeeper.ISehVaultKeeper/default" every second
@@ -11805,6 +11937,35 @@ pass == 2 {
         fi
     else
         echo "!!! WARNING: guest linker config not made ($(head -c 300 "$STAGE/ld.config.guest.log" 2>/dev/null)); One UI's stays"
+    fi
+fi
+# Stage native 0 ms backlight hook for S21 Ultra (SM8350) guest SurfaceFlinger.
+if [ "${ONEOS_PROFILE:-}" = "s21-ultra-8350" ] && [ -f "$STAGE/liboneos_bl_hook.so" ] && [ -d "$STAGE/data" ]; then
+    cp -f "$STAGE/liboneos_bl_hook.so" "$STAGE/data/liboneos_bl_hook.so" &&
+    chmod 644 "$STAGE/data/liboneos_bl_hook.so" &&
+    $BB chcon u:object_r:system_lib_file:s0 "$STAGE/data/liboneos_bl_hook.so" 2>/dev/null || true
+    rm -f "$STAGE/data/oneos_bl_hook_active" "$STAGE/data/bl_hook.log"
+fi
+# Android 17 (ColorOS 17) on One UI 7 (SDK 35): expose Android 17 tethering JNI libraries
+# (including libandroid_net_connectivity_com_android_net_module_util_jni_CommonConnectivityJni.so,
+# needed by NsdService/mDNS) from com_android_tethering to default/system namespaces in the
+# guest-only linker config so System.loadLibrary() never throws UnsatisfiedLinkError.
+if [ "$(getprop ro.build.version.sdk)" = 35 ] && [ -d "$STAGE/tethering_a17_java/lib64" ] && [ -f "$GLD" ]; then
+    TETH_JNI="libandroid_net_connectivity_com_android_net_module_util_jni_CommonConnectivityJni.so:libandroid_net_connectivity_com_android_net_module_util_jni.so:libframework-connectivity-jni.so:libframework-connectivity-tiramisu-jni.so:libhttpengine.so:libcrypto_httpengine.so:libnetworkstats.so:libservice-connectivity.so:libservice-thread-jni.so:libthreadflags.so"
+    if $BB awk -v add=":$TETH_JNI" '
+        /^namespace\.(default|system)\.link\.com_android_tethering\.shared_libs *=/ && index($0, "CommonConnectivityJni.so") == 0 {
+            print $0 add; next
+        }
+        { print }
+    ' "$GLD" > "$STAGE/ld.config.teth.txt" &&
+       [ "$($BB wc -l < "$STAGE/ld.config.teth.txt")" -eq "$($BB wc -l < "$GLD")" ] &&
+       $BB grep -q "CommonConnectivityJni.so" "$STAGE/ld.config.teth.txt"; then
+        CTX=$(ls -Z "$GLD" 2>/dev/null | $BB awk '{print $1}')
+        chmod 644 "$STAGE/ld.config.teth.txt"
+        [ -n "$CTX" ] && $BB chcon "$CTX" "$STAGE/ld.config.teth.txt" 2>/dev/null || true
+        $BB umount -l "$GLD" 2>/dev/null || true
+        $BB mount --bind "$STAGE/ld.config.teth.txt" "$GLD" &&
+            echo "Guest linker config: exposed A17 tethering JNI libs (CommonConnectivityJni) to default/system namespaces"
     fi
 fi
 # When HIDL VaultKeeper (libvkmanager.so + vendor.samsung.hardware.security.vaultkeeper@2.0.so)
@@ -14008,6 +14169,47 @@ else
 fi
 
 # Nothing of the guest on One UI's own partitions (host_part_mounts, top).
+# Android 17 (ColorOS 17) on One UI 7 (Android 15, SDK 35): remap BpServiceManager tx codes
+# (+2 shift after getService2/checkService2) and route getService2/checkService2 through
+# Service::readFromParcel -> Parcel::readNullableStrongBinder so guest processes talk to
+# One UI 7's Android 15 servicemanager. Verified by input+output SHA-256.
+if [ "$(getprop ro.build.version.sdk)" = 35 ] && [ -f "$ROOTFS/system/lib64/libbinder.so" ]; then
+    LB_SRC="$ROOTFS/system/lib64/libbinder.so"
+    LB_OUT="$STAGE/libbinder_a15.so"
+    LB_IN_SHA="94e16b693c3ebee7895ffa51d032240cb1bf1d5851e7466d1399449780462986"
+    LB_OK_SHA="3158752e997718768ef9702126a4b77f53ea3f70c1c3a0110440d67a33263741"
+    if [ "$($BB sha256sum "$LB_SRC" 2>/dev/null | cut -d' ' -f1)" = "$LB_IN_SHA" ]; then
+        if [ "$($BB sha256sum "$LB_OUT" 2>/dev/null | cut -d' ' -f1)" != "$LB_OK_SHA" ]; then
+            cp "$LB_SRC" "$LB_OUT.tmp" &&
+            for pair in \
+                0x70f88:0xd503201f 0x70f8c:0xd503201f 0x70f90:0xd503201f 0x70f94:0xd503201f \
+                0x70f9c:0x910043e1 0x70fb8:0x94001f5f \
+                0x71888:0x52800061 0x71a2c:0x52800121 0x71bdc:0x52800021 \
+                0x71c0c:0xaa1403e0 0x71c10:0x910003e1 0x71c14:0x97fffcd1 \
+                0x73a60:0x52800041 0x73a90:0xaa1403e0 0x73a94:0x910003e1 0x73a98:0x97fff530 \
+                0x73e5c:0x528000e1 0x74018:0x528001a1 0x741b8:0x52800101 \
+                0x9bb80:0x52800041 0x9bd30:0x52800081 0x9beec:0x528000a1 0x9c14c:0x528000c1 \
+                0x9c2f4:0x52800141 0x9c4a8:0x52800161 0x9c67c:0x52800181 0x9c810:0x528001c1; do
+                off=$(( ${pair%%:*} )); nw=$(( ${pair#*:} ))
+                printf "\\$(printf %o $((nw & 255)))\\$(printf %o $(((nw >> 8) & 255)))\\$(printf %o $(((nw >> 16) & 255)))\\$(printf %o $(((nw >> 24) & 255)))" |
+                    $BB dd of="$LB_OUT.tmp" bs=1 seek="$off" conv=notrunc 2>/dev/null || break
+            done
+            if [ "$($BB sha256sum "$LB_OUT.tmp" 2>/dev/null | cut -d' ' -f1)" = "$LB_OK_SHA" ]; then
+                mv -f "$LB_OUT.tmp" "$LB_OUT"
+            else
+                rm -f "$LB_OUT.tmp"
+                echo "!!! libbinder A15 patch: sha256 mismatch, left unpatched"
+            fi
+        fi
+        if [ "$($BB sha256sum "$LB_OUT" 2>/dev/null | cut -d' ' -f1)" = "$LB_OK_SHA" ]; then
+            chmod 644 "$LB_OUT"
+            $BB chcon --reference="$LB_SRC" "$LB_OUT" 2>/dev/null || $BB chcon u:object_r:system_lib_file:s0 "$LB_OUT" 2>/dev/null || true
+            $BB mount --bind "$LB_OUT" "$LB_SRC" &&
+                echo "libbinder A15 shim: bound patched libbinder.so (27 IServiceManager A15 patches verified)"
+        fi
+    fi
+fi
+
 host_part_mounts > "$STAGE/host_part_mounts.after"
 LEAKED=$(awk 'NR == FNR { b[$0] = 1; next } !($0 in b)' "$STAGE/host_part_mounts.before" "$STAGE/host_part_mounts.after")
 if [ -n "$LEAKED" ]; then
