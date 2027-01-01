@@ -39,6 +39,17 @@ def main():
         sys.exit("ZenModeManagerExtImpl already patched")
     found = CALL.findall(smali)
     if len(found) != 1:
+        # Newer builds (ColorOS 17 CN, PMA110_17.0.2.300) already null-check
+        # mNotificationLight before turnOff(); nothing for this patcher to add.
+        guarded = re.search(
+            r"iget-object (v\d+), p0, " + re.escape(CLS) +
+            r"->mNotificationLight:Lcom/android/server/lights/LogicalLight;\n\n"
+            r"    if-eqz \1, :\w+\n\n"
+            r"    invoke-virtual \{\1\}, Lcom/android/server/lights/LogicalLight;->turnOff\(\)V\n",
+            smali)
+        if guarded:
+            print("ZenModeManagerExtImpl: turnOff() already null-guarded; nothing to patch", file=sys.stderr)
+            return
         sys.exit(f"ZenModeManagerExtImpl: expected one mNotificationLight.turnOff() call, found {len(found)}")
     smali = CALL.sub(lambda m: (m.group(1) + m.group(3) +
                                 f"    if-eqz {m.group(2)}, :oneos_no_zen_light\n\n" +
