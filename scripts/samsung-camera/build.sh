@@ -107,6 +107,10 @@ python3 -I "$HERE/fix_video_rotation.py" proj_SamsungCamera >/dev/null
 python3 -I "$HERE/fix_secmedia_insert.py" proj_SamsungCamera >/dev/null
 # A phone updated past the camera's own One UI (One UI 9.5, 90500, with the 9.0 camera: it died at every start).
 python3 -I "$HERE/fix_oneui_version.py" proj_SamsungCamera >/dev/null
+# The More (shooting mode chooser) panel's blur is Samsung's View.semSetBlurInfo, absent in a ColorOS
+# guest (the OneOS shim is a no-op): the bare tint shows as a sharp rectangle behind the rounded card.
+# Take the camera's own non-blur (reduce transparency) branch for that one panel.
+python3 -I "$HERE/fix_more_panel_bg.py" proj_SamsungCamera >/dev/null
 python3 -I "$HERE/fix_bar_width.py" proj_SamsungCamera
 java -jar "$APKTOOL" b -q -o SamsungCamera-rw.apk proj_SamsungCamera
 java -jar "$APKTOOL" b -q -o semextendedformat-rw.jar proj_semextendedformat

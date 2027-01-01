@@ -156,7 +156,8 @@ python3 -I "$ROOT/scripts/dex-container-fix.py" "$JAR" "$WORK/fw-rebuilt.jar" "$
 chmod 644 "$OUT/framework_patched.jar"
 python3 -I "$ROOT/scripts/check-dex.py" "$OUT/framework_patched.jar"
 if [ -f "$OUT/guards.txt" ]; then
-    sed -i '/ framework_patched\.jar$/d' "$OUT/guards.txt"
+    grep -v ' framework_patched\.jar$' "$OUT/guards.txt" > "$OUT/guards.txt.tmp" || true
+    mv "$OUT/guards.txt.tmp" "$OUT/guards.txt"
     (cd "$OUT" && sha256sum framework_patched.jar) >> "$OUT/guards.txt"
     echo "guards.txt: framework_patched.jar listed"
 fi

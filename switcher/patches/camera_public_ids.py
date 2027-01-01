@@ -49,9 +49,17 @@ def main(root):
     m = m[0]
     reg, skip = m.group(3), m.group(6)
     locals_m = re.search(r"\.locals (\d+)", body)
-    scratch = int(locals_m.group(1)) - 1
+    nlocals = int(locals_m.group(1))
+    scratch = nlocals - 1
     if scratch < 0 or f"v{scratch}" == reg:
-        sys.exit("camera_public_ids: no scratch register")
+        # No free local (ColorOS 17 CN: .locals 5, the ID is v4). Add one:
+        # `.locals N` -> N+1; the new v<N> is unused by the original body and
+        # the p0.. parameters keep their names.
+        nlocals += 1
+        scratch = nlocals - 1
+        body = body[:locals_m.start()] + f".locals {nlocals}" + body[locals_m.end():]
+        m = list(ADD.finditer(body))[0]
+        reg, skip = m.group(3), m.group(6)
     s = f"v{scratch}"
     guard = (
         f"    # OneOS: only the public IDs 0 and 1 (camera_public_ids.py; Samsung's vendor IDs stay hidden).\n"

@@ -608,7 +608,8 @@ if "$DEBUGFS" -R "cat /system/build.prop" "$IMG" 2>/dev/null | grep -q '^ro.buil
     # Set r6: a vendor <signer> stanza emptied by ignore_mac_permissions_package is dropped, not fatal
     # ("Unable to load SELinux MMAC policy" on the A07, S23 and Fold8).
     KEY_DIRS="$KEY_DIRS $(python3 -I "$ROOT/switcher/patches/oneui_mmac_empty_signer.py" "$WORK/services")" || exit 1
-elif grep -qs 'ignore_mac_permissions_package' "$WORK"/services/smali*/com/android/server/pm/SELinuxMMAC.smali &&
+elif ! in_image /system/framework/oplus-services.jar &&
+     grep -qs 'ignore_mac_permissions_package' "$WORK"/services/smali*/com/android/server/pm/SELinuxMMAC.smali &&
      grep -qs 'Only seinfo tag XOR' "$WORK"/services/smali*/com/android/server/pm/Policy\$PolicyBuilder.smali; then
     # Android 18 preview (Pixel 18): the same flag, with the check in Policy$PolicyBuilder.build() (S22 Ultra on
     # One UI 8, e59d3ff6f114f4ab: "Unable to load SELinux MMAC policy" with the phone's older vendor stanzas; the same on
@@ -1484,6 +1485,10 @@ if os.environ.get("ONEOS_IMAGE_ONEUI"):
     print("surfaceflinger: One UI image, Samsung's own build runs as it is")
     sys.exit(0)
 SITES = {"9896c0cba131": 0x470bc8, "a09087821954": 0x471178,
+         # Find X9 Ultra CN, 17.0.2.300 (PMA110_17.0.2.300, CN01, 2026-12-01): same three
+         # instructions; bl AIBinder_getExtension 0x4769c4, ldr x8 0x4769c8,
+         # cbz x8 -> +0x4c at 0x4769cc, bl IQtiComposer3Client::fromBinder 0x4769d8.
+         "ca4901d82e0a": 0x4769cc,
          # Find X9 Ultra IN, newer OTA (CPH2841IN, security patch 2026-11-01): the same
          # bl AIBinder_getExtension / ldr x8 / cbz x8 / bl IQtiComposer3Client::fromBinder at 0x475d24.
          "9dd1117ff4ab": 0x475d24,
