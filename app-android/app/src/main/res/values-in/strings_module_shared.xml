@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Used by shared-guest-ui code (compiled into the app and the guest manager): keep both copies identical. -->
+    <string name="module_version">Versi: %1$s</string>
+    <string name="module_author">Pembuat: %1$s</string>
+    <string name="module_uninstall">Copot pemasangan %1$s</string>
+    <string name="module_cancel_uninstall">Batalkan pencopotan</string>
+    <string name="module_uninstall_q">Copot pemasangan %1$s?</string>
+    <string name="module_cancel_uninstall_q">Batalkan pencopotan?</string>
+    <string name="module_check_updates">Periksa pembaruan</string>
+    <string name="module_zip_unreadable">Tidak dapat membaca ZIP ini</string>
+    <string name="module_zip_too_big">ZIP modul melebihi 512 MiB</string>
+    <string name="module_update_title">Pembaruan modul</string>
+    <string name="module_update_failed">Pembaruan gagal</string>
+    <string name="module_up_to_date">Modul ini sudah versi terbaru.</string>
+    <string name="module_update_https_zip">Pembaruan modul memerlukan URL ZIP HTTPS</string>
+    <string name="module_update_bad_sha">SHA-256 pembaruan tidak valid</string>
+    <string name="module_update_q">Perbarui %1$s?</string>
+    <string name="module_update_msg">%1$s\n\nPembaruan akan diunduh dari %2$s dan disiapkan untuk restart guest berikutnya.</string>
+    <string name="module_changelog">Log perubahan</string>
+    <string name="module_details">Detail</string>
+    <string name="module_no_browser">Tidak ada peramban yang tersedia untuk membuka log perubahan</string>
+    <string name="module_download_update">Unduh pembaruan</string>
+    <string name="module_update_sha_mismatch">SHA-256 pembaruan tidak cocok</string>
+    <string name="module_update_no_prop">module.prop tidak ditemukan</string>
+    <string name="module_update_bad_prop">module.prop pembaruan tidak valid</string>
+    <string name="module_update_other_module">Pembaruan ini milik modul lain</string>
+    <string name="module_update_version_mismatch">Versi pembaruan tidak cocok dengan metadata</string>
+</resources>
