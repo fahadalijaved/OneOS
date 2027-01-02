@@ -43,9 +43,12 @@ static int hook_readFromParcel(void *self, const void *parcel) {
         if (isnan(br) || br <= 0.0f) {
             hw = 0;
         } else if (br <= 1.0f) {
-            hw = (int)(br * 254.0f + 1.5f);
+            // OneOS's samsung_backlight_curve (OneOSPanelBacklight) maps 2..520 nits
+            // (0..100% manual slider) to composer float 0.0024..0.1963, and HBM above
+            // 0.1963 up to ~0.432. Map 0.1963 -> 255 (One UI 7 slider top) and HBM -> 561.
+            hw = (int)(br * (255.0f / 0.196299f) + 0.5f);
             if (hw < 1) hw = 1;
-            if (hw > 255) hw = 255;
+            if (hw > 561) hw = 561;
         } else {
             // ColorOS level scale: 222..8191 -> 1..255, 8191..10239 -> 255..561 (HBM)
             if (br <= 222.0f) {
