@@ -110,6 +110,7 @@ object Profiles {
     const val ID_E55 = "e55"
     const val ID_S_FE_9925 = "s-fe-9925"
     const val ID_S_FE_8450 = "s-fe-8450"
+    const val ID_S21_FE_2100 = "s21-fe-2100"
     const val ID_S_PLUS_9925 = "s-plus-9925"
     const val ID_S_ULTRA_9925 = "s-ultra-9925"
     const val ID_S_ULTRA_8450 = "s-ultra-8450"
@@ -1270,6 +1271,24 @@ object Profiles {
         choices = listOf(OXYGEN16_CHOICE),
     ))
 
+    /**
+     * Galaxy S21 FE with Exynos: read over adb on 2027-01-02, no probe report yet (SM-G990E, r9s, ro.soc.model
+     * "Exynos 2100" with a space, One UI 8.0, Android 16 build BP2A.250605.031.A3, vendor API 30 and kernel 5.4, one
+     * 1080 x 2340 panel on port 129 at density 480, the HIDL composer 2.4 and audio HAL 6.0, Cortex-X1/A78/A55 with
+     * no SVE or SME). OxygenOS 16 only ([OXYGEN16_ONLY]), untested, with [EXYNOS]: the first phone on a kernel older
+     * than 5.10. The Snapdragon S21 FE (r9q, SM8350) has no profile.
+     */
+    val S21_FE_2100 = PhoneProfile(
+        id = ID_S21_FE_2100,
+        label = "Galaxy S21 FE (Exynos)",
+        modelPrefix = "SM-G990",
+        codename = "r9s",
+        socModel = "Exynos 2100",
+        form = FormFactor.BAR,
+        choices = listOf(OXYGEN16_CHOICE),
+        notes = listOf(EXYNOS, olderVendor("30 (Android 11)", "5.4")),
+    )
+
     val S_PLUS_9925 = withPixelOs(PhoneProfile(
         id = ID_S_PLUS_9925,
         label = "Galaxy S22+",
@@ -1634,7 +1653,15 @@ object Profiles {
         S26_FE, S_PLUS_8450, TAB_S9, GTA9, GTA9_WIFI, GTA11_WIFI, TAB_S10_FE, TAB_S10_FE_WIFI, TAB_S10_FE_PLUS_WIFI, TAB_S12_ULTRA, TAB_S9_FE_PLUS, TAB_S9_FE, TAB_S9_FE_5G, TAB_S9_ULTRA, TAB_S11, TAB_S11_ULTRA, TAB_S11_ULTRA_5G, TAB_S10_LITE, TAB_S10_LITE_5G,
         S_8750_JP, S_8450_JP, S_8450_DCM, S_ULTRA_8450_DCM,
         S_8550_DCM,
+        S21_FE_2100,
     )
+
+    /**
+     * The One UI 8 phones that get no Android 17 system, not even One UI 9.5 ([withOneUi95OnA16]): the tethering
+     * module refuses newer platforms on kernels older than 5.15, and guest_prepare.sh lowers that only to 5.10
+     * (ONEOS_GUEST_NETD_K510), so netd would abort on the S21 FE's 5.4. Root's A17_ON_A16_PROFILES leaves them out.
+     */
+    val OXYGEN16_ONLY: Set<String> = setOf(ID_S21_FE_2100)
 
     /**
      * Experimental tester builds ([Experimental.a17OnA16], -Poneos.a17OnA16=true): One UI 9.5 offered last on every
@@ -1647,7 +1674,7 @@ object Profiles {
      */
     fun withOneUi95OnA16(profiles: List<PhoneProfile>, hostSdk: Int = Experimental.hostSdk): List<PhoneProfile> = profiles.map { p ->
         when {
-            !p.enabled -> p
+            !p.enabled || p.id in OXYGEN16_ONLY -> p
             // A One UI 9 phone (SDK 37 and up) keeps the plain One UI 9.5 set ([Experimental.hostSdk]).
             hostSdk != 0 && hostSdk != Experimental.A16_HOST_SDK -> p
             p.choices.all { it.imageId == Images.ID_OXYGEN17_PAD } -> p

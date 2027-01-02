@@ -6762,6 +6762,24 @@
           "tested": true
         }
       ]
+    },
+    {
+      "id": "s21-fe-2100",
+      "label": "Galaxy S21 FE (Exynos)",
+      "model": "SM-G990",
+      "codename": "r9s",
+      "chip": "Exynos 2100",
+      "form": "bar",
+      "enabled": true,
+      "disabledReason": null,
+      "systems": [
+        {
+          "image": "oxygenos16-cph2745",
+          "label": "OxygenOS 16, OnePlus CPH2745 build",
+          "set": "oxygen16",
+          "tested": false
+        }
+      ]
     }
   ]
 }

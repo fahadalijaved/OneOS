@@ -333,7 +333,7 @@ class StageAuditTest {
         val enabled = Profiles.BUILT_IN.filter { it.enabled }
         assertEquals(enabled.map { it.id }.toSet(), rows.keys)
         for (p in enabled) {
-            assertEquals(listOf(p.modelPrefix, p.codename, p.socModel, p.form.name.lowercase()), rows[p.id])
+            assertEquals(listOf(p.modelPrefix, p.codename, p.socModel.replace(' ', '_'), p.form.name.lowercase()), rows[p.id])
         }
         // Every (profile, image) pair a phone takes and its set: exactly the profiles' choices (0.3.3).
         val pairs = Regex("""^\s+"([a-z0-9-]+) ([a-z0-9-]+)"\) echo ([a-z0-9-]+) ;;$""", RegexOption.MULTILINE)
