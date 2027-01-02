@@ -627,7 +627,7 @@ class ProfilesTest {
         assertEquals(Profiles.S21_FE_2100, Profiles.resolve("SM-G990E", "r9s", "Exynos 2100").profile)
         assertNull(Profiles.resolve("SM-G990B", "r9q", "SM8350").profile)
         assertNull(Profiles.resolve("SM-G991B", "o1s", "Exynos 2100").profile)
-        // Kernel 5.4: no Android 17 system in a release build either.
+        // OxygenOS 16 only in a release build too (OXYGEN16_ONLY: One UI 9.5 needs a newer kernel).
         assertEquals(listOf(Images.ID_OXYGEN16), Profiles.RELEASE.first { it.id == Profiles.ID_S21_FE_2100 }.choices.map { it.imageId })
         // 0.5.76: the Galaxy M33 5G (SM-M336B, m33x), the A33's s5e8825 on One UI 8.0.
         assertEquals(Profiles.M33_5G, Profiles.resolve("SM-M336B", "m33x", "s5e8825").profile)

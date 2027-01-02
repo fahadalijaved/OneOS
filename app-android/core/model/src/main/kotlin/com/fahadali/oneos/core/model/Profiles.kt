@@ -1657,9 +1657,10 @@ object Profiles {
     )
 
     /**
-     * The One UI 8 phones that get no Android 17 system, not even One UI 9.5 ([withOneUi95OnA16]): the tethering
-     * module refuses newer platforms on kernels older than 5.15, and guest_prepare.sh lowers that only to 5.10
-     * (ONEOS_GUEST_NETD_K510), so netd would abort on the S21 FE's 5.4. Root's A17_ON_A16_PROFILES leaves them out.
+     * The One UI 8 phones that keep OxygenOS 16 only, without One UI 9.5 ([withOneUi95OnA16]). The tethering module refuses
+     * platforms above SDK 37.0 (One UI 9.5, Pixel 18) on kernels older than 5.15, and guest_prepare.sh lowers that only to
+     * 5.10 (ONEOS_GUEST_NETD_K510), so netd would abort on the S21 FE's 5.4. The SDK 37.0 systems are not under that rule;
+     * they are left out because none has been tried on this phone. Root's A17_ON_A16_PROFILES leaves these phones out.
      */
     val OXYGEN16_ONLY: Set<String> = setOf(ID_S21_FE_2100)
 
