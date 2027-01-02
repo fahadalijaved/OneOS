@@ -218,6 +218,7 @@ IMAGES_GMS="coloros17-findn6 coloros17-findx9u-in-1105 nothingos5-metroid oxygen
 # S25 Ultra from 0.3.1, the Galaxy S25 from 0.3.4, the Z Fold7 from 0.4.8,
 # the Galaxy S25+ and the Z Fold8 from 0.4.10, the Exynos Galaxy S26+ and Z
 # Flip7 from 0.4.17). A flip gets the phone settings (env_value: not fold).
+# A space in ro.soc.model is written "_" here (the S21 FE's "Exynos 2100"): callers split the row on spaces.
 profile_info() {
     case "$1" in
         f8u) echo "SM-F976 q8q SM8850 fold" ;;
@@ -233,6 +234,7 @@ profile_info() {
         e55) echo "SM-E556 m55xq SM7450 bar" ;;
         s-fe-9925) echo "SM-S711 r11s s5e9925 bar" ;;
         s-fe-8450) echo "SM-S711 r11q SM8450 bar" ;;
+        s21-fe-2100) echo "SM-G990 r9s Exynos_2100 bar" ;;
         s-plus-9925) echo "SM-S906 g0s s5e9925 bar" ;;
         s-ultra-9925) echo "SM-S908 b0s s5e9925 bar" ;;
         s-ultra-8450) echo "SM-S908 b0q SM8450 bar" ;;
@@ -873,6 +875,7 @@ profile_set() {
         "e55 oxygenos16-cph2745") echo oxygen16 ;;
         "s-fe-9925 oxygenos16-cph2745") echo oxygen16 ;;
         "s-fe-8450 oxygenos16-cph2745") echo oxygen16 ;;
+        "s21-fe-2100 oxygenos16-cph2745") echo oxygen16 ;;
         "s-plus-9925 oxygenos16-cph2745") echo oxygen16 ;;
         "s-ultra-9925 oxygenos16-cph2745") echo oxygen16 ;;
         "s-ultra-8450 oxygenos16-cph2745") echo oxygen16 ;;
@@ -2027,7 +2030,7 @@ do_launch() {
     model=$(getprop ro.product.model)
     case "$model" in "$1"*) ;; *) refuse "this phone ($model) is not a $1" ;; esac
     [ "$(getprop ro.product.device)" = "$2" ] || refuse "codename $(getprop ro.product.device), profile $M_PROFILE is $2"
-    [ "$(getprop ro.soc.model)" = "$3" ] || refuse "chip $(getprop ro.soc.model), profile $M_PROFILE is $3"
+    [ "$(getprop ro.soc.model | tr ' ' _)" = "$3" ] || refuse "chip $(getprop ro.soc.model), profile $M_PROFILE is $3"
     isdk=$(image_sdk "$M_IMAGE")
     # The tester build's One UI 9.5 on One UI 8 is the only other Android version that starts (a17_on_a16).
     [ "$(getprop ro.build.version.sdk)" = "$isdk" ] || a17_on_a16 "$M_IMAGE" ||

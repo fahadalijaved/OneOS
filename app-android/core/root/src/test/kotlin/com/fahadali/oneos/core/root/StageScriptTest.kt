@@ -170,6 +170,36 @@ class StageScriptTest {
         refused(s.env(bar), "ONEOS_GUEST_FORM=phone")
     }
 
+    /**
+     * The Galaxy S21 FE with Exynos says "Exynos 2100", with a space, in ro.soc.model; the root table's row is split on
+     * spaces and says Exynos_2100. OxygenOS 16 prepares and launches with One UI 8.0's installd table; another chip does not.
+     */
+    @Test
+    fun chipNameWithASpaceLaunches() = eachShell { fr ->
+        fr.props["ro.product.model"] = "SM-G990E"
+        fr.props["ro.product.device"] = "r9s"
+        fr.props["ro.soc.model"] = "Exynos 2100"
+        fr.props["ro.build.version.sdk"] = "36"
+        fr.writeProps()
+        val s = Stager(fr, Profiles.S21_FE_2100)
+        s.ok(s.begin())
+        // An Android 16 image's stage carries One UI 8.5's table (AppAssets, InstalldExpected.assetName).
+        val a16 = File(Shipped.installdFixture.parentFile, "host_installd_a16.txt").readBytes()
+        for (n in s.files.keys) s.ok(if (n == "host_installd.txt") s.receive(n, a16) else s.receive(n))
+        s.ok(s.receiveRaw())
+        val t = InstalldTableFormat.write(
+            fr.props.getValue("ro.build.fingerprint"), "/system/framework/framework.jar", Hashes.sha256(fr.frameworkJar),
+            InstalldTableFormat.parseLegacy(File("../model/src/test/resources/host_installd_oneui80.txt").readText()),
+        ).toByteArray()
+        s.ok(fr.run(RootScript.Verb.TABLE, t.size.toString(), stdin = t))
+        s.ok(s.env())
+        s.ok(s.finish())
+        refused(s.launch(), "test root: every launch check passed")
+        fr.props["ro.soc.model"] = "s5e9925"
+        fr.writeProps()
+        refused(s.launch(), "chip s5e9925")
+    }
+
     @Test
     fun launchRefusesWhatChangedAfterPreparing() = eachShell { fr ->
         val s = Stager(fr)

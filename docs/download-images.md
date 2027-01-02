@@ -499,6 +499,7 @@ Downloads: each system's own link below (Hugging Face, resumable); all of them a
   - Galaxy S22 (docomo) (SC-51C, SM8450), not tested yet
   - Galaxy S22 Ultra (docomo) (SC-52C, SM8450), not tested yet
   - Galaxy S23 (docomo) (SC-51D, SM8550), not tested yet
+  - Galaxy S21 FE (Exynos) (SM-G990, Exynos 2100), not tested yet
 
 ## ColorOS 17, OnePlus Pad 4 build
 

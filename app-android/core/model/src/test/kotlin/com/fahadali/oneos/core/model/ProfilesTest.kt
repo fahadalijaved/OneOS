@@ -403,6 +403,8 @@ class ProfilesTest {
                 Profiles.S_8450_JP, Profiles.S_8450_DCM, Profiles.S_ULTRA_8450_DCM,
                 // 0.5.77: the docomo Galaxy S23 (SC-51D).
                 Profiles.S_8550_DCM,
+                // The Galaxy S21 FE with Exynos.
+                Profiles.S21_FE_2100,
             ),
             Profiles.BUILT_IN,
         )
@@ -418,7 +420,7 @@ class ProfilesTest {
         // 0.4.67: the phones still on One UI 8 take OxygenOS 16 only, untested, as bar phones.
         for (p in listOf(Profiles.A06, Profiles.A07_5G, Profiles.A24, Profiles.A25, Profiles.A33, Profiles.M33_5G, Profiles.A53, Profiles.E55,
                 Profiles.S_FE_9925, Profiles.S_FE_8450, Profiles.S_PLUS_9925, Profiles.S_ULTRA_9925, Profiles.S_ULTRA_8450, Profiles.S_8450, Profiles.M55S, Profiles.S_ULTRA_8450_JP,
-                Profiles.S_9925, Profiles.A16_MTK, Profiles.A15_5G, Profiles.S_8450_JP, Profiles.S_8450_DCM, Profiles.S_ULTRA_8450_DCM)) {
+                Profiles.S_9925, Profiles.A16_MTK, Profiles.A15_5G, Profiles.S_8450_JP, Profiles.S_8450_DCM, Profiles.S_ULTRA_8450_DCM, Profiles.S21_FE_2100)) {
             assertEquals(p.id, listOf(ImageChoice(Images.ID_OXYGEN16, PackageSets.ID_OXYGEN16, tested = false)), p.choices)
             assertEquals(p.id, FormFactor.BAR, p.form)
         }
@@ -621,6 +623,12 @@ class ProfilesTest {
         assertEquals(Profiles.M55S, Profiles.resolve("SM-M558B", "m55xq", "SM7450").profile)
         assertEquals(Profiles.E55, Profiles.resolve("SM-E556B", "m55xq", "SM7450").profile)
         assertEquals(listOf(Profiles.E55.choices, Profiles.E55.notes), listOf(Profiles.M55S.choices, Profiles.M55S.notes))
+        // The Galaxy S21 FE with Exynos (SM-G990E, r9s, "Exynos 2100"); not the Snapdragon one (r9q) or another S21.
+        assertEquals(Profiles.S21_FE_2100, Profiles.resolve("SM-G990E", "r9s", "Exynos 2100").profile)
+        assertNull(Profiles.resolve("SM-G990B", "r9q", "SM8350").profile)
+        assertNull(Profiles.resolve("SM-G991B", "o1s", "Exynos 2100").profile)
+        // OxygenOS 16 only in a release build too (OXYGEN16_ONLY: One UI 9.5 needs a newer kernel).
+        assertEquals(listOf(Images.ID_OXYGEN16), Profiles.RELEASE.first { it.id == Profiles.ID_S21_FE_2100 }.choices.map { it.imageId })
         // 0.5.76: the Galaxy M33 5G (SM-M336B, m33x), the A33's s5e8825 on One UI 8.0.
         assertEquals(Profiles.M33_5G, Profiles.resolve("SM-M336B", "m33x", "s5e8825").profile)
         assertEquals(Profiles.A33, Profiles.resolve("SM-A336B", "a33x", "s5e8825").profile)
