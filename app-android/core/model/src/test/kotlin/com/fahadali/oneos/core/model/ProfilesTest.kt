@@ -378,7 +378,7 @@ class ProfilesTest {
                 Profiles.S_ULTRA_8550, Profiles.FLIP6, Profiles.S_9945, Profiles.S_EDGE_8750, Profiles.S_FE_9945,
                 Profiles.A26, Profiles.A17, Profiles.A16, Profiles.S_9965, Profiles.A16_4G, Profiles.A16_S166, Profiles.A35, Profiles.A54, Profiles.A27, Profiles.A17_5G, Profiles.M17_5G, Profiles.FLIP7_FE,
                 Profiles.A06, Profiles.A07_5G, Profiles.A15, Profiles.A24, Profiles.A25, Profiles.A33, Profiles.M33_5G, Profiles.A34, Profiles.A53, Profiles.E55,
-                Profiles.S_FE_9925, Profiles.S_FE_8450, Profiles.S_PLUS_9925, Profiles.S_ULTRA_9925, Profiles.S_ULTRA_8450,
+                Profiles.S_FE_9925, Profiles.S_FE_8450, Profiles.S_PLUS_9925, Profiles.S_ULTRA_9925, Profiles.S_ULTRA_8450, Profiles.S21_ULTRA_8350,
                 Profiles.A55, Profiles.A37, Profiles.S25_FE, Profiles.S_8450, Profiles.M55S, Profiles.S_ULTRA_8450_JP, Profiles.S_PLUS_9945,
                 Profiles.S_ULTRA_8550_JP, Profiles.S_9925, Profiles.A16_MTK, Profiles.S_8550_JP,
                 Profiles.M35, Profiles.M36, Profiles.M47, Profiles.A15_5G, Profiles.S_PLUS_8650,
@@ -417,7 +417,7 @@ class ProfilesTest {
         )
         // 0.4.67: the phones still on One UI 8 take OxygenOS 16 only, untested, as bar phones.
         for (p in listOf(Profiles.A06, Profiles.A07_5G, Profiles.A24, Profiles.A25, Profiles.A33, Profiles.M33_5G, Profiles.A53, Profiles.E55,
-                Profiles.S_FE_9925, Profiles.S_FE_8450, Profiles.S_PLUS_9925, Profiles.S_ULTRA_9925, Profiles.S_ULTRA_8450, Profiles.S_8450, Profiles.M55S, Profiles.S_ULTRA_8450_JP,
+                Profiles.S_FE_9925, Profiles.S_FE_8450, Profiles.S_PLUS_9925, Profiles.S_ULTRA_9925, Profiles.S_ULTRA_8450, Profiles.S21_ULTRA_8350, Profiles.S_8450, Profiles.M55S, Profiles.S_ULTRA_8450_JP,
                 Profiles.S_9925, Profiles.A16_MTK, Profiles.A15_5G, Profiles.S_8450_JP, Profiles.S_8450_DCM, Profiles.S_ULTRA_8450_DCM)) {
             assertEquals(p.id, listOf(ImageChoice(Images.ID_OXYGEN16, PackageSets.ID_OXYGEN16, tested = false)), p.choices)
             assertEquals(p.id, FormFactor.BAR, p.form)
@@ -893,5 +893,26 @@ class ProfilesTest {
         }
         assertEquals(73, Profiles.BUILT_IN.count { it.choice(Images.ID_ONEUI95) != null }) // 0.5.77: + the Tab A11, + the docomo S23, + the M47 5G; 0.5.71: + the M17 5G; 0.5.70: + the Tab S10 Lite and Lite 5G; 0.5.51: + the au S25; + the Tab S10 FE+; + the Tab S11 Ultra 5G; pull request #482: + the Tab A9 and Tab A9 Wi-Fi; 0.5.68: + the A37
         assertEquals(listOf(Images.ID_OXYGEN16), Profiles.A06.choices.map { it.imageId })
+    }
+
+    @Test
+    fun s21UltraSnapdragonResolvesAndAcceptsOneUi7() {
+        val p = Profiles.resolve("SM-G998U1", "p3q", "SM8350").profile
+        assertEquals(Profiles.S21_ULTRA_8350, p)
+        assertEquals(listOf(Images.ID_OXYGEN16), p!!.choices.map { it.imageId })
+        assertTrue(InstalldExpected.SHA256_A15_ONEUI70 in InstalldExpected.accepted(36))
+        val f = Fixtures.facts(
+            model = "SM-G998U1",
+            device = "p3q",
+            soc = SocProps(manufacturer = "QTI", model = "SM8350", platform = "lahaina"),
+            sdk = 35,
+            oneUi = "70000",
+            panels = listOf(Panel(0, "Built-in Screen", 1440, 3200, 450f, 450f)),
+            hinge = false,
+            inputs = listOf("sec_touchscreen"),
+        )
+        val report = CompatEvaluator.evaluate(f)
+        assertTrue(report.findings.none { it.level == Level.BLOCK })
+        assertTrue(report.findings.any { it.id == CompatEvaluator.ID_ANDROID_EXPERIMENTAL && it.level == Level.OK })
     }
 }

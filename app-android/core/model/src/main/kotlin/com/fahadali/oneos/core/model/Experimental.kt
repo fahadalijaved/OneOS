@@ -56,6 +56,20 @@ object Experimental {
     @Volatile
     var hostSdk: Int = 0
 
+    /** The phone's SDK accepted under an SDK 36 image (One UI 7.0 on Galaxy S21 Ultra SM-G998). */
+    const val A15_HOST_SDK = 35
+
+    /** The image's SDK accepted on [A15_HOST_SDK]. */
+    const val A16_IMAGE_SDK = 36
+
+    /** An SDK 36 guest (OxygenOS 16) on a One UI 7.0 (SDK 35) host whose installd 1..69 matches One UI 8.0. */
+    fun a16OnA15Pair(hostSdk: Int, image: ImageRef?): Boolean =
+        hostSdk == A15_HOST_SDK && image != null && image.sdk == A16_IMAGE_SDK
+
+    /** [profile] offers an SDK 36 image to this SDK 35 phone. */
+    fun a16OnA15Offered(hostSdk: Int, profile: PhoneProfile?, images: List<ImageRef> = Images.ALL): Boolean =
+        profile != null && profile.choices.any { a16OnA15Pair(hostSdk, Images.byId(it.imageId, images)) }
+
     /** The phone's SDK the tester build accepts under an SDK 37 image (One UI 8.0 and 8.5). */
     const val A16_HOST_SDK = 36
 
@@ -70,7 +84,7 @@ object Experimental {
      * [PackageSets.ID_NOTHING_A_A16]. 0.5.73: HyperOS 4 Global, only with [PackageSets.ID_HYPER_HK_A16].
      */
     fun a17OnA16Pair(hostSdk: Int, image: ImageRef?, on: Boolean = a17OnA16, setId: String? = null): Boolean =
-        on && hostSdk == A16_HOST_SDK && image != null && image.sdk == A17_IMAGE_SDK &&
+        on && (hostSdk == A16_HOST_SDK || hostSdk == A15_HOST_SDK) && image != null && image.sdk == A17_IMAGE_SDK &&
             (image.id == Images.ID_ONEUI95 || (image.id == Images.ID_FIND_X9U_IN_1105 && setId == PackageSets.ID_X9U_IN_1105_A16) ||
                 (image.id == Images.ID_NOTHING_ASTEROIDS && setId == PackageSets.ID_NOTHING_A_A16) ||
                 (image.id == Images.ID_HYPEROS_HONGKONG && setId == PackageSets.ID_HYPER_HK_A16) ||

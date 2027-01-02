@@ -157,14 +157,14 @@ INSTALLD_SHA=791e52c441b62944f88244a2610b9433c869c9c3916a49f43d14552de82280f2
 # SDK 36 images' sets carry One UI 8.5's codes (host_installd_a16.txt, staged as host_installd.txt;
 # InstalldExpected.SHA256_A16); One UI 8.0's table works with them too (SHA256_A16_ONEUI80).
 INSTALLD_SHA_36=a7c17883707d9b0b85e3f75f6d83cb4522ba1d120026d29308b69da968945977
-INSTALLD_OK_36="a7c17883707d9b0b85e3f75f6d83cb4522ba1d120026d29308b69da968945977 9cd356141db2861d0e3858b923cbd1baf9dc1473e62c9dac4e655379abd09b21"
+INSTALLD_OK_36="a7c17883707d9b0b85e3f75f6d83cb4522ba1d120026d29308b69da968945977 9cd356141db2861d0e3858b923cbd1baf9dc1473e62c9dac4e655379abd09b21 09a088fc8618d30456951237b1e9e8eee38ec864c36027f9b97e918cd4661ec4"
 # 0.5.28: One UI 9.5's table (switcher/patches/host_installd_95.txt, InstalldExpected.SHA256_95; the S26
 # phones updated to One UI 9.5). Accepted only with a set whose guards.txt has RUNTIME_CODES: its
 # services_patched.jar reads the codes from this phone's table instead of carrying One UI 9.0's.
 INSTALLD_SHA_95=86a30991dbd5d91aeda1726ec860b12a2d057dd7b9ca3872f32376478078a23c
 RUNTIME_CODES="# installd and IOemNetd codes read on the phone at runtime (OneOSInstalldCodes, OneOSOemNetdCodes): One UI 9.0 and 9.5 phones"
 # Session scripts from switcher/assets plus the expected installd table.
-SCRIPTS="guest_runtime.sh guest_root guest_zygiskd guest_zygisk_ptrace guest_zygisk.so guest_vector.bundle guest_manager.apk oneos_switch.sh boot_status.sh OneOSBootStatus.dex oneos_boot_icon.png guest_prepare.sh guest_agent.sh guest_start.sh guest_props.sh return_to_oneui.sh libsec-ril-patch.sh check_host_apex.sh bridges.sh fold8_coloros.sh OneOSFold8Geometry.dex fold8_pixel.sh guest_google.sh zygote_exec OneOSEdmStub.dex oneos_btaudio oneos_essential_key oneos_bpf_ringbuf OneOSOverlayDimen.dex OneOSAmbientTrigger.dex OneOSCsc.dex OneOSPixelCorners.apk OneOSEvoxCorners.apk OneOSPixel18Corners.apk OneOSGsi18Corners.apk OneOSMotoCorners.apk OneOSPixel18Display.apk OneOSDefaultRefresh.apk OneOSJackInput.apk OneOSNoHidlBiometrics.apk OneOSPowerProfile.apk OneOSHyperDoze.apk OneOSMicTile.apk oneos_devices.tsv oneos_devpics.tar OneOSGalleryStub.apk oneos_c2nrect.so liboneos_sbaidl.so OneOSRcdCorners.apk OneOSTabS9FeBrightness.apk OneOSTabS9FeCamCompat.jar samcam_oneui_compat.txt OneOSCamOneUiCompat-e5.m.jar OneOSCamOneUiCompat-f5.k.jar host_installd.txt"
+SCRIPTS="guest_runtime.sh guest_root guest_zygiskd guest_zygisk_ptrace guest_zygisk.so guest_vector.bundle guest_manager.apk oneos_switch.sh boot_status.sh OneOSBootStatus.dex oneos_boot_icon.png guest_prepare.sh guest_agent.sh guest_start.sh guest_props.sh return_to_oneui.sh libsec-ril-patch.sh check_host_apex.sh bridges.sh fold8_coloros.sh OneOSFold8Geometry.dex fold8_pixel.sh guest_google.sh zygote_exec OneOSEdmStub.dex oneos_btaudio oneos_essential_key oneos_bpf_ringbuf OneOSOverlayDimen.dex OneOSAmbientTrigger.dex OneOSCsc.dex OneOSPixelCorners.apk OneOSEvoxCorners.apk OneOSPixel18Corners.apk OneOSGsi18Corners.apk OneOSMotoCorners.apk OneOSPixel18Display.apk OneOSDefaultRefresh.apk OneOSJackInput.apk OneOSNoHidlBiometrics.apk OneOSPowerProfile.apk OneOSHyperDoze.apk OneOSMicTile.apk oneos_devices.tsv oneos_devpics.tar OneOSGalleryStub.apk oneos_c2nrect.so liboneos_sbaidl.so liboneos_bl_hook.so OneOSRcdCorners.apk OneOSTabS9FeBrightness.apk OneOSTabS9FeCamCompat.jar samcam_oneui_compat.txt OneOSCamOneUiCompat-e5.m.jar OneOSCamOneUiCompat-f5.k.jar host_installd.txt"
 SET_COMMON="services_patched.jar oplus-services_patched.jar vold_patched service.incremental_patched.so OneOSGuest.apk ims-ext-common_patched.jar oplus-telephony-common_patched.jar surfaceflinger_patched guards.txt art_payload.img i18n_payload.img runtime_payload.img sdkext_payload.img crashrecovery_payload.img extservices_payload.img permission_payload.img wifi_payload.img appsearch_payload.img mediaprovider_payload.img adservices_payload.img rkpd_payload.img healthfitness_payload.img ondevicepersonalization_payload.img configinfrastructure_payload.img"
 # The Pixel sets (the Fold's 0.3.7, the S26 Ultra's 0.4.10, the Pixel 9 Pro XL's 0.4.22): services.jar with the guest vold as gvld, the signal
 # poll, Pixel's status bar RRO, the in-guest OneOS app and its own payloads.
@@ -236,6 +236,7 @@ profile_info() {
         s-plus-9925) echo "SM-S906 g0s s5e9925 bar" ;;
         s-ultra-9925) echo "SM-S908 b0s s5e9925 bar" ;;
         s-ultra-8450) echo "SM-S908 b0q SM8450 bar" ;;
+        s21-ultra-8350) echo "SM-G998 p3q SM8350 bar" ;;
         s-ultra-8450-jp) echo "SCG14 SCG14 SM8450 bar" ;;
         s-8450-jp) echo "SCG13 SCG13 SM8450 bar" ;;
         s-8450-dcm) echo "SC-51C SC-51C SM8450 bar" ;;
@@ -876,6 +877,7 @@ profile_set() {
         "s-plus-9925 oxygenos16-cph2745") echo oxygen16 ;;
         "s-ultra-9925 oxygenos16-cph2745") echo oxygen16 ;;
         "s-ultra-8450 oxygenos16-cph2745") echo oxygen16 ;;
+        "s21-ultra-8350 oxygenos16-cph2745") echo oxygen16 ;;
         "s-ultra-8450-jp oxygenos16-cph2745") echo oxygen16 ;;
         "s-8450-jp oxygenos16-cph2745") echo oxygen16 ;;
         "s-8450-dcm oxygenos16-cph2745") echo oxygen16 ;;
@@ -1081,16 +1083,16 @@ profile_set() {
 # (oneui8test5: the A35 34c9856c on One UI 8 got the plain set; profile_set asks this list first), as
 # Profiles.withOneUi95OnA16 offers it. A list, not rows of the table, so the table stays exactly what a normal build's
 # app offers (StageAuditTest checks both).
-A17_ON_A16_PROFILES="gta9 gta9wifi a06 a07-5g a24 a25 a33 m33-5g a53 e55 s-fe-9925 s-fe-8450 s-plus-9925 s-ultra-9925 s-ultra-8450 s-ultra-8450-jp s-8450 m55s s-9925 a16-mtk a15-5g flip8 a36 a27 s-8650 s-plus-8650 f7 s-ultra-8850 s-plus-8850 s-8850 s-8850-jp s-plus-9965 s-9965 s-ultra-8750 s-plus-8750 s-8750 s-8750-jp s-ultra-8650 s-8550 s-plus-8550 flip7 a56 a57 s-ultra-8550 flip6 s-9945 flip5 f6 f5 f4 a07 s-edge-8750 s-fe-9945 a26 a35 a54 a16-4g a16-s166 a17 a16 a17-5g m17-5g a34 a15 flip7-fe a55 a37 s25-fe s26-fe s-plus-9945 s-ultra-8550-jp s-8550-jp s-8550-dcm m35 m36 m47 s-plus-8450 tab-s9-fe tab-s9-fe-5g tab-s9 tab-s9-ultra tab-s9-fe-plus tab-s10-fe tab-s10-fe-wifi tab-s10-fe-plus-wifi tab-s11 tab-s11-ultra tab-s11-ultra-5g tab-s12-ultra s-8450-jp s-8450-dcm s-ultra-8450-dcm tab-s10-lite tab-s10-lite-5g gta11wifi"
+A17_ON_A16_PROFILES="gta9 gta9wifi a06 a07-5g a24 a25 a33 m33-5g a53 e55 s-fe-9925 s-fe-8450 s-plus-9925 s-ultra-9925 s-ultra-8450 s21-ultra-8350 s-ultra-8450-jp s-8450 m55s s-9925 a16-mtk a15-5g flip8 a36 a27 s-8650 s-plus-8650 f7 s-ultra-8850 s-plus-8850 s-8850 s-8850-jp s-plus-9965 s-9965 s-ultra-8750 s-plus-8750 s-8750 s-8750-jp s-ultra-8650 s-8550 s-plus-8550 flip7 a56 a57 s-ultra-8550 flip6 s-9945 flip5 f6 f5 f4 a07 s-edge-8750 s-fe-9945 a26 a35 a54 a16-4g a16-s166 a17 a16 a17-5g m17-5g a34 a15 flip7-fe a55 a37 s25-fe s26-fe s-plus-9945 s-ultra-8550-jp s-8550-jp s-8550-dcm m35 m36 m47 s-plus-8450 tab-s9-fe tab-s9-fe-5g tab-s9 tab-s9-ultra tab-s9-fe-plus tab-s10-fe tab-s10-fe-wifi tab-s10-fe-plus-wifi tab-s11 tab-s11-ultra tab-s11-ultra-5g tab-s12-ultra s-8450-jp s-8450-dcm s-ultra-8450-dcm tab-s10-lite tab-s10-lite-5g gta11wifi"
 # The S22s held on One UI 8 and the A24: Nothing OS 5 and the Evolution X testing APK (Profiles.S22_A16_PROFILES).
 S22_A16_PROFILES="s-9925 s-8450 s-plus-9925 s-plus-8450 s-ultra-9925 s-ultra-8450 s-ultra-8450-jp s-8450-jp s-8450-dcm s-ultra-8450-dcm a24"
 # ColorOS 17 (Find X9 Ultra IN) and Pixel 18 with their One UI 8 sets on the phones held on One UI 8.0/8.5 (0.5.51 the S22s,
 # 0.5.64 the S23 FE, A06, A07 5G, A25, A33, A53 and E55 too), as Profiles.withColorOsOnA16 and Profiles.withPixel18OnA16.
-COLOROS_A16_PROFILES="s-9925 s-8450 s-plus-9925 s-plus-8450 s-ultra-9925 s-ultra-8450 s-ultra-8450-jp s-8450-jp s-8450-dcm s-ultra-8450-dcm a24 s-fe-9925 s-fe-8450 a06 a07-5g a25 a33 m33-5g a53 e55 m55s gta9 gta9wifi"
+COLOROS_A16_PROFILES="s-9925 s-8450 s-plus-9925 s-plus-8450 s-ultra-9925 s-ultra-8450 s21-ultra-8350 s-ultra-8450-jp s-8450-jp s-8450-dcm s-ultra-8450-dcm a24 s-fe-9925 s-fe-8450 a06 a07-5g a25 a33 m33-5g a53 e55 m55s gta9 gta9wifi"
 # HyperOS 4 Global with its One UI 8 set (Profiles.HYPEROS_A16_PROFILES): the S22s and the A24, and from 0.5.75 the S23 FE.
 HYPEROS_A16_PROFILES="$S22_A16_PROFILES s-fe-9925 s-fe-8450"
 # 0.5.69: the same phones without the Tab A9s, for the AOSP-family systems' One UI 8 sets (Profiles.AOSP_A16_PROFILES).
-AOSP_A16_PROFILES="s-9925 s-8450 s-plus-9925 s-plus-8450 s-ultra-9925 s-ultra-8450 s-ultra-8450-jp s-8450-jp s-8450-dcm s-ultra-8450-dcm a24 s-fe-9925 s-fe-8450 a06 a07-5g a25 a33 m33-5g a53 e55 m55s"
+AOSP_A16_PROFILES="s-9925 s-8450 s-plus-9925 s-plus-8450 s-ultra-9925 s-ultra-8450 s21-ultra-8350 s-ultra-8450-jp s-8450-jp s-8450-dcm s-ultra-8450-dcm a24 s-fe-9925 s-fe-8450 a06 a07-5g a25 a33 m33-5g a53 e55 m55s"
 a17_on_a16_set() { # <profile> <image>
     # PR #482 explicitly pairs Pixel 18 with the One UI 8 set on both Tab A9 profiles; keep this target-scoped rather than enabling all tester pairs.
     if [ "$2" = pixel18-panther ] && { [ "$1" = gta9 ] || [ "$1" = gta9wifi ]; }; then
@@ -1574,7 +1576,7 @@ image_sdk() { # <image id>
 }
 # a17_on_a16 <image id>: the tester build's one pair, One UI 9.5 (SDK 37) on this phone's One UI 8 (SDK 36).
 a17_on_a16() {
-    [ "$(image_sdk "$1")" = 37 ] && [ "$(getprop ro.build.version.sdk)" = 36 ] || return 1
+    [ "$(image_sdk "$1")" = 37 ] && { [ "$(getprop ro.build.version.sdk)" = 36 ] || [ "$(getprop ro.build.version.sdk)" = 35 ]; } || return 1
     # Pixel 18 with pixel18-a16 is the dedicated tested-in-progress pair for both Tab A9 profiles.
     if [ "$1" = pixel18-panther ] && { [ "${M_PROFILE:-${P_PROFILE:-}}" = gta9 ] || [ "${M_PROFILE:-${P_PROFILE:-}}" = gta9wifi ]; }; then
         return 0
@@ -1599,6 +1601,10 @@ a17_on_a16() {
         originos7-pd2609ma) in_list "${M_PROFILE:-${P_PROFILE:-}}" "$AOSP_A16_PROFILES" ;;
         *) return 1 ;;
     esac
+}
+# a16_on_a15 <image id>: SDK 36 guest on One UI 7.0 (SDK 35) Galaxy S21 Ultra (p3q).
+a16_on_a15() {
+    [ "$(image_sdk "$1")" = 36 ] && [ "$(getprop ro.build.version.sdk)" = 35 ] && [ "${M_PROFILE:-${P_PROFILE:-}}" = s21-ultra-8350 ]
 }
 
 check_table() { # <file> <image id>
@@ -2030,7 +2036,7 @@ do_launch() {
     [ "$(getprop ro.soc.model)" = "$3" ] || refuse "chip $(getprop ro.soc.model), profile $M_PROFILE is $3"
     isdk=$(image_sdk "$M_IMAGE")
     # The tester build's One UI 9.5 on One UI 8 is the only other Android version that starts (a17_on_a16).
-    [ "$(getprop ro.build.version.sdk)" = "$isdk" ] || a17_on_a16 "$M_IMAGE" ||
+    [ "$(getprop ro.build.version.sdk)" = "$isdk" ] || a17_on_a16 "$M_IMAGE" || a16_on_a15 "$M_IMAGE" ||
         refuse "Android SDK $(getprop ro.build.version.sdk), the image is $isdk"
     idle_or_refuse launch
     if [ -f "$STAGE/persist_session.active" ]; then

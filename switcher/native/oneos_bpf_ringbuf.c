@@ -260,16 +260,18 @@ static int ringbuf_alias(const char *src, const char *path) {
     return 0;
 }
 
-static int array_create(const char *path, unsigned long key, unsigned long value, unsigned long entries) {
+static int map_create(uint32_t map_type, uint32_t map_flags, const char *label,
+                      const char *path, unsigned long key, unsigned long value, unsigned long entries) {
     if (key == 0 || value == 0 || entries == 0 || key > 512 || value > 65536 || entries > 65536) {
-        fprintf(stderr, "bad array sizes\n");
+        fprintf(stderr, "bad %s sizes\n", label);
         return 2;
     }
     struct stat st;
     if (stat(path, &st) == 0) { printf("exists %s\n", path); return 0; }
     union bpf_attr a;
     memset(&a, 0, sizeof(a));
-    a.map_type = BPF_MAP_TYPE_ARRAY;
+    a.map_type = map_type;
+    a.map_flags = map_flags;
     a.key_size = (uint32_t)key;
     a.value_size = (uint32_t)value;
     a.max_entries = (uint32_t)entries;
@@ -283,14 +285,18 @@ static int array_create(const char *path, unsigned long key, unsigned long value
     if (chown(path, 0, 1000) != 0) perror("chown");
     if (chmod(path, 0660) != 0) perror("chmod");
     if (copy_label(path) != 0) fprintf(stderr, "no SELinux label copied for %s\n", path);
-    printf("created %s (array, key %lu, value %lu, %lu entries)\n", path, key, value, entries);
+    printf("created %s (%s, key %lu, value %lu, %lu entries)\n", path, label, key, value, entries);
     return 0;
 }
 
 int main(int argc, char **argv) {
     raise_memlock();
     if (argc >= 6 && strcmp(argv[1], "array-create") == 0)
-        return array_create(argv[2], strtoul(argv[3], NULL, 0), strtoul(argv[4], NULL, 0), strtoul(argv[5], NULL, 0));
+        return map_create(BPF_MAP_TYPE_ARRAY, 0, "array", argv[2], strtoul(argv[3], NULL, 0), strtoul(argv[4], NULL, 0), strtoul(argv[5], NULL, 0));
+    if (argc >= 6 && strcmp(argv[1], "hash-create") == 0)
+        return map_create(BPF_MAP_TYPE_HASH, 0, "hash", argv[2], strtoul(argv[3], NULL, 0), strtoul(argv[4], NULL, 0), strtoul(argv[5], NULL, 0));
+    if (argc >= 6 && strcmp(argv[1], "lpm-create") == 0)
+        return map_create(BPF_MAP_TYPE_LPM_TRIE, BPF_F_NO_PREALLOC, "lpm", argv[2], strtoul(argv[3], NULL, 0), strtoul(argv[4], NULL, 0), strtoul(argv[5], NULL, 0));
     if (argc >= 4 && strcmp(argv[1], "alias") == 0) return ringbuf_alias(argv[2], argv[3]);
     if (argc >= 3 && strcmp(argv[1], "sockops-create") == 0) return sockops_create(argv[2]);
     if (argc >= 3 && strcmp(argv[1], "sockops-remove") == 0)

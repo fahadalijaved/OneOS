@@ -276,7 +276,7 @@ if [ "${ONEOS_GUEST_GMS:-1}" = 1 ] && [ -f "$STAGE/gmssystem_payload.img" ]; the
         grep '^#' "$STAGE/guards.txt" 2>/dev/null | grep -qw "$t" ||
             refuse "Google services: guards.txt lacks the $t guard (ONEOS_GUEST_GMS=0 starts without Google services)"
     done
-    awk -v ksu="me.weishu.kernelsu com.rifsxd.ksunext com.sukisu.ultra app.kitsusu.manager" 'BEGIN { split(ksu, a, " "); for (i in a) m[a[i]] = 1 } $2 ~ /^[0-9]+$/ && $2 >= 10000 && $2 <= 14999 && !($1 in m) { f = 1 } END { exit !f }' "$STAGE/data/system/packages.list" 2>/dev/null &&
+    awk -v ksu="me.weishu.kernelsu com.rifsxd.ksunext com.sukisu.ultra com.sukisu.nova app.kitsusu.manager" 'BEGIN { split(ksu, a, " "); for (i in a) m[a[i]] = 1 } $2 ~ /^[0-9]+$/ && $2 >= 10000 && $2 <= 14999 && !($1 in m) { f = 1 } END { exit !f }' "$STAGE/data/system/packages.list" 2>/dev/null &&
         refuse "Google services: the stage has guest app ids 10000-14999 from before the app-id guard (a fresh guest data dir, or ONEOS_GUEST_GMS=0)"
 fi
 
@@ -989,7 +989,7 @@ KSU_DIR="$STAGE/data/oneos_ksu"
 rm -f "$KSU_DIR/manager" "$KSU_DIR/manager.apk" 2>/dev/null
 if [ -x /data/adb/ksud ] && [ "${ONEOS_GUEST_KSU_MANAGER:-0}" = 1 ]; then
     KSU_PKG="" KSU_ID=""
-    for p in me.weishu.kernelsu com.rifsxd.ksunext com.sukisu.ultra app.kitsusu.manager; do
+    for p in me.weishu.kernelsu com.rifsxd.ksunext com.sukisu.ultra com.sukisu.nova app.kitsusu.manager; do
         u=$(awk -v p="$p" '$1 == p { print $2 }' /data/system/packages.list 2>/dev/null)
         [ -n "$u" ] && { KSU_PKG=$p KSU_ID=$u; break; }
     done
@@ -1213,6 +1213,17 @@ fi
 # keeps the rest of the guest boot from tripping over labels we cannot predict.
 # return_to_oneui.sh restores enforcing.
 setenforce 0 2>/dev/null || true
+# Some Samsung kernels with SukiSU/KernelSU flip /sys/fs/selinux/enforce to 0 while
+# /sys/fs/selinux/status keeps enforcing=1, so userspace AVC callers (servicemanager,
+# hwservicemanager, init property_service) still enforce and deny guest addService calls.
+# Patch live sepolicy via ksud when available to bump policyload and unblock userspace AVCs.
+for _ksud in /data/adb/ksu/bin/ksud /data/adb/ksud /system_ext/bin/ksud; do
+    if [ -x "$_ksud" ]; then
+        "$_ksud" sepolicy patch "allow domain service_manager_type service_manager *; allow domain default_android_service service_manager *; allow domain property_type property_service *; allow domain hwservice_manager_type hwservice_manager *; permissive system_server" >/dev/null 2>&1 &&
+            echo "SELinux live sepolicy patched via $_ksud"
+        break
+    fi
+done
 echo "preflight: logs and watches done $(date +%T)"
 echo "SELinux mode: $(getenforce 2>/dev/null || echo unknown)"
 oneos_boot_begin enter
@@ -1363,6 +1374,7 @@ set_prop ro.control_privapp_permissions log
 echo "=== [1/6] $(date +%T) Protecting OneUI Home Screen and Disabling RescueParty ==="
 set_prop persist.sys.disable_rescue true
 set_prop sys.rescue_boot_count 0
+set_prop persist.sys.rescue_level 0
 # Android 16+ counts boots for its boot-loop check in crashrecovery.* (0.4.47): the guest's
 # system_server starts from 0 too. The property area is One UI's, so the return puts these back.
 set_prop crashrecovery.rescue_boot_count 0
@@ -1625,6 +1637,13 @@ if [ "${ONEOS_GAP_SPLASH:-1}" = 1 ]; then
         echo "Gap splash: $(grep -E '^(Status|LaunchState|TotalTime|Error)' "$GAP_SPLASH_LOG" 2>/dev/null | tr '\n' ' ')waited $((n / 5)).$((n % 5 * 2))s; One UI's surfaceflinger ${SF_FROZEN:-not frozen, black gap}${SF_FROZEN:+ frozen on it at $(date +%T)}"
     fi
 fi
+if [ -x /system/bin/bootchecker ]; then
+    printf '#!/system/bin/sh\nexit 0\n' > "$STAGE/bootchecker_noop" &&
+    chmod 755 "$STAGE/bootchecker_noop" &&
+    $BB chcon --reference=/system/bin/bootchecker "$STAGE/bootchecker_noop" 2>/dev/null || true
+    $BB mount --bind "$STAGE/bootchecker_noop" /system/bin/bootchecker 2>/dev/null || true
+fi
+[ -n "$(getprop init.svc.bootchecker)" ] && { setprop ctl.stop bootchecker 2>/dev/null || true; $BB pkill -9 -x bootchecker 2>/dev/null || true; }
 setprop ctl.stop zygote
 # zygote64_32 phones (Galaxy S23): One UI's 32-bit zygote is a service of its
 # own, and stopping zygote leaves it running. The guest's system_server then
@@ -1735,7 +1754,7 @@ ZS2=0; [ -n "$(getprop init.svc.zygote_secondary)" ] && ZS2=1
 PSDK=0; [ "${ONEOS_GUEST_RESET_SAMSUNG_HYPER:-1}" = 1 ] && [ -n "$(getprop init.svc.perfsdkserver)" ] && PSDK=1
 # Adaptive throttle (0.5.61 + screen-off deep sleep reduction): every 0.2 s while booting and for 30 s after
 # guest_boot_done (or on any stopped hit), then 1 s screen-on / 3 s screen-off to avoid unnecessary getprop forks.
-nohup $BB sh -c "ticks=0; n=0; while true; do hit=0; case \"\$(getprop init.svc.zygote)\" in running|restarting) setprop ctl.stop zygote; hit=1 ;; esac; if [ $ZS2 = 1 ]; then case \"\$(getprop init.svc.zygote_secondary)\" in running|restarting) setprop ctl.stop zygote_secondary; hit=1 ;; esac; fi; [ ! -f $STAGE/data/oneos_host_sf_frozen ] && [ \"\$(getprop init.svc.surfaceflinger)\" = \"running\" ] && { setprop ctl.stop surfaceflinger; hit=1; }; [ \$hit = 1 ] && ticks=0; n=\$((n + 1)); if [ \$ticks -ge 150 ] || [ \$n -ge 5 ]; then n=0; [ \"\$(getprop init.svc.bootanim)\" = \"running\" ] && setprop ctl.stop bootanim; [ -f $STAGE/data/guest_audio.flag ] && [ \"\$(getprop init.svc.audioserver)\" = \"running\" ] && setprop ctl.stop audioserver; for s in dumpstate dumpstatez bugreport bugreportd; do [ \"\$(getprop init.svc.\$s)\" = \"running\" ] && setprop ctl.stop \$s; done; if [ $PSDK = 1 ]; then case \"\$(getprop init.svc.perfsdkserver)\" in running|restarting) setprop ctl.stop perfsdkserver; : > $STAGE/perfsdk_stopped ;; esac; fi; fi; if [ ! -f $STAGE/guest_boot_done ]; then ticks=0; sleep 0.2; elif [ \$ticks -lt 150 ]; then ticks=\$((ticks + 1)); sleep 0.2; else on=0; for b in /sys/class/backlight/*/brightness; do [ -r \"\$b\" ] || continue; bv=0; read -r bv < \"\$b\" 2>/dev/null; case \"\$bv\" in ''|0|*[!0-9]*) ;; *) on=1; break ;; esac; done; if [ \$on = 1 ]; then sleep 1; else sleep 3; fi; fi; done" </dev/null >/dev/null 2>&1 &
+nohup $BB sh -c "ticks=0; n=0; while true; do hit=0; case \"\$(getprop init.svc.zygote)\" in running|restarting) setprop ctl.stop zygote; hit=1 ;; esac; case \"\$(getprop init.svc.bootchecker)\" in running|restarting) setprop ctl.stop bootchecker; $BB pkill -9 -x bootchecker 2>/dev/null || true ;; esac; if [ $ZS2 = 1 ]; then case \"\$(getprop init.svc.zygote_secondary)\" in running|restarting) setprop ctl.stop zygote_secondary; hit=1 ;; esac; fi; [ ! -f $STAGE/data/oneos_host_sf_frozen ] && [ \"\$(getprop init.svc.surfaceflinger)\" = \"running\" ] && { setprop ctl.stop surfaceflinger; hit=1; }; [ \$hit = 1 ] && ticks=0; n=\$((n + 1)); if [ \$ticks -ge 150 ] || [ \$n -ge 5 ]; then n=0; [ \"\$(getprop init.svc.bootanim)\" = \"running\" ] && setprop ctl.stop bootanim; [ -f $STAGE/data/guest_audio.flag ] && [ ! -f $STAGE/audioserver_noop.bound ] && [ \"\$(getprop init.svc.audioserver)\" = \"running\" ] && setprop ctl.stop audioserver; [ -f $STAGE/data/guest_media.flag ] && case \"\$(getprop init.svc.media)\" in running|restarting) setprop ctl.stop media ;; esac; for s in dumpstate dumpstatez bugreport bugreportd bootchecker; do [ \"\$(getprop init.svc.\$s)\" = \"running\" ] && setprop ctl.stop \$s; done; if [ $PSDK = 1 ]; then case \"\$(getprop init.svc.perfsdkserver)\" in running|restarting) setprop ctl.stop perfsdkserver; : > $STAGE/perfsdk_stopped ;; esac; fi; fi; if [ ! -f $STAGE/guest_boot_done ]; then ticks=0; sleep 0.2; elif [ \$ticks -lt 150 ]; then ticks=\$((ticks + 1)); sleep 0.2; else on=0; for b in /sys/class/backlight/*/brightness; do [ -r \"\$b\" ] || continue; bv=0; read -r bv < \"\$b\" 2>/dev/null; case \"\$bv\" in ''|0|*[!0-9]*) ;; *) on=1; break ;; esac; done; if [ \$on = 1 ]; then sleep 1; else sleep 3; fi; fi; done" </dev/null >/dev/null 2>&1 &
 sleep 1
 if [ "${ONEOS_GUEST_RESET_SAMSUNG_HYPER:-1}" = 1 ]; then
     [ -w /sys/devices/system/cpu/cpufreq_limit/cpufreq_min_limit ] && echo -1 > /sys/devices/system/cpu/cpufreq_limit/cpufreq_min_limit 2>/dev/null || true
@@ -1792,7 +1811,11 @@ fi
 # above could not reach it; the snapshot taken before the switch puts the
 # property back on the return (restore-persist), and after a hard reset too
 # (recover). With a /dev/softdog too (the A16 4G above).
-if { [ "$SOFTDOG_V" = 0 ] || [ "$SOFTDOG_DEV" = 1 ]; } && grep -q '^on property:persist\.vendor\.softdog=off' /system/etc/init/init.sysfw.rc 2>/dev/null; then
+# Always ask Samsung's init to disable softdog when init.sysfw.rc supports it:
+# on kernel 5.4 (SM-G998U1, locked bootloader green verifiedbootstate) init's
+# zygote-stop softdog disable raced with system_server (EBUSY), and writing 'V'
+# returned 0 without disarming softdog, causing TZBSP_ERR_FATAL_NON_SECURE_WDT.
+if grep -q '^on property:persist\.vendor\.softdog=off' /system/etc/init/init.sysfw.rc 2>/dev/null; then
     sd=$(getprop persist.vendor.softdog)
     if [ "$sd" = off ]; then echo "Softdog: persist.vendor.softdog already off"
     else
@@ -2049,6 +2072,11 @@ cat > "$STAGE/guest_panel_fit.sh" <<'FIT'
 #!/system/bin/sh
 # Written by oneos_switch.sh at every start; see there. Needs STAGE, BB and RP.
 KEY=ro.oplus.display.screenhole.positon
+# On S21 Ultra in hardware FHD+ (1080x2400), ColorOS's OplusStatusBarUtils.isHoleType
+# still compares screenhole.positon against stableDisplayWidth=1440: shrinking it to
+# 511..569 (< 720) misclassifies the center hole as HOLE_LEFT_TYPE and pushes the clock
+# to the middle of the status bar. Keep the 1440px center coordinates (681..759).
+[ "${ONEOS_PROFILE:-}" = "s21-ultra-8350" ] && exit 0
 W=$1; H=$2
 num() { case "$1" in ''|*[!0-9]*|??????*) return 1 ;; esac; [ "$1" -gt 0 ]; }
 num "$W" && num "$H" || exit 0
@@ -2206,6 +2234,22 @@ fi
 # guest's gets it fresh. ONEOS_GUEST_AUDIO=0 keeps Samsung's audioserver.
 if [ "${ONEOS_GUEST_AUDIO:-1}" = "1" ]; then
     touch "$STAGE/data/guest_audio.flag"
+    # On S21 Ultra (HIDL audio@6.0), vendor.audio-hal has "onrestart restart audioserver"
+    # and audioserver.rc has "on property:init.svc.audioserver=stopped -> stop+start vendor.audio-hal",
+    # causing a 50x death loop whenever ctl.stop audioserver runs. Bind a silent sleep stub
+    # over host /system/bin/audioserver for the session so init never restarts Samsung's real
+    # audioserver and never tears down vendor.audio-hal; return_to_oneui.sh unmounts it.
+    rm -f "$STAGE/audioserver_noop.bound"
+    if [ "${ONEOS_PROFILE:-}" = "s21-ultra-8350" ] && [ -x /system/bin/audioserver ]; then
+        printf '#!/system/bin/sh\nwhile :; do sleep 3600; done\n' > "$STAGE/audioserver_noop" &&
+        chmod 755 "$STAGE/audioserver_noop" &&
+        $BB chcon --reference=/system/bin/audioserver "$STAGE/audioserver_noop" 2>/dev/null || true
+        if $BB mount --bind "$STAGE/audioserver_noop" /system/bin/audioserver 2>/dev/null; then
+            : > "$STAGE/audioserver_noop.bound"
+            : > "$STAGE/data/audioserver_noop.bound"
+            echo "Host audioserver: bound silent stub over /system/bin/audioserver (prevents HAL restart loop)"
+        fi
+    fi
     AHAL=$(getprop | sed -n 's/^\[init\.svc\.\(vendor\.audio-hal[^]]*\)\]: \[running\]$/\1/p' | tr '\n' ' ')
     # Snapshot other running audio companion services (e.g. Exynos AIDL
     # Audio_ParameterParser_exynos / ISecAudioHal / audio-effect services) before
@@ -5143,6 +5187,33 @@ while true; do
                     [ \"\$id\" = 0 ] && continue
                     $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/cmd display disable-display \$id 2>/dev/null && echo \"[UI Activator] cover display \$id switched off\"
                 done
+                if [ \"${ONEOS_PROFILE:-}\" = \"s21-ultra-8350\" ]; then
+                    # Keep ColorOS resolution adjust at 3 (native) so it never drops to 720x1600,
+                    # and never use software wm size override (which breaks OplusLauncher).
+                    # If hardware activeMode is still QHD+, switch SurfaceFlinger directly to
+                    # 1080x2400@120Hz via backdoor 1035, then match One UI 7's 384 dp scale
+                    # (450 DPI on hardware FHD+ 1080x2400, 600 DPI on QHD+).
+                    $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings put secure oplus_customize_screen_resolution_adjust 3 2>/dev/null || true
+                    $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/settings put secure oplus_customize_screen_resolution_backup 3 2>/dev/null || true
+                    $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/wm size reset -d 0 2>/dev/null || true
+                    S21W=\$($BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/wm size -d 0 2>/dev/null | sed -n 's/^Physical size: \([0-9]*\)x[0-9]*$/\1/p' | head -n 1)
+                    if [ \"\${ONEOS_GUEST_RES_FHD:-1}\" = 1 ] && [ \"\$S21W\" != 1080 ]; then
+                        SFID=\$($BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/dumpsys SurfaceFlinger --display-id 2>/dev/null | sed -n 's/^Display \([0-9][0-9]*\) (HWC display .*/\1/p' | head -n 1)
+                        if [ -n \"\$SFID\" ]; then
+                            FHDM=\$($BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/dumpsys SurfaceFlinger 2>/dev/null | awk '/^ *\{id=[0-9]+, hwcId=.*resolution=1080x2400, vsyncRate=120/ { m = \$0; sub(/^ *\{id=/, \"\", m); sub(/,.*/, \"\", m); print m; exit }')
+                            if [ -n \"\$FHDM\" ]; then
+                                R1035=\$($BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/service call SurfaceFlinger 1035 i32 \$FHDM i64 \$SFID f 60 f 120 2>&1 | tr -s ' \n' ' ' | cut -c1-120)
+                                echo \"[UI Activator] S21 Ultra SF 1035 FHD+ mode \$FHDM on \$SFID: \$R1035\"
+                                sleep 0.5
+                                S21W=\$($BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/wm size -d 0 2>/dev/null | sed -n 's/^Physical size: \([0-9]*\)x[0-9]*$/\1/p' | head -n 1)
+                            fi
+                        fi
+                    fi
+                    if [ \"\$S21W\" = 1080 ]; then S21D=450; else S21D=600; fi
+                    $BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/wm density \$S21D -d 0 2>/dev/null || true
+                    echo \$S21D > $STAGE/data/oneos_auto_density 2>/dev/null || true
+                    echo \"[UI Activator] S21 Ultra display normalized (\${S21W:-?}px @ \${S21D}dpi): \$($BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/wm size -d 0 2>/dev/null | tr '\n' ' ') \$($BB nsenter -t \$PID -m /system/bin/sh /data/oneos_genv.sh /system/bin/wm density -d 0 2>/dev/null | tr '\n' ' ')\"
+                fi
             fi
             # HyperOS's home wallpaper (run 10: only the lock screen took a new
             # one). Until the first fold state commits, about 4 s after

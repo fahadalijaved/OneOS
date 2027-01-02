@@ -1171,6 +1171,7 @@ fi
 # return touches: guest_prepare.sh re-creates /dev/block/loop50-150 itself, so
 # a name there proves nothing.
 NODES=/dev/oneos_nodes
+"$BB" umount -l /system/bin/bootchecker 2>/dev/null || true
 "$BB" rm -rf $NODES; "$BB" mkdir -p $NODES || failsafe "no $NODES"
 node() { # <sysfs block name>: prints a node for it
     mm=$("$BB" cat /sys/block/$1/dev 2>/dev/null) && [ -n "$mm" ] &&
@@ -1455,6 +1456,8 @@ say "display: composer, surfaceflinger $(pidof surfaceflinger) and boot animatio
 
 # Audio: a fresh HAL for One UI (the guest's audioserver drove it), then One
 # UI's audioserver. AudioService waits for the policy service with no timeout.
+"$BB" umount -l /system/bin/audioserver 2>/dev/null || true
+rm -f "$S/audioserver_noop.bound" "$S/data/audioserver_noop.bound"
 setprop ctl.stop audioserver
 AHAL=$(cat $S/host_audio_hal_svcs 2>/dev/null)
 for s in $AHAL; do setprop ctl.stop $s; done
@@ -1653,6 +1656,7 @@ if [ -d "$LOGS" ] && [ ! -L "$LOGS" ]; then
     echo "$STOP_TOKEN" > "$LOGS/logcat.stop" 2>/dev/null
     "$BB" sh -c "sleep 600; [ \"\$(cat $LOGS/logcat.stop 2>/dev/null)\" = $STOP_TOKEN ] || exit 0; rm -f $LOGS/logcat.stop; pkill -f '^logcat .*/data/local/tmp/oneos_logs/boot.log'" </dev/null >/dev/null 2>&1 &
 fi
+"$BB" umount -l /system/bin/bootchecker 2>/dev/null || true
 "$BB" rm -rf $NODES
 echo "$(cat /proc/sys/kernel/random/boot_id 2>/dev/null) $(date +%s)" > $S/return_inplace.done
 echo oneos_return > /sys/power/wake_unlock 2>/dev/null

@@ -171,7 +171,9 @@ DERIVE_ARGS=""
 DV_CODE=$(sed -n 's/^ro.build.version.codename=//p' /system/build.prop 2>/dev/null | tail -n 1)
 DV_SDK=$(sed -n 's/^ro.build.version.sdk=//p' /system/build.prop 2>/dev/null | tail -n 1)
 DV_KNOWN=$(sed -n 's/^ro.build.version.known_codenames=//p' /system/build.prop 2>/dev/null | tail -n 1)
-if [ -n "$DV_CODE" ] && [ "$DV_CODE" != REL ] && [ -n "$DV_SDK" ] && [ -n "$DV_KNOWN" ]; then
+DV_HOST_SDK=$(getprop ro.build.version.sdk 2>/dev/null)
+if [ -n "$DV_CODE" ] && [ -n "$DV_SDK" ] && [ -n "$DV_KNOWN" ] &&
+   { [ "$DV_CODE" != REL ] || [ "$DV_HOST_SDK" = 35 ]; }; then
     DERIVE_ARGS="--override-device-sdk-version=$DV_SDK --override-device-codename=$DV_CODE --override-device-known-codenames=$DV_KNOWN"
     echo "[Pivoted Root] derive_classpath: the image's version (SDK $DV_SDK, codename $DV_CODE)"
 fi
@@ -431,7 +433,12 @@ echo "[Pivoted Root] Starting guest SurfaceFlinger..."
 # every shader it compiles ("Global Value @fullLiteral...") and got to 300+ MB in
 # ~3 minutes, filling /data. SurfaceFlinger's real diagnostics go through logcat,
 # so stderr can be dropped.
-/system/bin/surfaceflinger > /dev/null 2>&1 &
+rm -f /data/oneos_bl_hook_active /data/bl_hook.log
+if [ "${ONEOS_PROFILE:-}" = "s21-ultra-8350" ] && [ -f /data/liboneos_bl_hook.so ]; then
+    LD_PRELOAD=/data/liboneos_bl_hook.so /system/bin/surfaceflinger > /dev/null 2>&1 &
+else
+    /system/bin/surfaceflinger > /dev/null 2>&1 &
+fi
 SF_PID=$!
 echo "[Pivoted Root] SurfaceFlinger PID: $SF_PID"
 # The loop below already waits for the "SurfaceFlinger" service (5 s at most),
@@ -775,7 +782,37 @@ done
 SFKICK
 chmod 644 /data/oneos_sf_kick.sh
 if [ -e /system/framework/oplus-services.jar ]; then
-    :
+    if [ "${ONEOS_PROFILE:-}" = "s21-ultra-8350" ] && [ "${ONEOS_GUEST_RES_FHD:-1}" = 1 ]; then
+        # Wait up to 5 s for SurfaceFlinger to register its display, then switch hardware
+        # activeMode to native FHD+ 1080x2400 @ 120Hz so Physical size is 1080x2400.
+        sfids=""; sfw=0
+        while [ -z "$sfids" ] && [ $sfw -lt 10 ]; do
+            sfids=$(dumpsys SurfaceFlinger --display-id 2>/dev/null | sed -n 's/^Display \([0-9][0-9]*\) (HWC display .*/\1/p')
+            [ -n "$sfids" ] && break
+            sleep 0.5; sfw=$((sfw + 1))
+        done
+        if [ -z "$sfids" ]; then
+            echo "[Pivoted Root] S21 Ultra hardware FHD+: SurfaceFlinger display not listed after 5 s"
+        else
+            D_SF=$(dumpsys SurfaceFlinger 2>/dev/null)
+            for sfid in $sfids; do
+                sel=$(echo "$D_SF" | awk -v d="$sfid" '$0 == "Display " d { f = 1; next } f && /^Display / { f = 0 }
+                    f && /^ *\{id=[0-9]+, hwcId=/ { m = $0; sub(/^ *\{id=/, "", m); sub(/,.*/, "", m)
+                        rr = $0; sub(/.*resolution=/, "", rr); sub(/,.*/, "", rr)
+                        v = $0; if (!sub(/.*vsyncRate=/, "", v)) v = 0
+                        if (rr == "1080x2400") { hz = int(v + 0.5); if (hz <= 120 && hz > bh) { bh = hz; b = m } else if (hz >= 48 && hz < 120 && hz > oh) { oh = hz; o = m } } }
+                    END { if (b != "") print b, bh, (o != "" ? o : -1), (oh + 0) }')
+                set -- $sel
+                if [ $# = 4 ]; then
+                    [ "$3" = -1 ] || { timeout 5 service call SurfaceFlinger 1035 i32 "$3" i64 "$sfid" f "$4" f "$4" >/dev/null 2>&1; sleep 0.3; }
+                    r=$(timeout 5 service call SurfaceFlinger 1035 i32 "$1" i64 "$sfid" f 60 f "$2" 2>&1 | tr -s ' \n' ' ' | cut -c1-120)
+                    echo "[Pivoted Root] S21 Ultra hardware FHD+ 1080x2400: display $sfid mode $1 (60-$2 Hz): $r"
+                else
+                    echo "[Pivoted Root] S21 Ultra hardware FHD+: 1080x2400 mode not found on display $sfid"
+                fi
+            done
+        fi
+    fi
 elif [ "${ONEOS_GUEST_SF_PIN:-1}" = 0 ]; then
     echo "[Pivoted Root] SF render rate left to DisplayManager (ONEOS_GUEST_SF_PIN=0)"
 else
@@ -952,14 +989,14 @@ BRIDGE=0
 case "${ONEOS_GUEST_BL_BRIDGE:-1}" in force) BLFORCE=1 ;; *) BLFORCE=0 ;; esac
 if [ $LEDBL = 1 ]; then [ "${ONEOS_GUEST_LED_BRIDGE:-1}" = 1 ] && BRIDGE=1
 elif [ "${ONEOS_GUEST_BL_BRIDGE:-1}" != 0 ] && [ -w "$BL/brightness" ]; then
-    if [ "$BL" = /sys/class/backlight/panel ] || [ -n "$BLCOVER" ]; then
+    if [ "$BL" = /sys/class/backlight/panel ] || [ -n "$BLCOVER" ] || [ "${ONEOS_PROFILE:-}" = "s21-ultra-8350" ]; then
         case "$BLMAX" in ''|*[!0-9]*) ;; *) BRIDGE=1 ;; esac
     fi
 fi
 # The Galaxy Tab S9 FE only (pull request #371, its Himax TDDI panel): the bridge polls the panel's dpms node and
 # runs at 0.2 s; every other phone keeps the 1 s loop.
 BLFAST=0
-case "${ONEOS_PROFILE:-}:$(getprop ro.product.model)" in tab-s9-fe:*|tab-s9-fe-5g:*|*:SM-X51*) BLFAST=1 ;; esac
+case "${ONEOS_PROFILE:-}:$(getprop ro.product.model)" in tab-s9-fe:*|tab-s9-fe-5g:*|*:SM-X51*|s21-ultra-8350:*|*:SM-G998*) BLFAST=1 ;; esac
 # 0.5.79 test 9: the lowest awake level where the bridge owns the panel. The Galaxy A16 4G's panel is black at 1
 # (R3168: the slider's lowest step went black), so there it is the doze level (max/20 + 1 of the slider's range), lit
 # by design. Every other phone keeps 1. ONEOS_GUEST_BL_FLOOR=<n>: that floor on any phone.
@@ -973,6 +1010,10 @@ DUAL=0; [ -n "$BL2" ] && [ -w "$BL2/brightness" ] && DUAL=1
 case "${ONEOS_GUEST_BL_BRIDGE:-1}" in force) BLFORCE=1 ;; *) BLFORCE=0 ;; esac
 i=0
 while [ "$(getprop service.bootanim.exit)" != 1 ] && [ $i -lt 600 ]; do sleep 1; i=$((i + 1)); done
+if [ -f /data/oneos_bl_hook_active ]; then
+    echo "$(date +%T) brightness bridge: native SurfaceFlinger hook active (/data/oneos_bl_hook_active); bridge standing down"
+    exit 0
+fi
 D=""; n=0
 while [ $n -lt 10 ]; do
     D=$(timeout 15 dumpsys display 2>/dev/null | sed -n \
@@ -1113,7 +1154,10 @@ case "$NORM2" in ''|*[!0-9]*) NORM2=$NORM ;; *) if [ "$NORM2" -ge 2550 ]; then N
 echo "$(date +%T) brightness bridge: inner $BL (max $MAX, slider $NORM, take $TAKE_BL); cover ${BL2:-none} (max ${MAX2:-?}, slider $NORM2); scale $SCALE ${lo:-?}..${nm:-?}..${hi:-?}; useSurfaceControl=${usc:-not read}, force_anyway=${force:-not read}"
 DPMS=""; SLP=1
 [ "$FAST" = 1 ] && { DPMS=/sys/class/drm/card0-DSI-1/dpms; SLP=0.2; }
-last=""; last2=""; pw=""; pdp=""; tick=5
+last=""; last2=""; pw=""; pdp=""; tick=5; burst=0
+lo_i=${lo%%.*}; nm_i=${nm%%.*}; hi_i=${hi%%.*}
+case "$lo_i:$nm_i:$hi_i" in *[!0-9:]*|:*|*:) fast_math=0 ;; *)
+    if [ "$SCALE" = "level" ] && [ "$nm_i" -gt "$lo_i" ] && [ "$hi_i" -ge "$nm_i" ] && [ "$LED" != 1 ]; then fast_math=1; else fast_math=0; fi ;; esac
 prev_folded=0
 # 0.5.71: the fingerprint's full brightness. OneOSSehTouch asks for it with a temporary brightness, which the
 # brightness setting read below never shows, so where this bridge owns the panel the screen stayed dark under the
@@ -1145,21 +1189,26 @@ while :; do
     if [ "$dp" != "$pdp" ]; then
         pdp=$dp; last=""; tick=5
     fi
-    if [ "$FAST" = 1 ] && [ $tick -lt 5 ]; then
-        tick=$((tick + 1)); sleep 0.2; continue
+    if [ "$FAST" = 1 ] && { [ $tick -lt 5 ] || [ $burst -gt 0 ]; }; then
+        [ $burst -gt 0 ] && burst=$((burst - 1)) || tick=$((tick + 1))
+        if [ "$pw" != "Awake" ]; then
+            burst=0; sleep 0.2; continue
+        fi
+        w=$pw
+    else
+        tick=0
+        ps_loop=$(timeout 3 dumpsys power 2>/dev/null | sed -n \
+            -e 's/^ *mWakefulness=\([A-Za-z][A-Za-z]*\).*/W=\1/p' \
+            -e 's/^ *Display Power: state=\([A-Z_]*\).*/S=\1/p' \
+            -e 's/^ *mProximityPositive=\([a-z]*\).*/P=\1/p' | tr '\n' ' ')
+        # The first W= only, letters only: Android 17's dump also has an unindented 'mWakefulness=3' (a number), and the
+        # greedy '.*W=' took that one: w was empty in every state and the bridge never wrote the panel (Galaxy A34 on
+        # ColorOS 17 for One UI 9, slider dead, R3007/R2934; reproduced in the A36's ColorOS 12-12).
+        w=$(echo " $ps_loop" | sed -n 's/^[^W]* W=\([A-Za-z][A-Za-z]*\).*/\1/p')
+        case " $ps_loop " in *" W=Awake "*) case " $ps_loop " in *" P=true "*|*" S=OFF "*) w=ProximityOff ;; esac ;; esac
+        [ "$w" = "$pw" ] || { last=""; last2=""; }
+        pw=$w
     fi
-    tick=0
-    ps_loop=$(timeout 3 dumpsys power 2>/dev/null | sed -n \
-        -e 's/^ *mWakefulness=\([A-Za-z][A-Za-z]*\).*/W=\1/p' \
-        -e 's/^ *Display Power: state=\([A-Z_]*\).*/S=\1/p' \
-        -e 's/^ *mProximityPositive=\([a-z]*\).*/P=\1/p' | tr '\n' ' ')
-    # The first W= only, letters only: Android 17's dump also has an unindented 'mWakefulness=3' (a number), and the
-    # greedy '.*W=' took that one: w was empty in every state and the bridge never wrote the panel (Galaxy A34 on
-    # ColorOS 17 for One UI 9, slider dead, R3007/R2934; reproduced in the A36's ColorOS 12-12).
-    w=$(echo " $ps_loop" | sed -n 's/^[^W]* W=\([A-Za-z][A-Za-z]*\).*/\1/p')
-    case " $ps_loop " in *" W=Awake "*) case " $ps_loop " in *" P=true "*|*" S=OFF "*) w=ProximityOff ;; esac ;; esac
-    [ "$w" = "$pw" ] || { last=""; last2=""; }
-    pw=$w
     is_folded=0
     if [ "$DUAL" = 1 ]; then
         d2=""
@@ -1249,21 +1298,38 @@ while :; do
             else
                 v2=0
                 f=$(timeout 3 cmd display get-brightness 0 2>/dev/null | head -n 1)
-                v=$(echo "$f" | awk -v m="$MAX" -v n="$NORM" -v lo="$lo" -v nm="$nm" -v hi="$hi" -v s="$SCALE" '
-                    {
-                        x = -1
-                        for (i = 1; i <= NF; i++) if ($i ~ /^[0-9]*[.]?[0-9]+(E-?[0-9]+)?$/) { x = $i + 0; break }
-                        if (x <= 0) exit
-                        if (s == "level") {
-                            if (lo + 0 > 1 && x <= 1) { y = x * n }
-                            else if (x <= nm) { p = (x - lo) / (nm - lo); if (p < 0) p = 0; y = 1 + p * (n - 1) }
-                            else { p = (hi > nm) ? (x - nm) / (hi - nm) : 1; if (p > 1) p = 1; y = n + p * (m - n) }
-                        } else {
-                            if (x > 1) exit
-                            y = x * n
-                        }
-                        y = int(y + 0.5); if (y < 1) y = 1; if (y > m) y = m; print y; exit
-                    }')
+                if [ "$fast_math" = 1 ]; then
+                    fx=${f%%.*}; fx=${fx##* }
+                    case "$fx" in
+                        ''|*[!0-9]*) v="" ;;
+                        *)
+                            if [ "$fx" -le 0 ]; then v=""
+                            elif [ "$fx" -le "$lo_i" ]; then v=1
+                            elif [ "$fx" -le "$nm_i" ]; then v=$(( 1 + (fx - lo_i) * (NORM - 1) / (nm_i - lo_i) ))
+                            elif [ "$hi_i" -gt "$nm_i" ]; then v=$(( NORM + (fx - nm_i) * (MAX - NORM) / (hi_i - nm_i) ))
+                            else v=$MAX
+                            fi
+                            [ -n "$v" ] && [ "$v" -lt 1 ] && v=1
+                            [ -n "$v" ] && [ "$v" -gt "$MAX" ] && v=$MAX
+                            ;;
+                    esac
+                else
+                    v=$(echo "$f" | awk -v m="$MAX" -v n="$NORM" -v lo="$lo" -v nm="$nm" -v hi="$hi" -v s="$SCALE" '
+                        {
+                            x = -1
+                            for (i = 1; i <= NF; i++) if ($i ~ /^[0-9]*[.]?[0-9]+(E-?[0-9]+)?$/) { x = $i + 0; break }
+                            if (x <= 0) exit
+                            if (s == "level") {
+                                if (lo + 0 > 1 && x <= 1) { y = x * n }
+                                else if (x <= nm) { p = (x - lo) / (nm - lo); if (p < 0) p = 0; y = 1 + p * (n - 1) }
+                                else { p = (hi > nm) ? (x - nm) / (hi - nm) : 1; if (p > 1) p = 1; y = n + p * (m - n) }
+                            } else {
+                                if (x > 1) exit
+                                y = x * n
+                            }
+                            y = int(y + 0.5); if (y < 1) y = 1; if (y > m) y = m; print y; exit
+                        }')
+                fi
                 if [ -z "$v" ] && [ "$LED" = 1 ]; then v=$ON; fi
                 [ "$FLOOR" = auto ] && FLOOR=$((NORM / 20 + 1))
                 case "$v" in ''|*[!0-9]*) ;; *) [ "$LED" != 1 ] && [ "$v" -lt "$FLOOR" ] && v=$FLOOR ;; esac
@@ -1279,6 +1345,7 @@ while :; do
     elif [ "$TAKE_BL" = 1 ] && [ -n "$v" ] && [ "$v" != "$last" ]; then
         echo $v > $BL/brightness && echo "$(date +%T) inner $w: $v"
         last=$v
+        [ "$FAST" = 1 ] && [ "$w" = "Awake" ] && burst=25
     fi
     if [ "$DUAL" = 1 ]; then
         if [ -n "$v2" ] && [ "$v2" != "$last2" ]; then
@@ -1288,6 +1355,8 @@ while :; do
     fi
     if [ "$TAKE_BL" = 1 ] && [ "$DUAL" != 1 ] && [ "$SLP" = 1 ]; then
         k=0; while [ $k -lt 5 ] && [ ! -f $FPF ]; do sleep 0.2; k=$((k + 1)); done
+    elif [ "$FAST" = 1 ] && [ $burst -gt 0 ]; then
+        sleep 0.02
     else
         sleep $SLP
     fi
@@ -2062,11 +2131,13 @@ if [ -f /data/guest_audio.flag ]; then
             hs=$(getprop | sed -n "s/^\[init\.svc\.\(vendor\.audio-hal[^]]*\)\]: \[running\]\$/\1/p" | tr "\n" " ")
             for s in $hs; do setprop ctl.stop $s; done
             kill -9 $as 2>/dev/null
-            ho=$(getprop init.svc.audioserver)
-            case "$ho" in running|restarting)
-                setprop ctl.stop audioserver
-                echo "$(date +%T) One UI s audioserver was $ho in the session (init started it for the audio HAL): stopped" ;;
-            esac
+            if [ ! -f /data/audioserver_noop.bound ]; then
+                ho=$(getprop init.svc.audioserver)
+                case "$ho" in running|restarting)
+                    setprop ctl.stop audioserver
+                    echo "$(date +%T) One UI s audioserver was $ho in the session (init started it for the audio HAL): stopped" ;;
+                esac
+            fi
             now=$(date +%s); [ $((now - last)) -gt 120 ] && r=0; last=$now
             # 0.5.45 (S23 FE One UI 8.5 8a093c12, d6be5a01): the Google app voice match model (110628 bytes) is
             # larger than the VTS buffer of the Exynos sound trigger HAL (0x16800), which then died in

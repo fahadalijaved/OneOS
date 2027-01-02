@@ -160,6 +160,12 @@ object InstalldExpected {
     const val SHA256_A16_ONEUI80 = "9cd356141db2861d0e3858b923cbd1baf9dc1473e62c9dac4e655379abd09b21"
 
     /**
+     * One UI 7.0's table (AP3A.240905.015.A2: SM-G998U1): 72 methods; slots 1..69 (including 33 createOatDir)
+     * match One UI 8.0, and 70..72 are Samsung-only calls never sent by an Android 16 guest proxy.
+     */
+    const val SHA256_A15_ONEUI70 = "09a088fc8618d30456951237b1e9e8eee38ec864c36027f9b97e918cd4661ec4"
+
+    /**
      * One UI 9.5's table (switcher/patches/host_installd_95.txt; the S26 phones updated to One UI 9.5, S948BXXU6ZZKN
      * and S948U1UEU6ZZKN, Probe findings of 2026-11-20): 67 methods, IInstalld renumbered (only 6 of One UI 9.0's 85
      * kept their code). The SDK 37 sets of 0.5.28 on read the phone's codes at runtime (OneOSInstalldCodes), so it is
@@ -177,8 +183,8 @@ object InstalldExpected {
      * is (root: oneos_root.sh check_table, with the same set's RUNTIME_CODES line).
      */
     fun accepted(sdk: Int, a17OnA16: Boolean = false): Set<String> = when (sdk) {
-        37 -> if (a17OnA16) setOf(SHA256, SHA256_95, SHA256_A16, SHA256_A16_ONEUI80) else setOf(SHA256, SHA256_95)
-        36 -> setOf(SHA256_A16, SHA256_A16_ONEUI80)
+        37 -> if (a17OnA16) setOf(SHA256, SHA256_95, SHA256_A16, SHA256_A16_ONEUI80, SHA256_A15_ONEUI70) else setOf(SHA256, SHA256_95)
+        36 -> setOf(SHA256_A16, SHA256_A16_ONEUI80, SHA256_A15_ONEUI70)
         else -> emptySet()
     }
 

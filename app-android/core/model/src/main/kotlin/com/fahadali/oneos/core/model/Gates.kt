@@ -520,7 +520,9 @@ object SwitchGates {
         // Tester build: One UI 9.5 on One UI 8 (Experimental). Chosen, or with nothing chosen yet the only system
         // this phone's One UI can run.
         val experimental = Experimental.a17OnA16Pair(f.sdk, image, a17OnA16, setId) ||
-            (image == null && f.sdk !in sdks && Experimental.a17OnA16Offered(f.sdk, profile, a17OnA16, images))
+            (image == null && f.sdk !in sdks && Experimental.a17OnA16Offered(f.sdk, profile, a17OnA16, images)) ||
+            Experimental.a16OnA15Pair(f.sdk, image) ||
+            (image == null && f.sdk !in sdks && Experimental.a16OnA15Offered(f.sdk, profile, images))
         return if (f.sdk in sdks) {
             Finding(ID_ANDROID, Level.OK, "Android ${AndroidRelease.name(f.sdk)}", "SDK ${f.sdk}, the same as the image.")
         } else if (experimental) {
